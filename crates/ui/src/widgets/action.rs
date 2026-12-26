@@ -428,7 +428,6 @@ pub struct MenuItem<'a> {
     detail: &'a str,
     is_danger: bool,
     leads_on: bool,
-    is_indented: bool,
 }
 
 impl<'a> MenuItem<'a> {
@@ -442,7 +441,6 @@ impl<'a> MenuItem<'a> {
             detail: "",
             is_danger: false,
             leads_on: false,
-            is_indented: false,
         }
     }
 
@@ -451,15 +449,14 @@ impl<'a> MenuItem<'a> {
         self
     }
 
-    /// For what is on or off, or one of several.
-    pub fn checked(mut self, checked: bool) -> Self {
-        self.checked = Some(checked);
+    pub fn maybe_icon(mut self, icon: Option<Icon>) -> Self {
+        self.icon = icon;
         self
     }
 
-    /// Without an icon, between rows that have one.
-    pub fn indented(mut self) -> Self {
-        self.is_indented = true;
+    /// For what is on or off, or one of several.
+    pub fn checked(mut self, checked: bool) -> Self {
+        self.checked = Some(checked);
         self
     }
 
@@ -491,7 +488,7 @@ impl<'a> MenuItem<'a> {
         let end = if self.detail.is_empty() { &keys } else { self.detail };
         let end = paint::text(ui, end, Type::Small);
         let text = paint::text(ui, self.text, Type::Body);
-        let has_sign = self.is_indented || self.icon.is_some() || self.checked.is_some();
+        let has_sign = self.icon.is_some() || self.checked.is_some();
         let lead = if has_sign { 30.0 } else { 10.0 };
         let sign_end = lead;
         let lead = if self.swatch.is_some() { lead + 18.0 + space::M } else { lead };
@@ -542,6 +539,16 @@ impl<'a> MenuItem<'a> {
         let response = self.show(ui);
         SubMenu::new().show(ui, &response, content).map(|shown| shown.inner)
     }
+}
+
+/// What the rows below it in a menu have in common.
+pub fn menu_heading(ui: &mut Ui, text: &str) {
+    let galley = paint::text(ui, text, Type::Heading);
+    let natural = galley.size().x + 20.0;
+    let width = if ui.is_sizing_pass() { natural } else { ui.available_width().max(natural) };
+    let (rect, response) = ui.allocate_exact_size(vec2(width, row_height(ui)), Sense::hover());
+    response.widget_info(|| WidgetInfo::labeled(Role::Label, true, text));
+    paint::put(ui.painter(), galley, rect.left_center() + vec2(10.0, 2.0), colors(ui).ink_2);
 }
 
 /// The hairline between groups in a menu.

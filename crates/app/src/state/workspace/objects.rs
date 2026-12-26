@@ -337,7 +337,7 @@ impl Workspace {
     /// Turns a copy so that the face with this normal, in the coordinates of the object, lies on the plate.
     pub fn place_on_face(&mut self, copy: InstanceId, normal: DVec3) {
         self.select([copy], false);
-        self.edit("Place on face", None, |d| {
+        self.edit("Lay flat", None, |d| {
             d.edit_instances(&[copy], |object, copy| {
                 copy.transform = edit::place_on_face(object, &copy.transform, normal);
             });

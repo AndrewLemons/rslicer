@@ -2,9 +2,8 @@
 
 use egui::{ScrollArea, Ui};
 use rslicer_ui::theme::space;
-use rslicer_ui::{MenuItem, menu_divider};
+use rslicer_ui::{Icon, MenuItem, menu_divider, menu_heading};
 
-use super::menu_item;
 use crate::state::command::{Command, Group};
 use crate::state::menus::{self, Entries, Entry, List};
 use crate::state::workspace::Workspace;
@@ -24,32 +23,39 @@ pub fn entries(ui: &mut Ui, workspace: &mut Workspace, entries: &Entries) {
 }
 
 fn rows(ui: &mut Ui, workspace: &mut Workspace, entries: &Entries) {
+    let has_icons = menus::has_icons(entries);
+    let icon = |icon| has_icons.then_some(icon);
     for entry in entries {
         match entry {
-            Entry::Command(command) if command.is_switch() => switch(ui, workspace, *command),
-            Entry::Command(command) => _ = menu_item(ui, workspace, *command),
+            Entry::Command(command) => row(ui, workspace, *command, &workspace.title_of(*command), has_icons),
+            Entry::Add(command) => row(ui, workspace, *command, &command.short_title(), has_icons),
             Entry::Line => menu_divider(ui),
-            Entry::Menu(title, inner) => {
-                MenuItem::new(title).indented().menu(ui, |ui| self::entries(ui, workspace, inner));
+            Entry::Heading(text) => menu_heading(ui, text),
+            Entry::Menu(title, sign, inner) => {
+                let item = MenuItem::new(title).maybe_icon(icon(*sign));
+                item.menu(ui, |ui| self::entries(ui, workspace, inner));
             }
-            Entry::List(list) => self::list(ui, workspace, *list),
+            Entry::List(list) => self::list(ui, workspace, *list, icon(list.icon())),
         }
     }
 }
 
-fn switch(ui: &mut Ui, workspace: &mut Workspace, command: Command) {
+fn row(ui: &mut Ui, workspace: &mut Workspace, command: Command, title: &str, has_icons: bool) {
     let keys = workspace.shortcuts.keys(command).to_owned();
-    let item = MenuItem::new(command.title()).checked(workspace.is_on(command)).shortcut(&keys);
+    let mut item = MenuItem::new(title).shortcut(&keys).maybe_icon(has_icons.then_some(command.icon()));
+    if command.is_switch() {
+        item = item.checked(workspace.is_on(command));
+    }
     if ui.add_enabled_ui(workspace.can(command), |ui| item.show(ui)).inner.clicked() {
         workspace.run(command);
         ui.close();
     }
 }
 
-fn list(ui: &mut Ui, workspace: &mut Workspace, list: List) {
+fn list(ui: &mut Ui, workspace: &mut Workspace, list: List, icon: Option<Icon>) {
     let offers = workspace.offers_of(list);
     ui.add_enabled_ui(!offers.is_empty(), |ui| {
-        MenuItem::new(list.title()).icon(list.icon()).menu(ui, |ui| {
+        MenuItem::new(list.title()).maybe_icon(icon).menu(ui, |ui| {
             for offer in offers {
                 let mut item = MenuItem::new(&offer.text);
                 if let Some(is_on) = offer.is_on {

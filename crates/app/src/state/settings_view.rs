@@ -272,6 +272,11 @@ impl Workspace {
         ])
     }
 
+    /// What the selection is called, if anything is selected: a name, or how many there are.
+    pub fn selection_name(&self) -> Option<String> {
+        subject(self.document(), &self.selected_target())
+    }
+
     /// Chooses the first or the second of [`Self::subjects`]. Selecting something else starts anew.
     pub fn edit_whole_print(&mut self, is_whole: bool) {
         self.settings.whole = is_whole.then(|| self.selection.clone());

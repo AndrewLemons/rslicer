@@ -47,7 +47,7 @@ impl Shell {
                 ui.close();
             }
             let can_go = self.workspace.document().filament_count() > 1;
-            let remove = MenuItem::new("Remove this filament").icon(Icon::Trash2).danger();
+            let remove = MenuItem::new("Remove this filament").icon(Icon::Trash2);
             if can_go && remove.show(ui).clicked() {
                 self.workspace.remove_filament(slot);
                 ui.close();

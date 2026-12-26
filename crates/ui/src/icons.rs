@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 static SOURCE: &str = include_str!("../assets/icons/icons.tsv");
 
-/// Every icon, in the order of `assets/icons/icons.tsv`. New ones go to the end of both.
+/// Every icon, in the order of `assets/icons/icons.tsv`. New ones go to the same place in both.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 #[rustfmt::skip]
 pub enum Icon {
@@ -27,7 +27,7 @@ pub enum Icon {
     Plus, Printer, Redo2, RefreshCw, Rotate3d, RotateCcw, Route, Ruler, Save, Scaling, ScanLine, Scissors,
     Seam, Search, Send, Settings, Shapes, Slice, SlidersHorizontal, Spline, Split, Spool, Square,
     SquareCheck, SquareDashed, Star, StickyNote, Sun, Supports, Target, Thermometer, Torus, Trash2,
-    Triangle, TriangleAlert, Type, Undo2, Upload, Walls, Waves, Weight, Wifi, WifiOff, Wrench, X, Zap,
+    Triangle, TriangleAlert, Type, Undo2, Upload, Walls, Waves, CopyPlus, Grid3x3, SaveAll, Scan, Weight, Wifi, WifiOff, Wrench, X, Zap,
     MousePointer, Lightbulb, Library, SkipBack, SkipForward, RotateCw, CircleHelp, CircleAlert,
     ChevronsUpDown, Folder, Link, Tag, ListFilter, Power, Droplets, CloudOff, StarFilled, Perspective,
     LayFlat, Orient, PinFilled, PinOff, PrinterOff, Menu, Code, Eraser, Video,
@@ -57,7 +57,7 @@ impl Icon {
         Icon::Split, Icon::Spool, Icon::Square, Icon::SquareCheck, Icon::SquareDashed, Icon::Star,
         Icon::StickyNote, Icon::Sun, Icon::Supports, Icon::Target, Icon::Thermometer, Icon::Torus,
         Icon::Trash2, Icon::Triangle, Icon::TriangleAlert, Icon::Type, Icon::Undo2, Icon::Upload,
-        Icon::Walls, Icon::Waves, Icon::Weight, Icon::Wifi, Icon::WifiOff, Icon::Wrench, Icon::X, Icon::Zap,
+        Icon::Walls, Icon::Waves, Icon::CopyPlus, Icon::Grid3x3, Icon::SaveAll, Icon::Scan, Icon::Weight, Icon::Wifi, Icon::WifiOff, Icon::Wrench, Icon::X, Icon::Zap,
         Icon::MousePointer, Icon::Lightbulb, Icon::Library, Icon::SkipBack, Icon::SkipForward, Icon::RotateCw,
         Icon::CircleHelp, Icon::CircleAlert, Icon::ChevronsUpDown, Icon::Folder, Icon::Link, Icon::Tag,
         Icon::ListFilter, Icon::Power, Icon::Droplets, Icon::CloudOff, Icon::StarFilled, Icon::Perspective,

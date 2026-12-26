@@ -20,7 +20,11 @@ const RECENT: usize = 8;
 pub enum Entry {
     Command(Command),
     Line,
-    Menu(&'static str, Entries),
+    /// What the rows below it have in common.
+    Heading(&'static str),
+    /// Below a heading that says that something is added: "Cube".
+    Add(Command),
+    Menu(&'static str, Icon, Entries),
     /// A menu whose rows depend on the project.
     List(List),
 }
@@ -83,7 +87,7 @@ impl List {
             Self::RecentFiles => Icon::History,
             Self::Filaments => Icon::Spool,
             Self::Plates | Self::Surfaces => Icon::Plate,
-            Self::PartKinds => Icon::Shapes,
+            Self::PartKinds => Icon::Tag,
             Self::Helper(kind) => kind_icon(kind),
         }
     }
@@ -111,7 +115,7 @@ fn joined(groups: impl IntoIterator<Item = Entries>) -> Entries {
     groups.join(&Entry::Line)
 }
 
-const MIRRORS: [Command; 4] = [Command::MirrorX, Command::MirrorY, Command::MirrorZ, Command::ResetTransform];
+const MIRRORS: [Command; 3] = [Command::MirrorX, Command::MirrorY, Command::MirrorZ];
 
 const VIEWS: [Command; 7] = {
     use Command::*;
@@ -129,15 +133,34 @@ const SHAPING: [Command; 11] = {
     [Split, SplitParts, Merge, MakeIndependent, Combine, Carve, Simplify, Repair, AddRange, Inches, Meters]
 };
 
-fn helpers() -> Entry {
-    Entry::Menu("Add to it", HELPERS.map(|kind| Entry::List(List::Helper(kind))).into())
+fn helpers() -> Entries {
+    HELPERS.map(|kind| Entry::List(List::Helper(kind))).into()
+}
+
+fn mirror() -> Entry {
+    Entry::Menu("Mirror", Icon::FlipHorizontal, rows(&MIRRORS))
+}
+
+/// Icons tell rows apart, or there are none: with the same one twice, or without one here and there, they only get in the
+/// way.
+pub fn has_icons(entries: &Entries) -> bool {
+    let icons: Vec<Icon> = entries
+        .iter()
+        .filter_map(|entry| match entry {
+            Entry::Command(command) | Entry::Add(command) => Some(command.icon()),
+            Entry::Menu(_, icon, _) => Some(*icon),
+            Entry::List(list) => Some(list.icon()),
+            Entry::Line | Entry::Heading(_) => None,
+        })
+        .collect();
+    icons.iter().enumerate().all(|(at, icon)| !icons[..at].contains(icon))
 }
 
 /// A menu of the menu bar.
 pub fn of(group: Group) -> Entries {
     use Command::*;
     let list = |list| vec![Entry::List(list)];
-    let menu = |title, commands: &[Command]| Entry::Menu(title, rows(commands));
+    let menu = |title, icon, commands: &[Command]| Entry::Menu(title, icon, rows(commands));
     match group {
         Group::File => joined([
             [rows(&[New, Open]), list(List::RecentFiles), rows(&[Import])].concat(),
@@ -154,7 +177,7 @@ pub fn of(group: Group) -> Entries {
         Group::View => joined([
             rows(&[Prepare, Preview, Printers]),
             rows(&[Focus, LeftPanel, RightPanel]),
-            [rows(&[Frame]), vec![menu("Look from", &VIEWS)], rows(&[Orthographic])].concat(),
+            [rows(&[Frame]), vec![menu("Look from", Icon::Orbit, &VIEWS)], rows(&[Orthographic])].concat(),
             rows(&[Section, Overhangs]),
             rows(&[GcodeText, DefaultLines]),
         ]),
@@ -165,9 +188,16 @@ pub fn of(group: Group) -> Entries {
                 rows(&[OwnSettings, TogglePrintable, MoveUp, MoveDown]),
             ]
             .concat(),
-            [rows(&[PlaceOnFace, Orient, DropToPlate]), vec![menu("Mirror and reset", &MIRRORS)]].concat(),
-            vec![menu("Tool", &TOOLS), menu("Paint", &PAINTS), menu("Shape", &SHAPING)],
-            vec![helpers(), menu("Add to the plate", &ADDS)],
+            [rows(&[PlaceOnFace, Orient, DropToPlate]), vec![mirror()], rows(&[ResetTransform])].concat(),
+            vec![
+                menu("Tool", Icon::Wrench, &TOOLS),
+                menu("Paint", Icon::Paintbrush, &PAINTS),
+                menu("Shape", Icon::Shapes, &SHAPING),
+            ],
+            vec![
+                Entry::Menu("Add part", Icon::Plus, helpers()),
+                Entry::Menu("Add object", Icon::Box, shapes()),
+            ],
         ]),
         Group::Plate => joined([
             rows(&[Slice, SliceAnyway, SliceAll, StopSlicing, AutoSlice]),
@@ -183,9 +213,12 @@ pub fn of(group: Group) -> Entries {
     }
 }
 
-/// What can be added to a plate.
-pub fn adding() -> Entries {
-    joined([rows(&[Command::Import]), rows(&ADDS)])
+/// Everything that is made here and not opened, by its sort.
+fn shapes() -> Entries {
+    let (shapes, rest) = ADDS.split_at(6);
+    let add = |commands: &[Command]| commands.iter().copied().map(Entry::Add).collect::<Entries>();
+    [vec![Entry::Heading("Shapes")], add(shapes), vec![Entry::Heading("Text and drawings")], add(rest)]
+        .concat()
 }
 
 /// What a right click on a plate offers.
@@ -204,15 +237,32 @@ impl Workspace {
     pub fn scene_menu(&self) -> Entries {
         use Command::*;
         if self.selection.is_empty() {
-            return joined([rows(&[Import, Paste, SelectAll, Arrange, Orient]), rows(&ADDS)]);
+            return joined([rows(&[Import, Paste, SelectAll, Arrange, Orient]), shapes()]);
         }
         // These are rarely possible. The others stay, so that they are always found in the same place.
         let rare = [Split, SplitParts, Merge, MakeIndependent, TogglePrintable, Inches, Meters];
         joined([
-            rows(&[Duplicate, FillPlate, Copy, Delete]),
+            rows(&[Duplicate, FillPlate, Copy, Paste, Delete]),
             rows(&[PlaceOnFace, Orient, DropToPlate, Frame]),
             self.possible(&rare),
         ])
+    }
+
+    /// What can be added to the plate, and to the selected object if there is one.
+    pub fn adding(&self) -> Entries {
+        let first = rows(&[Command::Import]);
+        let parts =
+            if self.offers_of(List::Helper(PartKind::Modifier)).is_empty() { vec![] } else { helpers() };
+        let heading = (!parts.is_empty()).then_some(Entry::Heading("Parts of the selection"));
+        [first, shapes(), heading.into_iter().collect(), parts].concat()
+    }
+
+    /// What a command is called now, with the name of what it is about.
+    pub fn title_of(&self, command: Command) -> String {
+        match (command, self.selection_name()) {
+            (Command::OwnSettings, Some(name)) => format!("Settings for {name}"),
+            _ => command.title().to_owned(),
+        }
     }
 
     /// What a right click on a row of the object list offers, which is about the selection.
@@ -232,11 +282,23 @@ impl Workspace {
             return joined([rows(&[OwnSettings, AddRange]), rows(&[Delete])]);
         }
         let shaping = self.possible(&SHAPING);
-        let more = [Entry::Menu("Mirror and reset", rows(&MIRRORS)), Entry::Menu("Shape", shaping)];
+        let shape = (!shaping.is_empty()).then_some(Entry::Menu("Shape", Icon::Shapes, shaping));
         joined([
-            [rows(&[Rename]), own, rows(&[Duplicate, FillPlate, Copy])].concat(),
-            [list(List::Filaments), list(List::Plates), rows(&[OwnSettings]), vec![helpers()]].concat(),
-            [rows(&[Orient, DropToPlate, Frame]), more.into()].concat(),
+            [rows(&[Rename]), own, rows(&[Duplicate, FillPlate, Copy, Paste])].concat(),
+            [
+                list(List::Filaments),
+                list(List::Plates),
+                rows(&[OwnSettings]),
+                vec![Entry::Menu("Add part", Icon::Plus, helpers())],
+            ]
+            .concat(),
+            [
+                rows(&[PlaceOnFace, Orient, DropToPlate, Frame]),
+                vec![mirror()],
+                rows(&[ResetTransform]),
+                shape.into_iter().collect(),
+            ]
+            .concat(),
             rows(&[TogglePrintable, MoveUp, MoveDown]),
             rows(&[Delete]),
         ])
@@ -335,9 +397,9 @@ mod tests {
     /// All commands in a menu and in the menus in it.
     fn commands(entries: &Entries) -> Vec<Command> {
         let of = |entry: &Entry| match entry {
-            Entry::Command(command) => vec![*command],
-            Entry::Menu(_, entries) => commands(entries),
-            Entry::Line | Entry::List(_) => Vec::new(),
+            Entry::Command(command) | Entry::Add(command) => vec![*command],
+            Entry::Menu(_, _, entries) => commands(entries),
+            Entry::Line | Entry::Heading(_) | Entry::List(_) => Vec::new(),
         };
         entries.iter().flat_map(of).collect()
     }
@@ -361,22 +423,25 @@ mod tests {
             );
             assert!(menu.windows(2).all(|pair| pair != [Entry::Line, Entry::Line]));
             for entry in menu {
-                if let Entry::Menu(_, inner) = entry {
+                if let Entry::Menu(_, _, inner) = entry {
                     look_at(inner);
                 }
             }
         }
         let mut w = workspace();
         let mut menus: Vec<_> = Group::ALL.map(of).into();
-        menus.extend([adding(), plate_menu(), w.scene_menu()]);
+        menus.extend([w.adding(), plate_menu(), w.scene_menu()]);
         w.run(Command::AddCube);
-        menus.extend([w.scene_menu(), w.object_menu()]);
+        menus.extend([w.adding(), w.scene_menu(), w.object_menu()]);
         let object = w.document().objects[0].id;
         w.add_range(object);
         menus.push(w.object_menu());
         w.add_part(object, PartKind::Modifier, Shape::Cube);
         menus.push(w.object_menu());
         menus.iter().for_each(look_at);
+        for menu in &menus {
+            assert!(has_icons(menu), "an icon is there twice: {menu:?}");
+        }
     }
 
     #[test]

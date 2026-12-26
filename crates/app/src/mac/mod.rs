@@ -89,15 +89,21 @@ fn fill(
     let entries: Vec<_> = entries.iter().filter(is_here).collect();
     for (at, entry) in entries.iter().enumerate() {
         match entry {
-            Entry::Command(command) => {
+            // Rows that are added below a heading are told apart by a line here.
+            Entry::Heading(_) if at == 0 => {}
+            Entry::Heading(_) => menu.append(&PredefinedMenuItem::separator())?,
+            Entry::Command(command) | Entry::Add(command) => {
                 let item = item(*command);
+                if matches!(entry, Entry::Add(_)) {
+                    item.set_text(command.short_title());
+                }
                 menu.append(&item)?;
                 items.push((*command, item, true));
             }
             // What came after it may be in the menu of the application.
             Entry::Line if at + 1 == entries.len() => {}
             Entry::Line => menu.append(&PredefinedMenuItem::separator())?,
-            Entry::Menu(title, inner) => {
+            Entry::Menu(title, _, inner) => {
                 let submenu = Submenu::new(title, true);
                 fill(&submenu, inner, item, items, lists)?;
                 menu.append(&submenu)?;

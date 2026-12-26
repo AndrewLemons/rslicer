@@ -5,11 +5,8 @@ use rslicer_ui::theme::{size, space};
 use rslicer_ui::{DIVIDER, DockButton, Icon, MenuItem, Surface, divider, menu_divider};
 
 use super::{Layout, Region, Shell, menu_item, menus};
-use crate::engine::Shape;
 use crate::state::command::Command;
 use crate::state::customizing::{DockItem, DockState};
-use crate::state::menus::adding;
-use crate::state::workspace::{HELPERS, kind_label};
 
 const SPACING: f32 = space::HAIR;
 /// See [`divider`].
@@ -82,7 +79,7 @@ impl Shell {
                     self.workspace.run(command);
                 }
             }
-            menu => above(&response, |ui| self.dock_menu(ui, menu)),
+            menu => above(&response, RectAlign::TOP, |ui| self.dock_menu(ui, menu)),
         }
     }
 
@@ -93,25 +90,15 @@ impl Shell {
             }
             return;
         }
-        menus::entries(ui, &mut self.workspace, &adding());
-        let Some(object) = self.workspace.selected_objects().first().copied() else { return };
-        menu_divider(ui);
-        for kind in HELPERS {
-            let name = format!("Add {}", kind_label(kind).to_lowercase());
-            if MenuItem::new(&name).icon(Icon::SquareDashed).show(ui).clicked() {
-                self.workspace.add_part(object, kind, Shape::Cube);
-                ui.close();
-            }
-        }
+        let entries = self.workspace.adding();
+        menus::entries(ui, &mut self.workspace, &entries);
     }
 
     fn more_tools(&mut self, ui: &mut Ui, rest: &[DockItem], is_compact: bool) {
-        // The section view is not a tool, and shows that it is on beside the dock.
-        let is_tool = |item: &&DockItem| **item != DockItem::Tool(Command::Section);
-        let is_on = rest.iter().filter(is_tool).any(|item| self.workspace.dock_state(*item).is_on);
+        let is_on = rest.iter().any(|item| self.workspace.dock_state(*item).is_on);
         let button = DockButton::new(Icon::Ellipsis, MORE).chosen(is_on).menu(true).compact(is_compact);
         let response = button.show(ui);
-        above(&response, |ui| {
+        above(&response, RectAlign::TOP_END, |ui| {
             for (index, item) in rest.iter().enumerate() {
                 if index > 0 && rest[index - 1].is_apart(*item) {
                     menu_divider(ui);
@@ -139,6 +126,6 @@ impl Shell {
 }
 
 /// A menu that opens upwards.
-fn above(button: &Response, content: impl FnOnce(&mut Ui)) {
-    rslicer_ui::menu(button).align(RectAlign::TOP).gap(space::M).show(content);
+fn above(button: &Response, align: RectAlign, content: impl FnOnce(&mut Ui)) {
+    rslicer_ui::menu(button).align(align).gap(space::M).show(content);
 }

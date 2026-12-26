@@ -163,7 +163,6 @@ const KINDS: [&[DockItem]; 4] = {
             Tool(C::Repair),
             Tool(C::Combine),
             Tool(C::Carve),
-            Tool(C::Section),
         ],
         &[Add, Tool(C::AddText), Tool(C::AddDrawing)],
     ]
@@ -181,7 +180,6 @@ impl DockItem {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Tool(Command::PlaceOnFace) => "Lay flat",
             Self::Tool(Command::Arrange) => "Arrange",
             Self::Tool(Command::Orient) => "Orient",
             Self::Tool(command) => command.title().trim_end_matches('…'),
@@ -205,9 +203,6 @@ impl DockItem {
 
     pub fn icon(self) -> Icon {
         match self {
-            Self::Tool(Command::Select) => Icon::MousePointer,
-            Self::Tool(Command::PlaceOnFace) => Icon::LayFlat,
-            Self::Tool(Command::Orient) => Icon::Orient,
             Self::Tool(command) => command.icon(),
             Self::Paint => Icon::Paintbrush,
             Self::Add => Icon::Plus,

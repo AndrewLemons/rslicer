@@ -61,10 +61,19 @@ fn key_parts(shortcut: &str) -> impl Iterator<Item = &str> {
     shortcut.split_inclusive('+').map(|p| if p.len() > 1 { p.trim_end_matches('+') } else { p })
 }
 
+/// Apple writes ⌃⌥⇧⌘, and then the key.
+fn apple_order(part: &str) -> usize {
+    ["ctrl", "alt", "shift", "cmd"].iter().position(|key| part.eq_ignore_ascii_case(key)).unwrap_or(4)
+}
+
 /// A shortcut as plain text, the way menus write it: `⇧⌘S`, or `Ctrl+Shift+S` elsewhere than on a Mac.
 pub fn shortcut_text(ctx: &egui::Context, shortcut: &str) -> String {
     let mac = ctx.os() == egui::os::OperatingSystem::Mac;
-    let names = key_parts(shortcut).map(|part| match (part.to_ascii_lowercase().as_str(), mac) {
+    let mut parts: Vec<&str> = key_parts(shortcut).collect();
+    if mac {
+        parts.sort_by_key(|part| apple_order(part));
+    }
+    let names = parts.into_iter().map(|part| match (part.to_ascii_lowercase().as_str(), mac) {
         ("cmd", true) => "⌘".into(),
         ("alt", true) => "⌥".into(),
         ("shift", true) => "⇧".into(),
@@ -80,11 +89,7 @@ pub fn shortcut_text(ctx: &egui::Context, shortcut: &str) -> String {
         ("enter", _) => "↵".into(),
         _ => part.to_uppercase(),
     });
-    let mut names: Vec<String> = names.collect();
-    if mac {
-        // Apple's order: ⌥⇧⌘.
-        names.sort_by_key(|name| ["⌃", "⌥", "⇧", "⌘"].iter().position(|key| key == name).unwrap_or(9));
-    }
+    let names: Vec<String> = names.collect();
     names.join(if mac { "" } else { "+" })
 }
 
@@ -93,7 +98,10 @@ pub fn keys(ui: &mut Ui, shortcut: &str) {
     const CAP: f32 = 18.0;
     let c = colors(ui);
     let mac = ui.ctx().os() == egui::os::OperatingSystem::Mac;
-    let parts: Vec<&str> = key_parts(shortcut).collect();
+    let mut parts: Vec<&str> = key_parts(shortcut).collect();
+    if mac {
+        parts.sort_by_key(|part| apple_order(part));
+    }
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = space::HAIR;
         // At the right end of a row the caps are laid out from the last one back, but still read forward.

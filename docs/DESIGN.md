@@ -309,7 +309,7 @@ Choosing it again, or Esc, puts it away. Slow parts run on workers; each finishe
 | --- | --- |
 | Painting (supports, seam, color, fuzzy skin) | One easel for all four: circle, sphere, fill up to sharp edges, height band. ⇧ erases. The brush shows its true size on the surface. Paint is drawn as a skin over the model, in the colors of the filaments or of the meaning |
 | Cut | Drag a plane; pins, dovetail or plain. Pins are placed by clicking the cut face; both halves are kept unless one is unticked |
-| Measure, place on face | Faces, edges, circles and corners light up under the pointer. Two picks give distance and angle, and can be turned into a move |
+| Measure, lay flat | Faces, edges, circles and corners light up under the pointer. Two picks give distance and angle, and can be turned into a move |
 | Layer heights | A curve beside the plate, drawn with the pointer or fitted to the shape, and ranges with settings of their own. The object shows the band in question |
 | Between layers | Right-click on the layer rule: pause, change filament, insert G-code. Marks stay on the rule. Objects printed in turn have their layers stacked on the rule, one object above the other; nothing can be inserted there, as in the reference |
 | Brim ears | A click next to a corner adds one, dragging moves it, a right-click removes it; or all sharp corners at once |
@@ -419,7 +419,7 @@ vendors, Orca's calibration of retraction over height, plates' own custom bed pi
 | ⌘G export G-code | ⌘D duplicate | ⌘A select all | ⌫ delete |
 | ⌘1 Prepare | ⌘2 Preview | ⌘3 Printers | ⌘. focus |
 | V select | A arrange | Q orient | Z frame selection |
-| M move | R rotate | S scale | F place on face |
+| M move | R rotate | S scale | F lay flat |
 | X section view | U measure | D drop to plate | E print or skip |
 | P paint supports | N paint color | H layer heights | K cut |
 | B brim ears | T text | O overhangs | C G-code text |
@@ -428,7 +428,9 @@ vendors, Orca's calibration of retraction over height, plates' own custom bed pi
 
 ⇧⌘R slices all plates, ⌘⌥1 and ⌘⌥2 fold the side panels, ⇧ and drag selects with a box. Single letters work only while
 no text field has focus. The table of commands in `state/command.rs` is the source of menus, shortcuts, tooltips and the
-palette. The native menu bar stays on macOS; Windows and Linux show the same menus from the project capsule.
+palette. The native menu bar stays on macOS; Windows and Linux show the same menus from the project capsule. In a menu
+either every row has an icon or none has, and no icon is there twice. A menu names what it is about (*Settings for Cube*);
+long lists get headings instead of a word that every row repeats. Deleting is not red where undo brings it back.
 
 ## Accessibility rules
 

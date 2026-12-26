@@ -16,7 +16,7 @@ use super::plates::ghost;
 use super::{ROW_MARGIN, header, region_id, wide};
 use crate::engine::Severity;
 use crate::state::command::Command;
-use crate::state::menus::{List, adding};
+use crate::state::menus::List;
 use crate::state::stage::Side;
 use crate::state::tree::{Facts, Go, Held, Line, MANY_TROUBLES, Node, Pick, Renamed, Trouble};
 use crate::state::workspace::counted;
@@ -60,7 +60,10 @@ impl Shell {
             let many = (troubles.len() >= MANY_TROUBLES).then(|| format!("{} with problems", troubles.len()));
             header(ui, "Objects", many.as_deref(), |ui| {
                 let add = icon_button(ui, Icon::Plus, "Add object");
-                rslicer_ui::menu(&add).show(|ui| menus::entries(ui, &mut self.workspace, &adding()));
+                rslicer_ui::menu(&add).show(|ui| {
+                    let entries = self.workspace.adding();
+                    menus::entries(ui, &mut self.workspace, &entries);
+                });
                 command_button(ui, &mut self.workspace, Command::Arrange);
             });
             if self.workspace.has_object_filter() {

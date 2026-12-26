@@ -64,8 +64,8 @@ commands! {
         Open "open" "Open project or model…" FolderOpen "cmd+O";
         Import "import" "Add model to plate…" Import "cmd+I";
         Save "save" "Save project" Save "cmd+S";
-        SaveAs "save-as" "Save project as…" Save "cmd+shift+S";
-        Reveal "reveal" "Show project in its folder" FolderOpen "";
+        SaveAs "save-as" "Save project as…" SaveAll "cmd+shift+S";
+        Reveal "reveal" "Show project in its folder" Folder "";
         ExportGcode "export-gcode" "Export G-code…" Download "cmd+G";
         CloseFile "close-file" "Close G-code file" X "";
         Preferences "preferences" "Preferences" Settings "cmd+,";
@@ -75,11 +75,11 @@ commands! {
         Undo "undo" "Undo" Undo2 "cmd+Z";
         Redo "redo" "Redo" Redo2 "cmd+shift+Z";
         Copy "copy" "Copy" Copy "cmd+C";
-        Paste "paste" "Paste" StickyNote "cmd+V";
-        Duplicate "duplicate" "Duplicate" Copy "cmd+D";
+        Paste "paste" "Paste" ClipboardPaste "cmd+V";
+        Duplicate "duplicate" "Duplicate" CopyPlus "cmd+D";
         Delete "delete" "Delete" Trash2 "delete";
-        SelectAll "select-all" "Select everything on the plate" SquareDashed "cmd+A";
-        Deselect "deselect" "Deselect" X "";
+        SelectAll "select-all" "Select everything on the plate" SquareCheck "cmd+A";
+        Deselect "deselect" "Deselect" SquareDashed "";
         Palette "palette" "Search anything" Command "cmd+K";
         FindSetting "find-setting" "Find a setting" Search "cmd+F";
     }
@@ -87,7 +87,7 @@ commands! {
         Prepare "prepare" "Prepare" Box "cmd+1";
         Preview "preview" "Preview" Layers "cmd+2";
         Printers "printers" "Printers" Printer "cmd+3";
-        Focus "focus" "Focus on the plate" Maximize "cmd+.";
+        Focus "focus" "Focus on the plate" Scan "cmd+.";
         LeftPanel "left-panel" "Left panel" PanelLeft "cmd+alt+1";
         RightPanel "right-panel" "Inspector" PanelRight "cmd+alt+2";
         Frame "frame" "Frame selection" Maximize "Z";
@@ -98,19 +98,19 @@ commands! {
         ViewBack "view-back" "View from back" Square "alt+4";
         ViewLeft "view-left" "View from left" Square "alt+5";
         ViewRight "view-right" "View from right" Square "alt+6";
-        Orthographic "orthographic" "Parallel projection" Box "alt+7";
+        Orthographic "orthographic" "Parallel projection" Perspective "alt+7";
         Overhangs "overhangs" "Highlight overhangs" Triangle "O";
-        Section "section" "Section view" Slice "X";
-        GcodeText "gcode-text" "G-code text" Type "C";
+        Section "section" "Section view" Section "X";
+        GcodeText "gcode-text" "G-code text" Code "C";
         DefaultLines "default-lines" "Show the default toolpaths" RotateCcw "";
     }
     Object {
-        Select "select" "Select" SquareDashed "V";
+        Select "select" "Select" MousePointer "V";
         Move "move" "Move" Move "M";
         Rotate "rotate" "Rotate" Rotate3d "R";
         Scale "scale" "Scale" Scaling "S";
-        PlaceOnFace "place-on-face" "Place on face" PlaceFace "F";
-        Orient "orient" "Orient for printing" Orbit "Q";
+        PlaceOnFace "place-on-face" "Lay flat" LayFlat "F";
+        Orient "orient" "Orient for printing" Orient "Q";
         DropToPlate "drop" "Drop to plate" ArrowDownToLine "D";
         MirrorX "mirror-x" "Mirror left to right" FlipHorizontal "";
         MirrorY "mirror-y" "Mirror front to back" FlipHorizontal "";
@@ -133,10 +133,10 @@ commands! {
         Simplify "simplify" "Simplify" Triangle "";
         Repair "repair" "Repair" Wrench "";
         Inches "inches" "Take as inches instead" Ruler "";
-        Meters "meters" "Take as meters instead" Ruler "";
+        Meters "meters" "Take as meters instead" Scaling "";
         Rename "rename" "Rename" Pencil "F2";
         EditLettering "edit-lettering" "Change text or drawing" Type "";
-        OwnSettings "own-settings" "Settings of the selection" SlidersHorizontal "";
+        OwnSettings "own-settings" "Settings for the selection" SlidersHorizontal "";
         AddRange "add-range" "Add height range" Layers2 "";
         TogglePrintable "toggle-printable" "Print this object" Printer "E";
         MoveUp "move-up" "Move up in the list" ArrowUp "";
@@ -153,17 +153,17 @@ commands! {
     Plate {
         Slice "slice" "Slice plate" Layers "cmd+R";
         SliceAnyway "slice-anyway" "Slice anyway" TriangleAlert "";
-        SliceAll "slice-all" "Slice all plates" Layers "cmd+shift+R";
+        SliceAll "slice-all" "Slice all plates" Layers2 "cmd+shift+R";
         StopSlicing "stop-slicing" "Stop slicing" X "";
         AutoSlice "auto-slice" "Slice automatically" RefreshCw "";
         Print "print" "Print…" Printer "cmd+P";
-        SendFile "send-file" "Send without printing…" ArrowUp "";
+        SendFile "send-file" "Send without printing…" Send "";
         Arrange "arrange" "Arrange plate" LayoutGrid "A";
-        FillPlate "fill-plate" "Fill plate with copies" LayoutGrid "";
+        FillPlate "fill-plate" "Fill plate with copies" Grid3x3 "";
         NextPlate "next-plate" "Next plate" ChevronRight "]";
         PreviousPlate "previous-plate" "Previous plate" ChevronLeft "[";
         NewPlate "new-plate" "Add plate" Plus "";
-        DuplicatePlate "duplicate-plate" "Duplicate plate" Copy "";
+        DuplicatePlate "duplicate-plate" "Duplicate plate" CopyPlus "";
         RenamePlate "rename-plate" "Rename plate" Pencil "";
         PlateLeft "plate-left" "Move plate left" ArrowLeft "";
         PlateRight "plate-right" "Move plate right" ArrowRight "";
@@ -198,6 +198,12 @@ impl Command {
 
     pub fn title(self) -> &'static str {
         self.facts().2
+    }
+
+    /// The same below a heading that says what is done: "Cube" for "Add cube".
+    pub fn short_title(self) -> String {
+        let name = self.title().trim_start_matches("Add ");
+        name[..1].to_uppercase() + &name[1..]
     }
 
     /// Whether a check mark tells how things are now, for which `Workspace::is_on` is asked.
