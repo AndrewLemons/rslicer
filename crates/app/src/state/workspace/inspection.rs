@@ -277,13 +277,13 @@ fn place(plate: Option<usize>, line: u64) -> String {
 fn in_words(plate: Option<usize>, Found { harm, line, z, .. }: &Found) -> String {
     let text = match harm {
         Harm::Below { .. } => match -z {
-            depth if depth < 0.05 => "It prints without any distance to the bed".into(),
-            depth => format!("It drives the nozzle {depth:.1} mm below the surface of the bed"),
+            depth if depth < 0.05 => "It prints without any distance to the plate".into(),
+            depth => format!("It drives the nozzle {depth:.1} mm below the surface of the plate"),
         },
         Harm::Hot { heater, celsius, most } => {
             let what = match heater {
                 Heater::Nozzle => "the nozzle",
-                Heater::Bed => "the bed",
+                Heater::Bed => "the plate",
                 Heater::Chamber => "the chamber",
             };
             format!(
@@ -358,7 +358,7 @@ mod tests {
         for (text, said) in [
             ("G1 Z-9", "9.0 mm below"),
             ("M104 S400", "the nozzle to 400 °C"),
-            ("M140 S190", "the bed to 190 °C"),
+            ("M140 S190", "the plate to 190 °C"),
             ("M191 S150", "the chamber to 150 °C"),
             (";LAYER_CHANGE\n;TYPE:Outer wall\nG1 X300 E2", "out of the printable space"),
             ("G1 X500", "further than this printer"),

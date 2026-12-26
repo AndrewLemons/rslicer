@@ -164,7 +164,7 @@ fn in_plain_words(error: &ComposeError, libraries: &Libraries) -> String {
     let what = |kind: &Kind| match kind {
         Kind::Printer => "printer",
         Kind::Filament => "filament",
-        Kind::Process => "print preset",
+        Kind::Process => "quality",
     };
     match error {
         ComposeError::Chain(ChainError::Missing { kind, key, by: None }) => {

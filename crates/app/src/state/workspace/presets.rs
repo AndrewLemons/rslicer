@@ -553,7 +553,7 @@ impl Workspace {
     pub fn choose_build_plate(&mut self, bed: BedType) {
         let plate = self.plate;
         let usual = self.usual_plate();
-        self.edit("Change build plate", None, |document| {
+        self.edit("Change build surface", None, |document| {
             match document.project_mut() {
                 Some(project) if usual == Some(bed) => _ = project.remove(keys::BED_TYPE),
                 Some(project) => project.set(keys::BED_TYPE, bed),

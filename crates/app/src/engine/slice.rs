@@ -218,7 +218,7 @@ fn problems(job: &SliceRequest, slicing: &Slicing, objects: &[ObjectId]) -> Vec<
         let (text, setting) = match warning {
             rslicer_gcode::Warning::BedTooHot { filaments: slots } => (
                 format!(
-                    "The bed is hot enough to soften {}. Open the lid or lower the temperature, or the nozzle may clog.",
+                    "The plate is hot enough to soften {}. Open the lid or lower the temperature, or the nozzle may clog.",
                     filaments(slots)
                 ),
                 None,
@@ -236,7 +236,7 @@ fn problems(job: &SliceRequest, slicing: &Slicing, objects: &[ObjectId]) -> Vec<
             ),
             rslicer_gcode::Warning::TooHeavy { weight, limit } => (
                 format!(
-                    "The print weighs {weight:.0} g, but the bed carries {limit:.0} g at most. Print fewer objects at once."
+                    "The print weighs {weight:.0} g, but the plate carries {limit:.0} g at most. Print fewer objects at once."
                 ),
                 None,
             ),

@@ -79,7 +79,7 @@ impl OwnSettings {
     pub fn details(&self) -> Details {
         Details {
             title: "Settings of their own".into(),
-            sections: vec![("Everything else is as in the settings of the print".into(), self.lines())],
+            sections: vec![("Everything else is as in the settings of the whole print".into(), self.lines())],
         }
     }
 }
