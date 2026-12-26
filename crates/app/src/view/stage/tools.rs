@@ -1,6 +1,6 @@
 //! The strips of the tools that need no more than one: what they are called, what a click does, and their options.
 
-use egui::{Id, Popup, PopupCloseBehavior, RectAlign, Ui, vec2};
+use egui::{Id, Ui, vec2};
 use rslicer_arrange::orient::Prefer;
 use rslicer_mesh::BooleanOp;
 use rslicer_ui::theme::{Type, colors, row_height, size, space};
@@ -9,22 +9,35 @@ use rslicer_ui::{
     paint_swatch, slider, truncated,
 };
 
-use super::strip::{Item, Number, Strip, Where};
+use super::strip::{Item, Number, Strip};
 use crate::state::command::Command;
-use crate::state::hints::Hint;
+use crate::state::hints::{Hint, thousands};
 use crate::state::section::Section;
+use crate::state::stage::{InspectorPage, Surface};
 use crate::state::workspace::{Fusion, MOST_COLORS, Thinning, Tool};
 use crate::view::shell::Layout;
 use crate::view::{Shell, rgb};
 
-/// Below that, some things are told by their color and icon only.
-const NARROW: f32 = 600.0;
+/// With more room than this, brushes have names.
+const WIDE: f32 = 880.0;
+/// Of two objects in a strip.
+const LONGEST_NAMES: f32 = 220.0;
 const AXES: [&str; 3] = ["X", "Y", "Z"];
 
 impl Shell {
     pub(super) fn tool_strip(&mut self, ui: &mut Ui, layout: &Layout) {
-        let Some(hint) = self.workspace.hint() else { return };
-        let strip = match self.workspace.tool {
+        self.viewport.is_strip_wide = layout.strip().most.x > WIDE;
+        let Some(strip) = self.strip_of_tool(ui) else { return };
+        self.viewport.options_in_strip = self.show_strip(ui, layout, &strip);
+        let is_all_there = self.viewport.options_in_strip == strip.options.len() && strip.more.is_empty();
+        if is_all_there && *self.workspace.stage().page() == InspectorPage::Tool {
+            self.workspace.back();
+        }
+    }
+
+    pub(super) fn strip_of_tool(&self, ui: &Ui) -> Option<Strip> {
+        let hint = self.workspace.hint()?;
+        let mut strip = match self.workspace.tool {
             Tool::Select => self.matching_strip(hint),
             Tool::Move | Tool::Rotate | Tool::Scale => self.transform_strip(ui, hint),
             Tool::PlaceOnFace => plain("face", hint),
@@ -37,9 +50,14 @@ impl Shell {
             Tool::Cut => self.knife_strip(hint),
             Tool::Combine => self.combine_strip(hint),
             Tool::Simplify => self.simplify_strip(hint),
-            Tool::Paint(medium) => self.paint_strip(hint, medium, layout.tool_strip(0.0).most.x < NARROW),
+            Tool::Paint(medium) => self.paint_strip(hint, medium),
         };
-        self.show_strip(ui, layout, &strip);
+        strip.actions.push(Item::done(match self.workspace.tool {
+            Tool::Select => |shell: &mut Shell| shell.workspace.matching = None,
+            Tool::Emboss => |shell: &mut Shell| shell.workspace.run(Command::Deselect),
+            _ => |shell: &mut Shell| shell.workspace.put_tool_away(),
+        }));
+        Some(strip)
     }
 
     /// Exact numbers for moving, turning and scaling.
@@ -51,6 +69,7 @@ impl Shell {
         let percents = numbers.percents.filter(|_| in_percent);
         // Not those of the last selection, should it change while somebody types.
         let of = Id::unique(("transform", numbers.title, percents.is_some(), &w.selection.copies));
+        let is_position = w.tool == Tool::Move;
         let mut options: Vec<Item> = Vec::new();
         for axis in 0..3 {
             let (value, unit) = match percents {
@@ -59,12 +78,15 @@ impl Shell {
             };
             let (id, is_percent) = (of.with(axis), percents.is_some());
             options.push(Item::new(["x", "y", "z"][axis], move |shell, ui, _| {
+                if axis == 0 && is_position {
+                    label_color(ui, "Position", Type::Body, colors(ui).ink_2);
+                }
                 label_color(ui, AXES[axis], Type::Strong, axes[axis]);
                 let mut value = value;
                 let field = NumberField::new(AXES[axis], &mut value).unit(unit).step(1.0);
                 let field =
                     if is_percent { field.range(0.1, 100_000.0).decimals(1) } else { field.decimals(2) };
-                let response = field.width(86.0).show(ui, id);
+                let response = field.width(80.0).show(ui, id);
                 if response.changed() {
                     let tag = response.dragged().then(|| id.value());
                     if is_percent {
@@ -80,15 +102,15 @@ impl Shell {
         }
         let mut more = Vec::new();
         if numbers.percents.is_some() {
-            let chosen = Some(usize::from(in_percent));
-            options.push(Item::choice("unit", "Unit of the size", &["mm", "%"], chosen, |shell, index| {
-                shell.viewport.scales_in_percent = index == 1;
-            }));
             let is_even = w.keeps_proportions();
             options.push(Item::new("proportions", move |shell, ui, _| {
                 if icon_toggle(ui, Icon::Link, "Keep proportions", is_even, row_height(ui)).clicked() {
                     shell.workspace.keep_proportions(!is_even);
                 }
+            }));
+            let chosen = Some(usize::from(in_percent));
+            options.push(Item::choice("unit", "Unit of the size", &["mm", "%"], chosen, |shell, index| {
+                shell.viewport.scales_in_percent = index == 1;
             }));
             for command in [Command::MirrorX, Command::MirrorY, Command::MirrorZ] {
                 more.push(Item::button(command.id(), command.title(), command.icon(), "", move |shell| {
@@ -109,17 +131,18 @@ impl Shell {
     fn arrange_strip(&self, hint: Hint) -> Strip {
         let w = &self.workspace;
         let spread = w.spread();
-        let mut options = vec![Item::choice(
+        let spacing_by = Item::choice(
             "spacing by",
             "Distance between objects",
-            &["As needed", "Fixed distance"],
+            &["Auto", "Fixed"],
             Some(usize::from(spread.spacing.is_some())),
             |shell, index| shell.workspace.space_by_need(index == 0),
-        )];
+        );
+        let mut options = vec![spacing_by.named("Spacing")];
         if let Some(spacing) = spread.spacing {
+            let number = Number::new("spacing", "Distance", spacing, "mm").range(0.0, 200.0);
             options.push(
-                Number::new("spacing", "Distance", spacing, "mm")
-                    .range(0.0, 200.0)
+                number
                     .show(|shell, value, _| shell.workspace.respread(|spread| spread.spacing = Some(value))),
             );
         }
@@ -135,11 +158,11 @@ impl Shell {
                 |shell| shell.workspace.run(Command::FillPlate),
             ));
         }
-        options.push(again());
         let along = Item::switch("along", "Long sides front to back", spread.along_y, |shell, is_on| {
             shell.workspace.respread(|spread| spread.along_y = is_on);
         });
-        Strip { id: "arrange", hint, options, more: vec![along], actions: vec![Item::done()] }
+        let again = Item::finish("again", "Arrange", |shell| shell.workspace.spread_again());
+        Strip { id: "arrange", hint, options, more: vec![along], actions: vec![again] }
     }
 
     fn orient_strip(&self, hint: Hint) -> Strip {
@@ -154,8 +177,9 @@ impl Shell {
                 shell.workspace.respread(|spread| spread.prefer = prefer);
             },
         );
-        let options = vec![prefer, again()];
-        Strip { id: "orient", hint, options, more: Vec::new(), actions: vec![Item::done()] }
+        let again = Item::finish("again", "Orient", |shell| shell.workspace.spread_again());
+        let options = vec![prefer.named("Prefer")];
+        Strip { id: "orient", hint, options, more: Vec::new(), actions: vec![again] }
     }
 
     fn combine_strip(&self, hint: Hint) -> Strip {
@@ -169,19 +193,37 @@ impl Shell {
         let mut options = vec![Item::choice(
             "op",
             "What to do",
-            &["Join", "Subtract", "Overlap"],
+            &["Join", "Subtract", "Intersect"],
             chosen,
             move |shell, index| {
                 shell.workspace.set_fusion(Fusion { op: OPS[index], base });
             },
         )];
+        let set = move |shell: &mut Shell, base| shell.workspace.set_fusion(Fusion { op, base });
         if op == BooleanOp::Difference {
-            let set = move |shell: &mut Shell, base| shell.workspace.set_fusion(Fusion { op, base });
-            options.push(
-                Item::list("base", "Take the others from", names, Some(base), 150.0, set).named("From"),
-            );
+            options.push(match &names[..] {
+                [first, second] => {
+                    let (from, what) = if base == 0 { (first, second) } else { (second, first) };
+                    let text = format!("{what} from {from}");
+                    Item::new("base", move |shell, ui, _| {
+                        let ink = colors(ui).ink;
+                        let width = rslicer_ui::text_width(ui, &text, Type::Body).min(LONGEST_NAMES);
+                        ui.scope(|ui| {
+                            ui.set_max_width(width);
+                            truncated(ui, &text, Type::Body, ink);
+                        });
+                        if icon_button(ui, Icon::ArrowLeftRight, "The other way around").clicked() {
+                            set(shell, 1 - base);
+                        }
+                    })
+                }
+                _ => Item::list("base", "Take the others from", names, Some(base), 150.0, set)
+                    .named("The others from"),
+            });
         }
-        let apply = Item::finish("apply", "Apply", |shell| shell.workspace.fuse());
+        let verb = OPS.iter().zip(["Join", "Subtract", "Intersect"]).find(|(known, _)| **known == op);
+        let apply =
+            Item::finish("apply", verb.map_or("Apply", |(_, verb)| verb), |shell| shell.workspace.fuse());
         Strip { id: "combine", hint, options, more: Vec::new(), actions: vec![apply] }
     }
 
@@ -201,24 +243,32 @@ impl Shell {
                 .decimals(1)
                 .show(move |shell, percent, _| shell.thin(Thinning { percent, ..old }))
         } else {
-            Number::new("deviation", "May move by", old.deviation, "mm")
+            Number::new("deviation", "Tolerance", old.deviation, "mm")
                 .range(0.001, 10.0)
                 .step(0.01)
                 .decimals(3)
                 .show(move |shell, deviation, _| shell.thin(Thinning { deviation, ..old }))
         };
-        let mut options = vec![by, number];
+        let [before, now] = draft.triangles();
+        let counts = Item::new("count", move |_, ui, _| {
+            label(ui, &thousands(before), Type::Value);
+            let (at, _) = ui.allocate_exact_size(egui::Vec2::splat(size::ICON_SMALL), egui::Sense::hover());
+            Icon::ArrowRight.paint(ui.painter(), at.center(), size::ICON_SMALL, colors(ui).ink_2);
+            label(ui, &thousands(now), Type::ValueStrong);
+            label_color(ui, "triangles", Type::Body, colors(ui).ink_2);
+        });
+        let mut options = vec![counts, by, number];
         if draft.loses_paint() {
             options.push(Item::new("paint", |_, ui, _| {
                 label_color(ui, "Loses its paint", Type::Small, colors(ui).warning);
             }));
         }
         let back = Item::new("back", |shell, ui, _| {
-            if ui.add(Button::quiet("Leave as it was")).clicked() {
+            if ui.add(Button::quiet("Cancel")).clicked() {
                 shell.workspace.drop_draft();
             }
         });
-        Strip { id: "simplify", hint, options, more: Vec::new(), actions: vec![back, Item::done()] }
+        Strip { id: "simplify", hint, options, more: Vec::new(), actions: vec![back] }
     }
 
     fn thin(&mut self, thinning: Thinning) {
@@ -248,25 +298,33 @@ impl Shell {
             })
             .collect();
         let count = pairs.len();
-        let mut options = vec![Item::new("colors", move |shell, ui, place| {
-            if place == Where::More {
-                return shell.color_pairs(ui, &pairs);
-            }
-            let text = crate::state::workspace::counted(count, "color");
-            let button = ui.add(Button::new(&text).trailing(Icon::ChevronDown));
-            let popup = Popup::menu(&button).align(RectAlign::TOP).gap(space::L);
-            popup.close_behavior(PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
-                ui.set_width(300.0);
-                shell.color_pairs(ui, &pairs);
-            });
-        })];
+        let mut options = Vec::new();
         if matching.can_vary() {
-            let most =
-                Number::new("most", "At most", matching.most as f64, "").range(2.0, MOST_COLORS as f64);
+            let most = Number::new("most", "Colors", matching.most as f64, "").range(2.0, MOST_COLORS as f64);
             options.push(most.decimals(0).show(|shell, count, _| {
                 shell.workspace.match_count(count.round() as usize);
             }));
         }
+        let shown = pairs.clone();
+        options.push(Item::new("colors", move |shell, ui, _| {
+            /// More than these are a pattern.
+            const MOST: usize = 6;
+            let size = size::SWATCH * 0.75;
+            let width = shown.len().min(MOST) as f32 * (size + space::XS) + size::ICON_SMALL + space::XS;
+            let name = format!("{} and their filaments", crate::state::workspace::counted(count, "color"));
+            let (rect, button) = ui.allocate_exact_size(vec2(width, row_height(ui)), egui::Sense::click());
+            button.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
+            for (index, (_, to, _)) in shown.iter().take(MOST).enumerate() {
+                let at = rect.left_center() + vec2(size / 2.0 + index as f32 * (size + space::XS), 0.0);
+                paint_swatch(ui, egui::Rect::from_center_size(at, egui::Vec2::splat(size)), rgb(*to), "");
+            }
+            let at = rect.right_center() - vec2(size::ICON_SMALL / 2.0, 0.0);
+            Icon::ChevronRight.paint(ui.painter(), at, size::ICON_SMALL, colors(ui).ink_2);
+            rslicer_ui::theme::focus_ring(ui, &button, rect);
+            if button.on_hover_text("Choose a filament for each").clicked() {
+                shell.workspace.show(Surface::Page(InspectorPage::Tool));
+            }
+        }));
         options.push(Item::button(
             "add",
             "Add as filaments",
@@ -281,8 +339,8 @@ impl Shell {
             "Of the filaments you have in this project",
             |shell| shell.workspace.match_nearest(),
         ));
-        let done = Item::finish("done", "Done", |shell| shell.workspace.matching = None);
-        Strip { id: "matching", hint, options, more: Vec::new(), actions: vec![done] }
+        let more = vec![Item::new("pairs", move |shell, ui, _| shell.color_pairs(ui, &pairs)).wide()];
+        Strip { id: "matching", hint, options, more, actions: Vec::new() }
     }
 
     /// Each color of a model with its filament. Choosing one opens the list of filaments below it.
@@ -294,7 +352,7 @@ impl Shell {
         let items: Vec<_> = texts.iter().map(|text| SelectItem::new(text)).collect();
         let memory = Id::unique("color being matched");
         let open: Option<usize> = ui.data(|d| d.get_temp(memory));
-        egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
+        ui.scope(|ui| {
             for (index, (from, to, slot)) in pairs.iter().enumerate() {
                 let row = ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = space::S;
@@ -344,25 +402,27 @@ impl Shell {
             Item::choice("axis", "Direction of the cut", &AXES, Some(section.axis), move |shell, axis| {
                 shell.workspace.cut_away(Some(Section { axis, ..section }));
             });
+        let [low, high] = self.workspace.section_span(section.axis);
+        let place = low + (high - low) * f64::from(section.at);
+        let set = move |shell: &mut Shell, mm: f64| {
+            let at = ((mm - low) / (high - low).max(1e-3)) as f32;
+            shell.workspace.cut_away(Some(Section { at, ..section }));
+        };
         let at = Item::new("at", move |shell, ui, _| {
-            let mut at = f64::from(section.at);
-            if slider(ui, "Position of the section", &mut at, 0.0..=1.0, 160.0).changed() {
-                shell.workspace.cut_away(Some(Section { at: at as f32, ..section }));
+            let mut mm = place;
+            if slider(ui, "Position of the section", &mut mm, low..=high, 160.0).changed() {
+                set(shell, mm);
             }
         });
-        let flip = Item::new("flip", move |shell, ui, _| {
-            if icon_button(ui, Icon::FlipHorizontal, "Show the other side").clicked() {
-                shell.workspace.cut_away(Some(Section { flipped: !section.flipped, ..section }));
-            }
+        let number = Number::new("section at", "Position", place, "mm").range(low, high).decimals(1);
+        let number = number.show(move |shell, mm, _| set(shell, mm));
+        let flip = Item::button("flip", "Flip", Icon::FlipHorizontal, "Show the other side", move |shell| {
+            shell.workspace.cut_away(Some(Section { flipped: !section.flipped, ..section }));
         });
-        let close = Item::new("close", |shell, ui, _| {
-            if icon_button(ui, Icon::X, "Close section view").clicked() {
-                shell.workspace.cut_away(None);
-            }
-        });
-        let options = vec![at, axis, flip];
-        let strip =
-            Strip { id: "section", hint: Section::hint(), options, more: Vec::new(), actions: vec![close] };
+        let options = vec![axis, number, at, flip];
+        let done = Item::done(|shell| shell.workspace.cut_away(None));
+        let hint = Section::hint();
+        let strip = Strip { id: "section", hint, options, more: Vec::new(), actions: vec![done] };
         self.show_strip(ui, layout, &strip);
     }
 }
@@ -370,12 +430,6 @@ impl Shell {
 /// Only says what to do.
 pub(super) fn plain(id: &'static str, hint: Hint) -> Strip {
     Strip { id, hint, options: Vec::new(), more: Vec::new(), actions: Vec::new() }
-}
-
-fn again() -> Item {
-    Item::button("again", "Again", Icon::RotateCw, "Do it once more with what is there now", |shell| {
-        shell.workspace.spread_again();
-    })
 }
 
 /// Text that tells the state of something, in a strip.

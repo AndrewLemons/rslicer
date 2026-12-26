@@ -215,7 +215,7 @@ pub fn act(name: &str, harness: &mut App_) {
             secondary(harness, at);
         }
         "stage-tool-cut-more" | "stage-tool-supports-more" | "stage-tool-text-more" => {
-            press(harness, "More options");
+            press(harness, "All options");
         }
         "stage-gizmo-drag" => {
             let at = middle(harness);
@@ -243,7 +243,7 @@ pub fn act(name: &str, harness: &mut App_) {
         }
         "stage-views" => press(harness, "Views"),
         "stage-drop" | "stage-drop-model" => {
-            let file = egui::HoveredFile::default();
+            let file = egui::HoveredFile { path: Some("bracket.stl".into()), ..Default::default() };
             harness.input_mut().hovered_files.push(file);
         }
         "stage-box" => {
@@ -259,8 +259,12 @@ pub fn act(name: &str, harness: &mut App_) {
             harness.hover_at(at);
         }
         "stage-playing" => {
-            harness.state_mut().shell.workspace.show_layers([0, 30]);
-            harness.state_mut().shell.workspace.show_moves(300);
+            let w = &mut harness.state_mut().shell.workspace;
+            w.show_layers([0, 30]);
+            w.show_moves(300);
+            w.play_at(0.5);
+            w.toggle_playing();
+            harness.run_steps(2);
         }
         "stage-line" => {
             let w = &mut harness.state_mut().shell.workspace;

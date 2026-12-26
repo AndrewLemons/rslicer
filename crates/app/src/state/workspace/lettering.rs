@@ -42,13 +42,19 @@ impl Sketch {
     /// What of the drawing is not in the shape.
     fn left_out(&self) -> Option<String> {
         let words: Vec<_> = self.svg.ignored().iter().map(|what| in_words(*what).to_owned()).collect();
-        (!words.is_empty()).then(|| format!("The shape is without {}", listed(&words)))
+        match &words[..] {
+            [] => None,
+            [text] if text == TEXT => Some("Its text was skipped: convert it to paths first".into()),
+            words => Some(format!("Skipped in this file: {}.", listed(words))),
+        }
     }
 }
 
+const TEXT: &str = "text";
+
 fn in_words(what: Ignored) -> &'static str {
     match what {
-        Ignored::Text => "text (convert it to paths first)",
+        Ignored::Text => TEXT,
         Ignored::Image => "pictures",
         Ignored::Gradient => "gradients",
         Ignored::Pattern => "patterns",

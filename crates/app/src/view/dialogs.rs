@@ -3,12 +3,10 @@
 use egui::{Align, Frame, Id, Layout, Margin, ModalResponse, Rect, Response, ScrollArea, Ui, vec2};
 use rslicer_ui::theme::{Type, colors, radius, size, space};
 use rslicer_ui::{
-    Button, ButtonKind, NumberField, code_area, dialog, hairline, label, label_color, section_header,
-    truncated,
+    Button, ButtonKind, dialog, hairline, label, label_color, section_header, truncated,
 };
 
 use super::Shell;
-use crate::state::layers::LayerQuestion;
 use crate::state::questions::{Choice, Question, Reply, pause_left};
 use crate::state::workspace::{Details, RiskQuestion, ScriptAnswer, ScriptQuestion};
 
@@ -119,7 +117,8 @@ impl Shell {
             }
             Some(Question::Risks) => self.warn_of_risks(&ctx),
             Some(Question::Scripts) => self.ask_for_scripts(&ctx),
-            Some(Question::Layer) => self.layer_dialog(&ctx),
+            // Beside the rule, on the stage.
+            Some(Question::Layer) => {}
             Some(Question::Recovery) => self.offer_recovery(&ctx),
             None => {}
         }
@@ -261,51 +260,6 @@ impl Shell {
             Some(Answer::Later) => self.workspace.session.found.clear(),
             None if modal.should_close() => self.workspace.session.found.clear(),
             None => {}
-        }
-    }
-
-    /// G-code between two layers, or the layer to go to.
-    fn layer_dialog(&mut self, ctx: &egui::Context) {
-        const NUMBER: f32 = 280.0;
-        let Some(asked) = self.workspace.layer_question_mut() else { return };
-        let mut reply = None;
-        let width = if matches!(asked, LayerQuestion::Code { .. }) { WIDTH } else { NUMBER };
-        let (title, body, action) = (asked.title(), asked.about(), asked.action());
-        let modal = question(ctx, Id::unique("layer-question"), width, &title, &body, |ui| {
-            let field = match asked {
-                LayerQuestion::Code { text, .. } => {
-                    let width = ui.available_width();
-                    let scroll = ScrollArea::vertical().max_height(220.0);
-                    scroll
-                        .show(ui, |ui| code_area(ui, Id::unique("layer-code"), "G-code", text, width, 8))
-                        .inner
-                }
-                LayerQuestion::GoTo { layer, count } => {
-                    let field =
-                        NumberField::new("Layer", layer).range(1.0, *count as f64).step(1.0).decimals(0);
-                    let width = ui.available_width();
-                    let field = field.width(width).show(ui, Id::unique("layer-number"));
-                    if field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
-                        reply = Some(true);
-                    }
-                    field
-                }
-            };
-            focused_first(ui, &field);
-            answers(ui, |ui| {
-                if ui.add_enabled(asked.is_complete(), answer(action, ButtonKind::Primary)).clicked() {
-                    reply = Some(true);
-                }
-                if ui.add(answer("Cancel", ButtonKind::Secondary)).clicked() {
-                    reply = Some(false);
-                }
-            });
-        });
-        if modal.should_close() {
-            reply = reply.or(Some(false));
-        }
-        if let Some(is_yes) = reply {
-            self.workspace.answer_layer_question(is_yes);
         }
     }
 }

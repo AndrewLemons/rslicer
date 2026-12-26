@@ -156,14 +156,13 @@ impl Workspace {
         }
     }
 
-    /// Puts ears on all corners that are sharper than `angle` degrees and have none yet. Bumps smaller than `detail`, in mm,
-    /// do not count. Returns how many there are.
+    /// The corners that are sharper than `angle` degrees and have no ear yet. Bumps smaller than `detail`, in mm, do not count.
     // Orca: GLGizmoBrimEars.cpp::GLGizmoBrimEars::auto_generate
-    pub fn add_ears_at_corners(&mut self, angle: f64, detail: f64, radius: f64) -> usize {
-        let Some(work) = &self.ears else { return 0 };
+    pub fn free_corners(&self, angle: f64, detail: f64, radius: f64) -> Vec<DVec2> {
+        let Some(work) = &self.ears else { return Vec::new() };
         let min_turn = (180.0 - angle).to_radians();
         let taken: Vec<DVec2> = self.brim_ears().iter().filter_map(|ear| work.place(ear)).collect();
-        let mut new = Vec::new();
+        let mut free = Vec::new();
         for ring in work.outline.rings() {
             let mut ring = ring.to_polygon();
             if detail > 0.0 {
@@ -172,12 +171,18 @@ impl Workspace {
                     ring = simple;
                 }
             }
-            for at in ring.left_turns(min_turn).map(|i| ring[i].to_mm()) {
-                if taken.iter().all(|other| other.distance(at) > radius * 0.5) {
-                    new.push(BrimEar { position: work.position(at), radius });
-                }
-            }
+            let corners = ring.left_turns(min_turn).map(|i| ring[i].to_mm());
+            free.extend(corners.filter(|at| taken.iter().all(|other| other.distance(*at) > radius * 0.5)));
         }
+        free
+    }
+
+    /// Puts ears on all of [`Self::free_corners`]. Returns how many there are.
+    pub fn add_ears_at_corners(&mut self, angle: f64, detail: f64, radius: f64) -> usize {
+        let corners = self.free_corners(angle, detail, radius);
+        let Some(work) = &self.ears else { return 0 };
+        let new: Vec<_> =
+            corners.into_iter().map(|at| BrimEar { position: work.position(at), radius }).collect();
         let count = new.len();
         if count > 0 {
             self.edit_ears("Add brim ears", None, |ears| ears.extend(new));

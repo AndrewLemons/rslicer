@@ -67,7 +67,7 @@ impl Workspace {
             radius: (size / 12.0).clamp(1.0, 2.5),
             ..Default::default()
         };
-        let mut knife = self.knife.clone().unwrap_or(Knife {
+        let mut knife = self.knife.clone().or(self.last_knife.clone()).unwrap_or(Knife {
             object: object.id,
             copy: copy.id,
             center: DVec3::ZERO,
@@ -97,8 +97,13 @@ impl Workspace {
         let is_there = current.is_some_and(|id| self.document().instance(id).is_some());
         let is_selected = current.is_some_and(|id| self.selection.copies.contains(&id));
         if (!is_there || !is_selected && !self.selection.is_empty()) && !self.draw_knife() {
-            self.tool = Tool::Select;
+            self.put_knife_down();
         }
+    }
+
+    /// Waits for an object to cut. The settings are kept for that.
+    pub(super) fn put_knife_down(&mut self) {
+        self.last_knife = self.knife.take().or(self.last_knife.take());
     }
 
     /// Whether a point of the cut plane is inside the object.

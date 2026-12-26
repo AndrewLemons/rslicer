@@ -1,12 +1,14 @@
 //! The tools at the bottom of the plate, in the user's order.
 
-use egui::{Id, RectAlign, Response, Ui};
-use rslicer_ui::theme::{size, space};
+use egui::{CursorIcon, Id, Rect, RectAlign, Response, Sense, Stroke, StrokeKind, Ui};
+use rslicer_ui::theme::{colors, radius, size, space};
 use rslicer_ui::{DIVIDER, DockButton, Icon, MenuItem, Surface, divider, menu_divider};
 
 use super::{Layout, Region, Shell, menu_item, menus};
 use crate::state::command::Command;
-use crate::state::customizing::{DockItem, DockState};
+use crate::state::customizing::{Dock, DockItem, DockState};
+use crate::state::preferences::PreferencesPage;
+use crate::state::stage::{Sheet, Surface as Place};
 
 const SPACING: f32 = space::HAIR;
 /// See [`divider`].
@@ -45,22 +47,24 @@ impl Shell {
         let rest: Vec<_> = items[shown..].iter().copied().chain(self.workspace.prefs.dock.more()).collect();
         // Icons alone need less than what a capsule has room for.
         let surface = if is_compact { Surface::bar() } else { Surface::capsule() };
-        let surface = surface.margin(space::XS as i8);
+        let surface = surface.margin(egui::Margin::symmetric(space::XS as i8, space::HAIR as i8));
         slot.show(ui, Id::unique("dock"), surface, |ui| {
             ui.spacing_mut().item_spacing.x = SPACING;
+            let mut places = Vec::with_capacity(shown);
             for (index, item) in items[..shown].iter().enumerate() {
                 if index > 0 && items[index - 1].is_apart(*item) {
                     divider(ui, size::TARGET);
                 }
-                self.dock_item(ui, *item, is_compact);
+                places.push(self.dock_item(ui, *item, is_compact));
             }
+            self.sort_dock(ui, &items[..shown], &places);
             if !rest.is_empty() {
                 self.more_tools(ui, &rest, is_compact);
             }
         });
     }
 
-    fn dock_item(&mut self, ui: &mut Ui, item: DockItem, is_compact: bool) {
+    fn dock_item(&mut self, ui: &mut Ui, item: DockItem, is_compact: bool) -> Rect {
         let DockState { is_on, can } = self.workspace.dock_state(item);
         let keys = match item {
             DockItem::Tool(command) => self.workspace.shortcuts.keys(command).to_owned(),
@@ -70,6 +74,12 @@ impl Shell {
         let button = DockButton::new(item.icon(), item.label()).chosen(is_on).menu(has_menu);
         let button = button.compact(is_compact).shortcut(&keys);
         let response = ui.add_enabled_ui(can, |ui| button.show(ui)).inner;
+        let rect = response.rect;
+        self.dock_item_menu(ui, item, rect);
+        if self.viewport.moved_tool.is_some() {
+            // The click that ends it is not one on the tool.
+            return rect;
+        }
         if can && self.regions[Region::Dock as usize].is_none() {
             self.begins(Region::Dock, response.id);
         }
@@ -80,6 +90,61 @@ impl Shell {
                 }
             }
             menu => above(&response, RectAlign::TOP, |ui| self.dock_menu(ui, menu)),
+        }
+        rect
+    }
+
+    /// What can be done with the place of a tool, after a click with the other button. Also for one that cannot be used now.
+    fn dock_item_menu(&mut self, ui: &Ui, item: DockItem, rect: Rect) {
+        let place = ui.interact(rect, Id::unique(("place in the dock", item)), Sense::HOVER);
+        rslicer_ui::context_menu(&place).show(|ui| {
+            if MenuItem::new("Remove from dock").icon(Icon::X).show(ui).clicked() {
+                self.workspace.prefs.dock.toggle(item);
+                ui.close();
+            }
+            menu_divider(ui);
+            if MenuItem::new("Customize…").icon(Icon::SlidersHorizontal).show(ui).clicked() {
+                self.workspace.preferences.page = PreferencesPage::Dock;
+                self.workspace.show(Place::Sheet(Sheet::Preferences));
+                ui.close();
+            }
+        });
+    }
+
+    /// Tools are put into another order by dragging them, with the command key or after a long press: clicks stay clicks.
+    fn sort_dock(&mut self, ui: &Ui, items: &[DockItem], places: &[Rect]) {
+        const LONG: f64 = 0.45;
+        const STILL: f32 = 5.0;
+        let (is_down, from, now, since, is_command) = ui.input(|i| {
+            let p = &i.pointer;
+            (p.primary_down(), p.press_origin(), p.latest_pos(), p.press_start_time(), i.modifiers.command)
+        });
+        let (Some(from), Some(now), true) = (from, now, is_down) else {
+            self.viewport.moved_tool = None;
+            return;
+        };
+        let Some(item) = self.viewport.moved_tool else {
+            let taken = places.iter().position(|place| place.contains(from));
+            let Some(taken) = taken.filter(|_| !egui::Popup::is_any_open(ui.ctx())) else { return };
+            let held = since.map_or(0.0, |since| ui.input(|i| i.time) - since);
+            let has_moved = from.distance(now) > STILL;
+            if is_command && has_moved || held >= LONG && !has_moved {
+                self.viewport.moved_tool = Some(items[taken]);
+                ui.ctx().request_repaint();
+            } else if !has_moved {
+                ui.ctx().request_repaint_after_secs((LONG - held).max(0.0) as f32);
+            }
+            return;
+        };
+        let Some(at) = items.iter().position(|one| *one == item) else { return };
+        ui.ctx().set_cursor_icon(CursorIcon::Grabbing);
+        let line = Stroke::new(1.5, colors(ui).accent);
+        ui.painter().rect_stroke(places[at], radius::CONTROL, line, StrokeKind::Inside);
+        let middles: Vec<f32> = places.iter().map(|place| place.center().x).collect();
+        let to = Dock::place_at(&middles, at, now.x);
+        if to != at {
+            self.workspace.prefs.dock.put(item, to);
+            ui.ctx().request_repaint();
         }
     }
 

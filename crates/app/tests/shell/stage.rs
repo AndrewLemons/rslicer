@@ -183,14 +183,14 @@ fn strips_fit_the_smallest_window() {
         settle(&mut harness);
         harness.run_steps(10);
         let settings = harness.get_by_label("Essentials").rect().left();
-        for name in ["More options", "Done", "Reset"] {
+        for name in ["All options", "Done", "Reset"] {
             for node in harness.query_all_by_label(name) {
                 let rect = node.rect();
                 assert!(rect.right() < settings && rect.left() > 0.0, "{tool:?}: {name} at {rect}");
             }
         }
         let has_end =
-            ["More options", "Done", "Reset"].iter().any(|name| harness.query_by_label(name).is_some());
+            ["All options", "Done", "Reset"].iter().any(|name| harness.query_by_label(name).is_some());
         assert!(has_end || tool == Measure, "{tool:?} has no strip");
         workspace(&mut harness).put_tool_away();
     }

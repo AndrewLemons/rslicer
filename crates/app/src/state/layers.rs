@@ -73,6 +73,9 @@ pub struct LineFacts {
     pub title: &'static str,
     /// Names and values.
     pub rows: Vec<(&'static str, String)>,
+    /// From where to where it goes on the plate, and how wide it is, in mm.
+    pub ends: [Vec3; 2],
+    pub width: f32,
 }
 
 /// Something that happens before a layer.
@@ -135,7 +138,7 @@ impl LayerQuestion {
 
     pub fn about(&self) -> String {
         match self {
-            Self::Code { z, .. } => format!("Inserted as it is, at {z:.2} mm."),
+            Self::Code { z, .. } => format!("Goes into the print at {z:.2} mm, exactly as you write it."),
             Self::GoTo { .. } => String::new(),
         }
     }
@@ -161,8 +164,8 @@ fn look(kind: CustomGcodeKind) -> (Icon, &'static str) {
         CustomGcodeKind::Pause => (Icon::Pause, "Pause"),
         CustomGcodeKind::ToolChange => (Icon::Spool, "Change filament"),
         CustomGcodeKind::ColorChange => (Icon::Droplet, "Change color"),
-        CustomGcodeKind::Template => (Icon::Type, "Template G-code of the printer"),
-        _ => (Icon::Type, "Custom G-code"),
+        CustomGcodeKind::Template => (Icon::Code, "Template G-code of the printer"),
+        _ => (Icon::Code, "Custom G-code"),
     }
 }
 
@@ -389,7 +392,8 @@ impl Workspace {
                         ("Layer", format!("{} · {z:.2} mm", layer + 1)),
                         ("Layer time", duration(seconds)),
                     ];
-                    return Some(LineFacts { title: step.feature.label(), rows });
+                    let ends = [from.unwrap_or(to), to];
+                    return Some(LineFacts { title: step.feature.label(), rows, ends, width: step.width });
                 }
                 from = Some(to);
             }
@@ -473,13 +477,13 @@ impl Workspace {
         }
         if can && !self.config().get_or_default(keys::GCODE_CUSTOM).trim().is_empty() {
             let text = "Insert the printer’s template".into();
-            changes.push(item(LayerAction::Template, Icon::Type, text, true));
+            changes.push(item(LayerAction::Template, Icon::Code, text, true));
         }
         let here = self.event_at(z.into());
         let code = here.filter(|event| event.kind == CustomGcodeKind::Custom).map(|event| &event.extra);
         let text = if code.is_some() { "Edit G-code…" } else { "Insert G-code…" };
         let is_short = code.is_none_or(|code| code.len() <= LONGEST_TEXT);
-        changes.push(item(LayerAction::EditCode, Icon::Type, text.into(), can && is_short));
+        changes.push(item(LayerAction::EditCode, Icon::Code, text.into(), can && is_short));
         if let Some(here) = here {
             let text = format!("Remove “{}”", look(here.kind).1);
             changes.push(item(LayerAction::Remove, Icon::Trash2, text, true));

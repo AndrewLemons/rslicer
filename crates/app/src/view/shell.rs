@@ -1,10 +1,11 @@
 //! The frame of the window: the scene under everything, and the [`Layout`] that says where each region goes.
 
-use egui::{Align2, Id, InnerResponse, Pos2, Rangef, Rect, Response, Sense, Ui, UiBuilder, Vec2, pos2, vec2};
+use egui::{Align2, Id, InnerResponse, Pos2, Rect, Response, Sense, Ui, UiBuilder, Vec2, pos2, vec2};
 use rslicer_ui::theme::{motion, size, space};
 use rslicer_ui::{Backdrop, EdgeHandle, Surface};
 
 use super::{Region, Shell};
+use crate::state::command::Command;
 use crate::state::stage::{Place, Side};
 
 const GAP: f32 = space::GAP;
@@ -13,13 +14,23 @@ const ALL_PLACES: f32 = 492.0;
 const SHORT_SEARCH: f32 = 460.0;
 /// What the panels leave to the scene in any case.
 const STAGE: f32 = 240.0;
-/// Room for the dock or the scrubber, which is the same in Prepare and Preview so that the camera is.
-const FOOT: f32 = size::DOCK_TOOL.y + 2.0 * space::XS;
-/// The view controls: four buttons in a row, or on top of each other.
-const CONTROLS: Vec2 = vec2(4.0 * size::PRIMARY + 2.0 * space::S, size::CAPSULE);
+/// Room for the dock or the scrubber.
+const FOOT: f32 = size::CAPSULE;
+/// The view controls on top of each other: how wide and how high.
+const CONTROLS: Vec2 = vec2(size::CAPSULE, 3.0 * size::PRIMARY + size::CAPSULE);
+/// The axes, and half of the disc they are on.
+const DISC: f32 = 41.0;
+/// What the G-code leaves for the scene beside it.
+const FOOT_LEAST: f32 = 400.0;
+/// With this much room between them, they leave as much free at the other side.
+const FOOT_EVEN: f32 = 520.0;
+/// With less room than this, the view controls stand above the scrubber or the dock and not beside them.
+const FOOT_NARROW: f32 = 240.0;
 const NAVIGATOR: f32 = 28.0;
 const LAYER_RULE: f32 = 64.0;
-const SCRUBBER: Vec2 = vec2(560.0, 52.0);
+const SCRUBBER: f32 = 680.0;
+/// How wide the column with G-code can be.
+pub(super) const CODE: std::ops::RangeInclusive<f32> = 300.0..=560.0;
 const SHEET: Vec2 = vec2(880.0, 640.0);
 
 /// A panel at the side.
@@ -135,16 +146,21 @@ pub(super) struct Layout {
     pub stage: Rect,
     /// Names give way to icons in the dock.
     pub is_dock_compact: bool,
-    /// The view controls stand on top of each other.
+    /// The view controls stand on top of each other, by their icons only.
     pub has_upright_controls: bool,
     pub layer_rule: Rect,
     pub scrubber: Rect,
+    /// How wide the column with G-code beside it is, if it is there.
+    pub code: Option<f32>,
     foot: Slot,
-    lift: f32,
     /// Middle and width of what is directly above the dock.
+    /// How wide the view controls are in a row, with names.
+    pub controls: f32,
     above: [f32; 2],
-    /// What a wide strip can use beside the axes.
-    beside_axes: Rangef,
+    /// How wide the view controls are.
+    controls: f32,
+    /// Where they end at the bottom.
+    controls_foot: f32,
 }
 
 /// A place for something that is as large as what is in it.
@@ -168,6 +184,8 @@ impl Layout {
         let between = top.with_min_x(top.left() + project + GAP).with_max_x(top.right() - next - GAP);
         let room = between.width().max(0.0);
         let width = room.min(match words {
+    /// The commands of a layer, beside the rule.
+    pub code: Option<Rect>,
             Words::All => ALL_PLACES,
             _ => parts.needs.of(words),
         });
@@ -193,21 +211,39 @@ impl Layout {
         if chrome.is_open {
             free.max.y -= FOOT + GAP;
         }
-
-        let beside = CONTROLS.x + GAP;
-        let has_upright_controls = parts.dock[1] + beside > stage.width();
-        let beside = if has_upright_controls { CONTROLS.y + GAP } else { beside };
-        let is_dock_compact = parts.dock[0] + beside > stage.width();
         let rule = if parts.has_rule { LAYER_RULE + GAP } else { 0.0 };
-        // In the middle, or further to the right if the view controls are in the way.
-        let across = |width: f32, end: f32| {
-            let (first, last) = (stage.left() + beside + width / 2.0, stage.right() - end - width / 2.0);
-            stage.center().x.min(last).max(first)
-        };
-        let dock = parts.dock[usize::from(is_dock_compact)].min(stage.width() - beside);
-        let scrubber = SCRUBBER.x.min(stage.width() - beside - rule).max(0.0);
-        let lift = if is_dock_compact { size::CAPSULE } else { FOOT };
-        let center = if parts.has_rule { across(scrubber, rule) } else { across(dock, 0.0) };
+        free.max.x -= rule;
+        // The G-code takes its own room, or lies over the plate where there is too little.
+        let beside_rule = stage.with_max_x(stage.right() - rule);
+        let has_column = parts.code.is_some_and(|width| beside_rule.width() - width - GAP >= FOOT_LEAST);
+        let column = parts.code.filter(|_| has_column).map_or(0.0, |width| width + GAP);
+        free.max.x -= column;
+        let code = parts.code.map(|width| {
+            let most = beside_rule.width() - if has_column { 0.0 } else { 2.0 * DISC + GAP };
+            let foot = if has_column { 0.0 } else { 2.0 * (FOOT + GAP) };
+            beside_rule
+                .with_min_x(beside_rule.right() - width.min(most))
+                .with_max_y(beside_rule.bottom() - foot)
+        });
+
+        // The dock or the scrubber, the strips above it and the plate share the middle of what is free. The view controls take
+        // the same from both sides of it, or in a narrow window from their side only.
+        let mut room = beside_rule.with_max_x(beside_rule.right() - column);
+        let has_upright_controls = parts.dock[0] + 2.0 * (parts.controls + GAP) > room.width();
+        let controls = if has_upright_controls { 2.0 * DISC } else { parts.controls } + GAP;
+        let is_even = room.width() - 2.0 * controls >= FOOT_EVEN;
+        let has_low_controls = room.width() - controls >= FOOT_NARROW;
+        if has_low_controls && !is_even {
+            room.min.x += controls;
+            if chrome.is_open {
+                free.min.x += controls;
+            }
+        }
+        let most = (room.width() - if is_even { 2.0 * controls } else { 0.0 }).max(0.0);
+        let is_dock_compact = parts.dock[0] > most;
+        let dock = parts.dock[usize::from(is_dock_compact)].min(most);
+        let scrubber = SCRUBBER.min(most);
+        let center = room.center().x;
         let down = vec2(0.0, (1.0 - chrome.share) * (FOOT + 3.0 * GAP));
         let foot = Slot {
             pivot: Align2::CENTER_BOTTOM,
@@ -215,16 +251,14 @@ impl Layout {
             most: vec2(dock, FOOT),
             backdrop: None,
         };
-        // As wide as fits on both sides of the middle, or beside the view controls.
-        let above = if has_upright_controls {
-            let (first, last) = (stage.left() + beside, stage.right() - rule);
-            [(first + last) / 2.0, last - first]
+        // Beside the controls if those are above the dock.
+        let above = if has_low_controls {
+            [center, most]
         } else {
-            [center, 2.0 * (center - stage.left()).min(stage.right() - rule - center)]
+            [center + controls / 2.0, room.width() - controls]
         };
-        let from = if has_upright_controls { beside } else { 3.0 * NAVIGATOR + GAP };
-        let beside_axes = Rangef::new(stage.left() + from, stage.right() - rule);
-        let corner = pos2(center - scrubber / 2.0, stage.bottom() - SCRUBBER.y);
+        let controls_foot = foot.at.y - if has_low_controls { 0.0 } else { FOOT + GAP };
+        let corner = pos2(center - scrubber / 2.0, stage.bottom() - FOOT);
         Self {
             window,
             backdrop: None,
@@ -239,11 +273,12 @@ impl Layout {
             is_dock_compact,
             has_upright_controls,
             layer_rule: stage.with_min_x(stage.right() - LAYER_RULE),
-            scrubber: Rect::from_min_size(corner, vec2(scrubber, SCRUBBER.y)).translate(down),
+            code,
+            scrubber: Rect::from_min_size(corner, vec2(scrubber, FOOT)).translate(down),
             foot,
             above,
-            beside_axes,
-            lift: if parts.has_rule { SCRUBBER.y } else { lift },
+            controls: parts.controls,
+            controls_foot,
         }
     }
 
@@ -259,34 +294,25 @@ impl Layout {
     /// Directly above the dock or the scrubber: the options of the tool in use, and what else needs a hand on it for now.
     pub fn strip(&self) -> Slot {
         let [center, width] = self.above;
-        let at = pos2(center, self.foot.at.y - self.lift - GAP);
+        let at = pos2(center, self.foot.at.y - FOOT - GAP);
         self.slot(Align2::CENTER_BOTTOM, at, vec2(width.max(0.0), self.stage.height() / 2.0))
     }
 
-    /// The same for a strip that was `width` wide: it moves out of the middle rather than over the axes.
-    pub fn tool_strip(&self, width: f32) -> Slot {
-        let Rangef { min, max } = self.beside_axes;
-        let slot = self.strip();
-        let first = min + width / 2.0;
-        let x = slot.at.x.min(max - width / 2.0).max(first);
-        Slot { at: pos2(x, slot.at.y), most: vec2((max - min).max(0.0), slot.most.y), ..slot }
-    }
-
-    fn controls_height(&self) -> f32 {
-        if self.has_upright_controls { CONTROLS.x } else { CONTROLS.y }
-    }
-
-    /// Buttons for looking at the plate.
+    /// Buttons for looking at the plate, on one axis with the navigator above them.
     pub fn view_controls(&self) -> Slot {
-        let at = pos2(self.stage.left(), self.foot.at.y);
-        self.slot(Align2::LEFT_BOTTOM, at, vec2(CONTROLS.x, CONTROLS.x))
+        if self.has_upright_controls {
+            let at = pos2(self.stage.left() + DISC, self.controls_foot);
+            return self.slot(Align2::CENTER_BOTTOM, at, CONTROLS);
+        }
+        let at = pos2(self.stage.left(), self.controls_foot);
+        self.slot(Align2::LEFT_BOTTOM, at, vec2(self.controls, FOOT))
     }
 
     /// Center and radius of the axes, above the view controls. There are none in very low windows.
     pub fn navigator(&self) -> Option<(Pos2, f32)> {
-        let half = 1.5 * NAVIGATOR;
-        let at = vec2(half, -self.controls_height() - half);
-        (self.stage.height() > 360.0).then(|| (pos2(self.stage.left(), self.foot.at.y) + at, NAVIGATOR))
+        let below = if self.has_upright_controls { CONTROLS.y } else { FOOT };
+        let at = pos2(self.stage.left() + DISC, self.controls_foot - below - GAP - DISC);
+        (self.stage.height() > 360.0).then_some((at, NAVIGATOR))
     }
 
     /// Under the Places capsule: a job, or what is to be known about the plate as a whole.
@@ -420,8 +446,11 @@ impl Shell {
             range: side.widths(),
         };
         if handle.show(ui, Rect::from_x_y_ranges(at, panel.y_range()), &mut width).changed() {
+            code: (place == Place::Preview && w.is_on(Command::GcodeText) && w.shows_toolpaths())
+                .then_some(self.viewport.code_width()),
             self.workspace.resize_panel(side, width);
         }
+            controls: Self::controls_width(ui),
     }
 
     /// Says how to get out of the focus mode, as long as that is new.
@@ -467,7 +496,8 @@ mod tests {
                 state: 330.0,
                 saved: 50.0,
             },
-            dock: [600.0, 470.0],
+            dock: [600.0, 360.0],
+            controls: 260.0,
         }
     }
 
@@ -480,8 +510,8 @@ mod tests {
         for (width, height) in
             [(1440.0, 900.0), (2560.0, 1440.0), (1180.0, 700.0), (900.0, 600.0), (680.0, 442.0)]
         {
-            for has_rule in [false, true] {
-                let mut parts = Parts { has_rule, ..parts(width, height) };
+            for (has_rule, code) in [(false, None), (true, None), (true, Some(360.0))] {
+                let mut parts = Parts { has_rule, code, ..parts(width, height) };
                 if width < 1180.0 {
                     parts = folded(parts);
                 }
@@ -490,10 +520,17 @@ mod tests {
                 let mut all = vec![layout.project, layout.places, layout.next, foot];
                 all.extend(layout.left.into_iter().chain(layout.inspector));
                 all.extend(has_rule.then_some(layout.layer_rule));
-                all.push(layout.view_controls().at_height(layout.controls_height()));
+                // Without room for a column of its own the code lies over the plate.
+                all.extend(layout.code.filter(|code| code.bottom() == layout.stage.bottom()));
+                all.push(layout.view_controls().rect());
+                all.push(layout.strip().rect().with_min_y(layout.strip().at.y - FOOT));
+                all.extend(
+                    layout.navigator().map(|(at, _)| Rect::from_center_size(at, Vec2::splat(2.0 * DISC))),
+                );
                 for (i, one) in all.iter().enumerate() {
                     assert!(layout.window.contains_rect(*one), "{width} x {height}: {one:?} sticks out");
                     for other in &all[i + 1..] {
+            code: None,
                         let common = one.intersect(*other);
                         assert!(
                             common.width() <= 0.1 || common.height() <= 0.1,
@@ -510,11 +547,6 @@ mod tests {
         fn rect(&self) -> Rect {
             self.pivot.anchor_size(self.at, self.most)
         }
-
-        fn at_height(&self, height: f32) -> Rect {
-            let width = CONTROLS.x + CONTROLS.y - height;
-            self.pivot.anchor_size(self.at, vec2(width, height))
-        }
     }
 
     #[test]
@@ -529,10 +561,19 @@ mod tests {
     }
 
     #[test]
-    fn prepare_and_preview_leave_the_same_room_for_the_plate() {
-        let prepare = parts(1440.0, 900.0);
-        let preview = Parts { has_rule: true, ..prepare };
-        assert_eq!(Layout::new(&prepare).free, Layout::new(&preview).free);
+    fn the_plate_and_what_is_below_it_share_one_axis() {
+        for (width, has_rule) in [(1440.0, false), (1440.0, true), (2560.0, false), (900.0, true)] {
+            let parts = Parts { has_rule, ..parts(width, 900.0) };
+            let layout = Layout::new(&if width < 1180.0 { folded(parts) } else { parts });
+            let foot = if has_rule { layout.scrubber } else { layout.dock().rect() };
+            assert!((layout.free.center().x - foot.center().x).abs() < 0.1, "{width}: {layout:?}");
+            assert!((layout.strip().at.x - foot.center().x).abs() < 0.1, "{width}: {layout:?}");
+            assert_eq!(layout.has_upright_controls, width < 2000.0);
+            assert!(
+                !has_rule || layout.free.right() <= layout.layer_rule.left(),
+                "the plate is beside the rule"
+            );
+        }
     }
 
     #[test]

@@ -1,20 +1,20 @@
 //! Writing on models, and putting drawings on them.
 
-use egui::{Id, Key, PointerButton, Popup, PopupCloseBehavior, Pos2, RectAlign, Ui};
+use egui::{Id, Key, PointerButton, Pos2, Ui};
 use glam::{DAffine3, DVec3};
 use rslicer_emboss::{Horizontal, Preset, TextSource};
 use rslicer_model::PartKind;
 use rslicer_ui::theme::{Type, colors, size, space};
-use rslicer_ui::{
-    Button, Icon, Pick, PickList, SelectItem, icon_button, label_color, text_area, text_field, truncated,
-};
+use rslicer_ui::{Button, Icon, Select, SelectItem, icon_button, text_area, text_field, truncated};
 
 use super::strip::{Item, Number, Strip, Where};
 use super::tools::plain;
-use crate::state::command::Command;
 use crate::state::hints::Hint;
+use crate::state::stage::{InspectorPage, Surface};
 use crate::state::workspace::{Motif, Recipe, Tool};
 use crate::view::Shell;
+
+const HINT: &str = "Type here";
 
 /// What the tool keeps between frames.
 #[derive(Default)]
@@ -103,8 +103,13 @@ impl Shell {
                 let size = Number::new("letter size", "Size", source.style.size, "mm").range(1.0, 1000.0);
                 options
                     .push(size.show(|shell, size, _| shell.with_source(|source| source.style.size = size)));
-                more.push(Item::new("styles", |shell, ui, _| _ = ui.vertical(|ui| shell.text_styles(ui))));
+                more.push(lines(source.text.clone()));
+                more.push(Item::heading("Font"));
                 more.extend(typography(source, work.units()));
+                more.push(
+                    Item::new("styles", |shell, ui, _| _ = ui.vertical(|ui| shell.text_styles(ui))).wide(),
+                );
+                more.push(Item::heading("Placement"));
             }
             Motif::Drawing(_) => {
                 if let Some(size) = work.size(self.workspace.document()).filter(|size| size.x > 0.0) {
@@ -126,14 +131,14 @@ impl Shell {
             options.push(Item::choice(
                 "kind",
                 "What it does to the model",
-                &["Raise", "Cut in", "Mark"],
+                &["Raise", "Cut in", "Modifier"],
                 chosen,
                 |shell, index| shell.with_recipe(|recipe| recipe.kind = KINDS[index]),
             ));
         }
         let angle = Number::new("letter angle", "Angle", self.workspace.lettering_angle(), "°");
         let angle = angle.range(-180.0, 180.0).decimals(1);
-        more.insert(0, angle.show(|shell, angle, _| shell.workspace.turn_lettering(angle)));
+        more.push(angle.show(|shell, angle, _| shell.workspace.turn_lettering(angle)));
         if on_model {
             more.push(Item::switch("follow", "Follow the surface", recipe.how.on_surface, |shell, is_on| {
                 shell.with_recipe(|recipe| recipe.how.on_surface = is_on);
@@ -149,12 +154,12 @@ impl Shell {
                 ));
             }
             if !recipe.how.on_surface {
-                let lift = Number::new("lift", "Lift", recipe.how.distance, "mm").range(-100.0, 100.0);
+                let lift = Number::new("lift", "Height above surface", recipe.how.distance, "mm")
+                    .range(-100.0, 100.0);
                 more.push(lift.show(|shell, lift, _| shell.with_recipe(|recipe| recipe.how.distance = lift)));
             }
         }
-        let done = Item::finish("done", "Done", |shell| shell.workspace.run(Command::Deselect));
-        Strip { id: "lettering", hint, options, more, actions: vec![done] }
+        Strip { id: "lettering", hint, options, more, actions: Vec::new() }
     }
 
     fn with_recipe(&mut self, change: impl FnOnce(&mut Recipe)) {
@@ -172,7 +177,6 @@ impl Shell {
     /// Looks that the user saved under a name.
     fn text_styles(&mut self, ui: &mut Ui) {
         ui.spacing_mut().item_spacing.y = space::XS;
-        label_color(ui, "Style", Type::Small, colors(ui).ink_2);
         let styles: Vec<Preset> = self.workspace.prefs.text_styles.clone();
         let now = self.workspace.lettering.as_ref().and_then(|work| match &work.recipe.motif {
             Motif::Text(source) => Some(source.preset.clone()),
@@ -204,8 +208,8 @@ impl Shell {
         }
         if !styles.is_empty() {
             let items: Vec<_> = styles.iter().map(|style| SelectItem::new(&style.name)).collect();
-            let list = PickList::new(Id::unique("lettering-style"), "Style").height(120.0);
-            if let Some(Pick::Item(index)) = list.show(ui, &items, chosen) {
+            let list = Select::new("Style", Id::unique("lettering-style")).placeholder("Choose a style");
+            if let Some(index) = list.width(ui.available_width()).show(ui, &items, chosen).1 {
                 self.workspace.take_text_style(&styles[index]);
             }
         }
@@ -222,64 +226,64 @@ impl Shell {
     }
 }
 
-/// Something is missing from the shape.
+/// Something is missing from the shape. All of it is on the page, and on hover.
 fn warning(text: String) -> Item {
-    Item::new("trouble", move |_, ui, _| {
+    const MOST: f32 = 300.0;
+    Item::new("trouble", move |_, ui, place| {
         let c = colors(ui);
         let (rect, _) = ui.allocate_exact_size(egui::Vec2::splat(size::ICON), egui::Sense::hover());
         Icon::TriangleAlert.paint(ui.painter(), rect.center(), size::ICON, c.warning);
+        if place == Where::Page {
+            let text = egui::RichText::new(&text).font(Type::Small.font()).color(c.warning);
+            ui.add(egui::Label::new(text).wrap());
+            return;
+        }
         ui.scope(|ui| {
-            ui.set_max_width(260.0);
-            truncated(ui, &text, Type::Body, c.warning).on_hover_text(&text);
+            ui.set_max_width(MOST);
+            truncated(ui, &text, Type::Small, c.warning).on_hover_text(&text);
         });
     })
 }
 
-/// What to write. Several lines are written in a popover, as there is only room for one.
+/// What to write, in one line. More of them are written on the page, as there is no room for them here.
 fn words(text: String, is_new: bool) -> Item {
-    const HINT: &str = "Type here";
-    Item::new("words", move |shell, ui, place| {
+    Item::new("words", move |shell, ui, _| {
+        if text.contains('\n') {
+            let first = text.lines().next().unwrap_or_default();
+            if ui.add(Button::new(&format!("{first} …")).trailing(Icon::ChevronRight)).clicked() {
+                shell.workspace.show(Surface::Page(InspectorPage::Tool));
+            }
+            return;
+        }
         let mut now = text.clone();
         let id = Id::unique("lettering-text");
-        let mut changed = false;
-        if place == Where::Strip && !text.contains('\n') {
-            let field = text_field(ui, id, "Text to write", &mut now, HINT, 150.0);
-            if is_first(ui, is_new) {
-                field.request_focus();
-            }
-            changed = field.changed();
-            if field.lost_focus() {
-                shell.workspace.seal();
-            }
+        let field = text_field(ui, id, "Text to write", &mut now, HINT, 200.0);
+        if is_first(ui, is_new) {
+            field.request_focus();
         }
-        let mut lines = |shell: &mut Shell, ui: &mut Ui| {
-            let id = id.with("lines");
-            let field = text_area(ui, id, "Lines to write", &mut now, HINT, ui.available_width(), 4);
-            changed |= field.changed();
-            if field.lost_focus() {
-                shell.workspace.seal();
-            }
-        };
-        if place == Where::Strip {
-            let button = if text.contains('\n') {
-                let first = text.lines().next().unwrap_or_default();
-                ui.add(Button::new(&format!("{first} …")).trailing(Icon::ChevronDown))
-            } else {
-                icon_button(ui, Icon::Pencil, "Write several lines")
-            };
-            // The button changes with the first new line. The popover stays.
-            let popup = Popup::menu(&button).id(id.with("popover")).align(RectAlign::TOP).gap(space::L);
-            popup.close_behavior(PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
-                ui.set_width(260.0);
-                lines(shell, ui);
-            });
-        } else {
-            lines(shell, ui);
-        }
-        if changed {
+        if field.changed() {
             shell.with_source(|source| source.text = now);
         }
+        if field.lost_focus() {
+            shell.workspace.seal();
+        }
     })
+}
+
+/// The same with room for several lines.
+fn lines(text: String) -> Item {
+    Item::new("lines", move |shell, ui, _| {
+        let mut now = text.clone();
+        let id = Id::unique("lettering-lines");
+        let field = text_area(ui, id, "Lines to write", &mut now, HINT, ui.available_width(), 3);
+        if field.changed() {
+            shell.with_source(|source| source.text = now);
+        }
+        if field.lost_focus() {
+            shell.workspace.seal();
+        }
+    })
+    .wide()
 }
 
 /// What fonts leave to choose. They have their own units; what is meant is a share of the size.
@@ -302,7 +306,7 @@ fn typography(source: &TextSource, units: f64) -> Vec<Item> {
         percent("line gap", "Line spacing", style.line_gap).show(move |shell, percent, _| {
             shell.with_source(|source| source.style.line_gap = to_units(percent));
         }),
-        Number::new("thicken", "Thicken", style.boldness / units, "mm").range(-5.0, 5.0).step(0.1).show(
+        Number::new("thicken", "Bold", style.boldness / units, "mm").range(-5.0, 5.0).step(0.1).show(
             move |shell, thicker, _| shell.with_source(|source| source.style.boldness = thicker * units),
         ),
         slant.decimals(1).show(|shell, slant, _| {

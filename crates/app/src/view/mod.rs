@@ -24,7 +24,7 @@ use egui::{Id, Key, Modifiers, Rect, Stroke, Ui, vec2};
 use egui_wgpu::RenderState;
 use rslicer_presets::sources::NewLibrary;
 use rslicer_presets::{Kind, LibraryId, Offers, PresetKey};
-use rslicer_ui::theme::{self, Colors, colors, radius, size, space};
+use rslicer_ui::theme::{self, Colors, radius, size, space};
 use rslicer_ui::{Icon, MenuItem, Surface, Toast, ToastKind, Toasts, Type, icon_button, shortcut_text};
 
 use self::shell::{Layout, Slot};
@@ -248,6 +248,23 @@ impl Shell {
                 NoteKind::Error => ToastKind::Error,
             };
             let action = action.map(|action| (action.label().to_owned(), (moment, action)));
+    /// What files over the window are for, where the plate does not say it.
+    fn drop_note(&self, ctx: &egui::Context, layout: &Layout) {
+        let is_told = self.workspace.stage().sheet().is_none()
+            && !self.workspace.is_asking()
+            && self.workspace.stage().place() == crate::state::stage::Place::Prepare
+            && !self.workspace.is_viewing();
+        let Some(files) = dragged_files(ctx).filter(|_| !is_told) else { return };
+        let c = theme::current(ctx).colors();
+        let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, Id::unique("drop")));
+        let text = painter.layout_no_wrap(self.workspace.drop_hint(&files), Type::Title.font(), c.ink);
+        let place = Rect::from_center_size(layout.window.center(), text.size());
+        let around = place.expand2(vec2(space::XL, space::L));
+        painter.add(c.floating.as_shape(around, radius::PANEL));
+        painter.rect(around, radius::PANEL, c.raised, Stroke::new(2.0, c.accent), egui::StrokeKind::Inside);
+        painter.galley(place.min, text, c.ink);
+    }
+
             self.toasts.push(Toast { kind, text, action });
         }
         let workspace = &self.workspace;
@@ -258,25 +275,7 @@ impl Shell {
         }
         self.show_palette(ui, layout);
         self.dialogs(ui);
-        // An empty plate has a place for them.
-        if ctx.input(|i| !i.raw.hovered_files.is_empty()) && !self.has_drop_target() {
-            let c = colors(ui);
-            let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, Id::unique("drop")));
-            let plate = layout.window.shrink(space::GAP);
-            painter.rect(
-                plate,
-                radius::PANEL,
-                c.accent.gamma_multiply(0.12),
-                Stroke::new(2.0, c.accent),
-                egui::StrokeKind::Inside,
-            );
-            let text = painter.layout_no_wrap(self.workspace.drop_hint().into(), Type::Title.font(), c.ink);
-            let place = Rect::from_center_size(plate.center(), text.size());
-            let around = place.expand2(vec2(space::XL, space::L));
-            painter.add(c.floating.as_shape(around, radius::PANEL));
-            painter.rect_filled(around, radius::PANEL, c.raised);
-            painter.galley(place.min, text, c.ink);
-        }
+        self.drop_note(&ctx, layout);
         let dropped: Vec<PathBuf> =
             ctx.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_owned()).collect());
         if !dropped.is_empty() {
@@ -429,6 +428,14 @@ fn bytes(color: egui::Color32) -> [u8; 3] {
 
 /// Icon, ink and fill for how serious something is.
 fn tone_look(c: &'static Colors, tone: Tone) -> (Icon, egui::Color32, egui::Color32) {
+/// What is held over the window now, as far as the system tells the names.
+fn dragged_files(ctx: &egui::Context) -> Option<Vec<PathBuf>> {
+    ctx.input(|i| {
+        let files = &i.raw.hovered_files;
+        (!files.is_empty()).then(|| files.iter().filter_map(|file| file.path.clone()).collect())
+    })
+}
+
     match tone {
         Tone::Plain => (Icon::Info, c.ink_2, c.sunken),
         Tone::Good => (Icon::CircleCheck, c.success, c.sunken),

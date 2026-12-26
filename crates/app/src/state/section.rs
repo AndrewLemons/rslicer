@@ -40,6 +40,16 @@ impl Workspace {
         Some(SectionPlane { point, normal })
     }
 
+    /// From where to where a section along an axis can be, in mm on the plate.
+    pub fn section_span(&self, axis: usize) -> [f64; 2] {
+        let bed = self.bed();
+        if axis == 2 {
+            [0.0, self.height_on_show().into()]
+        } else {
+            [bed.min[axis].into(), bed.max[axis].into()]
+        }
+    }
+
     /// Height of what is on the plate, in mm.
     fn height_on_show(&self) -> f32 {
         let plate = self.plate();

@@ -409,6 +409,8 @@ pub struct Workspace {
     /// What was chosen on the page that sends a print.
     pub(super) sending: Sending,
     /// Objects of a running print that are being given up.
+    /// How the last cut was made, while there is nothing to cut.
+    last_knife: Option<Knife>,
     pub(super) skipping: Option<Skipping>,
     /// Files that wait to be sent.
     pub parcels: Vec<Parcel>,
@@ -505,6 +507,7 @@ impl Workspace {
             skipping: None,
             parcels: Vec::new(),
             questions: Questions::default(),
+            last_knife: None,
             layers: Layers::default(),
             section: None,
             shows_overhangs: false,
@@ -1213,7 +1216,7 @@ impl Workspace {
             Undo => self.undo_label().is_some(),
             Redo => self.redo_label().is_some(),
             Copy | Duplicate | Delete | Deselect | DropToPlate | MirrorX | MirrorY | MirrorZ
-            | ResetTransform | Inches | Meters | Cut | Simplify | Move | Rotate | Scale | TogglePrintable => {
+            | ResetTransform | Inches | Meters | TogglePrintable => {
                 selected
             }
             Split => self.selected_objects().len() == 1,
@@ -1238,8 +1241,9 @@ impl Workspace {
                         .is_some_and(|(o, _)| o.instances.len() > 1)
             }
             Paste => !self.clipboard.is_empty(),
-            SelectAll | Arrange | Orient | Repair | PlaceOnFace | Measure | LayerHeights | BrimEars
-            | PaintSupports | PaintSeam | PaintColor | PaintFuzzy => {
+            // Tools that need an object ask for it.
+            SelectAll | Move | Rotate | Scale | Cut | Simplify | Arrange | Orient | Repair | PlaceOnFace
+            | Measure | LayerHeights | BrimEars | PaintSupports | PaintSeam | PaintColor | PaintFuzzy => {
                 self.document().on_plate(plate).next().is_some()
             }
             NextPlate | PreviousPlate | DeletePlate => self.document().plates.len() > 1,
@@ -1407,35 +1411,47 @@ impl Workspace {
             C::LeftPanel => self.toggle_panel(Side::Left),
             C::RightPanel => self.toggle_panel(Side::Inspector),
             C::Select => self.put_tool_away(),
-            C::Move => self.pick_tool(Tool::Move),
-            C::Rotate => self.pick_tool(Tool::Rotate),
-            C::Scale => self.pick_tool(Tool::Scale),
+            C::Move => {
+                self.select_only();
+                self.pick_tool(Tool::Move);
+            }
+            C::Rotate => {
+                self.select_only();
+                self.pick_tool(Tool::Rotate);
+            }
+            C::Scale => {
+                self.select_only();
+                self.pick_tool(Tool::Scale);
+            }
             C::PlaceOnFace => self.pick_tool(Tool::PlaceOnFace),
             C::Measure => self.pick_tool(Tool::Measure),
             C::AddText => self.requests.push(Request::Letter),
             C::AddDrawing => self.requests.push(Request::PickDrawing),
             C::BrimEars => {
-                self.select_something();
+                self.select_only();
                 self.pick_tool(Tool::Ears);
             }
             C::LayerHeights => {
-                self.select_something();
+                self.select_only();
                 self.pick_tool(Tool::Layers);
                 if self.tool == Tool::Layers {
                     self.requests.push(Request::Frame(self.selection_bounds()));
                 }
             }
             C::Cut => {
-                if self.tool == Tool::Cut || self.draw_knife() {
-                    self.pick_tool(Tool::Cut);
-                    if self.tool == Tool::Cut {
-                        self.requests.push(Request::Frame(self.selection_bounds()));
-                    }
+                self.select_only();
+                self.pick_tool(Tool::Cut);
+                if self.tool == Tool::Cut && !self.draw_knife() {
+                    self.put_knife_down();
+                } else if self.tool == Tool::Cut {
+                    self.requests.push(Request::Frame(self.selection_bounds()));
                 }
             }
             C::Simplify => {
-                if self.tool == Tool::Simplify || self.start_draft() {
-                    self.pick_tool(Tool::Simplify);
+                self.select_only();
+                self.pick_tool(Tool::Simplify);
+                if self.tool == Tool::Simplify {
+                    self.start_draft();
                 }
             }
             C::Combine => {

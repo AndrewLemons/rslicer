@@ -118,6 +118,8 @@ pub enum InspectorPage {
 }
 
 impl InspectorPage {
+    /// The options of the tool in use that its strip has no room for.
+    Tool,
     pub fn title(&self) -> &'static str {
         match self {
             Self::Settings => "Settings",
@@ -126,12 +128,13 @@ impl InspectorPage {
             Self::SavePreset(..) => "Save as preset",
             Self::Provenance(..) => "Where this value is from",
             Self::Text(_, id) => super::catalogue::catalogue().find(*id).map_or(id.name(), |s| &s.title),
+            Self::Tool => "Options",
         }
     }
 
     /// Whether it says something about the plate, which Printers does not show.
     fn needs_project(&self) -> bool {
-        matches!(self, Self::Settings | Self::Problems | Self::Send)
+        matches!(self, Self::Settings | Self::Problems | Self::Send | Self::Tool)
     }
 }
 
@@ -483,6 +486,7 @@ impl Workspace {
         self.stage.is_tight = width < TIGHT;
         let is_narrow = width < NARROW;
         if is_narrow != self.stage.is_narrow {
+        self.leave_tool_page();
             (self.stage.is_narrow, self.stage.has_left) = (is_narrow, false);
         }
     }
@@ -490,6 +494,13 @@ impl Workspace {
     /// How wide a panel is, or `None` while it is folded.
     pub fn panel(&self, side: Side) -> Option<f32> {
         let panel = self.prefs.layout.of(self.stage.place).side(side);
+    /// The options of a tool go with the tool.
+    fn leave_tool_page(&mut self) {
+        if self.hint().is_none() || self.stage.place != Place::Prepare {
+            self.stage.pages[0].retain(|page| *page != InspectorPage::Tool);
+        }
+    }
+
         let is_open = match side {
             Side::Left if self.stage.is_narrow => self.stage.has_left,
             Side::Inspector if self.stage.is_tight && self.stage.has_left => false,

@@ -50,7 +50,7 @@ impl Workspace {
                 Tool::Measure => return Click::Measure,
                 Tool::Ears => return Click::Ear,
                 Tool::Cut if self.places_pins() => return Click::Pin,
-                Tool::Cut => return Click::Nothing,
+                Tool::Cut if self.knife.is_some() => return Click::Nothing,
                 _ => {}
             }
         }

@@ -208,6 +208,7 @@ impl Shell {
             camera: &camera,
             style: &style,
             typed,
+            is_even: self.workspace.keeps_proportions(),
         };
         let response = gizmo.show(ui, Id::unique("gizmo"), rect);
         if let Some(axis) = response.hot.and_then(|hot| AXES.iter().position(|axis| *axis == hot)) {

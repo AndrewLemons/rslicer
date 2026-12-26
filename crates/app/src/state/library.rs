@@ -613,12 +613,31 @@ impl Workspace {
         others.into_iter().for_each(|path| self.open(path, at));
     }
 
-    /// What dropping files on the window would do now.
-    pub fn drop_hint(&self) -> &'static str {
-        match self.stage().sheet() {
-            _ if self.is_asking() => "Answer the question first",
-            Some(Sheet::Library(_)) => "Let go to import presets, or to open a model",
-            _ => "Let go to open",
+    /// What dropping files with these paths on the window would do now.
+    pub fn drop_hint(&self, paths: &[PathBuf]) -> String {
+        if self.is_asking() {
+            return "Answer the question first".into();
+        }
+        if matches!(self.stage().sheet(), Some(Sheet::Library(_))) {
+            return "Let go to import presets, or to open a model".into();
+        }
+        let what = match paths {
+            [] => "it".into(),
+            [one] => one.file_name().unwrap_or_default().to_string_lossy().into_owned(),
+            many => format!("{} files", many.len()),
+        };
+        let has_ending = |path: &PathBuf, all: &[&str]| {
+            all.iter().any(|one| path.extension().is_some_and(|e| e.eq_ignore_ascii_case(one)))
+        };
+        if paths.iter().any(|path| is_preset_file(path)) {
+            format!("Import {what}")
+        } else if self.document().objects.is_empty()
+            || !self.stage().place().is_of_project()
+            || paths.iter().any(|path| has_ending(path, &["3mf", "gcode"]))
+        {
+            format!("Open {what}")
+        } else {
+            format!("Add {what} to {}", self.document().plate_name(self.plate()))
         }
     }
 

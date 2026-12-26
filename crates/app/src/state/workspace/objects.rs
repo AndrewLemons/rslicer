@@ -94,11 +94,11 @@ impl Workspace {
         }
     }
 
-    /// For tools that work on one object: the first of the plate, unless one is selected.
-    pub(super) fn select_something(&mut self) {
-        if self.selection.is_empty() {
-            let first = self.document().on_plate(self.plate).next().map(|(_, copy)| copy.id);
-            self.select(first, false);
+    /// For tools that work on an object: if there is only one on the plate, nobody has to click it first.
+    pub(super) fn select_only(&mut self) {
+        let copies: Vec<_> = self.document().on_plate(self.plate).map(|(_, copy)| copy.id).take(2).collect();
+        if let ([only], true) = (&copies[..], self.selection.is_empty()) {
+            self.select([*only], false);
         }
     }
 

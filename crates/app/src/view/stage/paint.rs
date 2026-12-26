@@ -13,7 +13,7 @@ use rslicer_ui::theme::{Type, colors, radius, row_height, size, space};
 use rslicer_ui::{Button, Icon, icon_toggle, label_color, swatch};
 
 use super::gpu;
-use super::strip::{Item, Number, Strip, Where};
+use super::strip::{Item, Number, Strip};
 use super::{ViewportPanel, matrix};
 use crate::state::catalogue::Scope;
 use crate::state::hints::{Hint, paint_names};
@@ -315,21 +315,18 @@ impl Shell {
         }
     }
 
-    pub(super) fn paint_strip(&self, hint: Hint, medium: Medium, is_narrow: bool) -> Strip {
+    pub(super) fn paint_strip(&self, hint: Hint, medium: Medium) -> Strip {
         const TIPS: [(Tip, Icon, &str); 4] = [
-            (Tip::Round, Icon::Paintbrush, "Circle: what you see inside it"),
-            (Tip::Ball, Icon::Circle, "Sphere: all surfaces within reach, also those facing away"),
-            (Tip::Fill, Icon::PaintBucket, "Fill: a whole face, up to its edges"),
-            (Tip::Band, Icon::Layers, "Height band: everything between two heights"),
+            (Tip::Round, Icon::Paintbrush, "Circle\nWhat you see inside it"),
+            (Tip::Ball, Icon::Circle, "Sphere\nAll surfaces within reach, also those facing away"),
+            (Tip::Fill, Icon::PaintBucket, "Fill\nA whole face, up to its edges"),
+            (Tip::Band, Icon::Layers, "Band\nEverything between two heights"),
         ];
         let w = &self.workspace;
         let brush = w.easel.brush;
         let is_off = medium == Medium::Supports && w.number(Scope::Print, 0, keys::SUPPORT_ENABLED) == 0.0;
-        // What to do about that needs the room.
-        let is_narrow = is_narrow || is_off;
-        let mut options = vec![Item::new("ink", move |shell, ui, place| {
-            shell.inks(ui, medium, is_narrow && place == Where::Strip);
-        })];
+        let mut options = vec![Item::new("ink", move |shell, ui, _| shell.inks(ui, medium))];
+        let has_words = self.viewport.is_strip_wide;
         if is_off {
             // Painted supports are not printed then.
             options.push(Item::new("off", |shell, ui, _| {
@@ -342,7 +339,14 @@ impl Shell {
         options.push(Item::new("tip", move |shell, ui, _| {
             ui.spacing_mut().item_spacing.x = space::HAIR;
             for (tip, icon, name) in TIPS {
-                if icon_toggle(ui, icon, name, brush.tip == tip, row_height(ui)).clicked() {
+                let is_on = brush.tip == tip;
+                let is_picked = if has_words {
+                    let (word, about) = name.split_once('\n').unwrap_or((name, ""));
+                    ink_chip(ui, word, Mark::Icon(icon), is_on).on_hover_text(about).clicked()
+                } else {
+                    icon_toggle(ui, icon, name, is_on, row_height(ui)).clicked()
+                };
+                if is_picked {
                     shell.workspace.easel.brush.tip = tip;
                 }
             }
@@ -352,7 +356,7 @@ impl Shell {
                 .range(*Brush::RADIUS.start() * 2.0, *Brush::RADIUS.end() * 2.0)
                 .step(0.5)
                 .show(|shell, size, _| shell.workspace.easel.brush.radius = size / 2.0),
-            Tip::Fill => Number::new("edges", "Stop at edges over", brush.angle, "°")
+            Tip::Fill => Number::new("edges", "Up to edges over", brush.angle, "°")
                 .range(0.0, 90.0)
                 .decimals(0)
                 .show(|shell, angle, _| shell.workspace.easel.brush.angle = angle),
@@ -377,11 +381,11 @@ impl Shell {
                 shell.workspace.remove_paint(medium);
             }));
         }
-        Strip { id: medium.label(), hint, options, more: Vec::new(), actions: vec![Item::done()] }
+        Strip { id: medium.label(), hint, options, more: Vec::new(), actions: Vec::new() }
     }
 
-    /// What to paint with, with icons for the names if there is little room.
-    fn inks(&mut self, ui: &mut Ui, medium: Medium, is_short: bool) {
+    /// What to paint with.
+    fn inks(&mut self, ui: &mut Ui, medium: Medium) {
         let w = &mut self.workspace;
         let current = w.easel.brush.state(medium);
         let mut chosen = None;
@@ -398,14 +402,13 @@ impl Shell {
                 }
                 response.on_hover_text(&name)
             } else {
-                let icon = if state == 1 { Icon::Check } else { Icon::Minus };
-                ink_chip(ui, &name, Some(color), is_short.then_some(icon), is_on)
+                ink_chip(ui, &name, Mark::Color(color), is_on)
             };
             if response.clicked() {
                 chosen = Some(state);
             }
         }
-        if ink_chip(ui, "Eraser", None, is_short.then_some(Icon::X), current == 0).clicked() {
+        if ink_chip(ui, "Erase", Mark::Icon(Icon::Eraser), current == 0).clicked() {
             chosen = Some(0);
         }
         if let Some(state) = chosen {
@@ -432,36 +435,30 @@ fn resize(brush: &mut Brush, factor: f64) {
     }
 }
 
-/// One of the things to paint with, by its color and its name or an `icon`.
-fn ink_chip(
-    ui: &mut Ui,
-    name: &str,
-    color: Option<egui::Color32>,
-    icon: Option<Icon>,
-    is_on: bool,
-) -> egui::Response {
+enum Mark {
+    Color(egui::Color32),
+    Icon(Icon),
+}
+
+/// One of the things to paint with or by, with its color or sign before its name.
+fn ink_chip(ui: &mut Ui, name: &str, mark: Mark, is_on: bool) -> egui::Response {
     let c = colors(ui);
     let galley = ui.painter().layout_no_wrap(name.to_owned(), Type::Body.font(), c.ink);
     let height = row_height(ui);
-    let width = if icon.is_some() { height } else { galley.size().x + 34.0 };
+    let width = galley.size().x + 34.0;
     let (rect, response) = ui.allocate_exact_size(vec2(width, height), Sense::click());
     response.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, is_on, name));
     if is_on || response.hovered() {
         ui.painter().rect_filled(rect, radius::CONTROL, if is_on { c.accent_soft } else { c.hover });
     }
-    let mark = rect.left_center() + vec2(height / 2.0, 0.0);
-    match color {
-        Some(color) => _ = ui.painter().circle_filled(mark, 5.5, color),
-        None => Icon::X.paint(ui.painter(), mark, size::ICON_SMALL, c.ink_2),
+    let place = rect.left_center() + vec2(height / 2.0, 0.0);
+    match mark {
+        Mark::Color(color) => _ = ui.painter().circle_filled(place, 5.5, color),
+        Mark::Icon(icon) => {
+            icon.paint(ui.painter(), place, size::ICON_SMALL, if is_on { c.accent } else { c.ink_2 });
+        }
     }
     rslicer_ui::theme::focus_ring(ui, &response, rect);
-    if let Some(icon) = icon {
-        if let Some(color) = color {
-            ui.painter().circle_filled(mark, 9.0, color);
-            icon.paint(ui.painter(), mark, size::ICON_SMALL, rslicer_ui::theme::readable_on(color));
-        }
-        return response.on_hover_text(name);
-    }
     let at = rect.left_center() + vec2(height / 2.0 + space::L, -galley.size().y / 2.0);
     ui.painter().galley(at, galley, c.ink);
     response

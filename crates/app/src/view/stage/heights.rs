@@ -1,18 +1,15 @@
 //! Drawing layer heights along an object, and its height ranges.
 
-use egui::{
-    Align2, Color32, CursorIcon, Id, Popup, PopupCloseBehavior, Rect, RectAlign, Sense, Shape, Stroke,
-    StrokeKind, Ui, pos2, vec2,
-};
+use egui::{Align2, Color32, CursorIcon, Id, Rect, Sense, Shape, Stroke, StrokeKind, Ui, pos2, vec2};
 use rslicer_model::{Object, ObjectId};
 use rslicer_ui::theme::{Type, colors, radius, row_height, space};
 use rslicer_ui::{Button, Icon, NumberField, icon_button, icon_toggle, label_color, slider};
 
-use super::strip::{Item, Number, Strip, Where};
-use super::tools::plain;
+use super::strip::{Item, Number, Strip};
+use super::tools::{plain, told};
 use crate::state::hints::Hint;
 use crate::state::stage::{InspectorPage, Surface};
-use crate::state::workspace::{Pull, Tool, counted};
+use crate::state::workspace::{Pull, Tool};
 use crate::view::shell::cover;
 use crate::view::{Layout, Shell};
 
@@ -60,7 +57,7 @@ impl Shell {
     }
 
     pub(super) fn heights_strip(&self, hint: Hint) -> Strip {
-        const PENS: [Pen; 3] = [Pen::Draw, Pen::Smooth, Pen::Erase];
+        const PENS: [Pen; 2] = [Pen::Draw, Pen::Smooth];
         let w = &self.workspace;
         let Some(ladder) = &w.ladder else { return plain("heights", hint) };
         let Some(object) = w.document().object(ladder.object).cloned() else { return plain("heights", hint) };
@@ -90,37 +87,37 @@ impl Shell {
         let pen = Item::choice(
             "pen",
             "What drawing on the curve does",
-            &["Draw", "Smooth", "Reset"],
+            &["Draw", "Smooth"],
             PENS.iter().position(|pen| *pen == view.pen),
             |shell, index| shell.viewport.heights.pen = PENS[index],
         );
-        let mut options = vec![adapt, quality, pen];
+        let [low, high] = ladder.extremes();
+        let range =
+            if high - low < 0.005 { format!("{high:.2} mm") } else { format!("{low:.2}–{high:.2} mm") };
+        let mut options = vec![adapt, quality, told("range", vec![(Type::Value, range)]), pen];
+        let mut more = Vec::new();
         if w.has_curve() {
-            options.push(Item::button("smooth", "Smooth all", Icon::Waves, "", |shell| {
+            options.push(Item::button(
+                "reset",
+                "Reset",
+                Icon::RotateCcw,
+                "The same height for every layer",
+                |shell| {
+                    shell.workspace.drop_curve();
+                },
+            ));
+            more.push(Item::button("smooth", "Smooth all of it", Icon::Waves, "", |shell| {
                 shell.workspace.smooth_curve();
             }));
-            options.push(Item::button("reset", "Reset all", Icon::RotateCcw, "", |shell| {
-                shell.workspace.drop_curve();
-            }));
         }
-        let count = object.height_ranges.len();
-        options.push(Item::new("ranges", move |shell, ui, place| {
-            if place == Where::More {
-                ui.vertical(|ui| shell.height_ranges(ui, &object));
-                return;
-            }
-            let text = if count == 0 { "Ranges".to_owned() } else { counted(count, "range") };
-            let button = ui.add(Button::quiet(&text).trailing(Icon::ChevronDown));
-            let button = button.on_hover_text("Settings for a part of the height, such as more walls");
-            let popup = Popup::menu(&button).align(RectAlign::TOP).gap(space::L);
-            popup.close_behavior(PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
-                ui.set_width(276.0);
-                shell.height_ranges(ui, &object);
-            });
-        }));
         let band = Number::new("band", "Width of the brush", view.band, "mm").range(0.5, 100.0).step(0.5);
-        let more = vec![band.show(|shell, band, _| shell.viewport.heights.band = band)];
-        Strip { id: "heights", hint, options, more, actions: vec![Item::done()] }
+        more.push(band.show(|shell, band, _| shell.viewport.heights.band = band));
+        more.push(Item::heading("Height ranges"));
+        more.push(
+            Item::new("ranges", move |shell, ui, _| _ = ui.vertical(|ui| shell.height_ranges(ui, &object)))
+                .wide(),
+        );
+        Strip { id: "heights", hint, options, more, actions: Vec::new() }
     }
 
     /// The parts of the height that have settings of their own.
@@ -130,12 +127,13 @@ impl Shell {
             let is_on = chosen == Some((object.id, index));
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = space::XS;
+                label_color(ui, "From", Type::Body, colors(ui).ink_2);
                 let (mut from, mut to) = (range.from, range.to);
                 let mut changed = false;
                 let mut tag = None;
                 for (value, name) in [(&mut from, "From"), (&mut to, "To")] {
                     let id = Id::unique(("range", object.id, index, name));
-                    let field = NumberField::new(name, value).unit("mm").step(0.2).decimals(2).width(96.0);
+                    let field = NumberField::new(name, value).unit("mm").step(0.2).decimals(2).width(82.0);
                     let response = field.range(0.0, 1e4).show(ui, id);
                     changed |= response.changed();
                     tag = tag.or(response.dragged().then(|| id.value()));
@@ -225,7 +223,7 @@ impl Shell {
         ));
         painter.add(Shape::line(line, Stroke::new(2.0, c.accent)));
         let small = Type::Small.font();
-        let normal = format!("{:.2}", params.layer_height);
+        let normal = format!("{:.2} mm", params.layer_height);
         painter.text(
             pos2(x(params.layer_height), graph.top() - 4.0),
             Align2::CENTER_BOTTOM,
@@ -238,6 +236,10 @@ impl Shell {
             let at = pos2(graph.left() - 6.0, y(z));
             painter.text(at, Align2::RIGHT_CENTER, format!("{z:.0}"), small.clone(), c.ink_3);
         }
+
+        // What the numbers at the side count.
+        let at = pos2(graph.left() - 6.0, graph.top() - 4.0);
+        painter.text(at, Align2::RIGHT_BOTTOM, "mm", small.clone(), c.ink_3);
 
         let response = ui.interact(graph.expand(space::S), Id::unique("height-graph"), Sense::drag());
         response.widget_info(|| {

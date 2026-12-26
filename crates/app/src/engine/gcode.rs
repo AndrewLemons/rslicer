@@ -61,6 +61,12 @@ impl LayerText {
         self.text[at(index)..at(index + 1)].trim_end()
     }
 
+    /// The lines with these letters in them, big or small.
+    pub fn lines_with(&self, wanted: &str) -> Vec<usize> {
+        let wanted = wanted.to_ascii_lowercase();
+        (0..self.len()).filter(|line| self.line(*line).to_ascii_lowercase().contains(&wanted)).collect()
+    }
+
     /// The line that performs a move, counted from the first one of the layer.
     pub fn line_of_move(&self, index: usize) -> usize {
         self.moves.get(index).or(self.moves.last()).map_or(0, |line| *line as usize)

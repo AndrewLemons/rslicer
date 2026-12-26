@@ -2,12 +2,12 @@
 
 use glam::{DAffine3, DVec3, Vec3};
 use rslicer_model::{Instance, InstanceId, ObjectId, PartKind};
-use rslicer_render::Aabb;
+use rslicer_render::{Aabb, Hatch};
 
 use super::command::Command;
 use super::stage::{InspectorPage, Place, Surface};
 use super::workspace::{Tool, Workspace, counted};
-use crate::engine::{Fix, Severity};
+use crate::engine::{Fix, Problem, Severity};
 
 /// What is most likely next with the selection.
 #[derive(Clone, PartialEq, Debug, Default)]
@@ -32,12 +32,12 @@ pub enum Edge {
 }
 
 pub const ALIGNMENTS: [(usize, Edge, &str); 6] = [
-    (0, Edge::Low, "Left edges"),
-    (0, Edge::Middle, "Middles, left to right"),
-    (0, Edge::High, "Right edges"),
-    (1, Edge::Low, "Front edges"),
-    (1, Edge::Middle, "Middles, front to back"),
-    (1, Edge::High, "Back edges"),
+    (0, Edge::Low, "Align left"),
+    (0, Edge::Middle, "Align centers horizontally"),
+    (0, Edge::High, "Align right"),
+    (1, Edge::Low, "Align front"),
+    (1, Edge::Middle, "Align centers front to back"),
+    (1, Edge::High, "Align back"),
 ];
 
 /// Something is wrong with an object.
@@ -47,8 +47,6 @@ pub struct ProblemMark {
     pub severity: Severity,
     /// The worst problem in its own words.
     pub text: String,
-    /// Where the mark stands: above the middle of the object.
-    pub at: Vec3,
 }
 
 impl Workspace {
@@ -129,7 +127,7 @@ impl Workspace {
             let Some(object) = problem.object.filter(|_| problem.severity != Severity::Note) else {
                 continue;
             };
-            for copy in self.concerned(object) {
+            for copy in self.in_the_way(self.concerned(object), &problem) {
                 let bounds = self.world_bounds(copy);
                 if bounds.is_empty() || marks.iter().any(|mark| mark.copy == copy.id) {
                     continue;
@@ -138,11 +136,24 @@ impl Workspace {
                     copy: copy.id,
                     severity: problem.severity,
                     text: problem.text.clone(),
-                    at: bounds.center().with_z(bounds.max.z),
                 });
             }
         }
         marks
+    }
+
+    /// The highest point of a copy in the world, the one in the middle if there are several: where a mark stands.
+    pub fn top_of(&self, copy: InstanceId) -> Option<Vec3> {
+        let (object, copy) = self.document().instance(copy)?;
+        let place = self.placement(copy);
+        let points = object.solids().flat_map(|part| {
+            let place = place * part.transform;
+            part.mesh.vertices().iter().map(move |at| place.transform_point3(at.as_dvec3()).as_vec3())
+        });
+        let middle = self.world_bounds(copy).center().truncate();
+        // As if everything rose a little towards the middle.
+        let rank = |at: &Vec3| at.z - at.truncate().distance(middle) * 0.02;
+        points.max_by(|a, b| rank(a).total_cmp(&rank(b)))
     }
 
     /// Selects the object of a mark, with everything that is wrong beside it.
@@ -151,13 +162,43 @@ impl Workspace {
         self.show(Surface::Page(InspectorPage::Problems));
     }
 
-    /// Copies that cannot be printed where they are: beyond the plate, below it, or in each other's way.
-    pub fn misplaced(&self) -> Vec<InstanceId> {
-        let is_place = |fix| matches!(fix, Some(Fix::Arrange | Fix::DropToPlate));
-        let wrong = self.problems(self.plate()).filter(|p| p.severity == Severity::Error && is_place(p.fix));
-        let mut copies: Vec<&Instance> =
-            wrong.filter_map(|p| p.object).flat_map(|id| self.concerned(id)).collect();
-        // It takes two to be in each other's way.
+    /// Copies that cannot be printed where they are, with what of them is in the wrong place: beyond the plate, below it, or
+    /// in each other's way.
+    pub fn misplaced(&self) -> Vec<(InstanceId, Hatch)> {
+        let mut copies: Vec<&Instance> = Vec::new();
+        for problem in self.problems(self.plate()).filter(|problem| is_misplacement(problem)) {
+            let Some(object) = problem.object else { continue };
+            for copy in self.in_the_way(self.concerned(object), problem) {
+                if !copies.iter().any(|known| known.id == copy.id) {
+                    copies.push(copy);
+                }
+            }
+        }
+        copies.into_iter().map(|copy| (copy.id, self.wrong_part(copy))).collect()
+    }
+
+    /// Where a copy is that should not be there.
+    fn wrong_part(&self, copy: &Instance) -> Hatch {
+        /// So that faces which only touch are marked too, mm.
+        const AIR: f32 = 0.6;
+        let (own, mut room) = (self.world_bounds(copy), self.plate_bounds(self.plate()));
+        (room.min.z, room.max.z) = (-0.01, f32::MAX);
+        if own.min.cmplt(room.min).any() || own.max.cmpgt(room.max).any() {
+            return Hatch { area: room, is_outside: true };
+        }
+        let others = self.document().on_plate(self.plate()).filter(|(_, other)| other.id != copy.id);
+        let shared = others.map(|(_, other)| self.world_bounds(other)).filter(|other| meet(&own, other));
+        let area = shared.fold(Aabb::EMPTY, |all, other| {
+            all.union(Aabb { min: own.min.max(other.min) - AIR, max: own.max.min(other.max) + AIR })
+        });
+        Hatch { area, is_outside: false }
+    }
+
+    /// `copies` and those they are in the way of, if that is what is wrong: it takes two.
+    fn in_the_way<'a>(&'a self, mut copies: Vec<&'a Instance>, problem: &Problem) -> Vec<&'a Instance> {
+        if !is_misplacement(problem) {
+            return copies;
+        }
         let bounds: Vec<Aabb> = copies.iter().map(|copy| self.world_bounds(copy)).collect();
         for (_, copy) in self.document().on_plate(self.plate()) {
             let own = self.world_bounds(copy);
@@ -165,7 +206,7 @@ impl Workspace {
                 copies.push(copy);
             }
         }
-        copies.into_iter().map(|copy| copy.id).collect()
+        copies
     }
 
     /// The copies of an object that its problems are about: those over the edge or in the way of others if there are any, or
@@ -186,6 +227,11 @@ impl Workspace {
         let chosen = if bad.is_empty() { own } else { bad };
         chosen.into_iter().map(|i| &**all[i].1).collect()
     }
+}
+
+/// Whether an object cannot be printed because of where it is.
+fn is_misplacement(problem: &Problem) -> bool {
+    problem.severity == Severity::Error && matches!(problem.fix, Some(Fix::Arrange | Fix::DropToPlate))
 }
 
 fn meet(a: &Aabb, b: &Aabb) -> bool {
@@ -255,7 +301,8 @@ mod tests {
             DAffine3::from_translation(DVec3::X * 1000.0) * placed.transform
         });
         settle(&mut w);
-        assert_eq!(w.misplaced(), [copy]);
+        let wrong = w.misplaced();
+        assert!(matches!(wrong[..], [(id, Hatch { is_outside: true, .. })] if id == copy), "{wrong:?}");
         let marks = w.problem_marks();
         assert_eq!((marks.len(), marks[0].copy, marks[0].severity), (1, copy, Severity::Error));
         w.run(Command::Deselect);
@@ -287,7 +334,15 @@ mod tests {
         });
         settle(&mut w);
         let wrong = w.misplaced();
-        assert!(wrong.contains(&near) && wrong.contains(&sphere), "{wrong:?}");
-        assert!(far.iter().all(|id| !wrong.contains(id)));
+        let ids: Vec<_> = wrong.iter().map(|(id, _)| *id).collect();
+        assert!(ids.contains(&near) && ids.contains(&sphere), "{wrong:?}");
+        assert!(far.iter().all(|id| !ids.contains(id)));
+        let own = w.world_bounds(w.document().instance(near).unwrap().1);
+        for (_, hatch) in &wrong {
+            assert!(!hatch.is_outside && hatch.area.size().x < own.size().x + 2.0, "{hatch:?}");
+        }
+        let marked: Vec<_> = w.problem_marks().into_iter().map(|mark| mark.copy).collect();
+        assert!(marked.contains(&near) && marked.contains(&sphere), "both say so");
+        assert!((w.top_of(near).unwrap().z - own.max.z).abs() < 1e-3);
     }
 }

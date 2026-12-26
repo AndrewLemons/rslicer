@@ -91,6 +91,11 @@ impl BedPrintCache {
         self.slot.as_ref()?.ready()?.as_ref()
     }
 
+    /// Where there is lettering, as left, front, width and height in mm on the plate.
+    pub fn areas(&self) -> impl Iterator<Item = [f32; 4]> {
+        self.marks.iter().map(|(_, area)| *area)
+    }
+
     /// How far marks go beyond the front of the bed.
     pub fn front(&self) -> f32 {
         self.marks.iter().map(|(_, [_, front, ..])| -front).fold(0.0, f32::max)

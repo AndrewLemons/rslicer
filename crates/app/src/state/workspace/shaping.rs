@@ -369,7 +369,12 @@ impl Workspace {
 
     /// The tool ends when something else happens to the object.
     pub(super) fn sync_draft(&mut self) {
-        let Some(draft) = &self.draft else { return };
+        let Some(draft) = &self.draft else {
+            if self.tool == Tool::Simplify {
+                self.start_draft();
+            }
+            return;
+        };
         let object = self.document().object(draft.object);
         if self.tool != Tool::Simplify || !object.is_some_and(|o| Arc::ptr_eq(o, &draft.current)) {
             self.draft = None;

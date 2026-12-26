@@ -48,7 +48,8 @@ impl Shell {
             return Vec::new();
         };
         let Some((_, copy)) = self.workspace.document().instance(knife.copy) else { return Vec::new() };
-        let size = f64::from(self.workspace.world_bounds(copy).size().length()) * 1.05;
+        // Larger than the object in every direction, but not by so much that it hides the plate.
+        let size = f64::from(self.workspace.world_bounds(copy).size().max_element()) * 1.25;
         let mut out = Vec::new();
         let unit = self.viewport.crate_.clone();
         let device = &self.viewport.render.device;
@@ -107,6 +108,7 @@ impl Shell {
             camera: &camera,
             style: &style,
             typed: None,
+            is_even: false,
         };
         let response = gizmo.show(ui, Id::unique("knife-gizmo"), rect);
         if response.started {
@@ -156,16 +158,12 @@ impl Shell {
             change("height", "Height", knife.center.z, "mm", (-1e4, 1e4), |knife, z| knife.center.z = z),
         ];
         let joint = [Joint::Flat, Joint::Pins, Joint::Dovetail];
-        options.push(pick(
-            "joint",
-            "Joint",
-            &["Plain", "Pins", "Dovetail"],
-            joint,
-            knife.joint,
-            |knife, joint| {
+        options.push(
+            pick("joint", "Joint", &["Plain", "Pins", "Dovetail"], joint, knife.joint, |knife, joint| {
                 knife.joint = joint;
-            },
-        ));
+            })
+            .named("Joint"),
+        );
         if knife.joint == Joint::Pins {
             options.push(Item::button(
                 "place",
@@ -178,16 +176,12 @@ impl Shell {
             ));
         }
         let keep = [Keep::Both, Keep::Upper, Keep::Lower];
-        options.push(pick(
-            "keep",
-            "What to keep",
-            &["Both", "Top", "Bottom"],
-            keep,
-            knife.keep,
-            |knife, keep| {
+        options.push(
+            pick("keep", "What to keep", &["Both", "Top", "Bottom"], keep, knife.keep, |knife, keep| {
                 knife.keep = keep;
-            },
-        ));
+            })
+            .named("Keep"),
+        );
         let mut more = vec![
             change("tilt x", "Tilt to the back", knife.angles.x, "°", (-180.0, 180.0), |k, angle| {
                 k.angles.x = angle
@@ -202,12 +196,12 @@ impl Shell {
             Joint::Dovetail => more.extend(dovetail_options(knife)),
         }
         if knife.keep == Keep::Both {
-            more.push(Item::switch("parts", "Stay one object", knife.as_parts, |shell, is_on| {
+            more.push(Item::switch("parts", "Keep as one object", knife.as_parts, |shell, is_on| {
                 shell.with_knife(|knife| knife.as_parts = is_on);
             }));
         }
         if !knife.as_parts || knife.keep != Keep::Both {
-            more.push(Item::switch("on cut", "Cut face down", knife.on_cut, |shell, is_on| {
+            more.push(Item::switch("on cut", "Lay cut faces down", knife.on_cut, |shell, is_on| {
                 shell.with_knife(|knife| knife.on_cut = is_on);
             }));
         }
@@ -254,13 +248,16 @@ fn pin_options(pin: &Connector) -> Vec<Item> {
     const SIDES: [usize; 4] = [60, 6, 4, 3];
     let kinds = [ConnectorKind::Plug, ConnectorKind::Dowel, ConnectorKind::Snap];
     let texts = &["Peg", "Loose", "Snap"];
-    let mut items =
-        vec![pick("pin kind", "Kind of pin", texts, kinds, pin.kind, |k, kind| k.pin.kind = kind)];
+    let mut items = vec![
+        Item::heading("Pins"),
+        pick("pin kind", "Kind of pin", texts, kinds, pin.kind, |k, kind| k.pin.kind = kind).named("Kind"),
+    ];
     if pin.kind != ConnectorKind::Snap {
         let texts = &["Round", "Hexagon", "Square", "Triangle"];
-        items.push(pick("pin shape", "Shape of pins", texts, SIDES, pin.sides, |k, sides| {
-            k.pin.sides = sides
-        }));
+        items.push(
+            pick("pin shape", "Shape of pins", texts, SIDES, pin.sides, |k, sides| k.pin.sides = sides)
+                .named("Shape"),
+        );
     }
     items.push(change("pin width", "Width", pin.radius * 2.0, "mm", (0.5, 100.0), |k, width| {
         k.pin.radius = width / 2.0;
@@ -275,6 +272,7 @@ fn pin_options(pin: &Connector) -> Vec<Item> {
 fn dovetail_options(knife: &Knife) -> Vec<Item> {
     let tail = &knife.dovetail;
     vec![
+        Item::heading("Dovetail"),
         change("tail width", "Width", tail.width, "mm", (0.5, 500.0), |k, width| k.dovetail.width = width),
         change("tail depth", "Depth", tail.depth, "mm", (0.2, 100.0), |k, depth| k.dovetail.depth = depth),
         change("tail flanks", "Flanks", tail.flank_angle.to_degrees(), "°", (30.0, 120.0), |k, angle| {

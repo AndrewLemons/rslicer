@@ -1,10 +1,14 @@
 //! What the tool in use is called and what a click will do.
 
+use rslicer_ui::Icon;
+
+use super::command::Command;
 use super::section::Section;
 use super::workspace::{Joint, Medium, Tip, Tool, Workspace, counted};
 
-#[derive(Clone, PartialEq, Eq, Debug, Default)]
+#[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Hint {
+    pub icon: Icon,
     pub title: &'static str,
     /// What a click or a drag does now, or what is missing.
     pub text: String,
@@ -16,16 +20,16 @@ const SNAP: &[(&str, &str)] = &[("shift", "Snap")];
 
 impl Section {
     pub fn hint() -> Hint {
-        Hint { title: "Section", text: "Drag the slider to look inside".into(), keys: &[] }
+        Hint { icon: Command::Section.icon(), title: "Section", text: String::new(), keys: &[] }
     }
 }
 
 /// What can be painted with, from state 1 on. Without the filaments, which have names of their own.
 pub fn paint_names(medium: Medium) -> &'static [&'static str] {
     match medium {
-        Medium::Supports => &["Support here", "No support here"],
-        Medium::Seam => &["Seam here", "No seam here"],
-        Medium::Fuzzy => &["Fuzzy here"],
+        Medium::Supports => &["Support", "Block"],
+        Medium::Seam => &["Seam", "Block"],
+        Medium::Fuzzy => &["Fuzzy"],
         Medium::Color => &[],
     }
 }
@@ -42,7 +46,7 @@ impl Workspace {
             Tool::Move if nothing => ("Move", "Click an object to move it".into(), &[]),
             Tool::Rotate if nothing => ("Rotate", "Click an object to turn it".into(), &[]),
             Tool::Scale if nothing => ("Scale", "Click an object to change its size".into(), &[]),
-            Tool::Move => ("Move", "Drag an arrow, or type how far".into(), SNAP),
+            Tool::Move => ("Move", "Drag an arrow, or type a distance".into(), SNAP),
             Tool::Rotate => ("Rotate", "Drag a ring, or type an angle".into(), SNAP),
             Tool::Scale => ("Scale", "Drag a handle, or type a percentage".into(), SNAP),
             Tool::PlaceOnFace => ("Lay flat", "Click the face that should lie on the plate".into(), &[]),
@@ -72,9 +76,8 @@ impl Workspace {
                 ("Layer heights", "The settings of this object have to be fixed first".into(), &[])
             }
             Tool::Layers => {
-                let text = self.ladder.as_ref().map(|ladder| ladder.summary()).unwrap_or_default();
                 let keys = &[("shift", "Smooth"), ("alt", "Reset")];
-                ("Layer heights", format!("{text}. Draw on the curve to change them"), keys)
+                ("Layer heights", "Draw on the curve to change them".into(), keys)
             }
             Tool::Ears => {
                 let text = match self.ears.as_ref().map(|work| work.outline.is_empty()) {
@@ -90,6 +93,7 @@ impl Workspace {
                 let text = if is_on_model { "Drag it along the surface" } else { "Drag it on the plate" };
                 (if self.is_drawing() { "Drawing" } else { "Text" }, text.into(), &[])
             }
+            Tool::Cut if self.knife.is_none() => ("Cut", "Click an object to cut it".into(), &[]),
             Tool::Cut if self.places_pins() => {
                 let text = match self.knife.as_ref().map_or(0, |knife| knife.pins.len()) {
                     0 => "Click the cut to place pins".into(),
@@ -99,18 +103,18 @@ impl Workspace {
             }
             Tool::Cut => ("Cut", "Drag the arrows to place the cut".into(), SNAP),
             Tool::Combine if self.combinable().len() < 2 => {
-                ("Join or subtract", "Select objects that touch, or one with several parts".into(), &[])
+                ("Join or subtract", "Select two objects that touch, or one with several parts".into(), &[])
             }
             Tool::Combine => {
-                let names = self.combinable();
-                ("Join or subtract", super::workspace::listed(&names), &[])
+                let names = super::workspace::listed(&self.combinable());
+                ("Join or subtract", format!("Makes one of {names}"), &[])
             }
             Tool::Simplify => {
-                let text = match self.draft.as_ref().map(|draft| draft.triangles()) {
-                    Some([before, now]) => format!("{} of {} triangles", thousands(now), thousands(before)),
-                    None => String::new(),
+                let text = match self.draft {
+                    Some(_) => "Fewer triangles, and nearly the same shape",
+                    None => "Click an object to simplify it",
                 };
-                ("Simplify", text, &[])
+                ("Simplify", text.into(), &[])
             }
             Tool::Paint(medium) => {
                 let text = match self.easel.brush.tip {
@@ -122,7 +126,32 @@ impl Workspace {
                 (medium.label(), text.into(), &[("shift", "Erase"), ("alt", "Scroll for size")])
             }
         };
-        Some(Hint { title, text, keys })
+        Some(Hint { icon: self.tool_icon(), title, text, keys })
+    }
+
+    fn tool_icon(&self) -> Icon {
+        let command = match self.tool {
+            Tool::Select => return Icon::Palette,
+            Tool::Move => Command::Move,
+            Tool::Rotate => Command::Rotate,
+            Tool::Scale => Command::Scale,
+            Tool::PlaceOnFace => return Icon::LayFlat,
+            Tool::Arrange => Command::Arrange,
+            Tool::Orient => return Icon::Orient,
+            Tool::Measure => Command::Measure,
+            Tool::Layers => Command::LayerHeights,
+            Tool::Ears => Command::BrimEars,
+            Tool::Emboss if self.is_drawing() => Command::AddDrawing,
+            Tool::Emboss => Command::AddText,
+            Tool::Cut => Command::Cut,
+            Tool::Combine => Command::Combine,
+            Tool::Simplify => Command::Simplify,
+            Tool::Paint(Medium::Supports) => Command::PaintSupports,
+            Tool::Paint(Medium::Seam) => Command::PaintSeam,
+            Tool::Paint(Medium::Color) => Command::PaintColor,
+            Tool::Paint(Medium::Fuzzy) => Command::PaintFuzzy,
+        };
+        command.icon()
     }
 
     /// Whether clicks on the cut place pins.
@@ -176,9 +205,10 @@ mod tests {
             assert!(!hint.text.ends_with('.'), "{hint:?}");
         }
         w.run(Command::Select);
+        w.run(Command::AddCube);
         w.run(Command::Deselect);
         w.run(Command::Move);
-        assert!(w.hint().is_none(), "there is nothing to move");
+        assert!(w.hint().is_some_and(|hint| hint.text.starts_with("Click an object")), "it asks for one");
     }
 
     #[test]

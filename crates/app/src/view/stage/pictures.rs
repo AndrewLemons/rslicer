@@ -89,5 +89,5 @@ impl Photographer for Studio {
 
 fn plain(shade: u8) -> SceneLook {
     let c = [shade; 3];
-    SceneLook { top: c, bottom: c, plate: c, grid: c, text: c, outline: c, hover: c, shadow: 0.0 }
+    SceneLook { top: c, bottom: c, plate: c, grid: c, text: c, outline: c, wrong: c, shadow: 0.0 }
 }

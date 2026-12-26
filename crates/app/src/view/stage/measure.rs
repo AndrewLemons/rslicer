@@ -170,7 +170,7 @@ impl Shell {
         }
         options.extend(picked);
         let clear = Item::new("clear", |shell, ui, _| {
-            if icon_button(ui, Icon::X, "Start over").clicked() {
+            if icon_button(ui, Icon::RotateCcw, "Start over").clicked() {
                 shell.workspace.mark(None);
             }
         });

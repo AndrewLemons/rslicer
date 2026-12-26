@@ -5,6 +5,7 @@ mod controls;
 mod ears;
 mod empty;
 mod events;
+mod gcode;
 pub(super) mod gpu;
 mod heights;
 mod interact;
@@ -30,21 +31,23 @@ use rslicer_render::{
     Aabb, Bed, Camera, Instance, Ray, Scene, SceneLook, SectionPlane, Target, ToolpathView, ValueRange, View,
     Viewport,
 };
-use rslicer_ui::theme::{colors, mix, reduced_motion};
+use rslicer_ui::theme::{colors, reduced_motion};
 
 use self::bed_print::BedPrintCache;
 use self::gpu::{MeshCache, PathCache, SkinCache, survive_errors};
-use crate::engine::LayerText;
 use crate::state::command::Command;
+use crate::state::customizing::DockItem;
 use crate::state::graphics::Shortage;
 use crate::state::picking;
 use crate::state::stage::Place;
 use crate::state::workspace::{Grab, Medium, Workspace};
-use crate::view::{Layout, Region, Shell, bytes, rgb};
+use crate::view::{Layout, Region, Shell, bytes, dragged_files};
 
 /// Triangles are shown solid down to this opacity.
 const SKIPPED: f32 = 0.35;
-/// What must not be: a support blocker, an object that cannot be printed where it is.
+/// Of what changes how a part of an object is printed, while it is selected: it also shows through that.
+const GHOST: f32 = 0.2;
+/// Of support blockers.
 const BLOCKED: [u8; 3] = [0xC9, 0x3C, 0x34];
 /// As many triangles as are drawn in one frame.
 const BUDGET: usize = 60_000_000;
@@ -68,8 +71,9 @@ pub struct ViewportPanel {
     rect: Rect,
     /// Framed as soon as the size of the viewport is known.
     pending_frame: Option<Aabb>,
-    /// The commands on show, with the toolpath and layer they are of.
-    text: ((usize, usize), LayerText),
+    listing: gcode::Listing,
+    /// How far down the layer is that something is asked about.
+    asked_at: f32,
     /// Selected copies as they were when a drag began, and its pivot.
     drag: Option<Drag>,
     drags: u64,
@@ -87,7 +91,18 @@ pub struct ViewportPanel {
     letters: lettering::LetterView,
     /// Triangles that may still be drawn in this frame. What is beyond that shows as a box.
     budget: usize,
+    /// Of the theme, in this frame.
+    accent: [u8; 3],
+    tops: selection::Tops,
+    /// Where marks of problems stand on the screen.
+    marks: Vec<Rect>,
     knife: knife::KnifeView,
+    /// The tool that is being dragged to another place in the dock.
+    pub(super) moved_tool: Option<DockItem>,
+    /// How many options of the tool its strip has room for.
+    options_in_strip: usize,
+    /// There is room for words in a strip that are told by icons else.
+    is_strip_wide: bool,
     /// The options for scaling are factors and not sizes.
     scales_in_percent: bool,
     /// The settings for simplifying changed, but not for good yet.
@@ -131,7 +146,8 @@ impl ViewportPanel {
             thumbnails: HashMap::new(),
             rect: Rect::NOTHING,
             pending_frame: Some(workspace.plate_bounds(workspace.plate())),
-            text: Default::default(),
+            listing: Default::default(),
+            asked_at: 0.0,
             drag: None,
             drags: 0,
             box_from: None,
@@ -145,7 +161,13 @@ impl ViewportPanel {
             letters: Default::default(),
             object_band: None,
             budget: BUDGET,
+            accent: [0; 3],
+            tops: HashMap::new(),
+            marks: Vec::new(),
             knife: Default::default(),
+            moved_tool: None,
+            options_in_strip: 0,
+            is_strip_wide: false,
             scales_in_percent: false,
             thin_later: false,
             crate_: Arc::new(rslicer_mesh::shapes::cuboid(1.0, 1.0, 1.0)),
@@ -193,6 +215,11 @@ impl ViewportPanel {
     /// Turns the camera, for measuring.
     pub fn orbit(&mut self, by: f32) {
         self.view.camera.orbit(Vec2::new(by, 0.0));
+    }
+
+    /// Of the column with G-code.
+    pub fn code_width(&self) -> f32 {
+        self.listing.width
     }
 
     pub fn redraws(&self) -> u64 {
@@ -255,7 +282,7 @@ impl ViewportPanel {
         let medium = if as_printed { None } else { w.medium() };
         // The color of the filament would mix with that of the paint.
         let plain = medium.filter(|m| *m != Medium::Color).map(|_| if dark { [0x9A; 3] } else { [0xC4; 3] });
-        let misplaced = if as_printed { Vec::new() } else { w.misplaced() };
+        let misplaced = if as_printed || medium.is_some() { Vec::new() } else { w.misplaced() };
         let only_overhangs = medium == Some(Medium::Supports) && w.easel.brush.only_overhangs;
         let band = self.band(w);
         let mut result = Vec::new();
@@ -288,26 +315,26 @@ impl ViewportPanel {
                     PartKind::SupportEnforcer => ([0x2E, 0x9E, 0x7B], 0.4),
                     PartKind::Seam(_) => ([0xB9, 0x6A, 0xD9], 0.4),
                 };
-                let color = if misplaced.contains(&copy.id) && medium.is_none() {
-                    // Red filament has its marks and the problems beside it to tell.
-                    bytes(mix(rgb(color), rgb(BLOCKED), 0.65))
-                } else {
-                    color
-                };
+                // The outline would hide what is painted at the edges.
+                let is_selected = medium.is_none()
+                    && match w.selection.part {
+                        Some(id) => id == part.id,
+                        None => selected,
+                    };
+                let is_ghost = !part.is_solid() && w.selection.part == Some(part.id) && is_selected;
+                let wrong = misplaced.iter().find(|(id, _)| *id == copy.id).filter(|_| part.is_solid());
                 let shown = Instance {
-                    opacity,
-                    // The outline would hide what is painted at the edges.
-                    selected: medium.is_none()
-                        && match w.selection.part {
-                            Some(id) => id == part.id,
-                            None => selected,
-                        },
+                    opacity: if is_ghost { GHOST } else { opacity },
+                    selected: is_selected,
+                    is_ghost,
+                    is_wrong: wrong.is_some(),
+                    hatch: wrong.map(|(_, hatch)| *hatch),
                     overhang_angle: ((w.is_on(Command::Overhangs) || only_overhangs) && part.is_solid())
                         .then_some(overhang),
                     band: band
                         .or(self.object_band.filter(|(id, _)| *id == object.id).map(|(_, band)| band))
                         .filter(|_| part.is_solid()),
-                    ..Instance::new(mesh, matrix(&place), color)
+                    ..Instance::new(mesh, matrix(&place), if is_ghost { self.accent } else { color })
                 };
                 result.push(shown.clone());
                 if part.is_solid() && !is_boxed {
@@ -338,6 +365,7 @@ impl ViewportPanel {
         }
         for instance in &mut instances {
             (instance.selected, instance.overhang_angle, instance.band) = (false, None, None);
+            (instance.is_ghost, instance.is_wrong, instance.hatch) = (false, false, None);
         }
         let renderer = self.view.renderer(&self.render.device).clone();
         let thumbnail = self.thumbnails.entry(plate).or_insert_with(|| {
@@ -400,7 +428,7 @@ fn look(ui: &Ui) -> SceneLook {
         top: bytes(c.scene[0]),
         bottom: bytes(c.scene[1]),
         outline: bytes(c.accent),
-        hover: bytes(mix(c.accent, c.scene[1], 0.45)),
+        wrong: bytes(c.danger),
         ..base
     }
 }
@@ -595,6 +623,7 @@ impl Shell {
         let mut scene = Scene::new(look(ui));
         self.viewport.object_band = self.height_band().filter(|_| !toolpaths);
         self.viewport.budget = BUDGET;
+        self.viewport.accent = bytes(colors(ui).accent);
         for plate in &document.plates {
             if toolpaths && plate.id != active {
                 continue;
@@ -647,7 +676,9 @@ impl Shell {
             return;
         }
         if self.is_preparing() {
-            if self.has_drop_target() {
+            if let Some(files) = dragged_files(ui.ctx()) {
+                self.drop_here(ui, layout, &files);
+            } else if self.has_drop_target() {
                 self.empty_project(ui, layout);
             } else {
                 self.empty_plate(ui, layout);
@@ -655,6 +686,7 @@ impl Shell {
             }
         }
         self.view_controls(ui, layout);
+        self.overhang_pill(ui, layout);
         if self.is_preparing() {
             self.tool_strip(ui, layout);
         }
@@ -667,6 +699,7 @@ impl Shell {
             self.dock(ui, layout);
         } else if self.workspace.stage().place() == Place::Preview {
             self.toolpath_controls(ui, layout);
+            self.layer_question(ui, layout);
         }
     }
 }

@@ -8,7 +8,7 @@ use rslicer_ui::theme::colors;
 use super::strip::{Item, Number, Strip};
 use super::tools::plain;
 use crate::state::hints::Hint;
-use crate::state::workspace::{NoteKind, Tool, counted};
+use crate::state::workspace::{Tool, counted};
 use crate::view::Shell;
 
 /// Pieces that ears are drawn with.
@@ -52,6 +52,14 @@ impl Shell {
             .enumerate()
             .filter_map(|(i, ear)| Some((i, work.place(ear)?, ear.radius)))
             .collect();
+        let view = &self.viewport.ears;
+        let radius = view.diameter / 2.0;
+        for at in self.workspace.free_corners(view.angle, view.detail, radius) {
+            // Where *Add to all corners* would put them.
+            let shape = self.disc(at, radius);
+            painter.add(Shape::convex_polygon(shape.clone(), c.accent.gamma_multiply(0.1), Stroke::NONE));
+            painter.add(Shape::dashed_line(&shape, Stroke::new(1.5, c.accent), 4.0, 3.0));
+        }
         for &(_, at, radius) in &ears {
             let shape = self.disc(at, radius);
             painter.add(Shape::convex_polygon(
@@ -155,17 +163,21 @@ impl Shell {
                     shell.workspace.resize_ears(diameter / 2.0, tag);
                 },
             ),
-            Number::new("angle", "Corners sharper than", view.angle, "°")
+            Number::new("angle", "Corners under", view.angle, "°")
                 .range(0.0, 180.0)
                 .decimals(0)
                 .show(|shell, angle, _| shell.viewport.ears.angle = angle),
-            Item::button("all", "Add to these corners", Icon::Plus, "", |shell| {
-                let EarView { angle, detail, diameter, .. } = shell.viewport.ears;
-                if shell.workspace.add_ears_at_corners(angle, detail, diameter / 2.0) == 0 {
-                    shell.workspace.note(NoteKind::Info, "No other corner is that sharp", None);
-                }
-            }),
         ];
+        let EarView { angle, detail, diameter, .. } = *view;
+        let free = self.workspace.free_corners(angle, detail, diameter / 2.0).len();
+        let mut actions = Vec::new();
+        if free > 0 {
+            let text =
+                if free == 1 { "Add to 1 corner".to_owned() } else { format!("Add to all {free} corners") };
+            actions.push(Item::finish("all", text, move |shell| {
+                shell.workspace.add_ears_at_corners(angle, detail, diameter / 2.0);
+            }));
+        }
         let count = self.workspace.brim_ears().len();
         if count > 0 {
             let text = format!("Remove {}", counted(count, "ear"));
@@ -175,6 +187,6 @@ impl Shell {
         let detail =
             Number::new("detail", "Ignore bumps below", view.detail, "mm").range(0.0, 10.0).step(0.1);
         let more = vec![detail.show(|shell, detail, _| shell.viewport.ears.detail = detail)];
-        Strip { id: "ears", hint, options, more, actions: vec![Item::done()] }
+        Strip { id: "ears", hint, options, more, actions }
     }
 }

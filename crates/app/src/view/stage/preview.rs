@@ -1,21 +1,16 @@
 //! Looking at toolpaths: layers at the right, the moves of the top layer below, and what the pointer rests on.
 
-use std::sync::Arc;
 use std::time::Duration;
 
-use egui::{
-    Align, Align2, Id, Layout as Lay, PopupAnchor, Pos2, Rect, ScrollArea, Shape, Stroke, Tooltip, Ui, pos2,
-    vec2,
-};
+use egui::{Align, Align2, Id, Layout as Lay, PopupAnchor, Pos2, Shape, Stroke, Tooltip, Ui, vec2};
 use glam::Vec3;
-use rslicer_render::Ray;
+use rslicer_render::{Bed, Ray};
 use rslicer_ui::theme::{Type, colors, radius, size, space};
 use rslicer_ui::{
-    Button, Icon, Mark, Surface, icon_button, icon_toggle, label, label_color, layer_rule, move_scrubber,
-    truncated,
+    Button, Icon, Mark, Segment, Segments, Surface, icon_button, icon_toggle, label, label_color, layer_rule,
+    move_scrubber, truncated,
 };
 
-use crate::engine::LayerText;
 use crate::state::command::Command;
 use crate::state::layers::{LayersOnShow, LineFacts, SPEEDS};
 use crate::view::shell::cover;
@@ -23,9 +18,14 @@ use crate::view::{Layout, Shell, rgb, tip};
 
 /// For how long the pointer rests on a line before it is explained.
 const REST: f32 = 0.35;
-/// Of the panel with G-code.
-const CODE: f32 = 340.0;
-const ROW: f32 = Type::Code.line_height();
+/// How wide the scrubber is for everything in words, and for all of its buttons.
+const WORDS: f32 = 560.0;
+const BUTTONS: f32 = 380.0;
+/// What shows a print that is not what the settings say any more.
+const STALE: f32 = 0.45;
+/// Height of the words in the scrubber, and of the track below them.
+const TEXT: f32 = 18.0;
+const TRACK: f32 = 20.0;
 
 /// The line under the pointer, which is only searched when the pointer or the picture changed.
 #[derive(Default)]
@@ -55,13 +55,25 @@ impl Shell {
         };
         let marks: Vec<Mark> = shown.events.iter().map(mark).collect();
         let mut range = shown.range;
-        cover(ui, Id::unique("layer rule"), layout.layer_rule);
-        let response =
-            layer_rule(ui, Id::unique("layers"), layout.layer_rule, &shown.tops, &mut range, &marks);
+        let area = layout.layer_rule;
+        cover(ui, Id::unique("layer rule"), area);
+        Surface::panel().backdrop(layout.backdrop).paint(ui, area);
+        let response = ui.scope(|ui| {
+            self.fade_if_stale(ui);
+            layer_rule(ui, Id::unique("layers"), area, &shown.tops, &mut range, &marks)
+        });
+        let response = response.inner;
         if response.changed {
             self.workspace.show_layers(range);
         }
         self.layer_menu(ui, &response);
+    }
+
+    /// Like the toolpaths, which are pale then.
+    fn fade_if_stale(&self, ui: &mut Ui) {
+        if self.workspace.is_stale(self.workspace.plate()) {
+            ui.multiply_opacity(STALE);
+        }
     }
 
     /// The moves of the top layer.
@@ -71,8 +83,10 @@ impl Shell {
         let ribbon = self.ribbon(ui);
         let surface = Surface::capsule().backdrop(layout.backdrop).margin(egui::Margin::symmetric(8, 0));
         surface.show_in(ui, area, |ui| {
+            self.fade_if_stale(ui);
             ui.spacing_mut().item_spacing.x = 0.0;
-            if icon_button(ui, Icon::SkipBack, "One move back (←)").clicked() {
+            let has_buttons = area.width() >= BUTTONS;
+            if has_buttons && icon_button(ui, Icon::SkipBack, "One move back (←)").clicked() {
                 self.workspace.step_moves(-1);
             }
             let (icon, name) = if shown.is_playing {
@@ -83,27 +97,29 @@ impl Shell {
             if icon_button(ui, icon, name).clicked() {
                 self.workspace.toggle_playing();
             }
-            if icon_button(ui, Icon::SkipForward, "One move on (→)").clicked() {
+            if has_buttons && icon_button(ui, Icon::SkipForward, "One move on (→)").clicked() {
                 self.workspace.step_moves(1);
             }
-            ui.add_space(space::XS);
+            ui.add_space(space::M);
             ui.with_layout(Lay::right_to_left(Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 0.0;
-                self.toggles(ui, shown);
-                ui.add_space(space::XS);
+                self.toggles(ui, shown, area.width());
+                ui.add_space(space::M);
                 ui.with_layout(Lay::top_down(Align::Min), |ui| {
                     ui.spacing_mut().item_spacing.y = 0.0;
                     let width = ui.available_width();
-                    ui.allocate_ui(vec2(width, 20.0), |ui| {
-                        ui.horizontal(|ui| {
-                            ui.spacing_mut().item_spacing.x = space::M;
-                            label(ui, &shown.title, Type::Strong);
-                            let more = shown.doing.as_ref().unwrap_or(&shown.detail);
+                    ui.add_space(area.top() - ui.cursor().top() + (area.height() - TEXT - TRACK) / 2.0);
+                    let line = Lay::left_to_right(Align::Center);
+                    ui.allocate_ui_with_layout(vec2(width, TEXT), line, |ui| {
+                        ui.spacing_mut().item_spacing.x = space::M;
+                        truncated(ui, &shown.title, Type::Strong, colors(ui).ink);
+                        let more = shown.doing.as_ref().unwrap_or(&shown.detail);
+                        if ui.available_width() > 24.0 {
                             truncated(ui, more, Type::Small, colors(ui).ink_2);
-                        });
+                        }
                     });
                     let (mut at, count) = (shown.at, shown.moves.len());
-                    let (id, tip) = (Id::unique("scrubber"), area.top() - space::S);
+                    let (id, tip) = (Id::unique("scrubber"), area.top() - space::M);
                     if move_scrubber(ui, id, width, &mut at, count, &ribbon, tip) {
                         self.workspace.show_moves(at);
                     }
@@ -112,23 +128,43 @@ impl Shell {
         });
     }
 
-    /// From right to left.
-    fn toggles(&mut self, ui: &mut Ui, shown: &LayersOnShow) {
+    /// From right to left, and fewer of them in a narrow scrubber. The menus and the keys have them too.
+    fn toggles(&mut self, ui: &mut Ui, shown: &LayersOnShow, width: f32) {
         let name = tip(ui, &self.workspace, Command::GcodeText);
         let is_on = self.workspace.is_on(Command::GcodeText);
-        if icon_toggle(ui, Icon::Type, &name, is_on, size::TARGET).clicked() {
+        if icon_toggle(ui, Icon::Code, &name, is_on, size::TARGET).clicked() {
             self.workspace.run(Command::GcodeText);
         }
-        if icon_toggle(ui, Icon::Layers2, "Dim the layers below", shown.dims_below, size::TARGET).clicked() {
-            self.workspace.toggle_dimming();
+        if width < BUTTONS {
+            return;
         }
+        ui.add_space(space::XS);
         let speed = self.workspace.playing_speed();
-        let text = format!("{speed}×");
-        let button = ui.add(Button::quiet(&text).min_width(38.0)).on_hover_text("How fast it plays");
-        ui.ctx().accesskit_node_builder(button.id, |node| node.set_label(format!("Playing speed {text}")));
+        let has_words = width >= WORDS;
+        let text = if has_words { format!("Speed {speed}×") } else { format!("{speed}×") };
+        let button = Button::quiet(&text).min_width(if has_words { 78.0 } else { 38.0 });
+        let button = ui.add(button).on_hover_text("How fast it plays");
+        ui.ctx().accesskit_node_builder(button.id, |node| node.set_label(format!("Playing speed {speed}×")));
         if button.clicked() {
             let now = SPEEDS.iter().position(|one| *one == speed).unwrap_or(0);
             self.workspace.play_at(SPEEDS[(now + 1) % SPEEDS.len()]);
+        }
+        let mut dims = shown.dims_below;
+        if has_words {
+            let mut layer = Segment::new("Layer");
+            layer.tip = "Dims everything below the top layer";
+            let mut whole = Segment::new("Whole print");
+            whole.tip = "Shows all layers alike";
+            ui.add_space(space::S);
+            let clicked = Segments::new(Id::unique("dims below"), "What stands out", &[layer, whole])
+                .height(size::TARGET)
+                .show(ui, Some(usize::from(!dims)));
+            dims = clicked.map_or(dims, |choice| choice == 0);
+        } else if icon_toggle(ui, Icon::Layers2, "Dim the layers below", dims, size::TARGET).clicked() {
+            dims = !dims;
+        }
+        if dims != shown.dims_below {
+            self.workspace.toggle_dimming();
         }
     }
 
@@ -140,60 +176,22 @@ impl Shell {
         pieces.iter().map(|piece| piece.map_or(none, |feature| rgb(palette.color(feature)))).collect()
     }
 
-    /// The commands of the layer, beside the rule.
-    fn gcode(&mut self, ui: &mut Ui, layout: &Layout, shown: &LayersOnShow) {
-        if !self.workspace.is_on(Command::GcodeText) {
-            self.viewport.text = Default::default();
-            return;
-        }
-        let top = shown.range[1];
-        let key = (Arc::as_ptr(&shown.sliced.toolpath) as usize, top);
-        if self.viewport.text.0 != key {
-            self.viewport.text = (key, shown.sliced.gcode.layer(top));
-        }
-        let right = layout.layer_rule.left() - space::GAP;
-        let left = (right - CODE).max(layout.stage.left());
-        let area = Rect::from_min_max(
-            pos2(left, layout.stage.top()),
-            pos2(right, layout.scrubber.top() - 2.0 * space::GAP),
-        );
-        let text = &self.viewport.text.1;
-        cover(ui, Id::unique("gcode"), area);
-        let surface = Surface::panel().backdrop(layout.backdrop).margin(space::M as i8);
-        surface.show_in(ui, area, |ui| {
-            ui.with_layout(Lay::top_down(Align::Min), |ui| {
-                gcode_text(ui, text, text.line_of_move(shown.at.saturating_sub(1)));
-            });
-        });
-    }
-
     /// The nozzle where the moves on show end, standing on what it prints.
     pub(super) fn nozzle_marker(&mut self, ui: &Ui) {
         let Some(at) = self.workspace.layers_on_show().and_then(|shown| shown.nozzle) else { return };
         let origin = self.workspace.plate_origin(self.workspace.plate());
         let Some(tip) = self.project(at + origin) else { return };
         let c = colors(ui);
-        let painter = ui.painter();
-        let rim = Stroke::new(1.0, c.ink_2);
-        // The heater block's thread, the hexagon and the cone, with light from the left.
-        let part = |half: [f32; 2], y: [f32; 2]| {
-            let x = tip.x;
-            let (low, high) = (tip.y - y[0], tip.y - y[1]);
-            let points = |from: f32, to: f32| {
-                vec![
-                    pos2(x + half[0] * from, low),
-                    pos2(x + half[1] * from, high),
-                    pos2(x + half[1] * to, high),
-                    pos2(x + half[0] * to, low),
-                ]
-            };
-            painter.add(Shape::convex_polygon(points(-1.0, 1.0), c.raised, Stroke::NONE));
-            painter.add(Shape::convex_polygon(points(0.3, 1.0), c.line, Stroke::NONE));
-            painter.add(Shape::closed_line(points(-1.0, 1.0), rim));
-        };
-        part([4.0, 4.0], [18.0, 25.0]);
-        part([8.0, 8.0], [10.0, 18.0]);
-        part([1.5, 6.0], [0.0, 10.0]);
+        // The cone, the hexagon and a bit of the thread.
+        let parts = [([1.5, 6.5], [0.0, 9.0]), ([8.0, 8.0], [8.5, 15.0]), ([4.5, 4.5], [14.5, 20.0])];
+        let shapes = parts.map(|([low, high], [from, to])| {
+            let at = |x: f32, y: f32| tip + vec2(x, -y);
+            vec![at(-low, from), at(-high, to), at(high, to), at(low, from)]
+        });
+        // The casing goes around all of it, so that it stands out from toolpaths of any color.
+        let casing = Stroke::new(4.0, c.panel);
+        ui.painter().extend(shapes.iter().map(|points| Shape::closed_line(points.clone(), casing)));
+        ui.painter().extend(shapes.map(|points| Shape::convex_polygon(points, c.ink, Stroke::NONE)));
     }
 
     /// Explains the line that the pointer rests on.
@@ -218,10 +216,25 @@ impl Shell {
             self.viewport.rested = Rested { of: Some(key), facts: self.workspace.line_under(&ray) };
         }
         let Some(facts) = &self.viewport.rested.facts else { return };
+        let origin = self.workspace.plate_origin(self.workspace.plate());
+        let [from, to] = facts.ends.map(|end| end + origin);
+        // As wide as it is printed.
+        let aside = (to - from).cross(Vec3::Z).normalize_or(Vec3::X) * facts.width / 2.0;
+        if let (Some(a), Some(b), Some(rim)) =
+            (self.project(from), self.project(to), self.project(to + aside))
+        {
+            let (c, wide) = (colors(ui), (2.0 * (rim - b).length()).max(3.0));
+            for (width, ink) in [(wide + 4.0, c.panel), (wide, c.ink)] {
+                ui.painter().line_segment([a, b], Stroke::new(width, ink));
+                ui.painter().circle_filled(a, width / 2.0, ink);
+                ui.painter().circle_filled(b, width / 2.0, ink);
+            }
+        }
         let anchor = PopupAnchor::Position(at);
         Tooltip::always_open(ui.ctx().clone(), response.layer_id, Id::unique("line"), anchor)
             .gap(space::L)
             .show(|ui| {
+                ui.spacing_mut().item_spacing.y = space::XS;
                 label(ui, facts.title, Type::Strong);
                 let grid =
                     egui::Grid::new("line facts").spacing(vec2(space::L, space::HAIR)).min_row_height(0.0);
@@ -235,17 +248,16 @@ impl Shell {
             });
     }
 
-    /// How far the slicing is, at the front edge of the plate. The button at the top tells it as well.
+    /// How far the slicing is, on the front edge of the plate. The button at the top tells it as well.
     pub(super) fn slicing_line(&self, ui: &Ui) {
         let w = &self.workspace;
         let Some(progress) = w.slicing_progress(w.plate()) else { return };
         let bounds = w.plate_bounds(w.plate());
-        // In front of the plate and what is printed on its edge.
-        let front = bounds.min.y - self.viewport.bed_print.front() - bounds.size().y * 0.05;
-        let at = |share: f32| {
-            let x = bounds.min.x + bounds.size().x * share;
-            self.project(Vec3::new(x, front, bounds.min.z))
-        };
+        let front = bounds.min.y - self.viewport.bed_print.front() - Bed::MARGIN;
+        // Where the edge is straight, between its round corners.
+        let inset = Bed::CORNER - Bed::MARGIN;
+        let (left, right) = (bounds.min.x + inset, bounds.max.x - inset);
+        let at = |share: f32| self.project(Vec3::new(left + (right - left) * share, front, bounds.min.z));
         let (Some(start), Some(end)) = (at(0.0), at(1.0)) else { return };
         let c = colors(ui);
         let painter = ui.painter();
@@ -253,46 +265,15 @@ impl Shell {
         if let Some(now) = progress.fraction.and_then(at) {
             painter.line_segment([start, now], Stroke::new(3.0, c.accent));
         }
-        let middle = start + (end - start) / 2.0;
-        let text = painter.layout_no_wrap(progress.text, Type::Small.font(), c.ink);
-        let place = Align2::CENTER_TOP.anchor_size(middle + vec2(0.0, space::M), text.size());
-        painter.rect_filled(place.expand2(vec2(space::M, space::HAIR)), radius::MARK, c.panel_fill());
-        painter.galley(place.min, text, c.ink);
-    }
-}
-
-/// The commands of a layer, with the one that made the last visible move.
-fn gcode_text(ui: &mut Ui, gcode: &LayerText, line: usize) {
-    let c = colors(ui);
-    ui.spacing_mut().item_spacing.y = 0.0;
-    let id = Id::unique("gcode-line");
-    let has_moved = ui.data(|d| d.get_temp::<usize>(id)) != Some(line);
-    ui.data_mut(|d| d.insert_temp(id, line));
-    let mut scroll = ScrollArea::both().auto_shrink([false, false]).id_salt("gcode");
-    if has_moved {
-        let top = line as f32 * ROW - ui.available_height() / 2.0;
-        scroll = scroll.vertical_scroll_offset(top.max(0.0));
-    }
-    let digits = gcode.len().max(1).ilog10() as f32 + 1.0;
-    let gutter = digits * 8.0 + space::S;
-    scroll.show_rows(ui, ROW, gcode.len(), |ui, rows| {
-        for i in rows {
-            let text = gcode.line(i);
-            let ink = if text.starts_with(';') { c.ink_2 } else { c.ink };
-            let galley = ui.painter().layout_no_wrap(text.to_owned(), Type::Code.font(), ink);
-            let width = (gutter + space::M + galley.size().x).max(ui.available_width());
-            let (_, rect) = ui.allocate_space(vec2(width, ROW));
-            let is_now = i == line;
-            if is_now {
-                let whole = rect.with_max_x(rect.right().max(ui.clip_rect().right()));
-                ui.painter().rect_filled(whole, radius::MARK, c.accent_soft);
-            }
-            let at = rect.left_center() + vec2(gutter, 0.0);
-            let number = (i + 1).to_string();
-            let ink = if is_now { c.accent } else { c.ink_3 };
-            ui.painter().text(at, Align2::RIGHT_CENTER, number, Type::ValueSmall.font(), ink);
-            let at = Align2::LEFT_CENTER.anchor_size(at + vec2(space::M, 0.0), galley.size());
-            ui.painter().galley(at.min, galley, c.ink);
+        if progress.text.is_empty() {
+            return;
         }
-    });
+        let share = progress.fraction.map(|share| format!(" · {:.0}%", share * 100.0));
+        let text = progress.text + &share.unwrap_or_default();
+        let text = painter.layout_no_wrap(text, Type::Small.font(), c.ink);
+        let pad = vec2(space::M, space::XS);
+        let place = Align2::RIGHT_TOP.anchor_size(end + vec2(0.0, space::M), text.size() + 2.0 * pad);
+        painter.rect_filled(place, radius::CONTROL, c.panel_fill());
+        painter.galley(place.min + pad, text, c.ink);
+    }
 }

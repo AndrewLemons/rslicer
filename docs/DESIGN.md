@@ -106,8 +106,11 @@ Reference size 1440 × 900 pt. All numbers are points at 100% scale.
   *Calibrate*, *Library* (printers, filaments, quality presets, libraries of others), and the gear (Preferences).
 - **Inspector**, 320 pt (280–480), foldable (⌘⌥2): setup card, then settings. Other things open *in* it as a page with a
   back arrow and a title (send a print, save a preset, where a value is from), so the scene stays usable.
-- **Bottom of the free space**: at the left the view controls; centered the tool dock (Prepare) or the move scrubber
-  (Preview). In Preview the layer rule stands at the right edge of the free space.
+- **Bottom of the free space**: at the left one cluster for looking, the axes above a pill with *Frame*, section view,
+  perspective and *Views*, which say their names where there is room; centered the tool dock (Prepare) or the move scrubber
+  (Preview). In Preview the layer rule stands at the right edge of the free space, with the G-code beside it on request.
+  Plate, tool options, dock and scrubber share one middle, and everything in the bottom row is 44 pt high. In narrow
+  windows they share what is right of the cluster.
 - **Focus** (⌘.) hides every panel except the primary button and brings them back with the same key or Esc. A small
   pill says how to get back for the first few times.
 - **Narrow windows**: below 1180 pt the left panel folds by itself; below 980 pt the tool dock shows icons without
@@ -122,19 +125,26 @@ Reference size 1440 × 900 pt. All numbers are points at 100% scale.
   goes on.
 - There is no home screen. An empty project shows the plate and, centered on it, a drop target: *Drop a model here*,
   *Open…*, recent files and basic shapes. The dock and the inspector's settings stay quiet until there is something to
-  act on.
+  act on. While a file is held over the window, only the plate lights up and says what happens: *Add bracket.stl to
+  Plate 1*.
 
 ### Prepare
 
 - **Tool dock**: labeled tools in groups: `Select` `Move` `Rotate` `Scale` │ `Orient` `Arrange` │ `Cut` `Paint ▾`
   `Measure` │ `Add ▾` `More ▾`. *Paint* holds supports, seam, color, fuzzy skin; *Add* holds shapes, text, drawings,
-  modifiers; *More* holds layer heights, brim ears, simplify, repair, join/subtract, section view. The dock shows the
-  tool in use; the tools in it and their order can be customized.
-- **Tool options** appear as a strip directly above the dock, as wide as it needs to be, and say what a click will do.
-  Numeric entry is always there: position, angle, size.
+  modifiers; *More* holds layer heights, brim ears, simplify, repair, join/subtract. The dock shows the
+  tool in use. Its tools are put into another order by dragging them with ⌘ or after a long press, so that clicks stay
+  clicks; a right-click offers *Remove from dock* and *Customize…*, which is the way for the keyboard.
+- **Tool options** appear as a strip directly above the dock, as wide as it needs to be. All strips have one frame: icon
+  and name of the tool │ options │ what a click does │ the step it is for, *Done*. What does not fit, and what is rarely
+  needed, is on a page in the inspector, so that nothing covers the object. Numeric entry is always there: position,
+  angle, size. Tools can always be chosen; without a selection they ask for a click on an object.
 - **At the selection**: a small bar above the selected object with what is most likely next: *Lay flat*, *Duplicate*,
-  the filament, and `⋯` (the object's full menu). It hides while dragging and when a tool with options is open.
-- **Problems are marked where they are**: a warning mark on the object in the tree and in the scene. The explanation
+  the filament, and `⋯` (the object's full menu). It hides while dragging and when a tool with options is open. It goes
+  above, below or beside the object, wherever it covers least of its neighbors, marks and the plate's name.
+- **Problems are marked where they are**: a warning mark on the object in the tree and in the scene, where it stands on
+  the object's highest point. Objects in the wrong place get an outline in the color of danger, and hatching only where
+  they overlap or leave the plate. Their own color stays: it is that of the filament. The explanation
   and the fix are in the inspector's *Problems* row, which appears above the settings only while there are any.
 
 ### Preview
@@ -312,7 +322,7 @@ Choosing it again, or Esc, puts it away. Slow parts run on workers; each finishe
 | Cut | Drag a plane; pins, dovetail or plain. Pins are placed by clicking the cut face; both halves are kept unless one is unticked |
 | Measure, lay flat | Faces, edges, circles and corners light up under the pointer. Two picks give distance and angle, and can be turned into a move |
 | Layer heights | A curve beside the plate, drawn with the pointer or fitted to the shape, and ranges with settings of their own. The object shows the band in question |
-| Between layers | Right-click on the layer rule: pause, change filament, insert G-code. Marks stay on the rule. Objects printed in turn have their layers stacked on the rule, one object above the other; nothing can be inserted there, as in the reference |
+| Between layers | Right-click on the layer rule: pause, change filament, insert G-code, which is asked for beside the rule. Marks stay on the rule. Objects printed in turn have their layers stacked on the rule, one object above the other; nothing can be inserted there, as in the reference |
 | Brim ears | A click next to a corner adds one, dragging moves it, a right-click removes it; or all sharp corners at once |
 | Text and drawings | Parts that remember their text or SVG, so double-click edits them later. Raised, cut in, or standing alone; dragging slides them along the surface. Styles can be kept |
 | Arrange, orient | Options in the strip: spacing, whether objects may be turned, filling the plate. What is selected is concerned, or else the whole plate |
@@ -519,7 +529,7 @@ secondary ink.
 | Token | Value |
 | --- | --- |
 | Space | 2 4 6 8 12 16 24 32 |
-| Row / control height | 28 (compact 24); capsule row 44; primary button 32; dock tool 44 × 48 |
+| Row / control height | 28 (compact 24); capsule row 44; primary button 32; dock tool 44 × 40 |
 | Panel gap and inset | 8 gap, 12 inner padding |
 | Icon | 16 in rows and buttons, 18 in the dock; 1.5 pt stroke, rounded joins |
 | Motion | 100 ms hover and press · 170 ms panels, pages, disclosure · 250 ms camera · ease-out cubic; nothing over 400 ms |

@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use super::catalogue::{Scope, Setting, catalogue};
 use super::command::Command;
-use super::workspace::Workspace;
+use super::workspace::{Tool, Workspace};
 
 /// The one color of the interface that means "this one".
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default, Serialize, Deserialize)]
@@ -230,7 +230,9 @@ impl Workspace {
             DockItem::Tool(command) => std::slice::from_ref(command),
             menu => menu.menu(),
         };
-        let is_on = commands.iter().any(|command| self.is_on(*command));
+        // Text and drawings have a tool of their own, which was begun there.
+        let is_added = item == DockItem::Add && self.tool == Tool::Emboss;
+        let is_on = is_added || commands.iter().any(|command| self.is_on(*command));
         let can = commands.iter().any(|command| self.can(*command));
         DockState { is_on, can: is_on || can }
     }
@@ -287,6 +289,11 @@ impl Dock {
         }
     }
 
+    /// Where a tool goes that is dragged to `x`, for the middles of those in the dock.
+    pub fn place_at(middles: &[f32], from: usize, x: f32) -> usize {
+        middles.iter().enumerate().filter(|(i, middle)| *i != from && **middle < x).count()
+    }
+
     /// Puts a tool of the dock before the one that is `to` places from the start.
     pub fn put(&mut self, item: DockItem, to: usize) {
         self.0.retain(|id| DockItem::from_id(id).is_some());
@@ -314,6 +321,14 @@ pub fn money(amount: f32, currency: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_tool_is_dragged_past_the_middle_of_others() {
+        let middles = [10.0, 30.0, 50.0, 70.0];
+        let at = |from, x| Dock::place_at(&middles, from, x);
+        assert_eq!([at(1, 30.0), at(1, 49.0), at(1, 51.0), at(1, 90.0)], [1, 1, 2, 3]);
+        assert_eq!([at(3, 51.0), at(3, 29.0), at(3, 0.0)], [3, 1, 0]);
+    }
 
     #[test]
     fn pins_keep_the_order_of_the_user_across_scopes() {
