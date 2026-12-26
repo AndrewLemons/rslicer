@@ -54,6 +54,12 @@ const SCREENS: &[Screen] = &[
         let prefs = &mut app.shell.workspace.prefs;
         (prefs.accent, prefs.density, prefs.reduce_transparency) = (Accent::Teal, Density::Compact, true);
     }),
+    ("busy", LARGE, false, model),
+    ("menu-add", LARGE, false, model),
+    ("menu-more-dark", SMALL, true, model),
+    ("menu-project", LARGE, false, model),
+    ("menu-printer", LARGE, false, model),
+    ("menu-next-dark", LARGE, true, model),
     ("printers-place", LARGE, false, |app| {
         model(app);
         app.shell.workspace.show(Surface::Place(Place::Printers));
@@ -780,7 +786,8 @@ fn connections(screen: &str) -> Vec<PrinterConfig> {
         "printers-busy-dark" | "printers-skip" => vec![one("busy", "Workshop P1S")],
         "print-nozzle" => vec![one("other-nozzle", "Workshop P1S")],
         "printers-problems" => vec![one("fault-locked", "Workshop P1S")],
-        "printers-many" | "printers-place" | "model" | "model-dark" | "print" | "print-dark" => vec![
+        "printers-many" | "printers-place" | "menu-printer" | "model" | "model-dark" | "print"
+        | "print-dark" => vec![
             one("idle", "Workshop P1S"),
             PrinterConfig { model: "Bambu Lab X1 Carbon".into(), ..one("busy", "Upstairs") },
             PrinterConfig { model: "Bambu Lab A1 mini".into(), ..one("away", "Old mini") },
@@ -990,6 +997,11 @@ fn main() {
             "setup-filaments-dark" => Some("Filament 2"),
             "setup-quality" => Some("Quality"),
             "save-as" => Some("Save as your own preset"),
+            "menu-add" => Some("Add"),
+            "menu-more-dark" => Some("More"),
+            "menu-project" => Some("Project menu"),
+            "menu-printer" => Some("Other printers"),
+            "menu-next-dark" => Some("More ways to go on"),
             _ => None,
         };
         if let Some(label) = opened {
@@ -1019,7 +1031,12 @@ fn main() {
             harness.hover_at(own.center());
             harness.run_steps(40);
         }
-        harness.run_steps(12);
+        if *name == "busy" {
+            harness.state_mut().shell.workspace.run(Command::Slice);
+            harness.run_steps(2);
+        } else {
+            harness.run_steps(12);
+        }
         let path = Path::new(&dir).join(format!("{name}.png"));
         harness.render().expect("render").save(&path).expect("write");
         println!("{}", path.display());

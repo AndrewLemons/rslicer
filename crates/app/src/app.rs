@@ -77,7 +77,7 @@ pub fn window(prefs: &Prefs) -> egui::ViewportBuilder {
         .with_app_id("rslicer")
         .with_icon(icon())
         .with_min_inner_size(MIN_SIZE)
-        .with_inner_size(place.map_or([1360.0, 860.0], |w| w.size))
+        .with_inner_size(place.map_or([1440.0, 900.0], |w| w.size))
         .with_drag_and_drop(true)
         // The top bar doubles as the title bar.
         .with_fullsize_content_view(true)

@@ -212,7 +212,7 @@ impl<'a> StatusChip<'a> {
         if let Some(menu) = menu {
             let place = rect.with_min_x(main.right());
             let more = ui.interact(place, self.id.with("menu"), Sense::click());
-            more.widget_info(|| WidgetInfo::labeled(Role::Button, enabled, "Other choices"));
+            more.widget_info(|| WidgetInfo::labeled(Role::Button, enabled, "Other printers"));
             let fill = paint::fill(ui, &more, Color32::TRANSPARENT, c.hover, c.press);
             ui.painter().rect_filled(place, radius::CARD, fill);
             Icon::ChevronDown.paint(ui.painter(), place.center(), size::ICON_SMALL, c.ink_2);

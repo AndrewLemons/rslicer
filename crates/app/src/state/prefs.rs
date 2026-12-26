@@ -217,7 +217,7 @@ pub struct Window {
 
 impl Default for Window {
     fn default() -> Self {
-        Self { position: None, size: [1360.0, 860.0], maximized: false }
+        Self { position: None, size: [1440.0, 900.0], maximized: false }
     }
 }
 

@@ -527,9 +527,15 @@ secondary ink.
 - `crates/app/src/state`: everything that can be decided without drawing: the document, commands, the place in use
   (`Place::{Prepare, Preview, Printers}`), the inspector's page, layout preferences, settings lists, dials, results,
   sending, connections, questions. No egui types.
-- `crates/app/src/view`: drawing only. `shell.rs` places the regions and computes the free space;
-  one module per region (`top`, `left`, `inspector/…`, `dock`, `stage/…`, `printers/…`, `sheets/…`).
-  A view reads state and runs commands; a view that needs an `if` about meaning is missing a function in `state`.
+- `crates/app/src/view`: drawing only. A view reads state and runs commands; a view that needs an `if` about meaning is
+  missing a function in `state`. One module per region: `top` (the capsules and the pill under them), `left/…`,
+  `inspector/…` (settings and pages), `dock`, `stage/…` (scene, tools, view controls, scales), `printers/…`,
+  `sheets/…`; and `menus` and `pickers`, which several of them use.
+- `view/shell.rs` works out one `Layout` per frame: the rectangles of capsules, panels and scales, and a `Slot` for
+  everything that is as large as what is in it (dock, tool options above it, pill, view controls, messages). Regions ask
+  the layout; none places itself. They are drawn from back to front in one layer, and `cover` keeps the pointer from what
+  lies behind them.
+- `view/visit.rs` moves the keyboard focus into a page or sheet that opens, and back to where it was when it closes.
 - No literal sizes or colors in `view`: tokens only. Positions come from the shell's layout, never from counting.
 - `cargo run -p rslicer-app --example shots -- DIR [name]` renders every screen without a window; look at them
   after each visual change. A selection is in `docs/screenshots/`.
@@ -548,3 +554,5 @@ secondary ink.
 
 Budgets, measured with `rslicer-app --measure [model.stl]` and written here after each larger change: first frame
 ≤ 200 ms after `main`, ≤ 160 MB resident when idle, no frames at rest, ≤ 8 ms per frame for 590,000 moves.
+Last measured on an M-series Mac with a development build and the screen locked: first frame after 142 to 208 ms, 133 MB
+idle, one frame and no scene redraw in 3 s at rest, 2.7 ms per frame (99th percentile 4.6) while orbiting 337,000 moves.
