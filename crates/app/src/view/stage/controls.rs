@@ -31,7 +31,7 @@ impl Shell {
         } else {
             Surface::capsule().margin(egui::Margin::symmetric(MARGIN as i8, 0))
         };
-        layout.view_controls().show(ui, Id::unique("view controls"), surface.named("View"), |ui| {
+        layout.view_controls().show(ui, Id::unique("view controls"), surface.named("View controls"), |ui| {
             ui.spacing_mut().item_spacing = Vec2::ZERO;
             for command in [Command::Frame, Command::Section, Command::Orthographic] {
                 let name = tip(ui, &self.workspace, command);

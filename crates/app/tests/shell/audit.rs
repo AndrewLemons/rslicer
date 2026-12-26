@@ -198,8 +198,15 @@ fn prepare() {
     let stops = audit(&mut harness, "objects");
     let mut regions: Vec<&str> = stops.iter().map(Control::region).filter(|name| !name.is_empty()).collect();
     regions.dedup();
-    let wanted =
-        ["Project", "Places", "Printer and next step", "Plates and objects", "View", "Tools", "Inspector"];
+    let wanted = [
+        "Project",
+        "Places",
+        "Printer and next step",
+        "Plates and objects",
+        "View controls",
+        "Tools",
+        "Inspector",
+    ];
     assert_eq!(regions, wanted);
     harness.get_by_role_and_label(Role::RadioButton, "All").click();
     harness.run_steps(20);
