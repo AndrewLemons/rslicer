@@ -3,8 +3,9 @@
 //! One of our presets stands for many of Orca's, which has one for each printer or nozzle. So a name of theirs is a preset of
 //! ours with the facts under which it is that one, and the other way round a preset has a name for each set of facts.
 
-use std::collections::BTreeMap;
-use std::sync::OnceLock;
+use std::collections::{BTreeMap, HashMap};
+use std::fmt::Write;
+use std::sync::{Arc, OnceLock};
 
 use rslicer_presets::{
     Conditions, Facts, Installed, Kind, Libraries, LibraryId, PresetId, PresetKey, Reference,
@@ -38,7 +39,7 @@ pub struct Known {
     /// The preset of the official library that it became.
     pub id: PresetId,
     /// Where it is that one. One of the tables is enough, and none at all is everywhere.
-    pub facts: Box<[Conditions]>,
+    pub facts: Arc<[Conditions]>,
     /// `setting_id`, for presets that the cloud of Bambu Lab knows.
     pub setting_id: Option<Box<str>>,
 }
@@ -133,10 +134,11 @@ impl Names {
     pub fn read(text: &str) -> Result<Self, NamesError> {
         let mut names = Self::default();
         let mut former = Vec::new();
+        let mut tables = Tables::new();
         let mut rest = text;
         while !rest.is_empty() {
             let end = rest.find("\n[").map_or(rest.len(), |end| end + 1);
-            names.read_table(&rest[..end], &mut former)?;
+            names.read_table(&rest[..end], &mut former, &mut tables)?;
             rest = &rest[end..];
         }
         names.presets.sort_by(|a, b| (a.kind, &a.name).cmp(&(b.kind, &b.name)));
@@ -161,6 +163,7 @@ impl Names {
         &mut self,
         text: &str,
         former: &mut Vec<(Kind, Box<str>, Box<str>)>,
+        tables: &mut Tables,
     ) -> Result<(), NamesError> {
         let document: DocumentMut = text.parse()?;
         for (head, content) in document.iter() {
@@ -172,7 +175,7 @@ impl Names {
                         let entry = shape(name, entry.as_table_like())?;
                         let old = list(entry, "formerly", |value| value.as_str().map(Box::from))?;
                         former.extend(old.into_iter().map(|old| (*kind, old, name.into())));
-                        self.presets.push(read_preset(*kind, &id, name, entry)?);
+                        self.presets.push(read_preset(*kind, &id, name, entry, tables)?);
                     }
                 }
                 continue;
@@ -271,7 +274,39 @@ fn read_id(id: &str) -> Result<PresetId, NamesError> {
     id.parse().map_err(|_| NamesError::Shape(id.to_owned()))
 }
 
-fn read_preset(kind: Kind, id: &PresetId, name: &str, entry: &dyn TableLike) -> Result<Known, NamesError> {
+/// Facts by their text. Most presets are for the same printers as many others.
+type Tables = HashMap<String, Arc<[Conditions]>>;
+
+fn read_preset(
+    kind: Kind,
+    id: &PresetId,
+    name: &str,
+    entry: &dyn TableLike,
+    tables: &mut Tables,
+) -> Result<Known, NamesError> {
+    let mut text = if kind == Kind::Printer { id.to_string() } else { String::new() };
+    for (key, value) in entry.iter().filter(|(key, _)| !["formerly", "setting"].contains(key)) {
+        _ = write!(text, " {key}={value}");
+    }
+    let facts = match tables.get(&text) {
+        Some(known) => known.clone(),
+        None => tables.entry(text).or_insert(read_tables(kind, id, name, entry)?).clone(),
+    };
+    Ok(Known {
+        kind,
+        name: name.into(),
+        id: id.clone(),
+        facts,
+        setting_id: entry.get("setting").and_then(Item::as_str).map(Into::into),
+    })
+}
+
+fn read_tables(
+    kind: Kind,
+    id: &PresetId,
+    name: &str,
+    entry: &dyn TableLike,
+) -> Result<Arc<[Conditions]>, NamesError> {
     let mut facts = match entry.get("any") {
         Some(any) => {
             let any = shape(name, any.as_array())?.iter();
@@ -283,13 +318,7 @@ fn read_preset(kind: Kind, id: &PresetId, name: &str, entry: &dyn TableLike) -> 
         facts.iter_mut().for_each(|facts| facts.printer = vec![id.clone().into()]);
     }
     facts.retain(|facts| *facts != Conditions::default());
-    Ok(Known {
-        kind,
-        name: name.into(),
-        id: id.clone(),
-        facts: facts.into(),
-        setting_id: entry.get("setting").and_then(Item::as_str).map(Into::into),
-    })
+    Ok(facts.into())
 }
 
 fn read_facts(table: &dyn TableLike) -> Result<Conditions, NamesError> {
