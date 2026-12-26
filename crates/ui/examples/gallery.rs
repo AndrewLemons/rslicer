@@ -621,6 +621,13 @@ impl Gallery {
             if let (_, Some(picked)) = select.show(ui, &items, Some(self.pattern)) {
                 self.pattern = picked;
             }
+            let select = Select::new("Infill pattern", Id::unique("pictured pattern")).quiet().list_width(300.0);
+            let (_, picked) = select.show_with(ui, Some(PATTERNS[self.pattern]), |ui| {
+                label(ui, "Whatever is put here", Type::Small);
+                ui.add(Button::new("The first one").compact()).clicked().then_some(0)
+            });
+            self.pattern = picked.flatten().unwrap_or(self.pattern);
+            value_field(ui, Id::unique("quiet name"), "Name", &mut self.name, 140.0);
             text_area(ui, Id::unique("notes"), "Notes", &mut self.name, "Notes", width, 3);
 
             let ui = &mut columns[2];
@@ -633,7 +640,7 @@ impl Gallery {
             ui.horizontal_wrapped(|ui| {
                 for (i, name) in ["PLA Basic", "PETG HF", "TPU 95A"].into_iter().enumerate() {
                     let chip = FilamentChip::new(Id::unique(("chip", i)), FILAMENTS[i + 2], i + 1, name);
-                    chip.loaded((i != 1).then_some("A2")).chosen(i == 2).show(ui);
+                    chip.loaded((i != 1).then_some("A2")).brief(i == 2).chosen(i == 2).show(ui);
                 }
                 for (i, color) in FILAMENTS.into_iter().take(3).enumerate() {
                     let chip = FilamentChip::new(Id::unique(("only", i)), color, i + 1, "PLA");

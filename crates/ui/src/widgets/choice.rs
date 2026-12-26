@@ -61,7 +61,7 @@ pub fn tiles(
         .collect();
     let spare = room - wanted.iter().sum::<f32>();
     // Closer together before a name is cut.
-    let is_equal = spare < -(items.len() as f32 * (2.0 * space::M - space::S))
+    let is_equal = spare < -(items.len() as f32 * (2.0 * space::M - space::HAIR))
         || wanted.iter().all(|wanted| *wanted <= equal);
     let mut left = inner.left();
     let places: Vec<Rect> = wanted
@@ -92,7 +92,7 @@ pub fn tiles(
         ui.ctx().accesskit_node_builder(response.id, |node| node.set_description(item.caption));
         let ink = if is_chosen || response.hovered() { c.ink } else { c.ink_2 };
         let style = if is_chosen { Type::Strong } else { Type::Body };
-        let room = place.width() - if item.dot { size::DOT + 10.0 } else { space::S };
+        let room = place.width() - space::HAIR - if item.dot { size::DOT + 4.0 } else { 0.0 };
         let galley = elided(ui, item.name, style, Color32::PLACEHOLDER, room);
         let dot = if item.dot { size::DOT + 4.0 } else { 0.0 };
         let start = place.center().x - (galley.size().x + dot) / 2.0;
@@ -101,7 +101,7 @@ pub fn tiles(
             paint::dot(ui.painter(), pos2(end + 4.0 + size::DOT / 2.0, place.center().y - 7.0), c.accent);
         }
         let caption =
-            elided(ui, item.caption, Type::ValueSmall, Color32::PLACEHOLDER, place.width() - space::M);
+            elided(ui, item.caption, Type::ValueSmall, Color32::PLACEHOLDER, place.width() - space::HAIR);
         paint::put_center(ui.painter(), caption, place.center() + vec2(0.0, 8.0), c.ink_2);
         focus_ring(ui, &response, place);
     }

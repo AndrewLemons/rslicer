@@ -225,3 +225,17 @@ fn the_palette_is_walked_with_the_keyboard_and_gives_the_focus_back() {
     assert!(!harness.state().palette.is_open());
     assert!(harness.get_by_label("Search").is_focused());
 }
+
+#[test]
+fn a_list_can_hold_anything() {
+    let mut harness = harness(false, |ui, picked: &mut bool| {
+        let select = rslicer_ui::Select::new("Pattern", Id::unique("pattern"));
+        let (_, inner) = select.show_with(ui, Some("Grid"), |ui| ui.add(Button::new("Cubic")).clicked());
+        *picked |= inner.unwrap_or(false);
+    });
+    assert!(harness.query_by_label("Cubic").is_none());
+    harness.get_by_role_and_label(Role::ComboBox, "Pattern").click();
+    harness.run_steps(3);
+    press(&mut harness, "Cubic");
+    assert!(*harness.state());
+}
