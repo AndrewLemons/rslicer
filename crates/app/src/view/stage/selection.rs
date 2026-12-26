@@ -123,7 +123,7 @@ impl Shell {
             }
         };
         if at_hand.can_change_kind {
-            let button = menu_button(ui, Icon::Shapes, USE_AS);
+            let button = menu_button(ui, Icon::Tag, USE_AS);
             self.offers(&button, List::PartKinds);
         }
         for command in &at_hand.commands {

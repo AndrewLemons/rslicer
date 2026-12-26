@@ -26,7 +26,7 @@ impl Shell {
         let Some(page) = self.workspace.send_page(&mut self.printers) else {
             ui.add_space(space::XXXL);
             let text = "The plate changed or was never sliced. Slice it, then print.";
-            return empty_state(ui, Icon::Layers, "Slice first", text, |_| {});
+            return empty_state(ui, Icon::Slice, "Slice first", text, |_| {});
         };
         ScrollArea::vertical().id_salt("send").auto_shrink([false, false]).show(ui, |ui| {
             egui::Frame::new().inner_margin(space::INSET).show(ui, |ui| {

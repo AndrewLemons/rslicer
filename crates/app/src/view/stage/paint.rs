@@ -320,7 +320,7 @@ impl Shell {
             (Tip::Round, Icon::Paintbrush, "Circle\nWhat you see inside it"),
             (Tip::Ball, Icon::Circle, "Sphere\nAll surfaces within reach, also those facing away"),
             (Tip::Fill, Icon::PaintBucket, "Fill\nA whole face, up to its edges"),
-            (Tip::Band, Icon::Layers, "Band\nEverything between two heights"),
+            (Tip::Band, Icon::HeightRange, "Band\nEverything between two heights"),
         ];
         let w = &self.workspace;
         let brush = w.easel.brush;

@@ -26,7 +26,7 @@ fn icon(tab: LibraryTab) -> Icon {
     match tab {
         LibraryTab::Printers => Icon::Printer,
         LibraryTab::Filaments => Icon::Spool,
-        LibraryTab::Quality => Icon::Layers,
+        LibraryTab::Quality => Icon::Gauge,
         LibraryTab::Libraries => Icon::BookOpen,
     }
 }
@@ -516,7 +516,7 @@ fn kind_icon(kind: Kind) -> Icon {
     match kind {
         Kind::Printer => Icon::Printer,
         Kind::Filament => Icon::Spool,
-        Kind::Process => Icon::Layers,
+        Kind::Process => Icon::Gauge,
     }
 }
 

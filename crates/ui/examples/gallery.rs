@@ -256,7 +256,7 @@ impl Gallery {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let is_sliced = self.page == Page::Preview;
                 let (text, icon) =
-                    if is_sliced { ("Print", Icon::Printer) } else { ("Slice plate", Icon::Layers) };
+                    if is_sliced { ("Print", Icon::Play) } else { ("Slice plate", Icon::Slice) };
                 PrimaryButton::new(Id::unique("next"), text).icon(icon).show(ui, Some(slice_menu));
                 ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                     StatusChip::new(Id::unique("printer"), "P1S", "Ready", Status::Good)
@@ -564,7 +564,7 @@ impl Gallery {
             let ui = &mut columns[0];
             heading(ui, "Buttons");
             ui.horizontal(|ui| {
-                _ = ui.add(Button::primary("Start print").icon(Icon::Send));
+                _ = ui.add(Button::primary("Start print").icon(Icon::Play));
                 _ = ui.add(Button::raised("Apply"));
                 _ = ui.add(Button::new("Reset all").icon(Icon::Undo2));
                 _ = ui.add(Button::quiet("Quiet"));
@@ -781,7 +781,7 @@ impl Gallery {
                 ("Fix 1 problem", PrimaryState::Problem),
             ];
             for (i, (text, state)) in states.into_iter().enumerate() {
-                let button = PrimaryButton::new(Id::unique(("primary", i)), text).icon(Icon::Layers);
+                let button = PrimaryButton::new(Id::unique(("primary", i)), text).icon(Icon::Slice);
                 button.state(state).width(168.0).show(ui, Some(slice_menu));
             }
         });
@@ -881,7 +881,7 @@ fn dock(ui: &mut Ui, is_compact: bool) {
     let tools = [
         Some((Icon::MousePointer, "Select", false)),
         Some((Icon::Move, "Move", false)),
-        Some((Icon::RotateCw, "Rotate", false)),
+        Some((Icon::Rotate3d, "Rotate", false)),
         Some((Icon::Scaling, "Scale", false)),
         None,
         Some((Icon::Orient, "Orient", false)),
@@ -986,14 +986,39 @@ fn tokens(ui: &mut Ui) {
 }
 
 /// What an icon means wherever it stands, for those that are easily taken for something else.
-const MEANINGS: [(Icon, &str, &str); 20] = [
+const MEANINGS: [(Icon, &str, &str); 46] = [
+    (Icon::Blocks, "Preparing the plate", "Places"),
+    (Icon::Route, "Toolpaths", "Places"),
+    (Icon::Printer, "A printer. Never for printing", "Places, library, search"),
+    (Icon::Play, "Start, or go on", "Print, resume, the moves of a layer"),
+    (Icon::Slice, "Slice", "Primary button, menus"),
+    (Icon::Zap, "By itself", "Slice automatically"),
+    (Icon::Ban, "Not printed", "Objects, copies, skipping"),
+    (Icon::Box, "An object", "List, menus, search"),
+    (Icon::Shapes, "A part of an object", "List, menus"),
+    (Icon::Plate, "A plate", "Plates, search"),
+    (Icon::Spool, "Filament", "Library, menus, spools"),
+    (Icon::Gauge, "Quality", "Library, search"),
+    (Icon::Layers, "Layers of the print", "Layer rule"),
+    (Icon::LayerHeights, "Layers of varying height", "Tool"),
+    (Icon::HeightRange, "What is between two heights", "List, brush"),
+    (Icon::Axes, "Where to look from", "Views"),
+    (Icon::Orbit, "The scene", "Preferences"),
+    (Icon::Maximize, "Fill the view with it", "Frame"),
+    (Icon::Expand, "Larger", "Full screen, pages"),
+    (Icon::Overhang, "Overhangs", "View"),
+    (Icon::Triangle, "Triangles of a model", "Simplify"),
+    (Icon::Palette, "Colors", "Paint, preferences"),
+    (Icon::Wrench, "Put right what is wrong", "Repair, problems"),
+    (Icon::Hammer, "Tools", "Dock, menus"),
+    (Icon::Plug, "The connection to a printer", "Printers"),
     (Icon::Eye, "It is on show", "Legend, secrets. Never for on and off"),
     (Icon::Power, "On and off", "Libraries, heaters, Quit"),
     (Icon::Star, "One of the favorites", "Filaments and qualities"),
     (Icon::Pin, "Among the essentials", "Settings"),
-    (Icon::BadgeCheck, "Made for the printer in use", "Filaments"),
     (Icon::Pencil, "Change the name or what it says", "Presets, spools"),
-    (Icon::SlidersHorizontal, "Settings", "Objects, presets, printers"),
+    (Icon::Settings, "Preferences of the app", "Left panel"),
+    (Icon::SlidersHorizontal, "Settings of a print", "Objects, presets, printers"),
     (Icon::Trash2, "Delete for good, or with Undo", "Objects, presets, paint"),
     (Icon::X, "Close or clear", "Sheets, messages, searches"),
     (Icon::Undo2, "Back to the value before", "Changed settings, Undo"),
@@ -1004,7 +1029,8 @@ const MEANINGS: [(Icon, &str, &str); 20] = [
     (Icon::FolderOpen, "Open something", "Files, folders to choose"),
     (Icon::Folder, "Show where it is", "Projects, presets"),
     (Icon::Import, "Take it in", "Models, presets"),
-    (Icon::Upload, "Send it away", "Export of presets, printers"),
+    (Icon::Download, "Write it to a file", "G-code, presets"),
+    (Icon::Upload, "Send it away", "Files for printers"),
     (Icon::Scissors, "Cut", "Models"),
     (Icon::Type, "Text on models", "Lettering"),
 ];

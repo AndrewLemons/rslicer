@@ -108,7 +108,7 @@ impl Shell {
         });
         let has_sheet = !is_too_long && is_code(setting);
         let done = text_buttons(&mut foot, is_too_long);
-        let larger = Button::quiet("Open larger").icon(Icon::Maximize);
+        let larger = Button::quiet("Open larger").icon(Icon::Expand);
         let layout = egui::Layout::right_to_left(egui::Align::Center);
         if has_sheet && foot.with_layout(layout, |ui| ui.add(larger).clicked()).inner {
             self.workspace.show(Surface::Sheet(Sheet::Code));

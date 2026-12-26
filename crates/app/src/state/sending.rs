@@ -597,7 +597,7 @@ impl Workspace {
             (Some((_, there)), _) => match self.nozzle_of_size(*there) {
                 Some(size) => {
                     let label = format!("Slice again for {size} mm");
-                    SendButton::new(label, Icon::Layers, SendAct::SliceFor(size))
+                    SendButton::new(label, Icon::Slice, SendAct::SliceFor(size))
                 }
                 None => return [Some(anyway), None, Some(store)],
             },

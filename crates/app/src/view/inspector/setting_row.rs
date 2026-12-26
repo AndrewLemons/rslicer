@@ -339,7 +339,7 @@ impl ShownSetting<'_> {
                 Base::Preset => "Reset to the preset",
             };
             item(ui, Icon::Undo2, back, self.row.changed, RowAction::Revert);
-            item(ui, Icon::History, "Where this value is from", true, RowAction::From);
+            item(ui, Icon::ListTree, "Where this value is from", true, RowAction::From);
             action
         });
         shown.and_then(|shown| shown.inner)

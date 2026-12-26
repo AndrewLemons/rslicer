@@ -111,10 +111,10 @@ impl PreferencesPage {
     pub fn icon(self) -> Icon {
         match self {
             Self::Appearance => Icon::Palette,
-            Self::Scene => Icon::Box,
-            Self::Mouse => Icon::MousePointer,
-            Self::Slicing => Icon::Layers,
-            Self::Dock => Icon::Wrench,
+            Self::Scene => Icon::Orbit,
+            Self::Mouse => Icon::Mouse,
+            Self::Slicing => Icon::Slice,
+            Self::Dock => Icon::Hammer,
             Self::Pins => Icon::Pin,
             Self::Shortcuts => Icon::Keyboard,
             Self::Files => Icon::Folder,

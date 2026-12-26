@@ -51,7 +51,7 @@ impl Shell {
                 }
             }
             let button = if is_upright {
-                icon_toggle(ui, Icon::Box, VIEWS, None, size::PRIMARY)
+                icon_toggle(ui, Icon::Axes, VIEWS, None, size::PRIMARY)
             } else {
                 ui.add(views_button())
             };

@@ -79,27 +79,27 @@ commands! {
         Duplicate "duplicate" "Duplicate" CopyPlus "cmd+D";
         Delete "delete" "Delete" Trash2 "delete";
         SelectAll "select-all" "Select everything on the plate" SquareCheck "cmd+A";
-        Deselect "deselect" "Deselect" SquareDashed "";
-        Palette "palette" "Search anything" Command "cmd+K";
-        FindSetting "find-setting" "Find a setting" Search "cmd+F";
+        Deselect "deselect" "Deselect" Square "";
+        Palette "palette" "Search anything" Search "cmd+K";
+        FindSetting "find-setting" "Find a setting" SlidersHorizontal "cmd+F";
     }
     View {
-        Prepare "prepare" "Prepare" Box "cmd+1";
+        Prepare "prepare" "Prepare" Blocks "cmd+1";
         Preview "preview" "Preview" Route "cmd+2";
         Printers "printers" "Printers" Printer "cmd+3";
         Focus "focus" "Focus on the plate" Scan "cmd+.";
         LeftPanel "left-panel" "Left panel" PanelLeft "cmd+alt+1";
         RightPanel "right-panel" "Inspector" PanelRight "cmd+alt+2";
         Frame "frame" "Frame selection" Maximize "Z";
-        ViewDefault "view-default" "Default view" Orbit "alt+0";
-        ViewTop "view-top" "View from top" Square "alt+1";
-        ViewBottom "view-bottom" "View from below" Square "alt+2";
-        ViewFront "view-front" "View from front" Square "alt+3";
-        ViewBack "view-back" "View from back" Square "alt+4";
-        ViewLeft "view-left" "View from left" Square "alt+5";
-        ViewRight "view-right" "View from right" Square "alt+6";
+        ViewDefault "view-default" "Default view" Axes "alt+0";
+        ViewTop "view-top" "View from top" Axes "alt+1";
+        ViewBottom "view-bottom" "View from below" Axes "alt+2";
+        ViewFront "view-front" "View from front" Axes "alt+3";
+        ViewBack "view-back" "View from back" Axes "alt+4";
+        ViewLeft "view-left" "View from left" Axes "alt+5";
+        ViewRight "view-right" "View from right" Axes "alt+6";
         Orthographic "orthographic" "Parallel projection" Perspective "alt+7";
-        Overhangs "overhangs" "Highlight overhangs" Triangle "O";
+        Overhangs "overhangs" "Highlight overhangs" Overhang "O";
         Section "section" "Section view" Section "X";
         GcodeText "gcode-text" "G-code text" Code "C";
         DefaultLines "default-lines" "Show the default toolpaths" RotateCcw "";
@@ -119,26 +119,26 @@ commands! {
         Cut "cut" "Cut" Scissors "K";
         PaintSupports "paint-supports" "Paint supports" Supports "P";
         PaintSeam "paint-seam" "Paint seam" Seam "";
-        PaintColor "paint-color" "Paint color" PaintBucket "N";
+        PaintColor "paint-color" "Paint color" Palette "N";
         PaintFuzzy "paint-fuzzy" "Paint fuzzy skin" Fuzzy "";
         Measure "measure" "Measure" Ruler "U";
-        LayerHeights "layer-heights" "Layer heights" Layers2 "H";
+        LayerHeights "layer-heights" "Layer heights" LayerHeights "H";
         BrimEars "brim-ears" "Brim ears" BrimEars "B";
         Split "split" "Split into objects" Split "";
-        SplitParts "split-parts" "Split into parts" ListTree "";
+        SplitParts "split-parts" "Split into parts" Component "";
         Merge "merge" "Combine into one object" Merge "";
-        MakeIndependent "independent" "Make copy independent" Boxes "";
+        MakeIndependent "independent" "Make copy independent" Unlink "";
         Combine "combine" "Join or subtract" Boolean "";
         Carve "carve" "Apply cut-outs" Combine "";
         Simplify "simplify" "Simplify" Triangle "";
         Repair "repair" "Repair" Wrench "";
-        Inches "inches" "Take as inches instead" Ruler "";
-        Meters "meters" "Take as meters instead" Scaling "";
+        Inches "inches" "Take as inches instead" Inches "";
+        Meters "meters" "Take as meters instead" Meters "";
         Rename "rename" "Rename" Pencil "F2";
         EditLettering "edit-lettering" "Change text or drawing" Type "";
         OwnSettings "own-settings" "Settings for the selection" SlidersHorizontal "";
-        AddRange "add-range" "Add height range" Layers2 "";
-        TogglePrintable "toggle-printable" "Print this object" Printer "E";
+        AddRange "add-range" "Add height range" HeightRange "";
+        TogglePrintable "toggle-printable" "Print this object" Ban "E";
         MoveUp "move-up" "Move up in the list" ArrowUp "";
         MoveDown "move-down" "Move down in the list" ArrowDown "";
         AddCube "add-cube" "Add cube" Box "";
@@ -151,13 +151,13 @@ commands! {
         AddDrawing "add-drawing" "Add drawing" Image "";
     }
     Plate {
-        Slice "slice" "Slice plate" Layers "cmd+R";
+        Slice "slice" "Slice plate" Slice "cmd+R";
         SliceAnyway "slice-anyway" "Slice anyway" TriangleAlert "";
-        SliceAll "slice-all" "Slice all plates" Layers2 "cmd+shift+R";
+        SliceAll "slice-all" "Slice all plates" SliceAll "cmd+shift+R";
         StopSlicing "stop-slicing" "Stop slicing" X "";
-        AutoSlice "auto-slice" "Slice automatically" RefreshCw "";
-        Print "print" "Print…" Printer "cmd+P";
-        SendFile "send-file" "Send without printing…" Send "";
+        AutoSlice "auto-slice" "Slice automatically" Zap "";
+        Print "print" "Print…" Play "cmd+P";
+        SendFile "send-file" "Send without printing…" Upload "";
         Arrange "arrange" "Arrange plate" LayoutGrid "A";
         FillPlate "fill-plate" "Fill plate with copies" Grid3x3 "";
         NextPlate "next-plate" "Next plate" ChevronRight "]";
@@ -178,7 +178,7 @@ commands! {
     }
     Window {
         Minimize "minimize" "Minimize" Minus "cmd+M";
-        FullScreen "full-screen" "Full screen" Maximize "";
+        FullScreen "full-screen" "Full screen" Expand "";
     }
     Help {
         Shortcuts "shortcuts" "Keyboard shortcuts" Keyboard "?";
@@ -317,6 +317,30 @@ mod tests {
         assert_eq!(keys.iter().collect::<HashSet<_>>().len(), keys.len());
         for &command in Command::ALL {
             assert_eq!(Command::from_id(command.id()), Some(command));
+        }
+    }
+
+    #[test]
+    fn one_icon_has_one_meaning() {
+        use Command::*;
+        // What means the same: where to look from, turning over, a further one, a name, away with it, and so on.
+        let alike: [&[Command]; 10] = [
+            &[ViewDefault, ViewTop, ViewBottom, ViewFront, ViewBack, ViewLeft, ViewRight],
+            &[MirrorX, MirrorY, MirrorZ],
+            &[Rename, RenamePlate],
+            &[Delete, DeletePlate],
+            &[Duplicate, DuplicatePlate],
+            &[NewPlate, AddPrinter],
+            &[CloseFile, StopSlicing],
+            &[DefaultLines, ResetTransform],
+            &[EditLettering, AddText],
+            &[FindSetting, OwnSettings],
+        ];
+        for (at, one) in Command::ALL.iter().enumerate() {
+            for other in &Command::ALL[..at] {
+                let is_alike = alike.iter().any(|group| group.contains(one) && group.contains(other));
+                assert!(is_alike || one.icon() != other.icon(), "{one:?} and {other:?} have the same icon");
+            }
         }
     }
 

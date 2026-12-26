@@ -401,10 +401,9 @@ impl Shell {
         }
         if has_printer {
             let is_printed = facts.is_printed != Some(false);
-            let (icon, name) =
-                if is_printed { (Icon::Printer, "Do not print it") } else { (Icon::PrinterOff, "Print it") };
+            let (ink, name) = if is_printed { (c.ink_3, "Do not print it") } else { (c.ink, "Print it") };
             let response = mark(ui, mark_id(node, MARKS[3]), size::TARGET, name, is_stop, |ui, rect| {
-                icon.paint(ui.painter(), rect.center(), size::ICON, c.ink_2);
+                Icon::Ban.paint(ui.painter(), rect.center(), size::ICON, ink);
             });
             if response.on_hover_text(name).clicked() {
                 self.workspace.pick(node, Pick::Only);

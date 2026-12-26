@@ -57,7 +57,7 @@ impl Workspace {
     /// What most likely comes next for a printer. Nothing that spoils a print.
     pub fn next_step(&self, printers: &Printers, entry: &PrinterEntry) -> Step {
         let Some(id) = entry.connection.clone() else {
-            return Step::new("Connect", Icon::Link, Act::AddPrinter);
+            return Step::new("Connect", Icon::Plug, Act::AddPrinter);
         };
         if let Some(step) = self.sending_step(printers, &id) {
             return step;
@@ -65,17 +65,17 @@ impl Workspace {
         match entry.mood {
             Mood::NotConnected | Mood::Connecting => Step {
                 obstacle: Some("The printer has not answered yet."),
-                ..Step::new("Connecting", Icon::Link, Act::TryNow(id))
+                ..Step::new("Connecting", Icon::Plug, Act::TryNow(id))
             },
             Mood::Offline => Step::new("Try now", Icon::RefreshCw, Act::TryNow(id)),
             Mood::Blocked => Step::new("Repair the connection", Icon::Link, Act::Repair(id)),
             Mood::Online | Mood::Ready | Mood::Finished | Mood::Stopped => {
-                Step::new("Print a file…", Icon::Printer, Act::PrintFile(id))
+                Step::new("Print a file…", Icon::Play, Act::PrintFile(id))
             }
             Mood::GettingReady | Mood::Printing | Mood::Paused => {
                 self.pause_step(printers, &id).unwrap_or_else(|| Step {
                     obstacle: Some("The printer is busy."),
-                    ..Step::new("Print a file…", Icon::Printer, Act::PrintFile(id))
+                    ..Step::new("Print a file…", Icon::Play, Act::PrintFile(id))
                 })
             }
         }
@@ -112,7 +112,7 @@ impl Workspace {
             Chosen::Unknown => Some("There is no connection to the printer."),
         };
         let label = format!("Print again: {}", printer::print_name(name));
-        Some(Step { obstacle, ..Step::new(label, Icon::RotateCw, Act::PrintAgain(id.into())) })
+        Some(Step { obstacle, ..Step::new(label, Icon::Play, Act::PrintAgain(id.into())) })
     }
 
     pub fn take_step(&mut self, printers: &mut Printers, act: Act) {

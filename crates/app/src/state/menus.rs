@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use rslicer_config::enums::BedType;
 use rslicer_config::{Lookup, keys};
-use rslicer_model::{PartKind, PlateId};
+use rslicer_model::{Part, PartKind, PlateId};
 use rslicer_ui::Icon;
 
 use super::command::{Command, Group};
@@ -100,7 +100,16 @@ pub fn kind_icon(kind: PartKind) -> Icon {
         PartKind::Modifier => Icon::SlidersHorizontal,
         PartKind::SupportBlocker => Icon::Minus,
         PartKind::SupportEnforcer => Icon::Supports,
-        PartKind::Seam(_) => Icon::Droplet,
+        PartKind::Seam(_) => Icon::Seam,
+    }
+}
+
+/// Of a part, or of an object that is nothing else. Text and drawings keep theirs whatever they are used as.
+pub fn part_icon(part: &Part) -> Icon {
+    match &part.emboss {
+        Some(emboss) if emboss.text.is_some() => Command::AddText.icon(),
+        Some(_) => Command::AddDrawing.icon(),
+        None => kind_icon(part.kind),
     }
 }
 
@@ -177,7 +186,7 @@ pub fn of(group: Group) -> Entries {
         Group::View => joined([
             rows(&[Prepare, Preview, Printers]),
             rows(&[Focus, LeftPanel, RightPanel]),
-            [rows(&[Frame]), vec![menu("Look from", Icon::Orbit, &VIEWS)], rows(&[Orthographic])].concat(),
+            [rows(&[Frame]), vec![menu("Look from", Icon::Axes, &VIEWS)], rows(&[Orthographic])].concat(),
             rows(&[Section, Overhangs]),
             rows(&[GcodeText, DefaultLines]),
         ]),
@@ -190,9 +199,9 @@ pub fn of(group: Group) -> Entries {
             .concat(),
             [rows(&[PlaceOnFace, Orient, DropToPlate]), vec![mirror()], rows(&[ResetTransform])].concat(),
             vec![
-                menu("Tool", Icon::Wrench, &TOOLS),
+                menu("Tool", Icon::Hammer, &TOOLS),
                 menu("Paint", Icon::Paintbrush, &PAINTS),
-                menu("Shape", Icon::Shapes, &SHAPING),
+                menu("Shape", Icon::Spline, &SHAPING),
             ],
             vec![
                 Entry::Menu("Add part", Icon::Plus, helpers()),
@@ -282,7 +291,7 @@ impl Workspace {
             return joined([rows(&[OwnSettings, AddRange]), rows(&[Delete])]);
         }
         let shaping = self.possible(&SHAPING);
-        let shape = (!shaping.is_empty()).then_some(Entry::Menu("Shape", Icon::Shapes, shaping));
+        let shape = (!shaping.is_empty()).then_some(Entry::Menu("Shape", Icon::Spline, shaping));
         joined([
             [rows(&[Rename]), own, rows(&[Duplicate, FillPlate, Copy, Paste])].concat(),
             [

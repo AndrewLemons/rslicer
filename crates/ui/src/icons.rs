@@ -23,13 +23,13 @@ pub enum Icon {
     Hourglass, House, Image, Import, Infill, Info, Keyboard, Layers, Layers2, LayoutGrid, ListTree, Lock,
     Maximize, Merge, Minus, Move, OctagonX, Option, Orbit, PaintBucket, Paintbrush, Palette, PanelLeft,
     PanelRight, Pause, Pencil, Pin, Plate, Play, Plus, Printer, Redo2, RefreshCw, Rotate3d, RotateCcw, Route,
-    Ruler, Save, Scaling, ScanLine, Scissors, Seam, Search, Send, Settings, Shapes, SlidersHorizontal, Split,
+    Ruler, Save, Scaling, ScanLine, Scissors, Seam, Search, Settings, Shapes, SlidersHorizontal, Split,
     Spool, Square, SquareCheck, SquareDashed, Star, Supports, Target, Torus, Trash2, Triangle, TriangleAlert,
     Type, Undo2, Upload, Waves, GripVertical, CopyPlus, Grid3x3, SaveAll, Scan, Wifi, WifiOff, Wrench, X,
-    MousePointer, Lightbulb, Library, SkipBack, SkipForward, RotateCw, Folder, Link, Tag, ListFilter, Power,
-    StarFilled, Perspective, LayFlat, Orient, PinFilled, PinOff, PrinterOff, Menu, Code, Eraser, Video,
+    MousePointer, Lightbulb, Library, SkipBack, SkipForward, Folder, Link, Tag, ListFilter, Power,
+    StarFilled, Perspective, LayFlat, Orient, PinFilled, PinOff, Menu, Code, Eraser, Video,
     VideoOff, Section, ClipboardPaste, ArrowLeftRight, AlignLeft, AlignMiddle, AlignRight, AlignBack,
-    AlignCenter, AlignFront,
+    AlignCenter, AlignFront, Slice, Zap, Gauge, Axes, Ban, Hammer, Mouse, Unlink, Component, Archive, Expand, Spline, Plug, SliceAll, Blocks, LayerHeights, HeightRange, Overhang, Inches, Meters,
 }
 
 impl Icon {
@@ -48,17 +48,18 @@ impl Icon {
         Icon::PaintBucket, Icon::Paintbrush, Icon::Palette, Icon::PanelLeft, Icon::PanelRight, Icon::Pause,
         Icon::Pencil, Icon::Pin, Icon::Plate, Icon::Play, Icon::Plus, Icon::Printer, Icon::Redo2,
         Icon::RefreshCw, Icon::Rotate3d, Icon::RotateCcw, Icon::Route, Icon::Ruler, Icon::Save,
-        Icon::Scaling, Icon::ScanLine, Icon::Scissors, Icon::Seam, Icon::Search, Icon::Send, Icon::Settings,
+        Icon::Scaling, Icon::ScanLine, Icon::Scissors, Icon::Seam, Icon::Search, Icon::Settings,
         Icon::Shapes, Icon::SlidersHorizontal, Icon::Split, Icon::Spool, Icon::Square, Icon::SquareCheck,
         Icon::SquareDashed, Icon::Star, Icon::Supports, Icon::Target, Icon::Torus, Icon::Trash2,
         Icon::Triangle, Icon::TriangleAlert, Icon::Type, Icon::Undo2, Icon::Upload, Icon::Waves,
         Icon::GripVertical, Icon::CopyPlus, Icon::Grid3x3, Icon::SaveAll, Icon::Scan, Icon::Wifi,
         Icon::WifiOff, Icon::Wrench, Icon::X, Icon::MousePointer, Icon::Lightbulb, Icon::Library,
-        Icon::SkipBack, Icon::SkipForward, Icon::RotateCw, Icon::Folder, Icon::Link, Icon::Tag,
+        Icon::SkipBack, Icon::SkipForward, Icon::Folder, Icon::Link, Icon::Tag,
         Icon::ListFilter, Icon::Power, Icon::StarFilled, Icon::Perspective, Icon::LayFlat, Icon::Orient,
-        Icon::PinFilled, Icon::PinOff, Icon::PrinterOff, Icon::Menu, Icon::Code, Icon::Eraser, Icon::Video,
+        Icon::PinFilled, Icon::PinOff, Icon::Menu, Icon::Code, Icon::Eraser, Icon::Video,
         Icon::VideoOff, Icon::Section, Icon::ClipboardPaste, Icon::ArrowLeftRight, Icon::AlignLeft,
         Icon::AlignMiddle, Icon::AlignRight, Icon::AlignBack, Icon::AlignCenter, Icon::AlignFront,
+        Icon::Slice, Icon::Zap, Icon::Gauge, Icon::Axes, Icon::Ban, Icon::Hammer, Icon::Mouse, Icon::Unlink, Icon::Component, Icon::Archive, Icon::Expand, Icon::Spline, Icon::Plug, Icon::SliceAll, Icon::Blocks, Icon::LayerHeights, Icon::HeightRange, Icon::Overhang, Icon::Inches, Icon::Meters,
     ];
 
     fn entry(self) -> (&'static str, &'static str) {

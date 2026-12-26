@@ -159,14 +159,7 @@ impl Palette {
         let problems = w.problems(w.plate()).filter(|problem| problem.severity == Severity::Error).count();
         if problems > 0 {
             let title = format!("Show {}", counted(problems, "problem"));
-            add(
-                Section::Now,
-                Icon::TriangleAlert,
-                &title,
-                String::new(),
-                String::new(),
-                Destination::Problems,
-            );
+            add(Section::Now, Icon::OctagonX, &title, String::new(), String::new(), Destination::Problems);
         }
         let mut offered = Vec::new();
         let sections = [
@@ -222,7 +215,7 @@ impl Palette {
             let height = one.layer_height.map(layer_height).unwrap_or_default();
             let target = Destination::Quality(one.key.clone());
             let title = format!("Use quality {}", one.name);
-            add(Section::Presets, Icon::Layers2, &title, height, "process preset".into(), target);
+            add(Section::Presets, Icon::Gauge, &title, height, "process preset".into(), target);
         }
         let count = document.filament_count();
         let slot = w.selected_filament().unwrap_or(w.shown_filament()).min(count.saturating_sub(1));

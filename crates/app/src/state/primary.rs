@@ -120,7 +120,7 @@ impl Workspace {
     fn next_with_plate(&self) -> Primary {
         let print = Press::Run(Command::Print);
         if self.is_viewing() {
-            return Primary::new("Print", Icon::Printer, print, Vec::new());
+            return Primary::new("Print", Icon::Play, print, Vec::new());
         }
         let plate = self.plate();
         let slice = Primary::new("Slice plate", Icon::Layers, Press::Run(Command::Slice), Vec::new());
@@ -132,7 +132,7 @@ impl Workspace {
             };
             return Primary {
                 progress: Some(progress.fraction),
-                ..Primary::new(label, Icon::Layers, cancel, Vec::new())
+                ..Primary::new(label, Icon::Slice, cancel, Vec::new())
             };
         }
         if !self.has_printable(plate) {
@@ -150,7 +150,7 @@ impl Workspace {
                 Primary::new("Export G-code…", Icon::Download, press, commands(&[Command::AddPrinter]))
             } else {
                 let menu = commands(&[Command::ExportGcode, Command::SendFile]);
-                Primary::new("Print", Icon::Printer, print, menu)
+                Primary::new("Print", Icon::Play, print, menu)
             };
         }
         let count = self.obstacle_count();
@@ -159,7 +159,7 @@ impl Workspace {
                 if self.can(Command::SliceAnyway) { commands(&[Command::SliceAnyway]) } else { Vec::new() };
             if *self.stage.page() != InspectorPage::Problems {
                 let label = format!("Fix {}", counted(count, "problem"));
-                return Primary::new(label, Icon::TriangleAlert, Press::Fix, menu);
+                return Primary::new(label, Icon::Wrench, Press::Fix, menu);
             }
             // They are on show, so this is about solving them.
             return match self.problem_groups().first().and_then(|first| first.fix) {

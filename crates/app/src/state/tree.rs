@@ -8,7 +8,7 @@ use rslicer_model::{Document, InstanceId, Object, ObjectId, PartId, PartKind, Pl
 use rslicer_ui::{Icon, fuzzy};
 
 use super::catalogue::catalogue;
-use super::menus::kind_icon;
+use super::menus::part_icon;
 use super::settings_list::Target;
 use super::stage::{InspectorPage, Side, Surface};
 use super::workspace::{Moment, Workspace, kind_label};
@@ -334,7 +334,7 @@ impl Workspace {
                 Facts {
                     name: object.name.clone(),
                     icon: match object.parts.first() {
-                        Some(part) if object.parts.len() == 1 && part.emboss.is_some() => Icon::Type,
+                        Some(part) if object.parts.len() == 1 && part.emboss.is_some() => part_icon(part),
                         _ => Icon::Box,
                     },
                     // Open, its rows say the rest.
@@ -367,7 +367,7 @@ impl Workspace {
                     } else {
                         part.name.clone()
                     },
-                    icon: kind_icon(part.kind),
+                    icon: part_icon(part),
                     // A number beside the words would say it twice.
                     own_settings: if in_words.is_some() { 0 } else { own },
                     detail: match in_words {

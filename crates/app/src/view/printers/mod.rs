@@ -90,7 +90,7 @@ impl Shell {
         }
         match entry.connection.as_ref().and_then(|id| self.workspace.connection(id)).cloned() {
             Some(config) => {
-                if menu_row(ui, Some(Icon::Link), "Change the connection…", "", true) {
+                if menu_row(ui, Some(Icon::Plug), "Change the connection…", "", true) {
                     self.workspace.edit_connection(id);
                 }
                 if menu_row(ui, Some(Icon::RefreshCw), "Connect again", "", true) {
@@ -98,7 +98,7 @@ impl Shell {
                 }
             }
             None => {
-                if menu_row(ui, Some(Icon::Link), "Connect", "", true) {
+                if menu_row(ui, Some(Icon::Plug), "Connect", "", true) {
                     self.add_connection();
                 }
             }

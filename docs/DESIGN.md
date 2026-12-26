@@ -600,7 +600,9 @@ secondary ink.
 - **Marks are true to scale**: a seam mark is as large as the line it sits on.
 - **Segmented controls** are a sunken track with one raised segment that slides.
 - **A switch** is filled with the accent when on and only outlined when off, so that a list of them reads at a glance.
-- **One icon, one meaning**: a pushpin pins a setting, a star marks a favorite.
+- **One icon, one meaning**, in the whole app: a pushpin pins a setting, a star marks a favorite. A printer is always a
+  printer and never the verb: that is *Play*. Slicing is the knife, what happens by itself the bolt, not to be printed the
+  barred circle. A test keeps two commands from sharing an icon, and the gallery (*Tokens*) lists the meanings.
 - **The selected object** has a 1.5 pt accent outline and nothing else: no tint, so its filament color stays true.
 - **The plate** shows what the real one shows: the build surface's name and marks, in the color of the grid.
 - **One way to write each quantity** (`state/units.rs`): *9.4 g* and *86 g*, *1 h 24 min*, layers of *0.20 mm*. Texts have
