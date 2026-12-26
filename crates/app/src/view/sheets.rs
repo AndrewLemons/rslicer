@@ -10,7 +10,6 @@ use rslicer_ui::{
 use super::calibrating::Calibrating;
 use super::libraries::LibrarySheet;
 use super::presets::PresetSheet;
-use super::print::PrintSheet;
 use super::printers::PrinterSheet;
 use super::{Shell, keys, keys_text};
 use crate::state::command::{Command, Group, matching};
@@ -29,7 +28,6 @@ pub struct Sheets {
     /// What had the focus before a sheet took it.
     before: Option<Id>,
     pub presets: PresetSheet,
-    pub print: PrintSheet,
     pub printers: PrinterSheet,
     pub calibrating: Calibrating,
     pub libraries: LibrarySheet,
@@ -75,9 +73,6 @@ impl Shell {
         let is_library = |shown| matches!(shown, Some(Shown::Sheet(Sheet::Library(_) | Sheet::FirstRun)));
         if before != now {
             self.sheets.recording = None;
-            if before == Some(Shown::Send) {
-                self.sheets.print.close();
-            }
             if before == Some(Shown::Printers) {
                 self.sheets.printers.close();
             }

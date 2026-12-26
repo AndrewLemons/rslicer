@@ -40,18 +40,6 @@ fn is_inside(outline: &[Pos2], at: Pos2) -> bool {
 }
 
 impl Shell {
-    /// What of a print can be skipped: known for what this computer sent, and only while it is printing.
-    pub(super) fn skippable(
-        &self,
-        id: &str,
-        status: &PrinterStatus,
-    ) -> Option<&crate::state::workspace::Sent> {
-        let job = status.job.as_ref().filter(|_| status.activity.is_busy())?;
-        let sent = self.workspace.prefs.sent.get(id)?;
-        let left = sent.objects.iter().filter(|object| !job.skipped.contains(&object.number)).count();
-        (job.id.as_ref().is_some_and(|id| id.text == sent.print) && left > 1).then_some(sent)
-    }
-
     pub(super) fn skipping_dialog(&mut self, ui: &Ui, id: &str, status: &PrinterStatus) {
         let Some(mut work) = self.sheets.printers.skipping.take().filter(|work| work.printer == id) else {
             return;
@@ -60,7 +48,7 @@ impl Shell {
         if status.job.as_ref().is_none_or(|job| job.id != work.print) {
             return;
         }
-        let Some(sent) = self.skippable(id, status).cloned() else { return };
+        let Some(sent) = self.workspace.skippable(id, status).cloned() else { return };
         let skipped = status.job.as_ref().map(|job| job.skipped.clone()).unwrap_or_default();
         let mut done = None;
         let modal = dialog(ui.ctx(), Id::unique("skip objects")).show(ui.ctx(), |ui| {

@@ -1,6 +1,6 @@
 //! From a sliced plate, or a G-code file on show, to something a printer can be sent.
 
-use rslicer_device::{PrinterConfig, SlotFilament, UploadJob, discovery::Found};
+use rslicer_device::{PrinterConfig, SlotFilament, UploadJob};
 use rslicer_formats::Format;
 use rslicer_orca::bambu;
 use rslicer_presets::{FilamentOffer, Offers};
@@ -343,12 +343,4 @@ fn sent_objects(sliced: &Sliced, name: &str, volume: &BuildVolume) -> Option<Sen
         outline: label.outline.iter().map(|at| at.as_vec2().to_array()).collect(),
     });
     Some(Sent { name: name.into(), bed: edges, objects: objects.collect(), print: String::new() })
-}
-
-/// Whether a printer that announced itself is one the user has already.
-pub fn is_known(found: &Found, mine: &[PrinterConfig]) -> bool {
-    mine.iter().any(|own| {
-        own.kind == found.kind
-            && (own.address == found.address || !own.serial.is_empty() && own.serial == found.serial)
-    })
 }

@@ -2,6 +2,7 @@
 //! change the document themselves.
 
 mod calibrating;
+mod connections;
 mod ears;
 mod files;
 mod heights;
@@ -41,10 +42,12 @@ use rslicer_render::{Aabb, GizmoDrag, View};
 
 use super::catalogue::{self, Catalogue, Scope};
 use super::command::{Command, Group, Shortcuts};
+use super::connecting::ConnectionForm;
 use super::prefs::Prefs;
 use super::project;
 use super::resolved::Resolved;
 use super::result::Summary;
+use super::sending::Sending;
 use super::settings_list::{self, Editor, Target};
 use super::settings_view::SettingsView;
 use super::shelf::{Imported, Reading, Shelf, Task, Told};
@@ -58,6 +61,7 @@ use session::Session;
 use shaping::Shaped;
 
 pub use super::prefs::{Sent, SentObject};
+pub use connections::{Again, PrinterEntry, Transfer, TransferState, connection_kinds, is_known, transfers};
 pub use ears::EarWork;
 pub use files::{Details, Size};
 pub use heights::{Ladder, Pull};
@@ -72,7 +76,7 @@ pub use presets::{Named, NozzleChange, Offered, plate_label};
 pub use risks::in_words;
 pub use risks::{Risk, RiskQuestion, Safe, is_risky};
 pub use scripts::{ScriptAnswer, ScriptQuestion};
-pub use sending::{Finished, Order, Parcel, is_known};
+pub use sending::{Finished, Order, Parcel};
 pub use session::Found;
 pub use shaping::{Draft, Thinning};
 
@@ -170,6 +174,8 @@ pub enum Request {
     /// The same with the drawing in this file.
     Draw(PathBuf),
     Ask(Pending),
+    /// In the browser.
+    OpenPage(String),
     Explain(Details),
     Palette,
     FindSetting,
@@ -338,6 +344,10 @@ pub struct Workspace {
     /// What the cut tool is about to do.
     pub knife: Option<Knife>,
     pub draft: Option<Draft>,
+    /// The connection that is being set up or changed.
+    pub connecting: Option<Box<ConnectionForm>>,
+    /// What was chosen on the page that sends a print.
+    pub(super) sending: Sending,
     /// Files that wait to be sent.
     pub parcels: Vec<Parcel>,
     /// Commands that wait for the user's approval.
@@ -408,6 +418,8 @@ impl Workspace {
             lettering: None,
             typefaces: Default::default(),
             draft: None,
+            connecting: None,
+            sending: Sending::default(),
             parcels: Vec::new(),
             script_question: None,
             questions: 0,
@@ -745,6 +757,12 @@ impl Workspace {
         self.sync_knife();
         self.sync_ladder();
         self.sync_ears();
+        if *self.stage.page() != InspectorPage::Send {
+            self.sending.close();
+        }
+        if self.stage.place() != Place::Printers || *self.stage.printer() != PrinterPage::Connection {
+            self.connecting = None;
+        }
         self.sync_lettering();
         let plate = self.plate;
         let fingerprint = self.fingerprints.1.get(&plate).copied().unwrap_or_default();
@@ -1188,6 +1206,7 @@ impl Workspace {
                     | Printers
                     | Focus
                     | Print
+                    | SendFile
                     | AddPrinter
                     | Calibrate
                     | Library
@@ -1232,7 +1251,7 @@ impl Workspace {
             Slice => self.has_printable(plate) && !self.is_blocked(plate) && !self.is_sliced(plate),
             SliceAnyway => self.can_pass(plate),
             StopSlicing => self.is_slicing(plate),
-            Print | ExportGcode => self.is_sliced(plate),
+            Print | SendFile | ExportGcode => self.is_sliced(plate),
             GcodeText => self.results.contains_key(&plate),
             _ => true,
         }
@@ -1399,7 +1418,10 @@ impl Workspace {
             }
             C::AutoSlice => self.prefs.auto_slice = !self.prefs.auto_slice,
             C::StopSlicing => self.jobs.cancel(JobKey::Slice(self.plate.0)),
-            C::Print => self.show(Surface::Page(InspectorPage::Send)),
+            C::Print | C::SendFile => {
+                self.show(Surface::Page(InspectorPage::Send));
+                self.sending.is_file_only = command == C::SendFile;
+            }
             C::AddPrinter => self.show(Surface::Printer(PrinterPage::Adding)),
             C::ExportGcode => self.requests.push(Request::PickGcode),
             C::Calibrate => self.toggle_sheet(Sheet::Calibrate),

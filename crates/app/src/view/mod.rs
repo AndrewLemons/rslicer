@@ -43,6 +43,7 @@ use crate::state::command::Command;
 use crate::state::customizing::SystemTaste;
 pub use crate::state::result::duration;
 use crate::state::stage::Side;
+use crate::state::tone::{Notice, Tone};
 use crate::state::workspace::{Details, Moment, Note, NoteAction, NoteKind, Pending, Request, Workspace};
 
 /// Jobs for the operating system, done by [`crate::app`].
@@ -238,7 +239,12 @@ impl Shell {
         }
         self.run_commands(&ctx);
         self.follow_project(&ctx);
-        self.watch_printers(&ctx);
+        self.workspace.follow_printers(&mut self.printers);
+        if self.workspace.shows_printers()
+            && let Some(wait) = self.printers.refresh_after()
+        {
+            ctx.request_repaint_after(wait);
+        }
         self.keyboard(ui);
         self.drain();
         self.follow_stage();
@@ -290,31 +296,6 @@ impl Shell {
 
         self.overlays(ui, center.response.rect);
         self.drain();
-    }
-
-    /// Nothing goes on the network before the user first looks at printers. From then on, connections stay.
-    fn watch_printers(&mut self, ctx: &egui::Context) {
-        let is_shown = matches!(self.sheet(), Some(sheets::Shown::Send | sheets::Shown::Printers));
-        self.printers.move_logins(&self.workspace.prefs.connections);
-        if is_shown {
-            self.printers.follow(&self.workspace.prefs.connections);
-        }
-        for event in self.printers.poll(is_shown) {
-            self.printer_event(event);
-        }
-        for parcel in std::mem::take(&mut self.workspace.parcels) {
-            let (printer, name) = (parcel.printer.clone(), parcel.job.remote_name.clone());
-            if self.printers.send(parcel) {
-                let to = self.connection(&printer).map(|config| config.name.clone()).unwrap_or_default();
-                let watch = Some(NoteAction::Watch(printer));
-                self.workspace.note(NoteKind::Info, format!("Sending {name} to {to}"), watch);
-            } else {
-                self.workspace.fail("The file was not sent: there is no connection to the printer.");
-            }
-        }
-        if let Some(wait) = self.printers.refresh_after().filter(|_| is_shown) {
-            ctx.request_repaint_after(wait);
-        }
     }
 
     fn overlays(&mut self, ui: &mut Ui, viewport: Rect) {
@@ -427,6 +408,7 @@ impl Shell {
                 Request::Draw(path) => self.draw(&path),
                 Request::Explain(details) => self.explaining = Some(details),
                 Request::Ask(pending) => self.ask(pending),
+                Request::OpenPage(url) => crate::printers::open_page(&url),
                 Request::Palette => self.open_palette(""),
                 Request::FindSetting => self.settings.focus_search = true,
                 Request::Frame(bounds) => self.viewport.frame(&bounds),
@@ -580,6 +562,22 @@ fn rgb(color: [u8; 3]) -> egui::Color32 {
 
 fn bytes(color: egui::Color32) -> [u8; 3] {
     [color.r(), color.g(), color.b()]
+}
+
+/// Icon, ink and fill for how serious something is.
+fn tone_look(c: &'static Colors, tone: Tone) -> (Icon, egui::Color32, egui::Color32) {
+    match tone {
+        Tone::Plain => (Icon::Info, c.ink_2, c.sunken),
+        Tone::Good => (Icon::CircleCheck, c.success, c.sunken),
+        Tone::Active => (Icon::Info, c.accent, c.accent_soft),
+        Tone::Warning => (Icon::TriangleAlert, c.changed, c.changed_soft),
+        Tone::Danger => (Icon::OctagonX, c.danger, c.danger_soft),
+    }
+}
+
+fn say(ui: &mut Ui, notice: &Notice) {
+    let (icon, ink, fill) = tone_look(colors(ui), notice.tone);
+    rslicer_ui::notice(ui, icon, ink, fill, &notice.text, |_| {});
 }
 
 fn severity_look(

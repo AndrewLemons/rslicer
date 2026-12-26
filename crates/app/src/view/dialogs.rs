@@ -7,7 +7,6 @@ use rslicer_ui::theme::{RADIUS, Type, colors};
 use rslicer_ui::{Button, ButtonKind, confirm, dialog, hairline, label, label_color, truncated};
 
 use super::{Shell, SystemRequest};
-use crate::state::stage::{PrinterPage, Surface};
 use crate::state::workspace::{
     Details, Found, NoteKind, Pending, RiskQuestion, Safe, ScriptAnswer, counted, short,
 };
@@ -145,10 +144,7 @@ impl Shell {
             }
             Pending::Home { printer } => self.printers.command(printer, Order::Home),
             Pending::RemovePrinter { id, .. } => {
-                self.workspace.prefs.connections.retain(|config| config.id != *id);
-                self.workspace.prefs.sent.remove(id);
-                self.printers.forget(id);
-                self.workspace.show(Surface::Printer(PrinterPage::Overview));
+                self.workspace.remove_connection(&mut self.printers, id);
             }
             Pending::Quit => self.system.push(SystemRequest::Quit),
             _ => self.workspace.proceed(pending),

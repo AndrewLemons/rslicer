@@ -427,7 +427,7 @@ fn a_paused_print_is_not_run_into() {
     harness.state_mut().shell.printers.command("p1s", Order::Pause);
     until(&mut harness, "it pauses", |app| status(app, "p1s").unwrap().activity == Activity::Paused);
     assert!(harness.get_by_label("Home").accesskit_node().is_disabled());
-    assert!(says(&harness, "the print is on the bed"));
+    assert!(says(&harness, "the print is on the plate"));
     harness.state_mut().shell.printers.command("p1s", Order::Stop);
     until(&mut harness, "it stops", |app| status(app, "p1s").unwrap().activity == Activity::Failed);
     click(&mut harness, "Home");

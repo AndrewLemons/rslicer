@@ -91,7 +91,7 @@ impl Workspace {
                 let menu = entries(&[Command::AddPrinter]);
                 Primary::new("Export G-code…", Icon::Download, press, menu)
             } else {
-                let menu = entries(&[Command::ExportGcode]);
+                let menu = entries(&[Command::ExportGcode, Command::SendFile]);
                 Primary::new("Print", Icon::Printer, print, menu)
             };
         }
@@ -192,7 +192,7 @@ mod tests {
         w.prefs.connections.push(PrinterConfig { id: "p1s".into(), ..PrinterConfig::default() });
         let primary = w.primary();
         assert_eq!((&*primary.label, primary.command()), ("Print", Some(Command::Print)));
-        assert_eq!(commands(&primary), [Command::ExportGcode]);
+        assert_eq!(commands(&primary), [Command::ExportGcode, Command::SendFile]);
         w.press_primary();
         assert_eq!(*w.stage().page(), InspectorPage::Send);
 

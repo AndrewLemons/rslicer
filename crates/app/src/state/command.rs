@@ -145,6 +145,7 @@ commands! {
         AutoSlice "auto-slice" "Slice automatically" RefreshCw "";
         StopSlicing "stop-slicing" "Stop slicing" X "";
         Print "print" "Print…" Printer "cmd+P";
+        SendFile "send-file" "Send without printing…" ArrowUp "";
         ExportGcode "export-gcode" "Export G-code…" Download "cmd+G";
         AddPrinter "add-printer" "Add a printer…" Plus "";
         Calibrate "calibrate" "Calibrate" FlaskConical "";

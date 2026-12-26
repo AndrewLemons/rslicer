@@ -335,6 +335,11 @@ impl Printers {
         });
     }
 
+    /// Whether a connection was opened, or at least tried.
+    pub fn is_followed(&self, id: &str) -> bool {
+        self.known.contains_key(id)
+    }
+
     pub fn status(&self, id: &str) -> Option<Arc<PrinterStatus>> {
         self.running.get()?.fleet.status(id)
     }
@@ -395,7 +400,7 @@ impl Printers {
         let number = self.number();
         let (network, secrets, post) = (self.network.clone(), self.secrets.clone(), self.post());
         // What is stored was given for one printer and must not be shown to another.
-        let is_same = self.known.get(&config.id).is_none_or(|(known, _)| is_same_printer(known, &config));
+        let is_same = self.known.get(&config.id).is_some_and(|(known, _)| is_same_printer(known, &config));
         let task = self.running().runtime.spawn(async move {
             let test = async {
                 let stored = match is_same {
