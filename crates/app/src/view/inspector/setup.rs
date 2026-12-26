@@ -14,7 +14,6 @@ use rslicer_ui::{
 
 use crate::state::catalogue::Scope;
 use crate::state::project::color;
-use crate::state::stage::{LibraryTab, Sheet, Surface};
 use crate::view::pickers::{Row, Rows, position};
 use crate::view::{Region, Shell, rgb};
 
@@ -37,12 +36,6 @@ impl Shell {
             self.rows = (Some((offers, in_use)), rows.into());
         }
         self.rows.1.clone()
-    }
-
-    /// Shows the printers that can be added.
-    pub(in crate::view) fn add_a_printer(&mut self) {
-        self.workspace.show(Surface::Sheet(Sheet::Library(LibraryTab::Printers)));
-        self.sheets.presets.begin_adding();
     }
 
     pub(in crate::view) fn star(&mut self, kind: Kind, row: &Row) {
@@ -227,7 +220,7 @@ impl Shell {
                 None => {}
             }
             menu_divider(ui);
-            if MenuItem::new("Process settings").icon(Icon::SlidersHorizontal).show(ui).clicked() {
+            if MenuItem::new("Quality settings").icon(Icon::SlidersHorizontal).show(ui).clicked() {
                 self.workspace.show_scope(Scope::Print, 0);
                 ui.close();
             }

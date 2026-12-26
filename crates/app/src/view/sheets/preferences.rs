@@ -1,8 +1,8 @@
 //! Preferences: pages at the left, and what is on them at the right. Everything applies at once.
 
 use egui::{
-    Align, Color32, DragAndDrop, EventFilter, Id, Key, Layout, Modifiers, Rect, Role, ScrollArea, Sense,
-    Stroke, Ui, WidgetInfo, pos2, vec2,
+    Align, Color32, DragAndDrop, Id, Layout, Rect, Role, ScrollArea, Sense, Stroke, Ui, WidgetInfo, pos2,
+    vec2,
 };
 use rslicer_render::{Feature, FeaturePalette, Ramp};
 use rslicer_ui::theme::{Theme, Type, colors, focus_ring, radius, row_height, size, space};
@@ -11,6 +11,7 @@ use rslicer_ui::{
     icon_button, label, label_color, section_header, switch, text_field,
 };
 
+use super::{beside_pages, page_list};
 use crate::state::catalogue::Setting;
 use crate::state::command::Command;
 use crate::state::customizing::{Accent, Contrast, Density, Dock, DockItem, SystemTaste, money};
@@ -20,8 +21,6 @@ use crate::state::prefs::{Motion, Prefs, RampChoice, StepDetail, ThemeChoice};
 use crate::state::workspace::{counted, open_text, reveal};
 use crate::view::{Shell, rgb};
 
-/// Width of the list of pages.
-const PAGES: f32 = 184.0;
 /// Where the controls of a page begin, from its right edge, for those that share a width.
 const CONTROL: f32 = 240.0;
 /// Between the words and what they are about.
@@ -31,14 +30,14 @@ const SIZES: [u32; 9] = [80, 90, 100, 110, 125, 150, 165, 180, 200];
 
 impl Shell {
     pub(super) fn preferences_sheet(&mut self, ui: &mut Ui) {
-        let all = ui.available_rect_before_wrap();
-        let left = all.with_max_x(all.left() + PAGES);
-        let right = all.with_min_x(left.right() + space::XXL);
-        ui.painter().vline(left.right() + space::L, all.y_range(), Stroke::new(1.0, colors(ui).line));
-        ui.allocate_rect(all, Sense::hover());
-        self.preference_pages(&mut ui.new_child(egui::UiBuilder::new().max_rect(left)));
+        let (mut left, mut right) = beside_pages(ui);
+        let now = PreferencesPage::ALL.iter().position(|page| *page == self.workspace.preferences.page);
+        let pages = PreferencesPage::ALL.map(|page| (page.icon(), page.label()));
+        if let Some(chosen) = page_list(&mut left, "preferences", &pages, now.unwrap_or(0)) {
+            self.workspace.preferences.page = PreferencesPage::ALL[chosen];
+        }
 
-        let ui = &mut ui.new_child(egui::UiBuilder::new().max_rect(right));
+        let ui = &mut right;
         let page = self.workspace.preferences.page;
         ui.spacing_mut().item_spacing.y = space::S;
         ui.allocate_ui_with_layout(
@@ -79,32 +78,6 @@ impl Shell {
                 self.workspace.set_prefs(prefs);
             }
         });
-    }
-
-    /// The list of pages. Tab stops at the one on show, and the arrows lead to the others.
-    fn preference_pages(&mut self, ui: &mut Ui) {
-        let id = |page: PreferencesPage| Id::unique(("preferences", page));
-        ui.spacing_mut().item_spacing.y = space::HAIR;
-        let now = self.workspace.preferences.page;
-        if ui.memory(|m| m.has_focus(id(now))) {
-            let filter = EventFilter { vertical_arrows: true, ..EventFilter::default() };
-            ui.memory_mut(|m| m.set_focus_lock_filter(id(now), filter));
-            let count = |key| ui.input_mut(|i| i.count_and_consume_key(Modifiers::NONE, key)) as isize;
-            let by = count(Key::ArrowDown) - count(Key::ArrowUp);
-            let at = PreferencesPage::ALL.iter().position(|page| *page == now).unwrap_or(0);
-            let to = at.saturating_add_signed(by).min(PreferencesPage::ALL.len() - 1);
-            if to != at {
-                self.workspace.preferences.page = PreferencesPage::ALL[to];
-                ui.memory_mut(|m| m.request_focus(id(PreferencesPage::ALL[to])));
-            }
-        }
-        for page in PreferencesPage::ALL {
-            let is_on = self.workspace.preferences.page == page;
-            let row = TreeRow::new(id(page), page.label()).flat().selected(is_on).tab_stop(is_on);
-            if row.icon(page.icon(), colors(ui).ink_2).show(ui).row.clicked() {
-                self.workspace.preferences.page = page;
-            }
-        }
     }
 
     fn dock_page(&mut self, ui: &mut Ui) {

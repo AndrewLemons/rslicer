@@ -18,8 +18,7 @@ use crate::state::printer::{Complaint, Mood};
 use crate::state::stage::{PrinterPage, Surface};
 use crate::state::tone::{Notice, Tone};
 use crate::state::workspace::{Again, Pending, PrinterEntry, Transfer, TransferState, transfers};
-use crate::view::images::Images;
-use crate::view::sheets::presets::fit;
+use crate::view::images::{Images, fit};
 use crate::view::{Shell, menu_row, tone_look};
 
 #[derive(Default)]
@@ -50,7 +49,7 @@ impl Shell {
     }
 
     /// The picture of a model, or a sign where there is none.
-    fn portrait(&mut self, ui: &Ui, picture: Option<&PresetKey>, rect: Rect) {
+    pub(in crate::view) fn portrait(&mut self, ui: &Ui, picture: Option<&PresetKey>, rect: Rect) {
         let shelf = &self.workspace.shelf;
         let model = picture.and_then(|key| shelf.models().get(key));
         let images = &mut self.sheets.printers.images;

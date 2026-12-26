@@ -34,6 +34,8 @@ mod inspector;
 mod left;
 #[path = "shots/printers.rs"]
 mod printers;
+#[path = "shots/sheets.rs"]
+mod sheets;
 #[path = "shots/stage.rs"]
 mod stage;
 
@@ -72,12 +74,6 @@ const SCREENS: &[Screen] = &[
     ("printers-place", LARGE, false, |app| {
         model(app);
         app.shell.workspace.show(Surface::Place(Place::Printers));
-    }),
-    ("first-run", NORMAL, false, |_| {}),
-    ("first-run-maker", NORMAL, false, |app| app.shell.presets().show_maker("Bambu Lab")),
-    ("first-run-printer-dark", NORMAL, true, |app| {
-        let model = app.shell.workspace.shelf.models().get(&parse_key(P1S).unwrap()).unwrap().clone();
-        app.shell.presets().show_model(&model);
     }),
     ("model", LARGE, false, model),
     ("model-dark", LARGE, true, model),
@@ -364,29 +360,6 @@ const SCREENS: &[Screen] = &[
     ("palette", NORMAL, false, |app| {
         model(app);
         app.shell.open_palette("infill");
-    }),
-    ("libraries", NORMAL, false, libraries),
-    ("libraries-dark", NORMAL, true, libraries),
-    ("calibration", NORMAL, false, |app| {
-        let wish = app.shell.workspace.wish(0);
-        app.shell.workspace.calibrate(Calibration::FlowRate, wish);
-        app.shell.workspace.show(Surface::Sheet(Sheet::Calibrate));
-    }),
-    ("calibrated-dark", NORMAL, true, |app| {
-        let wish = app.shell.workspace.wish(0);
-        app.shell.workspace.calibrate(Calibration::Temperature, wish);
-    }),
-    ("presets", NORMAL, false, |app| {
-        model(app);
-        app.shell.workspace.set_setting(&Target::Filament(0), "temperature.nozzle", Some("215"), None);
-        app.shell.workspace.save_preset(Scope::Filament, 0, Some(("My PLA", Offered::Model)));
-        app.shell.workspace.notes.clear();
-        app.shell.workspace.show(Surface::Sheet(Sheet::Library(LibraryTab::Filaments)));
-    }),
-    ("presets-printers", NORMAL, false, |app| {
-        set_up(app);
-        app.shell.workspace.add_printer(&parse_key("rslicer:prusa/mk4s").unwrap(), None, &Default::default());
-        app.shell.workspace.show(Surface::Sheet(Sheet::Library(LibraryTab::Printers)));
     }),
     ("invalid", NORMAL, false, |app| {
         model(app);
@@ -753,6 +726,7 @@ fn main() {
         .chain(left::SCREENS)
         .chain(inspector::SCREENS)
         .chain(stage::SCREENS)
+        .chain(sheets::SCREENS)
         .filter(|s| s.0.contains(&filter))
     {
         let presets = Path::new(&dir).join("presets").join(name);
@@ -812,6 +786,9 @@ fn main() {
         }
         if stage::has(name) {
             stage::act(name, &mut harness);
+        }
+        if sheets::has(name) {
+            sheets::act(name, &mut harness);
         }
         if name.starts_with("scripts") {
             let folder = tempfile::tempdir().unwrap();

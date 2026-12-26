@@ -60,7 +60,7 @@ impl Shell {
                 ui.close();
             }
             if MenuItem::new("Add a printer…").icon(Icon::Plus).show(ui).clicked() {
-                self.add_a_printer();
+                self.workspace.begin_adding();
                 ui.close();
             }
         });

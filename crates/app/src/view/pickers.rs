@@ -107,10 +107,6 @@ impl Rows {
         self.processes.iter().map(|row| self.item(row, false)).collect()
     }
 
-    pub fn tuned(&self) -> &str {
-        &self.tuned
-    }
-
     fn item<'a>(&'a self, row: &'a Row, is_marked: bool) -> SelectItem<'a> {
         let mark = match (row.is_own, is_marked) {
             (true, _) if &*row.group != OWN => Some((Icon::Pencil, "Your own preset")),

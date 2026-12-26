@@ -1,30 +1,30 @@
 //! Pages that need room: a sheet over the dimmed scene.
 
-pub(super) mod calibrating;
-pub(super) mod libraries;
+mod adding;
+mod calibrating;
+mod libraries;
+mod library;
+mod pages;
 mod preferences;
-pub(super) mod presets;
 mod shortcuts;
 
-use egui::{Id, ScrollArea, Ui, Vec2, vec2};
-use rslicer_ui::theme::{size, space};
-use rslicer_ui::{Segment, Segments};
+use egui::{EventFilter, Id, Key, Modifiers, Rect, Sense, Stroke, Ui, UiBuilder, Vec2, vec2};
+use rslicer_ui::theme::{colors, space};
+use rslicer_ui::{Icon, TreeRow};
 
-use self::calibrating::Calibrating;
-use self::libraries::LibrarySheet;
-use self::presets::PresetSheet;
-use crate::state::stage::{LibraryTab, Place, PrinterPage, Sheet, Surface};
+use crate::state::adding::Adding;
+use crate::state::stage::{Place, PrinterPage, Sheet};
 use crate::view::printers::PrinterSheet;
 use crate::view::{Layout, Shell};
+
+/// Width of the list of pages.
+const PAGES: f32 = 184.0;
 
 #[derive(Default)]
 pub struct Sheets {
     /// What is looked for among the shortcuts.
     shortcut: String,
-    pub presets: PresetSheet,
     pub printers: PrinterSheet,
-    pub calibrating: Calibrating,
-    pub libraries: LibrarySheet,
 }
 
 /// See [`Shell::follow_stage`].
@@ -39,13 +39,18 @@ impl Shell {
             return;
         }
         let before = std::mem::replace(&mut self.followed, now.clone());
-        let is_library = |sheet| matches!(sheet, Some(Sheet::Library(_) | Sheet::FirstRun));
         if before.0 != now.0 {
             self.workspace.stop_recording();
             self.sheets.shortcut.clear();
-            if is_library(before.0) && !is_library(now.0) {
-                self.sheets.presets.close();
-                self.sheets.libraries = LibrarySheet::default();
+            if matches!(before.0, Some(Sheet::FirstRun | Sheet::AddPrinter)) {
+                self.workspace.adding = Adding::default();
+            }
+            match (before.0, now.0) {
+                (Some(Sheet::Library(_)), Some(Sheet::Library(_) | Sheet::AddPrinter)) => {
+                    self.workspace.library.renaming = None;
+                }
+                (Some(Sheet::Library(_)), _) => self.workspace.library.close(),
+                _ => {}
             }
         }
         if before.1 == Place::Printers && now.1 != Place::Printers {
@@ -70,13 +75,11 @@ impl Shell {
         let id = Id::unique("sheet");
         let place = layout.sheet(room(sheet));
         let shown = rslicer_ui::sheet(&ctx, id, sheet.title(), place, |ui| match sheet {
-            // These bring their own scrolling list.
-            Sheet::FirstRun | Sheet::AddPrinter => self.presets_sheet(ui),
-            Sheet::Library(tab) if tab.scope().is_some() => self.presets_sheet(ui),
+            Sheet::FirstRun | Sheet::AddPrinter => self.adding_sheet(ui),
+            Sheet::Library(tab) => self.library_sheet(ui, tab),
             Sheet::Shortcuts => self.shortcuts_sheet(ui),
             Sheet::Preferences => self.preferences_sheet(ui),
-            Sheet::Library(_) => scrolled(ui, |ui| self.libraries_sheet(ui)),
-            Sheet::Calibrate => scrolled(ui, |ui| self.calibration_sheet(ui)),
+            Sheet::Calibrate => self.calibration_sheet(ui),
         });
         self.sheet_visit.enter(ui, id.with(sheet.title()), focused, &shown.close);
         let has_changed = self.workspace.stage().sheet() != Some(sheet);
@@ -84,33 +87,51 @@ impl Shell {
             self.workspace.close_sheet();
         }
     }
-
-    /// The parts of the library.
-    fn library_tabs(&mut self, ui: &mut Ui, tab: LibraryTab) {
-        let items = LibraryTab::ALL.map(|tab| Segment::new(tab.label()));
-        let chosen = LibraryTab::ALL.iter().position(|one| *one == tab);
-        let segments = Segments::new(Id::unique("library tabs"), "Part of the library", &items);
-        if let Some(index) = segments.width(ui.available_width().min(440.0)).show(ui, chosen) {
-            self.sheets.presets.close();
-            self.workspace.show(Surface::Sheet(Sheet::Library(LibraryTab::ALL[index])));
-        }
-    }
 }
 
 /// How large a sheet is at most.
 fn room(sheet: Sheet) -> Vec2 {
     match sheet {
-        Sheet::Library(_) | Sheet::FirstRun | Sheet::AddPrinter | Sheet::Preferences => vec2(880.0, 640.0),
         Sheet::Shortcuts => vec2(720.0, 640.0),
-        Sheet::Calibrate => vec2(600.0, 640.0),
+        _ => vec2(880.0, 640.0),
     }
 }
 
-fn scrolled(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
-    ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-        ui.spacing_mut().item_spacing.y = space::M;
-        // Clear of the bar.
-        ui.set_max_width(ui.available_width() - size::ICON_SMALL);
-        add(ui);
-    });
+/// Puts a list of pages at the left and what is on them at the right.
+fn beside_pages(ui: &mut Ui) -> (Ui, Ui) {
+    let all = ui.available_rect_before_wrap();
+    let left = all.with_max_x(all.left() + PAGES);
+    let right = all.with_min_x(left.right() + space::XXL);
+    ui.painter().vline(left.right() + space::L, all.y_range(), Stroke::new(1.0, colors(ui).line));
+    ui.allocate_rect(all, Sense::hover());
+    let mut child = |rect: Rect| ui.new_child(UiBuilder::new().max_rect(rect));
+    (child(left), child(right))
+}
+
+/// The list of pages. Tab stops at the one on show, and the arrows lead to the others. Returns the one that was chosen.
+fn page_list(ui: &mut Ui, name: &str, pages: &[(Icon, &str)], mut now: usize) -> Option<usize> {
+    let id = |page: usize| Id::unique((name, page));
+    let mut chosen = None;
+    ui.spacing_mut().item_spacing.y = space::HAIR;
+    if ui.memory(|m| m.has_focus(id(now))) {
+        let filter = EventFilter { vertical_arrows: true, ..EventFilter::default() };
+        ui.memory_mut(|m| m.set_focus_lock_filter(id(now), filter));
+        let count = |key| ui.input_mut(|i| i.count_and_consume_key(Modifiers::NONE, key)) as isize;
+        let by = count(Key::ArrowDown) - count(Key::ArrowUp);
+        let to = now.saturating_add_signed(by).min(pages.len() - 1);
+        if to != now {
+            // Drawn as chosen at once: only the chosen one keeps the focus.
+            now = to;
+            chosen = Some(to);
+            ui.memory_mut(|m| m.request_focus(id(to)));
+        }
+    }
+    for (index, (icon, text)) in pages.iter().enumerate() {
+        let is_on = now == index;
+        let row = TreeRow::new(id(index), text).flat().selected(is_on).tab_stop(is_on);
+        if row.icon(*icon, colors(ui).ink_2).show(ui).row.clicked() {
+            chosen = Some(index);
+        }
+    }
+    chosen
 }

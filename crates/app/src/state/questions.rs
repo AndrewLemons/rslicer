@@ -63,6 +63,10 @@ pub struct Choice {
     pub is_loss: bool,
     /// Offers to save first, and whether that is possible right now.
     pub save: Option<bool>,
+    /// The button that saves and then goes on.
+    pub save_text: &'static str,
+    /// The button that changes nothing.
+    pub stay: &'static str,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -204,20 +208,20 @@ impl Workspace {
             format!("“{name}” has changes that are not saved. They cannot be brought back.")
         };
         let (title, body, action) = match pending {
-            Pending::New => ("Start a new project?".into(), unsaved(), "Discard changes"),
-            Pending::Open => ("Open another project?".into(), unsaved(), "Discard changes"),
+            Pending::New => ("Start a new project?".into(), unsaved(), "Start without saving"),
+            Pending::Open => ("Open another project?".into(), unsaved(), "Open without saving"),
             Pending::Quit if self.has_unsaved_work() => {
                 let more = if printers.is_sending() { " A file is on its way to a printer." } else { "" };
-                ("Quit without saving?".into(), unsaved() + more, "Quit")
+                ("Quit without saving?".into(), unsaved() + more, "Quit without saving")
             }
             Pending::Quit if printers.is_sending() => {
                 let body =
                     "A file is on its way to a printer. It would not arrive, and nothing would be printed.";
-                ("Quit while sending?".into(), body.into(), "Quit")
+                ("Quit while sending?".into(), body.into(), "Quit anyway")
             }
             Pending::Quit => {
                 let body = "A file is being written. It would be missing or stay as it was.";
-                ("Quit while saving?".into(), body.into(), "Quit")
+                ("Quit while saving?".into(), body.into(), "Quit anyway")
             }
             Pending::StopPrint { name, job, .. } => {
                 let body = format!("“{job}” cannot be continued after that.");
@@ -251,11 +255,11 @@ impl Workspace {
             Pending::Large { name, size } => {
                 let millions = size.triangles as f64 / 1e6;
                 let body = format!(
-                    "It has {} with {millions:.0} million triangles together. Showing it will be slow, and slicing it can \
+                    "It is very large: {} with {millions:.0} million triangles together. Showing it will be slow, and slicing it can \
                      need more memory than this computer has.",
                     counted(size.copies, "model")
                 );
-                (format!("“{name}” is very large"), body, "Open anyway")
+                (format!("Open “{name}”?"), body, "Open anyway")
             }
         };
         Choice {
@@ -264,6 +268,15 @@ impl Workspace {
             action,
             is_loss: !matches!(pending, Pending::Large { .. }),
             save: self.is_about_unsaved(pending).then(|| !self.is_writing()),
+            save_text: match pending {
+                Pending::New => "Save and start new",
+                Pending::Open => "Save and open",
+                _ => "Save and quit",
+            },
+            stay: match pending {
+                Pending::StopPrint { .. } => "Keep printing",
+                _ => "Cancel",
+            },
         }
     }
 }
@@ -354,7 +367,7 @@ impl ScriptQuestion {
     /// Nobody reads more than this, in bytes.
     const READABLE: usize = 2_000;
     pub const TOO_LONG: &str = "This is more than fits on the screen, so nobody could check it, and it cannot run. The \
-        commands are in the process settings, under “Post-processing scripts”.";
+        commands are in the quality settings, under “Post-processing scripts”.";
 
     pub fn title(&self) -> String {
         format!("Run {} on this computer?", counted(self.scripts.commands().len(), "command"))

@@ -49,7 +49,9 @@ fn a_height_becomes_a_pressure_advance() {
     shell.workspace.set_setting(&Target::Filament(0), "pressure_advance.adaptive.enabled", Some("1"), None);
     shell.workspace.show(Surface::Sheet(Sheet::Calibrate));
     harness.run_steps(3);
-    harness.get_by_label("Add Pressure advance calibration").click();
+    harness.get_by_role_and_label(Role::RadioButton, "Pressure advance").click();
+    harness.run_steps(3);
+    harness.get_by_role_and_label(Role::Button, "Add to project").click();
     settle(&mut harness);
     harness.state_mut().shell.workspace.escape();
     harness.run_steps(3);

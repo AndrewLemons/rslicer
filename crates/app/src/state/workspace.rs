@@ -46,6 +46,7 @@ use super::calibrating::CalibrationView;
 use super::catalogue::{self, Catalogue, Scope};
 use super::command::{Command, Group, Shortcuts};
 use super::connecting::ConnectionForm;
+use super::hints::thousands;
 use super::layers::Layers;
 use super::library::{LibraryView, Mistake};
 use super::measuring::Ruler;
@@ -390,7 +391,7 @@ pub struct Workspace {
     arrivals: VecDeque<Arrival>,
     /// The one that the user is being asked about.
     waiting: Option<Arrival>,
-    /// The colours of what was just added are being given filaments.
+    /// The colors of what was just added are being given filaments.
     pub matching: Option<Matching>,
     pub session: Session,
     /// The object whose layer heights are being changed.
@@ -587,7 +588,7 @@ impl Workspace {
         }
     }
 
-    /// The colours of the filaments behind the toolpaths on show.
+    /// The colors of the filaments behind the toolpaths on show.
     pub fn filament_colors(&self) -> Vec<[u8; 3]> {
         match &self.viewing {
             Some(viewing) if !viewing.colors.is_empty() => viewing.colors.clone(),
@@ -1712,7 +1713,7 @@ fn boxed(bounds: rslicer_geometry::Aabb<DVec3>) -> Aabb {
 }
 
 pub fn counted(count: usize, noun: &str) -> String {
-    if count == 1 { format!("1 {noun}") } else { format!("{count} {noun}s") }
+    if count == 1 { format!("1 {noun}") } else { format!("{} {noun}s", thousands(count)) }
 }
 
 pub(crate) fn file_name(path: &Path) -> String {

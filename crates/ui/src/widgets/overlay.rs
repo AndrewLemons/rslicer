@@ -1,3 +1,4 @@
+use egui::text::LayoutJob;
 use egui::{Align, Align2, Area, Context, Id, Layout, Margin, Modal, Order, Response, Role, Sense, Ui, vec2};
 
 use super::text::{keys, label, label_color};
@@ -216,6 +217,10 @@ enum Pressed {
 fn toast_ui<A>(ui: &mut Ui, id: u64, toast: &Toast<A>, most: f32) -> egui::InnerResponse<Option<Pressed>> {
     /// For the sign, the buttons and what is between them.
     const BESIDE: f32 = 176.0;
+    /// Wider lines are hard to read.
+    const WIDTH: f32 = 420.0;
+    /// All of a longer text is a hover away.
+    const LINES: usize = 2;
     let c = colors(ui);
     ui.push_id(id, |ui| {
         ui.spacing_mut().item_spacing.x = space::S;
@@ -232,9 +237,20 @@ fn toast_ui<A>(ui: &mut Ui, id: u64, toast: &Toast<A>, most: f32) -> egui::Inner
                     let (rect, _) = ui.allocate_exact_size(vec2(size::ICON, 24.0), Sense::hover());
                     icon.paint(ui.painter(), rect.center(), size::ICON, ink);
                     ui.vertical(|ui| {
-                        ui.set_max_width((most - BESIDE).max(BESIDE));
+                        let width = (most - BESIDE).clamp(BESIDE, WIDTH);
                         ui.add_space(space::HAIR);
-                        label(ui, &toast.text, Type::Body);
+                        let text = super::text::line(&toast.text);
+                        let mut job = LayoutJob::simple(text.into_owned(), Type::Body.font(), c.ink, width);
+                        job.wrap.max_rows = LINES;
+                        let height = Type::Body.line_height();
+                        job.sections.iter_mut().for_each(|part| part.format.line_height = Some(height));
+                        let galley = ui.painter().layout_job(job);
+                        let is_cut = galley.elided;
+                        let shown = ui.add(egui::Label::new(galley));
+                        ui.ctx().accesskit_node_builder(shown.id, |node| node.set_value(&*toast.text));
+                        if is_cut {
+                            shown.on_hover_text(&toast.text);
+                        }
                     });
                     ui.add_space(space::M);
                     if let Some((text, _)) = &toast.action

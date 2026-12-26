@@ -30,6 +30,15 @@ impl Scope {
 
     pub fn label(self) -> &'static str {
         match self {
+            Self::Print => "Quality",
+            Self::Filament => "Filament",
+            Self::Printer => "Printer",
+        }
+    }
+
+    /// What it is called in the preferences file.
+    pub fn key(self) -> &'static str {
+        match self {
             Self::Print => "Process",
             Self::Filament => "Filament",
             Self::Printer => "Printer",
@@ -69,7 +78,7 @@ pub struct Setting {
     pub id: OptionId,
     /// Of the setting. A filament has the same names for what it replaces of the printer.
     pub name: &'static str,
-    /// Orca's label. May only make sense under its heading: "Length".
+    /// May only make sense under its heading: "Length".
     pub label: &'static str,
     /// A label that stands on its own: "Retraction length".
     pub title: String,
@@ -122,7 +131,7 @@ impl Setting {
         matches!(self.def().kind, Kind::Point) && whole_list(self.def())
     }
 
-    /// Where it is listed: *Process · Strength · Infill*.
+    /// Where it is listed: *Quality · Strength · Infill*.
     pub fn place_text(&self) -> String {
         let page = &catalogue().pages[self.place.0];
         let group = page.groups[self.place.1].title;
@@ -234,7 +243,8 @@ impl Catalogue {
         let def = id.def();
         let page = self.pages.len().wrapping_sub(1);
         let Some(group) = self.pages.last_mut().and_then(|p| p.groups.last_mut()) else { return };
-        let label = if def.label.is_empty() { group.title } else { def.label };
+        let names = [def.label, def.full_label, group.title];
+        let label = names.into_iter().find(|name| !name.is_empty()).unwrap_or_default();
         let title = match guide::title(id.name()) {
             Some(title) => title.to_owned(),
             None if !def.full_label.is_empty() => def.full_label.to_owned(),

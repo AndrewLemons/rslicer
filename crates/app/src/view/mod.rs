@@ -142,11 +142,6 @@ impl Shell {
         &mut self.viewport
     }
 
-    /// The sheet of printers and presets.
-    pub fn presets(&mut self) -> &mut sheets::presets::PresetSheet {
-        &mut self.sheets.presets
-    }
-
     pub fn find_setting(&mut self, query: &str) {
         self.workspace.settings.query = query.into();
     }
@@ -201,7 +196,7 @@ impl Shell {
             self.project = self.workspace.moment();
             rslicer_ui::drop_typing(ctx);
             self.renaming = None;
-            self.sheets.calibrating = Default::default();
+            self.workspace.calibrating = Default::default();
             self.palette.close();
         }
     }
@@ -273,7 +268,7 @@ impl Shell {
                 Stroke::new(2.0, c.accent),
                 egui::StrokeKind::Inside,
             );
-            let text = painter.layout_no_wrap("Let go to open".into(), Type::Title.font(), c.ink);
+            let text = painter.layout_no_wrap(self.workspace.drop_hint().into(), Type::Title.font(), c.ink);
             let place = Rect::from_center_size(plate.center(), text.size());
             let around = place.expand2(vec2(space::XL, space::L));
             painter.add(c.floating.as_shape(around, radius::PANEL));
@@ -284,7 +279,7 @@ impl Shell {
             ctx.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_owned()).collect());
         if !dropped.is_empty() {
             let at = ctx.input(|i| i.pointer.latest_pos()).and_then(|p| self.viewport.plate_point(p));
-            dropped.iter().for_each(|path| self.workspace.open(path, at));
+            self.workspace.take_dropped(&dropped, at);
         }
     }
 

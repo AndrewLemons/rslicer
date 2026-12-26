@@ -191,7 +191,7 @@ fn questions_wait_for_each_other_and_hold_back_the_menu() {
     assert_eq!(workspace(&mut harness).document().objects.len(), 2, "the menu waits for the answer");
     click(&mut harness, "Cancel");
     harness.run_steps(4);
-    assert!(has(&harness, "Quit"), "the second question was not lost");
+    assert!(has(&harness, "Quit without saving"), "the second question was not lost");
     assert!(!harness.state().is_quitting());
     click(&mut harness, "Cancel");
     harness.run_steps(6);
@@ -220,8 +220,8 @@ fn quitting_asks_and_keeps_the_copy_until_then() {
     assert_eq!(copies(&folder.path().join("unsaved")), 1, "the work of the last minute is in it");
     harness.state_mut().shell.wants_quit = true;
     harness.run_steps(6);
-    assert!(has(&harness, "Quit"));
-    click(&mut harness, "Quit");
+    assert!(has(&harness, "Quit without saving"));
+    click(&mut harness, "Quit without saving");
     eframe::App::on_exit(harness.state_mut());
     assert_eq!(copies(&folder.path().join("unsaved")), 0, "the user gave it up");
 }
@@ -622,7 +622,10 @@ fn work_can_be_saved_when_leaving() {
     settle(&mut harness);
     let written = || std::fs::metadata(&path).unwrap().modified().unwrap();
     // Into the file that it is from.
-    for question in ["Start a new project?", "Quit without saving?"] {
+    for (question, save) in [
+        ("Start a new project?", "Save and start new"),
+        ("Quit without saving?", "Save and quit"),
+    ] {
         let before = written();
         workspace(&mut harness).run(Command::AddCube);
         std::thread::sleep(Duration::from_millis(20));
@@ -633,7 +636,7 @@ fn work_can_be_saved_when_leaving() {
         }
         harness.run_steps(4);
         assert!(says(&harness, question));
-        click(&mut harness, "Save");
+        click(&mut harness, save);
         settle(&mut harness);
         assert!(written() > before && !harness.state().shell.workspace.is_asking(), "{question}");
         if question.starts_with("Start") {
@@ -655,7 +658,7 @@ fn a_question_outlives_a_save_that_failed() {
     w.file = Some(folder.path().join("no/such/folder.3mf"));
     harness.state_mut().shell.wants_quit = true;
     harness.run_steps(4);
-    click(&mut harness, "Save");
+    click(&mut harness, "Save and quit");
     settle(&mut harness);
     assert!(says(&harness, "Quit without saving?") && !harness.state().is_quitting());
     click(&mut harness, "Cancel");

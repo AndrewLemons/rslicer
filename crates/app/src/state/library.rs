@@ -36,6 +36,14 @@ pub struct LibraryView {
     lines: Option<(Basis, Arc<Vec<Line>>)>,
 }
 
+impl LibraryView {
+    /// Forgets what was open and looked for, but not what was found out about files.
+    pub fn close(&mut self) {
+        let (shows_all, mistakes) = (self.shows_all, self.mistakes.take());
+        *self = Self { shows_all, mistakes, ..Self::default() };
+    }
+}
+
 /// The preset that is getting another name.
 #[derive(Clone, PartialEq, Debug)]
 pub struct Renaming {
@@ -208,6 +216,7 @@ fn mistakes(folder: &Path, libraries: &Libraries) -> Vec<Mistake> {
 
 fn mistake(folder: &Path, found: Finding) -> Mistake {
     let path = folder.join(&found.file);
+    let file = path.strip_prefix(folder).unwrap_or(&path).display().to_string();
     let belongs_at = match &found.kind {
         FindingKind::Misplaced { expected } => {
             let is_inside = Path::new(expected).components().all(|part| matches!(part, Component::Normal(_)));
@@ -218,7 +227,7 @@ fn mistake(folder: &Path, found: Finding) -> Mistake {
     Mistake {
         text: finding_text(&found.kind),
         is_serious: found.severity() == Severity::Error,
-        file: found.file,
+        file,
         line: found.line,
         path,
         belongs_at,
@@ -246,11 +255,19 @@ fn matching(entries: Vec<(String, Entry)>, query: &str) -> Vec<Entry> {
             &format!("{group} {} {}", one.facts, one.follows.as_deref().unwrap_or("")),
         )
     };
-    let mut found: Vec<(i32, Entry)> =
-        entries.into_iter().filter_map(|(group, one)| Some((score(&group, &one)?, one))).collect();
-    // The user's own come first where both fit equally well.
-    found.sort_by_key(|(score, one)| (std::cmp::Reverse(*score), !one.is_own));
+    let mut found: Vec<(i32, Entry)> = entries
+        .into_iter()
+        .filter_map(|(group, one)| Some((score(&group, &one)?, with_group(&group, one))))
+        .collect();
+    // The user's own come first: there are few of them, and hundreds of others.
+    found.sort_by_key(|(score, one)| (!one.is_own, std::cmp::Reverse(*score)));
     found.into_iter().map(|(_, one)| one).collect()
+}
+
+/// Where no heading says who made it, the line has to.
+fn with_group(group: &str, entry: Entry) -> Entry {
+    let facts = [group, &entry.facts].into_iter().filter(|one| !one.is_empty()).collect::<Vec<_>>();
+    Entry { facts: facts.join(" · "), ..entry }
 }
 
 fn heading(kind: Kind) -> &'static str {
@@ -373,10 +390,7 @@ impl Workspace {
         let hidden = count - used.len();
         if !used.is_empty() {
             lines.push(Line::Heading("Favorites and last used".into()));
-            // Without the heading of the maker, the line has to say it.
-            lines.extend(used.into_iter().map(|(group, one)| {
-                Line::Preset(Entry { facts: format!("{group} · {}", one.facts), ..one })
-            }));
+            lines.extend(used.into_iter().map(|(group, one)| Line::Preset(with_group(&group, one))));
         }
         if hidden > 0 {
             lines.push(Line::More(hidden));

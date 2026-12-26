@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use egui::{ColorImage, Context, TextureHandle, TextureOptions};
+use egui::{Color32, ColorImage, Context, Rect, TextureHandle, TextureOptions, Ui, pos2};
 use rslicer_presets::{Libraries, LibraryId};
 
 use crate::state::models::{Model, asset};
@@ -45,4 +45,13 @@ fn decode(bytes: &[u8]) -> Option<ColorImage> {
     let image = image.into_rgba8();
     let size = [image.width() as usize, image.height() as usize];
     Some(ColorImage::from_rgba_unmultiplied(size, &image))
+}
+
+/// Draws a picture as large as fits, in the middle.
+pub fn fit(ui: &Ui, texture: &TextureHandle, rect: Rect) {
+    let size = texture.resolution_vec2();
+    let scale = (rect.width() / size.x).min(rect.height() / size.y);
+    let whole = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+    let place = Rect::from_center_size(rect.center(), size * scale);
+    ui.painter().image(texture.id(), place, whole, Color32::WHITE);
 }
