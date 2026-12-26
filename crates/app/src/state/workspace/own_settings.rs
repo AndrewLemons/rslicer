@@ -96,6 +96,8 @@ pub fn short(text: &str) -> String {
 /// alone would hide the others.
 pub(super) fn value_text(id: OptionId, value: &Value) -> String {
     let setting = catalogue::catalogue().find(id);
+    // Outlines are told in full too, not by how many corners they have.
+    let setting = setting.filter(|setting| !setting.is_outline());
     let display = |value: &str| setting.map_or_else(|| value.to_owned(), |setting| setting.display(value));
     let Some(mut items) = text::list_items(value) else {
         let text = match value {

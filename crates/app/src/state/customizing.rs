@@ -72,53 +72,49 @@ pub struct SystemTaste {
     pub reduces_transparency: bool,
 }
 
-/// Settings that are always at hand, in the user's order. By name, so that a file with names of another version still loads.
+/// Settings that are always at hand, in the user's order. By scope and name, so that a file with names of another version
+/// still loads.
 #[derive(Clone, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
-#[serde(default)]
-pub struct Pins {
-    process: Vec<String>,
-    filament: Vec<String>,
-    printer: Vec<String>,
-}
+#[serde(transparent)]
+pub struct Pins(Vec<String>);
 
 impl Pins {
-    fn of(&self, scope: Scope) -> &Vec<String> {
-        match scope {
-            Scope::Print => &self.process,
-            Scope::Filament => &self.filament,
-            Scope::Printer => &self.printer,
-        }
+    /// A filament has settings with the names of what they replace of the printer.
+    fn name(setting: &Setting) -> String {
+        format!("{}/{}", setting.scope.label(), setting.name)
     }
 
-    fn of_mut(&mut self, scope: Scope) -> &mut Vec<String> {
-        match scope {
-            Scope::Print => &mut self.process,
-            Scope::Filament => &mut self.filament,
-            Scope::Printer => &mut self.printer,
-        }
-    }
-
-    pub fn settings(&self, scope: Scope) -> impl Iterator<Item = &'static Setting> + '_ {
+    pub fn settings(&self) -> impl Iterator<Item = &'static Setting> + '_ {
         let c = catalogue();
-        self.of(scope).iter().filter_map(move |name| c.settings.get(c.index_in(scope, name)?))
+        self.0.iter().filter_map(move |pin| {
+            let (scope, name) = pin.split_once('/')?;
+            let scope = Scope::ALL.into_iter().find(|one| one.label() == scope)?;
+            c.settings.get(c.index_in(scope, name)?)
+        })
     }
 
     pub fn contains(&self, setting: &Setting) -> bool {
-        self.of(setting.scope).iter().any(|name| name == setting.name)
+        self.0.contains(&Self::name(setting))
     }
 
     /// Pins a setting below the others, or lets go of it.
     pub fn toggle(&mut self, setting: &Setting) {
-        let names = self.of_mut(setting.scope);
-        match names.iter().position(|name| name == setting.name) {
-            Some(at) => _ = names.remove(at),
-            None => names.push(setting.name.into()),
+        let name = Self::name(setting);
+        match self.0.iter().position(|pin| *pin == name) {
+            Some(at) => _ = self.0.remove(at),
+            None => self.0.push(name),
         }
     }
 
-    /// Puts a pinned setting before the one that is `to` places from the top.
-    pub fn put(&mut self, setting: &Setting, to: usize) {
-        move_to(self.of_mut(setting.scope), |name| name == setting.name, to);
+    /// Puts a pinned setting before another one, or at the end.
+    pub fn put_before(&mut self, setting: &Setting, next: Option<&Setting>) {
+        let (name, next) = (Self::name(setting), next.map(Self::name));
+        if !self.0.contains(&name) || next.as_ref() == Some(&name) {
+            return;
+        }
+        self.0.retain(|pin| *pin != name);
+        let to = next.and_then(|next| self.0.iter().position(|pin| *pin == next));
+        self.0.insert(to.unwrap_or(self.0.len()), name);
     }
 }
 
@@ -325,18 +321,19 @@ mod tests {
     use super::*;
 
     #[test]
-    fn pins_keep_their_order_and_scope() {
+    fn pins_keep_the_order_of_the_user_across_scopes() {
         let c = catalogue();
         let [walls, infill, price] =
             ["wall.loops", "sparse_infill.density", "material.price"].map(|name| c.get(name).unwrap());
-        let mut pins = Pins::default();
-        [walls, infill, price].into_iter().for_each(|setting| pins.toggle(setting));
-        pins.process.push("from.another.version".into());
-        let names = |pins: &Pins, scope| pins.settings(scope).map(|s| s.name).collect::<Vec<_>>();
-        assert_eq!(names(&pins, Scope::Print), [walls.name, infill.name]);
-        assert_eq!(names(&pins, Scope::Filament), [price.name]);
-        pins.put(infill, 0);
-        assert_eq!(names(&pins, Scope::Print), [infill.name, walls.name]);
+        let mut pins: Pins = serde_json::from_str(r#"["Process/from.another.version", "odd"]"#).unwrap();
+        [walls, price, infill].into_iter().for_each(|setting| pins.toggle(setting));
+        let names = |pins: &Pins| pins.settings().map(|s| s.name).collect::<Vec<_>>();
+        assert_eq!(names(&pins), [walls.name, price.name, infill.name]);
+        pins.put_before(infill, Some(walls));
+        assert_eq!(names(&pins), [infill.name, walls.name, price.name]);
+        pins.put_before(infill, None);
+        pins.put_before(walls, Some(walls));
+        assert_eq!(names(&pins), [walls.name, price.name, infill.name]);
         pins.toggle(infill);
         assert!(!pins.contains(infill) && pins.contains(walls));
     }

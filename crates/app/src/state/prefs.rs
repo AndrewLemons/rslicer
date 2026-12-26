@@ -12,6 +12,7 @@ use serde_json::Value;
 
 use super::customizing::{Accent, Contrast, Density, Dock, Pins, SystemTaste};
 use super::disk::{DiskError, back_up, write_atomically};
+use super::guide::dials::Dial;
 use super::navigation::Mouse;
 use super::salvage::{Salvaged, salvage};
 use super::settings_view::Tier;
@@ -77,6 +78,8 @@ pub struct Prefs {
     pub tier: Tier,
     /// Sections of the settings that are closed, by name.
     pub folded: BTreeSet<String>,
+    /// Dials that show the settings behind them.
+    pub open_dials: BTreeSet<Dial>,
 
     pub layout: Layout,
     /// How often the focus mode was entered, up to where nobody needs a hint any more.
@@ -243,6 +246,7 @@ impl Default for Prefs {
             step: StepDetail::default(),
             tier: Tier::default(),
             folded: BTreeSet::new(),
+            open_dials: BTreeSet::new(),
             layout: Layout::default(),
             focus_hints: 0,
             window: None,
@@ -439,12 +443,12 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let path = folder.path().join("preferences.json");
         let text = r#"{"accent": "Beige", "mouse": {"scheme": "maya", "zooms_to_pointer": false}, "dock": ["cut", "gone"],
-            "pins": {"process": ["wall.loops"], "gone": 1}, "layout": {"prepare": {"left": {"width": -4}}}}"#;
+            "pins": ["Process/wall.loops", "Process/gone"], "layout": {"prepare": {"left": {"width": -4}}}}"#;
         std::fs::write(&path, text).unwrap();
         let Loaded { prefs, damage } = Prefs::load(&path);
         assert_eq!(damage.unwrap().lost, ["accent", "mouse"]);
         assert_eq!((prefs.accent, prefs.dock.items().count()), (Accent::Cobalt, 1));
-        assert_eq!(prefs.pins.settings(crate::state::catalogue::Scope::Print).count(), 1);
+        assert_eq!(prefs.pins.settings().count(), 1);
         assert_eq!(prefs.layout, Layout::default());
     }
 

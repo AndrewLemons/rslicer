@@ -1,15 +1,17 @@
 //! What a sliced plate comes to: its time, its material, where the time goes, and what would save some of it.
 
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 
 use rslicer_config::enums::PrintSequence;
-use rslicer_config::{Lookup, OptionId, keys};
-use rslicer_model::{Document, ObjectId, PlateId};
+use rslicer_config::{DynamicConfig, Lookup, OptionId, keys};
+use rslicer_model::{Document, Object, ObjectId, PlateId, Shared};
 use rslicer_render::{Feature, Kind};
 
+use super::catalogue::{catalogue, read};
 use super::resolved::Resolved;
 use super::settings_list::{Target, write};
-use super::workspace::Workspace;
+use super::workspace::{Workspace, counted};
+use crate::engine::slice::{PREVIEW, STEPS};
 use crate::engine::{Engine, FilamentUse, Severity, SliceRequest, Sliced};
 
 /// Where the time goes, in four parts.
@@ -267,7 +269,171 @@ fn changes_one_by_one(document: &Document, job: &SliceRequest) -> Option<u32> {
     Some(filaments.windows(2).filter(|pair| pair[0] != pair[1]).count() as u32)
 }
 
+/// What a result was made of, to tell later what changed since. It keeps no models alive.
+#[derive(Default)]
+pub struct Basis {
+    config: Option<Shared<DynamicConfig>>,
+    objects: Vec<Weak<Object>>,
+}
+
+impl Basis {
+    pub fn of(document: &Document, presets: &Resolved, plate: PlateId) -> Self {
+        let objects = printed(document, plate).iter().map(Arc::downgrade).collect();
+        Self { config: Some(presets.config.clone()), objects }
+    }
+
+    /// Each thing that is not as it was, in a few words.
+    fn changes(&self, document: &Document, presets: &Resolved, plate: PlateId) -> Vec<String> {
+        let mut changes = Vec::new();
+        if let Some(before) = &self.config {
+            let is_other = |id: OptionId| match (before.value(id), presets.config.value(id)) {
+                (Some(a), Some(b)) => !a.is_close(b),
+                (a, b) => a.is_some() != b.is_some(),
+            };
+            let settings = catalogue().settings.iter().filter(|setting| is_other(setting.id));
+            changes.extend(settings.map(|setting| setting.title.clone()));
+        }
+        let now = printed(document, plate);
+        for object in &now {
+            if self.objects.iter().any(|old| old.as_ptr() == Arc::as_ptr(object)) {
+                continue;
+            }
+            let old = self.objects.iter().filter_map(Weak::upgrade).find(|old| old.id == object.id);
+            let what = match old {
+                Some(old) if old.instances != object.instances && old.parts == object.parts => "moved",
+                Some(old) if old.settings != object.settings => "has other settings",
+                Some(_) => "changed",
+                // The old one may only be forgotten.
+                None if self.objects.len() < now.len() => "added",
+                None => "changed",
+            };
+            changes.push(format!("{} {what}", object.name));
+        }
+        if now.len() < self.objects.len() {
+            changes.push(format!("{} removed", counted(self.objects.len() - now.len(), "object")));
+        }
+        changes
+    }
+}
+
+/// The objects of a plate, each once.
+fn printed(document: &Document, plate: PlateId) -> Vec<Arc<Object>> {
+    let on_plate = document.on_plate(plate).filter(|(_, copy)| copy.printable);
+    let mut objects: Vec<Arc<Object>> = on_plate.map(|(object, _)| object.clone()).collect();
+    objects.dedup_by_key(|object| object.id);
+    objects
+}
+
+/// Where the slicer is with one of its steps.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum StepState {
+    Done,
+    Now,
+    Ahead,
+}
+
+/// What the inspector says about the plate in Preview.
+#[derive(Clone, PartialEq, Debug)]
+pub enum ResultState {
+    /// Of a plate, up to date.
+    Fresh,
+    /// With what changed since.
+    Stale(String),
+    /// With what is done and the seconds it took so far.
+    Slicing { steps: Vec<(&'static str, StepState)>, fraction: f32, seconds: f32 },
+    /// Nothing is there, and why.
+    Missing(&'static str),
+    /// A file that was opened, whatever it is of.
+    File,
+}
+
+fn steps(now: &str) -> Vec<(&'static str, StepState)> {
+    let all = STEPS.map(|(_, title)| title).into_iter().chain([PREVIEW]);
+    let all: Vec<&'static str> = all.collect();
+    // Before the first word from the slicer, it waits for its turn.
+    let at = all.iter().position(|title| *title == now);
+    let state = |i: usize| match at {
+        Some(at) if i < at => StepState::Done,
+        Some(at) if i == at => StepState::Now,
+        _ => StepState::Ahead,
+    };
+    all.iter().enumerate().map(|(i, title)| (*title, state(i))).collect()
+}
+
+/// How many changes are named before the rest is counted.
+const FEW_CHANGES: usize = 3;
+
 impl Workspace {
+    pub fn result_state(&self) -> ResultState {
+        let plate = self.plate();
+        if self.is_viewing() {
+            return ResultState::File;
+        }
+        if let Some(progress) = self.slicing_progress(plate) {
+            return ResultState::Slicing {
+                steps: steps(&progress.text),
+                fraction: progress.fraction.unwrap_or(0.0),
+                seconds: self.slicing_time(plate).unwrap_or_default().as_secs_f32(),
+            };
+        }
+        match self.result(plate) {
+            Some(_) if self.is_stale(plate) => ResultState::Stale(self.changed_since(plate)),
+            Some(_) => ResultState::Fresh,
+            None if !self.has_printable(plate) => {
+                ResultState::Missing("There is nothing on this plate to slice.")
+            }
+            None if self.is_blocked(plate) => {
+                ResultState::Missing("Something on this plate has to be put right first.")
+            }
+            None => ResultState::Missing("Slice the plate to see how long it takes and what it needs."),
+        }
+    }
+
+    /// What the result is of.
+    pub fn result_title(&self) -> String {
+        if self.is_viewing() { self.name() } else { self.document().plate_name(self.plate()) }
+    }
+
+    /// What makes the result of a plate out of date: "Layer height, Wall loops and 2 more".
+    fn changed_since(&self, plate: PlateId) -> String {
+        let Some(outcome) = self.result(plate) else { return String::new() };
+        let mut changes = outcome.basis.changes(self.document(), self.presets(), plate);
+        if changes.is_empty() {
+            return "The plate has other settings".into();
+        }
+        let more = changes.len().saturating_sub(FEW_CHANGES);
+        changes.truncate(FEW_CHANGES);
+        let text = changes.join(", ");
+        if more == 0 { text } else { format!("{text} and {more} more") }
+    }
+
+    /// What there is to know about the file on show, as name and value.
+    pub fn file_facts(&mut self) -> Vec<(&'static str, String)> {
+        let plate = self.plate();
+        let Some(summary) = self.summary(plate).filter(|_| self.is_viewing()) else { return Vec::new() };
+        let mut facts = Vec::new();
+        let model = self.sliced_for();
+        if !model.is_empty() {
+            facts.push(("Printer", self.model_name(&model)));
+        }
+        let settings = self.result(plate).and_then(|result| result.sliced.gcode.settings());
+        let known = |name: &'static str, id: OptionId| {
+            let setting = catalogue().find(id)?;
+            let value = settings?.value(id)?;
+            Some((name, setting.display(&read(id.def(), value, Default::default()))))
+        };
+        let nozzle = settings.and_then(|settings| settings.get(keys::NOZZLE_DIAMETER));
+        facts.extend(nozzle.and_then(|sizes| Some(("Nozzle", format!("{} mm", sizes.first()?)))));
+        facts.extend(known("Layer height", keys::LAYER_HEIGHT.id));
+        facts.push(("Layers", summary.layers.to_string()));
+        facts.extend(known("Walls", keys::WALL_LOOPS.id));
+        facts.extend(known("Infill", keys::SPARSE_INFILL_DENSITY.id));
+        if summary.changes > 0 {
+            facts.push(("Filament changes", summary.changes.to_string()));
+        }
+        facts
+    }
+
     /// Of the plate, or of the file on show. Kept until something changes, so it can be asked for in every frame.
     pub fn summary(&mut self, plate: PlateId) -> Option<Arc<Summary>> {
         let sliced = self.result(plate)?.sliced.clone();
@@ -322,6 +488,47 @@ mod tests {
         w.run(Command::Slice);
         settle(w);
         w.summary(w.plate()).expect("sliced")
+    }
+
+    #[test]
+    fn a_result_says_what_changed_since() {
+        let mut w = workspace();
+        assert!(
+            matches!(w.result_state(), ResultState::Missing(why) if why.contains("nothing on this plate"))
+        );
+        w.run(Command::AddCube);
+        assert!(matches!(w.result_state(), ResultState::Missing(_)));
+        w.run(Command::Slice);
+        assert!(matches!(w.result_state(), ResultState::Slicing { .. }));
+        settle(&mut w);
+        assert_eq!(w.result_state(), ResultState::Fresh);
+        for (name, value) in [("layer.height", "0.24"), ("wall.loops", "5")] {
+            w.set_setting(&Target::Print, name, Some(value), None);
+        }
+        assert_eq!(w.result_state(), ResultState::Stale("Layer height, Wall loops".into()));
+        w.run(Command::SelectAll);
+        w.transform_selection("Move", None, false, |placed| {
+            glam::DAffine3::from_translation(glam::DVec3::X * 20.0) * placed.transform
+        });
+        w.run(Command::AddSphere);
+        let ResultState::Stale(why) = w.result_state() else { panic!() };
+        assert_eq!(why, "Layer height, Wall loops, Cube moved and 1 more");
+        for _ in 0..4 {
+            w.undo();
+        }
+        assert_eq!(w.result_state(), ResultState::Fresh, "back to what was sliced");
+    }
+
+    #[test]
+    fn steps_are_done_in_their_order() {
+        let states = |now: &str| steps(now).into_iter().map(|(_, state)| state).collect::<Vec<_>>();
+        assert!(states("").iter().all(|state| *state == StepState::Ahead), "it waits for its turn");
+        let infill = states("Infill");
+        assert_eq!(
+            infill[..5],
+            [StepState::Done, StepState::Done, StepState::Done, StepState::Now, StepState::Ahead]
+        );
+        assert_eq!(states(PREVIEW).last(), Some(&StepState::Now));
     }
 
     #[test]

@@ -16,7 +16,7 @@ use crate::state::shelf::finding_text;
 use crate::state::stage::{LibraryTab, Sheet, Surface};
 use crate::state::workspace::{Details, Offered, counted, open_text, printer_detail, reveal, sentence};
 use crate::view::images::Images;
-use crate::view::inspector::setup::nozzle_choice;
+use crate::view::inspector::nozzle_choice;
 use crate::view::pickers::Row;
 use crate::view::stage::gpu::Slot;
 use crate::view::{Shell, SystemRequest, menu_row};

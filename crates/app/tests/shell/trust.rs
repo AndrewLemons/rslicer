@@ -264,7 +264,8 @@ fn what_only_a_plate_has_is_on_the_screen() {
         assert!(says(&harness, text), "{text}");
     }
     assert!(says(&harness, "1 setting for single objects"));
-    click(&mut harness, "Show all");
+    harness.get_by_label("Show all").click();
+    harness.run_steps(4);
     assert!(says(&harness, "“Cube”: Wall loops: 9"));
     click(&mut harness, "Close");
     workspace(&mut harness).run(Command::Slice);

@@ -14,9 +14,19 @@ fn choose(harness: &mut Harness<'static, App>, role: Role, label: &str) {
     harness.run_steps(4);
 }
 
+/// Clicks on the button or the item of a menu whose name begins like this.
+fn open_like(harness: &mut Harness<'static, App>, start: &str) {
+    let is_it = |node: &egui_kittest::kittest::AccessKitNode<'_>| {
+        [Role::Button, Role::MenuItem].contains(&node.role())
+            && node.label().is_some_and(|label| label.starts_with(start))
+    };
+    harness.query_all_by(is_it).next().unwrap_or_else(|| panic!("no {start}")).click();
+    harness.run_steps(4);
+}
+
 /// Opens a list, types into its search, and takes the first match.
 fn pick(harness: &mut Harness<'static, App>, list: &str, text: &str) {
-    choose(harness, Role::ComboBox, list);
+    open_like(harness, list);
     harness.event(egui::Event::Text(text.into()));
     harness.run_steps(3);
     press(harness, Modifiers::NONE, Key::Enter);
@@ -40,24 +50,20 @@ fn in_use(harness: &mut Harness<'static, App>, scope: Scope) -> String {
 #[test]
 fn what_to_print_with_is_found_by_its_name() {
     let mut harness = workshop();
-    pick(&mut harness, "Filament", "bambu petg hf");
+    pick(&mut harness, "Filament 1: ", "bambu petg hf");
     assert_eq!(in_use(&mut harness, Scope::Filament), "rslicer:bambu/petg-hf");
-    pick(&mut harness, "Quality", "strength");
+    pick(&mut harness, "More: Quality", "strength");
     let w = workspace(&mut harness);
     assert_eq!(w.preset_name(Scope::Print, 0), "Strength");
-    choose(&mut harness, Role::ComboBox, "Printer");
-    choose(&mut harness, Role::ListBoxOption, "Add a printer…");
+    open_like(&mut harness, "Printer: Workshop, 0.4 mm");
+    click(&mut harness, "Add a printer…");
     harness.get_by_label("Find a printer");
 }
 
 #[test]
 fn another_nozzle_is_no_other_printer() {
     let mut harness = workshop();
-    let button = |node: &egui_kittest::kittest::AccessKitNode<'_>| {
-        node.label().is_some_and(|label| label.starts_with("Nozzle: 0.4 mm"))
-    };
-    harness.query_all_by(button).next().expect("the nozzle").click();
-    harness.run_steps(4);
+    open_like(&mut harness, "Printer: Workshop, 0.4 mm");
     choose(&mut harness, Role::RadioButton, "0.2 mm");
     settle(&mut harness);
     let w = workspace(&mut harness);
@@ -72,14 +78,9 @@ fn another_nozzle_is_no_other_printer() {
 #[test]
 fn a_value_says_where_it_is_from() {
     let mut harness = workshop();
-    click(&mut harness, "Settings of strength");
-    let field = harness.get_by_role_and_label(Role::SpinButton, "Top solid layers").rect();
-    let at = field.left_center() - vec2(150.0, 0.0);
-    harness.hover_at(at);
-    harness.run_steps(2);
-    harness.drag_at(at);
-    harness.drop_at(at);
-    harness.run_steps(4);
+    choose(&mut harness, Role::Button, "Strength");
+    settle(&mut harness);
+    choose(&mut harness, Role::Link, "About Top solid layers");
     let values = |text: &str| harness.query_all_by_label(text).count();
     assert_eq!(values("Without any preset"), 1, "what it all began with");
     assert_eq!(values("5 layers"), 1);
@@ -92,14 +93,9 @@ fn the_file_of_a_value_is_shown_and_ones_own_can_be_opened() {
     w.set_setting(&Target::Print, "wall.loops", Some("4"), None);
     w.save_preset(Scope::Print, 0, Some(("Sturdy", Offered::Anywhere)));
     settle(&mut harness);
-    click(&mut harness, "Settings of strength");
-    let field = harness.get_by_role_and_label(Role::SpinButton, "Wall loops").rect();
-    let at = field.left_center() - vec2(150.0, 0.0);
-    harness.hover_at(at);
-    harness.run_steps(2);
-    harness.drag_at(at);
-    harness.drop_at(at);
-    harness.run_steps(4);
+    choose(&mut harness, Role::Button, "Strength");
+    settle(&mut harness);
+    choose(&mut harness, Role::Link, "About Wall loops");
     assert_eq!(
         harness.query_all_by_role_and_label(Role::Button, "Open the file").count(),
         1,
@@ -122,7 +118,9 @@ fn changes_become_a_preset_of_ones_own() {
     let mut harness = workshop();
     workspace(&mut harness).set_setting(&Target::Print, "wall.loops", Some("4"), None);
     harness.run_steps(3);
-    click(&mut harness, "Save as your own preset");
+    harness.get_by_label("Changed 1").click();
+    harness.run_steps(4);
+    click(&mut harness, "Save as preset…");
     harness.event(egui::Event::Text("Sturdy".into()));
     harness.run_steps(2);
     harness.get_by_label("Any printer").click();
@@ -140,11 +138,8 @@ fn changes_become_a_preset_of_ones_own() {
     workspace(&mut harness).run(Command::Undo);
     workspace(&mut harness).set_setting(&Target::Print, "wall.loops", Some("5"), None);
     harness.run_steps(3);
-    let save = |node: &egui_kittest::kittest::AccessKitNode<'_>| {
-        node.label().is_some_and(|label| label.starts_with("Save the changes to “Sturdy"))
-    };
-    harness.query_all_by(save).next().expect("a button").click();
-    harness.run_steps(4);
+    click(&mut harness, "Save");
+    open_like(&mut harness, "Save to “Sturdy");
     let w = workspace(&mut harness);
     assert_eq!((w.change_count(Scope::Print, 0), w.number(Scope::Print, 0, keys::WALL_LOOPS)), (0, 5.0));
 }

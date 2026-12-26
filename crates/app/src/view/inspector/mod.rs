@@ -1,21 +1,31 @@
-//! How it is printed: printer, filament and quality on top, their settings below.
+//! What is printed with and how, or what slicing came to: the right panel in Prepare and Preview, and the pages on top of it.
 
+mod filament_picker;
+mod list;
 mod pages;
+mod pictures;
+mod printer_picker;
 mod problems;
 mod provenance;
+mod result;
 mod setting_row;
 mod settings;
-pub(super) mod setup;
+mod setup;
 
-use egui::{Id, ScrollArea, Ui};
+use egui::{Id, Margin, ScrollArea, Ui};
 use rslicer_config::OptionId;
 use rslicer_ui::theme::space;
 use rslicer_ui::{hairline, page_header};
 
+pub(super) use self::printer_picker::nozzle_choice;
 use crate::state::settings_list::Target;
 use crate::state::stage::InspectorPage;
 use crate::state::workspace::Offered;
+use crate::view::images::Images;
 use crate::view::{Region, Shell};
+
+/// Below this height, what stands above the settings scrolls along with them, or there would be no room for them.
+const LOW: f32 = 480.0;
 
 #[derive(Default)]
 pub struct SettingsPanel {
@@ -27,6 +37,7 @@ pub struct SettingsPanel {
     naming: Naming,
     /// What the list was last about.
     shown: Option<Target>,
+    images: Images,
 }
 
 /// A new preset that is being saved.
@@ -69,9 +80,11 @@ impl Shell {
             InspectorPage::Provenance(target, id) => {
                 scrolled(ui, page.title(), |ui| self.provenance(ui, target, *id));
             }
+            InspectorPage::SavePreset(scope, slot) => {
+                scrolled(ui, page.title(), |ui| self.name_preset(ui, *scope, *slot));
+            }
             // These use the height that is left.
             InspectorPage::Send => self.send_page(ui),
-            InspectorPage::SavePreset(scope, slot) => self.name_preset(ui, *scope, *slot),
             InspectorPage::Text(target, id) => self.text_page(ui, target, *id),
             InspectorPage::Settings => {}
         }
@@ -79,21 +92,64 @@ impl Shell {
     }
 
     fn settings_page(&mut self, ui: &mut Ui) {
-        self.begins(Region::Inspector, search_id());
-        let margin = egui::Margin { left: 12, right: 12, top: 10, bottom: 12 };
-        egui::Frame::new().inner_margin(margin).show(ui, |ui| self.setup(ui));
-        hairline(ui);
-        self.problems_entry(ui);
+        let is_result = self.workspace.shows_result();
+        if is_result || ui.available_height() < LOW {
+            let scroll = ScrollArea::vertical().id_salt(("inspector", is_result)).auto_shrink([false, false]);
+            scroll.show(ui, |ui| {
+                self.above_settings(ui, is_result);
+                if !self.workspace.is_viewing() {
+                    padded(ui, |ui| self.settings_head(ui));
+                    listed(ui, |ui| self.setting_list(ui));
+                }
+            });
+            return;
+        }
+        self.above_settings(ui, false);
+        padded(ui, |ui| self.settings_head(ui));
+        let about = (self.workspace.settings_target(), self.workspace.prefs.tier);
+        let scroll = ScrollArea::vertical().id_salt(("settings", about)).auto_shrink([false, false]);
+        scroll.show(ui, |ui| listed(ui, |ui| self.setting_list(ui)));
+    }
+
+    /// What to print with and what is wrong with it, or what came of it.
+    fn above_settings(&mut self, ui: &mut Ui, is_result: bool) {
+        if is_result {
+            self.begins(Region::Inspector, search_id());
+            padded(ui, |ui| self.result(ui));
+            if self.workspace.is_viewing() {
+                return;
+            }
+            hairline(ui);
+            listed(ui, |ui| self.changes_below(ui));
+        } else {
+            padded(ui, |ui| self.setup(ui));
+            hairline(ui);
+            self.problems_line(ui);
+        }
         self.calibration_card(ui);
         self.plate_settings(ui);
-        self.settings_panel(ui);
     }
+}
+
+/// With the inner distance of panels on all sides.
+fn padded(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
+    egui::Frame::new().inner_margin(space::INSET).show(ui, add);
+}
+
+/// For rows of settings, which bring a part of the distance to the sides themselves.
+fn listed(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
+    egui::Frame::new().inner_margin(Margin::symmetric(space::M as i8, 0)).show(ui, add);
+}
+
+/// Something else among rows of settings, as far from the sides as what stands above the rows.
+fn beside(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
+    egui::Frame::new().inner_margin(Margin::symmetric((space::INSET - space::M) as i8, 0)).show(ui, add);
 }
 
 /// The body of a page that may be higher than the inspector.
 fn scrolled(ui: &mut Ui, title: &str, add: impl FnOnce(&mut Ui)) {
     ScrollArea::vertical().id_salt(title).auto_shrink([false, false]).show(ui, |ui| {
-        egui::Frame::new().inner_margin(space::INSET).show(ui, |ui| {
+        padded(ui, |ui| {
             ui.spacing_mut().item_spacing.y = space::M;
             add(ui);
         });

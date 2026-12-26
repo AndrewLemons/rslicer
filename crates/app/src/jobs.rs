@@ -4,6 +4,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
+use std::time::Instant;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("Canceled")]
@@ -111,6 +112,7 @@ pub struct Job {
     id: u64,
     pub key: JobKey,
     pub label: String,
+    pub started: Instant,
     ctx: JobCtx,
 }
 
@@ -152,7 +154,7 @@ impl<T: Send + 'static> Jobs<T> {
         let id = self.next;
         self.next += 1;
         let ctx = JobCtx::new(self.wake.clone());
-        self.running.push(Job { id, key, label: label.into(), ctx: ctx.clone() });
+        self.running.push(Job { id, key, label: label.into(), started: Instant::now(), ctx: ctx.clone() });
         let sender = self.sender.clone();
         std::thread::spawn(move || {
             let result = catch_unwind(AssertUnwindSafe(|| work(&ctx))).ok();

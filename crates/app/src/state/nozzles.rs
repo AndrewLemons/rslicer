@@ -3,7 +3,8 @@
 use rslicer_config::{Choice, keys};
 use rslicer_presets::Facts;
 
-use super::workspace::{NozzleChange, Workspace};
+use super::models::nozzles_in_words;
+use super::workspace::{NozzleChange, Workspace, plate_label};
 
 /// One nozzle with what can be chosen for it.
 pub struct NozzleCard {
@@ -58,6 +59,15 @@ impl Workspace {
         self.installed().iter().map(text).collect::<Vec<_>>().join(" and ")
     }
 
+    /// What is on the printer, below its name: "0.4 mm · Textured PEI".
+    pub fn printer_facts(&self) -> String {
+        let nozzles = nozzles_in_words(&self.installed());
+        let (surfaces, surface) = self.build_plates();
+        let surface = (surfaces.len() > 1).then(|| plate_label(surface).to_owned());
+        let nozzles = (!nozzles.is_empty()).then_some(nozzles);
+        nozzles.into_iter().chain(surface).collect::<Vec<_>>().join(" · ")
+    }
+
     pub fn nozzle_cards(&self) -> Vec<NozzleCard> {
         let Some(section) = self.printer_section() else { return Vec::new() };
         let installed = self.installed();
@@ -110,6 +120,7 @@ mod tests {
         w.change_nozzle(0, &NozzleChange::Size(other));
         assert!(w.nozzle_cards()[0].sizes.contains(&(other, true)));
         assert!(w.nozzle_text().starts_with(&format!("{other} mm")), "{}", w.nozzle_text());
+        assert!(w.printer_facts().starts_with(&format!("{other} mm · ")), "{}", w.printer_facts());
         assert_eq!(flow_label("tri_flow"), "Tri flow");
     }
 }

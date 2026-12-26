@@ -372,7 +372,9 @@ impl Workspace {
                 layer_height: None,
             },
             Scope::Print => {
-                let layer_height = part.settings.get(keys::LAYER_HEIGHT);
+                // Of the preset, also while the user prints with another one.
+                let saved = self.presets().saved(scope, slot);
+                let layer_height = saved.and_then(|saved| saved.get(keys::LAYER_HEIGHT));
                 Named { name, layer_height, ..Named::default() }
             }
             Scope::Printer => Named { name, ..Named::default() },

@@ -11,7 +11,7 @@ mod numerals;
 pub mod open;
 pub mod parcel;
 pub mod place;
-mod slice;
+pub mod slice;
 mod toolpath;
 
 use std::collections::BTreeMap;

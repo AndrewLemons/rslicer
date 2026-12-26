@@ -478,14 +478,18 @@ impl Workspace {
         (is_open && !self.stage.is_focused).then_some(panel.width)
     }
 
-    /// Whether the inspector has anything to say here: the settings do not change a finished file, and among the printers
-    /// it is about one of them.
+    /// Whether the inspector has anything to say here: among the printers it is about one of them.
     pub fn has_inspector(&self) -> bool {
         match self.stage.page() {
-            InspectorPage::Settings if self.stage.place.is_of_project() => !self.is_viewing(),
+            InspectorPage::Settings if self.stage.place.is_of_project() => true,
             InspectorPage::Settings => self.shown_printer().is_some(),
             _ => true,
         }
+    }
+
+    /// Whether the inspector begins with what slicing came to, instead of with what to print with.
+    pub fn shows_result(&self) -> bool {
+        self.stage.place == Place::Preview || self.is_viewing()
     }
 
     pub fn toggle_panel(&mut self, side: Side) {

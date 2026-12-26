@@ -1,6 +1,7 @@
 //! What a person needs to find and understand settings: the dials for what matters most, plain explanations and everyday words.
 
 pub mod dials;
+pub mod effects;
 pub mod idle;
 pub mod quality;
 pub mod topics;

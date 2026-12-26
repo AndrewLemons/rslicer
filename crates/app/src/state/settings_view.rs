@@ -1,17 +1,16 @@
 //! What the inspector lists of the settings: whose they are, which of them, and in which order. Views draw [`Line`]s.
 
-use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use rslicer_config::{Lookup, OptionId};
 use rslicer_model::{Document, ObjectId};
 use serde::{Deserialize, Serialize};
 
-use super::catalogue::{Scope, Setting, catalogue};
+use super::catalogue::{Scope, Setting, ValueKind, catalogue};
 use super::guide::dials::{Dial, Reading};
 use super::guide::idle::Idle;
 use super::guide::topics::{Topic, diagnosis};
-use super::settings_list::Target;
+use super::settings_list::{Row, Target};
 use super::stage::{InspectorPage, Surface};
 use super::workspace::{Moment, NoteAction, NoteKind, Offered, Selection, Workspace, counted};
 
@@ -104,6 +103,17 @@ pub struct Subject {
     pub is_current: bool,
 }
 
+/// Changes of a preset that can be kept.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Unsaved {
+    pub scope: Scope,
+    pub slot: usize,
+    /// *Process · Standard*.
+    pub title: String,
+    /// The preset is the user's own, so it can take them itself: its name.
+    pub own: Option<String>,
+}
+
 /// What the user looks for in the settings, and where.
 #[derive(Debug)]
 pub struct SettingsView {
@@ -116,7 +126,6 @@ pub struct SettingsView {
     slot: usize,
     /// The user wants to see the settings of the whole print although this is selected.
     whole: Option<Selection>,
-    open: BTreeSet<Dial>,
     /// A setting that should be scrolled to.
     wanted: Option<OptionId>,
     insight: Option<(About, Arc<Insight>)>,
@@ -130,7 +139,6 @@ impl Default for SettingsView {
             scope: Scope::Print,
             slot: 0,
             whole: None,
-            open: BTreeSet::new(),
             wanted: None,
             insight: None,
         }
@@ -139,7 +147,7 @@ impl Default for SettingsView {
 
 impl SettingsView {
     pub(super) fn forget_project(&mut self) {
-        *self = Self { open: std::mem::take(&mut self.open), ..Self::default() };
+        *self = Self::default();
     }
 }
 
@@ -342,8 +350,8 @@ impl Workspace {
     }
 
     pub fn toggle_dial(&mut self, dial: Dial) {
-        if !self.settings.open.remove(&dial) {
-            self.settings.open.insert(dial);
+        if !self.prefs.open_dials.remove(&dial) {
+            self.prefs.open_dials.insert(dial);
         }
     }
 
@@ -382,7 +390,7 @@ impl Workspace {
         lines
     }
 
-    fn changed_lines(&self) -> Vec<Line> {
+    pub fn changed_lines(&self) -> Vec<Line> {
         let mut lines = Vec::new();
         for (target, changed) in self.changes() {
             let indices = self.editor().changed(&target);
@@ -411,32 +419,76 @@ impl Workspace {
         format!("{what} · {}", self.named(scope, slot).text())
     }
 
+    /// An object has only settings that it can differ in.
+    fn is_offered(&self, setting: &Setting) -> bool {
+        !self.print_target().is_override() || setting.per_object
+    }
+
+    fn line_of(&self, setting: &Setting) -> Option<Line> {
+        let index = self.catalogue.index_of(setting.id)?;
+        Some(Line::Setting { index, target: self.target_of(setting), is_alone: true })
+    }
+
+    /// What is listed under *Pinned*.
+    fn pinned(&self) -> Vec<&'static Setting> {
+        self.prefs.pins.settings().filter(|setting| self.is_offered(setting)).collect()
+    }
+
     fn essential_lines(&self) -> Vec<Line> {
         let mut lines = Vec::new();
-        let target = self.print_target();
-        let row = |setting: &Setting| {
-            let index = self.catalogue.index_of(setting.id)?;
-            Some(Line::Setting { index, target: self.target_of(setting), is_alone: true })
-        };
-        // An object has only settings that it can differ in.
-        let is_offered = |setting: &&Setting| !target.is_override() || setting.per_object;
-        let pinned = Scope::ALL.into_iter().flat_map(|scope| self.prefs.pins.settings(scope));
-        let pinned: Vec<Line> = pinned.filter(is_offered).filter_map(row).collect();
+        let pinned = self.pinned();
         if !pinned.is_empty() {
             lines.push(Line::Pinned);
-            lines.extend(pinned);
+            lines.extend(pinned.into_iter().filter_map(|setting| self.line_of(setting)));
         }
         for dial in Dial::ALL {
-            let is_open = self.settings.open.contains(&dial);
+            let is_open = self.prefs.open_dials.contains(&dial);
             lines.push(Line::Dial { dial, is_open });
             if is_open {
-                let settings = dial.settings().iter().filter_map(|id| self.catalogue.find(*id));
-                lines.extend(settings.filter(is_offered).filter_map(row));
-                let all = dial.all_settings().into_iter().map(|index| &self.catalogue.settings[index]);
-                lines.push(Line::MoreOf { dial, count: all.filter(is_offered).count() });
+                lines.extend(self.dial_lines(dial));
             }
         }
         lines
+    }
+
+    /// What a dial opens into.
+    pub fn dial_lines(&self, dial: Dial) -> Vec<Line> {
+        let settings = dial.settings().iter().filter_map(|id| self.catalogue.find(*id));
+        let settings = settings.filter(|setting| self.is_offered(setting));
+        let mut lines: Vec<Line> = settings.filter_map(|setting| self.line_of(setting)).collect();
+        let all = dial.all_settings().into_iter().map(|index| &self.catalogue.settings[index]);
+        lines.push(Line::MoreOf { dial, count: all.filter(|setting| self.is_offered(setting)).count() });
+        lines
+    }
+
+    // ---- Pins ----
+
+    pub fn toggle_pinned(&mut self, setting: &Setting) {
+        self.prefs.pins.toggle(setting);
+    }
+
+    /// Where a pinned setting can go from where it is: up, and down.
+    pub fn pin_moves(&self, setting: &Setting) -> [bool; 2] {
+        let pinned = self.pinned();
+        match pinned.iter().position(|one| one.id == setting.id) {
+            Some(at) => [at > 0, at + 1 < pinned.len()],
+            None => [false; 2],
+        }
+    }
+
+    /// Puts a pinned setting above the one that is `to` places from the top of those in view.
+    pub fn move_pin(&mut self, setting: &Setting, to: usize) {
+        let pinned = self.pinned();
+        self.prefs.pins.put_before(setting, pinned.get(to).copied());
+    }
+
+    /// Moves a pinned setting by one place, past its neighbor in view.
+    pub fn nudge_pin(&mut self, setting: &Setting, up: bool) {
+        let pinned = self.pinned();
+        let Some(at) = pinned.iter().position(|one| one.id == setting.id) else { return };
+        if self.pin_moves(setting)[usize::from(!up)] {
+            self.move_pin(setting, if up { at - 1 } else { at + 2 });
+        }
     }
 
     fn all_lines(&self) -> Vec<Line> {
@@ -525,7 +577,7 @@ impl Workspace {
         let dial = Dial::ALL.into_iter().find(|dial| dial.settings().contains(&id));
         match dial.filter(|_| self.prefs.tier == Tier::Essentials) {
             _ if is_pinned && self.prefs.tier == Tier::Essentials => {}
-            Some(dial) => _ = self.settings.open.insert(dial),
+            Some(dial) => _ = self.prefs.open_dials.insert(dial),
             None => {
                 self.prefs.tier = Tier::All;
                 self.settings.scope = scope;
@@ -555,6 +607,27 @@ impl Workspace {
 
     // ---- Rows ----
 
+    /// What a setting that is typed as a number can be chosen from here: the filaments of the project.
+    pub fn filament_choices(&self, setting: &Setting) -> Option<Vec<(String, String)>> {
+        if setting.def().group != "filament_for" {
+            return None;
+        }
+        let one = |slot: usize| {
+            ((slot + 1).to_string(), format!("{} {}", slot + 1, self.named(Scope::Filament, slot).name))
+        };
+        let own = ("0".to_owned(), "As the object".to_owned());
+        Some([own].into_iter().chain((0..self.document().filament_count()).map(one)).collect())
+    }
+
+    /// What to say beside a changed setting: what it was, or what the print has.
+    pub fn difference(&self, target: &Target, setting: &Setting, row: &Row) -> String {
+        if !row.changed || matches!(setting.kind, ValueKind::Block) {
+            return String::new();
+        }
+        let base = setting.display(&row.base);
+        if target.is_override() { format!("print: {base}") } else { format!("was {base}") }
+    }
+
     /// Stops following the printer: the filament begins with what it has from it now.
     pub fn give_own_value(&mut self, target: &Target, id: OptionId) {
         let of_printer = id.def().overrides.and_then(|id| self.catalogue.find(id));
@@ -569,6 +642,18 @@ impl Workspace {
     }
 
     // ---- Keeping changes ----
+
+    /// The presets among [`Self::changes`]. None while an object is on show: its settings belong to no preset.
+    pub fn unsaved(&self) -> Vec<Unsaved> {
+        let changes = self.changes().into_iter().filter(|(target, _)| !target.is_override());
+        let known = changes.filter(|(target, _)| self.key(target.scope(), target.slot()).is_some());
+        let one = |(target, _): (Target, usize)| {
+            let (scope, slot) = (target.scope(), target.slot());
+            let own = self.can_save_preset(scope, slot).then(|| self.named(scope, slot).text());
+            Unsaved { scope, slot, title: self.preset_title(&target), own }
+        };
+        known.map(one).collect()
+    }
 
     /// Keeps the changes of a preset: in it if it is the user's own, or else by asking for the name of a new one.
     pub fn keep_changes(&mut self, scope: Scope, slot: usize) {
@@ -627,6 +712,8 @@ fn subject(document: &Document, target: &Target) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
     use rslicer_config::keys;
 
     use super::*;
@@ -671,12 +758,46 @@ mod tests {
         for name in ["temperature.nozzle", "sequence.mode"] {
             w.prefs.pins.toggle(w.catalogue.get(name).unwrap());
         }
-        assert_eq!(names(&w)[..2], ["sequence.mode", "temperature.nozzle"]);
+        assert_eq!(names(&w)[..2], ["temperature.nozzle", "sequence.mode"], "in the order of the user");
         assert_eq!(w.settings_lines()[0], Line::Pinned);
         // Objects cannot be printed in an order of their own.
         let [cube, _] = two_objects(&mut w);
         w.select_object(cube, false);
         assert!(!names(&w).contains(&"sequence.mode") && dials(&w) == 5);
+    }
+
+    #[test]
+    fn pins_move_past_what_is_in_view() {
+        let mut w = workspace();
+        let [walls, order, infill] = ["wall.loops", "sequence.mode", "sparse_infill.density"]
+            .map(|name| w.catalogue.get(name).unwrap());
+        [walls, order, infill].into_iter().for_each(|setting| w.toggle_pinned(setting));
+        let pinned = |w: &Workspace| names(w).into_iter().take(3).collect::<Vec<_>>();
+        w.nudge_pin(infill, true);
+        assert_eq!(pinned(&w), [walls.name, infill.name, order.name]);
+        w.nudge_pin(infill, false);
+        w.nudge_pin(infill, false);
+        assert_eq!(pinned(&w), [walls.name, order.name, infill.name], "it stays at the end");
+        assert_eq!([w.pin_moves(walls), w.pin_moves(infill)], [[false, true], [true, false]]);
+        // One that objects do not have is not in the way.
+        let [cube, _] = two_objects(&mut w);
+        w.select_object(cube, false);
+        w.nudge_pin(infill, true);
+        w.run(Command::Deselect);
+        assert_eq!(pinned(&w), [infill.name, walls.name, order.name]);
+        w.move_pin(infill, 3);
+        assert_eq!(pinned(&w), [walls.name, order.name, infill.name]);
+    }
+
+    #[test]
+    fn filaments_are_chosen_by_name() {
+        let mut w = workspace();
+        w.add_filament();
+        let setting = w.catalogue.get("filament_for.support").unwrap();
+        let choices = w.filament_choices(setting).unwrap();
+        assert_eq!(choices.len(), 3);
+        assert!(choices[0].0 == "0" && choices[2].1.starts_with("2 "));
+        assert!(w.filament_choices(w.catalogue.get("wall.loops").unwrap()).is_none());
     }
 
     #[test]
@@ -755,6 +876,8 @@ mod tests {
         assert_eq!(Scope::ALL.map(|scope| w.changes_in(scope)), [2, 1, 0]);
         w.settings.changed_only = true;
         assert_eq!(names(&w), ["layer.height", "wall.loops", "temperature.nozzle"]);
+        let unsaved: Vec<_> = w.unsaved().into_iter().map(|one| (one.scope, one.slot, one.own)).collect();
+        assert_eq!(unsaved, [(Scope::Print, 0, None), (Scope::Filament, 1, None)], "makers keep theirs");
         let titles: Vec<String> = w
             .settings_lines()
             .iter()

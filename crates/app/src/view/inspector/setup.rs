@@ -1,27 +1,27 @@
-//! What is printed with: printer, build plate, filaments and quality, each in one line.
+//! What is printed with, in three lines: the printer, the filaments and the quality. Each opens what there is to choose.
 
 use std::sync::Arc;
 
-use egui::{Id, Popup, Rect, ScrollArea, Sense, StrokeKind, Ui, WidgetInfo, vec2};
+use egui::accesskit::Role;
+use egui::{
+    Id, Popup, PopupCloseBehavior, Rect, Response, ScrollArea, Sense, SetOpenCommand, Ui, WidgetInfo, vec2,
+};
 use rslicer_presets::Kind;
-use rslicer_ui::theme::{RADIUS, Type, colors, focus_ring};
+use rslicer_ui::theme::{Type, colors, focus_ring, radius, row_height, size, space};
 use rslicer_ui::{
-    Button, Icon, Pick, Select, SelectItem, icon_button, label, label_color, segmented, swatch, truncated,
+    Choice, FilamentChip, Icon, MenuItem, Pick, PickList, Tile, add_button, menu_divider, tiles, truncated,
 };
 
 use crate::state::catalogue::Scope;
-use crate::state::models::nozzles_in_words;
-use crate::state::project::{FILAMENT_COLORS, color};
+use crate::state::project::color;
 use crate::state::stage::{LibraryTab, Sheet, Surface};
-use crate::state::workspace::{NozzleChange, plate_label, printer_detail};
-use crate::view::pickers::{Rows, position};
-use crate::view::{Shell, bytes, rgb};
+use crate::view::pickers::{Row, Rows, position};
+use crate::view::{Region, Shell, rgb};
 
-/// Room for the names of the lines, with the gap after them.
-const NAMES: f32 = 70.0;
-const LINE: f32 = 34.0;
-/// Names and makers side by side need more room than the panel has.
-const LONG_LIST: f32 = 400.0;
+/// More filaments than this are shown as their colors only.
+const NAMED: usize = 4;
+/// As many lines of filaments are in view. The settings need the rest.
+const LINES: f32 = 3.5;
 
 impl Shell {
     /// The lists of what can be chosen, made anew when that changes.
@@ -39,278 +39,225 @@ impl Shell {
         self.rows.1.clone()
     }
 
-    pub(in crate::view) fn setup(&mut self, ui: &mut Ui) {
-        ui.spacing_mut().item_spacing.y = 6.0;
-        let width = ui.available_width() - NAMES;
-        self.printer_line(ui, width);
-        if self.workspace.needs_printer() {
-            return;
-        }
-        self.plate_line(ui, width);
-        let rows = self.rows();
-        self.filament_lines(ui, &rows, width);
-        self.quality_line(ui, &rows, width);
-    }
-
-    fn printer_line(&mut self, ui: &mut Ui, width: f32) {
-        let printers = self.workspace.my_printers();
-        let details: Vec<String> = printers.iter().map(printer_detail).collect();
-        let item = |(printer, detail)| {
-            let printer: &rslicer_presets::MyPrinter = printer;
-            let detail: &String = detail;
-            SelectItem { label: &printer.name, detail, group: "Your printers", ..SelectItem::default() }
-        };
-        let mut items: Vec<_> = printers.iter().zip(&details).map(item).collect();
-        items.push(SelectItem { group: "More", ..SelectItem::new("Add a printer…") });
-        let key = self.workspace.key(Scope::Printer, 0).cloned();
-        let current = printers.iter().position(|printer| Some(&printer.key) == key.as_ref());
-        let name = self.workspace.preset_name(Scope::Printer, 0);
-        let nozzles = nozzles_in_words(&self.workspace.installed());
-        ui.horizontal(|ui| {
-            named(ui, "Printer");
-            ui.spacing_mut().item_spacing.x = 6.0;
-            let button = if nozzles.is_empty() { 0.0 } else { nozzle_width(ui, &nozzles) + 6.0 };
-            let placeholder = if key.is_none() { "Choose your printer" } else { &name };
-            // The model is in the list. Here it would only take the room of the name.
-            let select = Select::new("Printer", Id::unique("printer"))
-                .width(width - button)
-                .list_width(width)
-                .strong();
-            if let (_, Some(i)) = select.placeholder(placeholder).show(ui, &items, current) {
-                match printers.get(i) {
-                    Some(printer) => self.workspace.choose_printer(&printer.key),
-                    None => self.add_a_printer(),
-                }
-            }
-            if !nozzles.is_empty() {
-                self.nozzle_button(ui, &nozzles);
-            }
-        });
-        if let Some(origin) = self.workspace.printer_origin() {
-            ui.horizontal(|ui| {
-                ui.add_space(NAMES);
-                truncated(ui, &origin, Type::Small, colors(ui).ink_3).on_hover_text(&origin);
-            });
-        }
-    }
-
     /// Shows the printers that can be added.
     pub(in crate::view) fn add_a_printer(&mut self) {
         self.workspace.show(Surface::Sheet(Sheet::Library(LibraryTab::Printers)));
         self.sheets.presets.begin_adding();
     }
 
-    fn nozzle_button(&mut self, ui: &mut Ui, text: &str) {
-        let c = colors(ui);
-        let width = nozzle_width(ui, text);
-        let response = ui.add(Button::new(text).min_width(width));
-        let about = self.workspace.nozzle_text();
-        response.widget_info(|| WidgetInfo::labeled(egui::Role::Button, true, format!("Nozzle: {about}")));
-        Popup::menu(&response).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
-            ui.set_width(236.0);
-            ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
-            let mut change = None;
-            for card in self.workspace.nozzle_cards() {
-                if card.tool > 0 {
-                    ui.add_space(6.0);
-                }
-                label(ui, &card.title, Type::Strong);
-                ui.horizontal_wrapped(|ui| {
-                    for &(size, is_on) in &card.sizes {
-                        if nozzle_choice(ui, size, is_on).clicked() && !is_on {
-                            change = Some((card.tool, NozzleChange::Size(size)));
-                        }
-                    }
-                });
-                if !card.flows.is_empty() {
-                    let mut flow = card.flows.iter().position(|flow| flow.is_on);
-                    let flows = card.flows.iter().enumerate();
-                    let options: Vec<_> = flows.map(|(i, flow)| (Some(i), flow.label.as_str())).collect();
-                    label_color(ui, "Flow", Type::Small, c.ink_2);
-                    if segmented(ui, &mut flow, &options, true)
-                        && let Some(flow) = flow
-                    {
-                        change = Some((card.tool, NozzleChange::Flow(card.flows[flow].value.clone())));
-                    }
-                }
-                let items: Vec<_> = card.materials.iter().map(|m| SelectItem::new(&m.label)).collect();
-                let current = card.materials.iter().position(|material| material.is_on);
-                label_color(ui, "Made of", Type::Small, c.ink_2);
-                let id = Id::unique(("nozzle-material", card.tool));
-                let select = Select::new("What the nozzle is made of", id).width(236.0);
-                if let (_, Some(i)) = select.placeholder("Not known").show(ui, &items, current) {
-                    change = Some((card.tool, NozzleChange::Material(card.materials[i].value.clone())));
-                }
-            }
-            if !self.workspace.is_own_printer() {
-                label_color(ui, "Only for this project: the printer came with it.", Type::Small, c.ink_3);
-            }
-            if let Some((tool, change)) = change {
-                self.workspace.change_nozzle(tool, &change);
-            }
-        });
-        response.on_hover_text(about);
-    }
-
-    fn plate_line(&mut self, ui: &mut Ui, width: f32) {
-        let (plates, plate) = self.workspace.build_plates();
-        if plates.is_empty() {
-            return;
-        }
-        ui.horizontal(|ui| {
-            named(ui, "Plate");
-            let items: Vec<_> = plates.iter().map(|p| SelectItem::new(plate_label(*p))).collect();
-            let current = plates.iter().position(|p| *p == plate);
-            let select = Select::new("Build plate", Id::unique("build-plate")).width(width);
-            if let (_, Some(i)) = select.placeholder(plate_label(plate)).show(ui, &items, current) {
-                self.workspace.choose_build_plate(plates[i]);
-            }
-        });
-    }
-
-    fn filament_lines(&mut self, ui: &mut Ui, rows: &Rows, width: f32) {
-        let items = rows.filament_items();
-        // Many of them must not push the settings out of the window.
-        let list = ScrollArea::vertical().id_salt("filaments").max_height(8.5 * LINE);
-        list.show(ui, |ui| {
-            for slot in 0..self.workspace.document().filament_count() {
-                ui.horizontal(|ui| {
-                    named(ui, if slot == 0 { "Filament" } else { "" });
-                    ui.spacing_mut().item_spacing.x = 6.0;
-                    let shown = rgb(color(self.workspace.document(), slot));
-                    let name = format!("Color of filament {}", slot + 1);
-                    let picker = swatch(ui, shown, &(slot + 1).to_string(), &name, 28.0);
-                    self.color_menu(&picker, slot);
-                    let named = self.workspace.named(Scope::Filament, slot);
-                    let current = position(&rows.filaments, self.workspace.key(Scope::Filament, slot));
-                    let name = if slot == 0 { "Filament".into() } else { format!("Filament {}", slot + 1) };
-                    let select = Select::new(&name, Id::unique(("filament", slot)))
-                        .width(width - 28.0 - 6.0 - 30.0)
-                        .list_width(LONG_LIST)
-                        .placeholder(&named.name)
-                        .detail(&named.brand);
-                    match select.show_starred(ui, &items, current).1 {
-                        Some(Pick::Item(i)) => self.workspace.choose_filament(slot, &rows.filaments[i].key),
-                        Some(Pick::Star(i)) => self.star(Kind::Filament, &rows.filaments[i]),
-                        None => {}
-                    }
-                    ui.spacing_mut().item_spacing.x = 2.0;
-                    if slot == 0 {
-                        if icon_button(ui, Icon::Plus, "Add another filament").clicked() {
-                            self.workspace.add_filament();
-                        }
-                    } else if icon_button(ui, Icon::X, "Remove this filament").clicked() {
-                        self.workspace.remove_filament(slot);
-                    }
-                });
-                if let Some(origin) = self.workspace.filament_origin(slot) {
-                    ui.horizontal(|ui| {
-                        ui.add_space(NAMES + 28.0 + 6.0);
-                        let ink = colors(ui).ink_3;
-                        truncated(ui, &origin, Type::Small, ink).on_hover_text(&origin);
-                    });
-                }
-            }
-        });
-    }
-
-    fn quality_line(&mut self, ui: &mut Ui, rows: &Rows, width: f32) {
-        ui.horizontal(|ui| {
-            named(ui, "Quality");
-            let items = rows.process_items();
-            let named = self.workspace.named(Scope::Print, 0);
-            // Of the preset. A change of it is on show below, with what it was.
-            let current = position(&rows.processes, self.workspace.key(Scope::Print, 0));
-            let height = current.map(|i| rows.processes[i].detail.clone());
-            let height =
-                height.or(named.layer_height.map(|height| format!("{height:.2} mm"))).unwrap_or_default();
-            let select = Select::new("Quality", Id::unique("quality"))
-                .width(width)
-                .list_width(320.0)
-                .placeholder(&named.name)
-                .detail(&height);
-            match select.show_starred(ui, &items, current).1 {
-                Some(Pick::Item(i)) => self.workspace.choose_quality(&rows.processes[i].key),
-                Some(Pick::Star(i)) => self.star(Kind::Process, &rows.processes[i]),
-                None => {}
-            }
-        });
-    }
-
-    pub(in crate::view) fn star(&mut self, kind: Kind, row: &crate::view::pickers::Row) {
+    pub(in crate::view) fn star(&mut self, kind: Kind, row: &Row) {
         self.workspace.mark_favorite(kind, &row.key, !row.is_favorite);
     }
 
-    fn color_menu(&mut self, picker: &egui::Response, slot: usize) {
-        Popup::menu(picker).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
-            ui.set_width(196.0);
-            label(ui, "Color", Type::Small);
-            ui.add_space(4.0);
-            let mut chosen = None;
-            ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
-                for (i, color) in FILAMENT_COLORS.into_iter().enumerate() {
-                    if swatch(ui, rgb(color), "", &format!("Color {}", i + 1), 28.0).clicked() {
-                        chosen = Some((color, true));
-                    }
-                }
+    pub(super) fn setup(&mut self, ui: &mut Ui) {
+        ui.spacing_mut().item_spacing.y = space::M;
+        self.printer_line(ui);
+        if self.workspace.needs_printer() {
+            return;
+        }
+        self.filament_line(ui);
+        self.quality_line(ui);
+    }
+
+    fn printer_line(&mut self, ui: &mut Ui) {
+        let c = colors(ui);
+        let w = &self.workspace;
+        let has_printer = w.key(Scope::Printer, 0).is_some();
+        let name = if has_printer { w.printer_name() } else { "Choose your printer".into() };
+        let facts = w.printer_facts();
+        let origin = w.printer_origin();
+        let (_, rect) = ui.allocate_space(vec2(ui.available_width(), row_height(ui)));
+        let rect = rect.expand2(vec2(space::S, 0.0));
+        let response = ui.interact(rect, Id::unique("printer"), Sense::click());
+        let spoken =
+            if facts.is_empty() { format!("Printer: {name}") } else { format!("Printer: {name}, {facts}") };
+        response.widget_info(|| WidgetInfo::labeled(Role::Button, true, &spoken));
+        self.begins(Region::Inspector, response.id);
+        let is_open = Popup::is_id_open(ui.ctx(), Popup::default_response_id(&response));
+        ui.ctx().accesskit_node_builder(response.id, |node| node.set_expanded(is_open));
+        if response.hovered() || is_open {
+            ui.painter().rect_filled(rect, radius::CONTROL, c.hover);
+        }
+        let inside = rect.shrink2(vec2(space::S, 0.0));
+        let icon = inside.left_center() + vec2(size::ICON / 2.0, 0.0);
+        Icon::Printer.paint(ui.painter(), icon, size::ICON, c.ink_2);
+        let end = inside.right_center() - vec2(size::ICON_SMALL / 2.0, 0.0);
+        Icon::ChevronDown.paint(ui.painter(), end, size::ICON_SMALL, c.ink_2);
+        let text = inside.with_min_x(inside.left() + size::ICON + space::M).with_max_x(end.x - space::L);
+        let row = egui::Layout::right_to_left(egui::Align::Center);
+        let mut child = ui.new_child(egui::UiBuilder::new().max_rect(text).layout(row));
+        child.spacing_mut().item_spacing.x = space::M;
+        // The name goes first where there is not enough room for both.
+        let style = Type::Strong.font();
+        let wide = child.painter().layout_no_wrap(rslicer_ui::line(&name).into(), style, c.ink).size().x;
+        let left = text.width() - wide - space::M;
+        if left > 40.0 {
+            child.scope(|ui| {
+                ui.set_max_width(left);
+                truncated(ui, &facts, Type::Small, c.ink_2);
             });
-            ui.add_space(8.0);
-            ui.horizontal(|ui| {
-                let mut shown = rgb(color(self.workspace.document(), slot));
-                if ui.color_edit_button_srgba(&mut shown).changed() {
-                    chosen = Some((bytes(shown), false));
+        }
+        let row = egui::Layout::left_to_right(egui::Align::Center);
+        child.with_layout(row, |ui| truncated(ui, &name, Type::Strong, c.ink));
+        focus_ring(ui, &response, rect);
+        give_back(ui, response.id, Popup::default_response_id(&response));
+        self.printer_picker(&response);
+        if let Some(origin) = origin {
+            origin_line(ui, &origin);
+        }
+    }
+
+    fn filament_line(&mut self, ui: &mut Ui) {
+        let w = &self.workspace;
+        let count = w.document().filament_count();
+        let supplies = w.supplies(&self.printers);
+        let names: Vec<String> = (0..count).map(|slot| w.named(Scope::Filament, slot).name).collect();
+        let places: Vec<Option<&str>> = (0..count)
+            .map(|slot| supplies.get(slot).filter(|supply| supply.is_ready())?.place.as_deref())
+            .collect();
+        let is_short = count > NAMED;
+        let line = row_height(ui) + space::S;
+        let gap = if is_short { space::HAIR } else { space::S };
+        // Where each goes, and the button after them. One that does not fit begins a new line.
+        let room = ui.available_width();
+        let measure = |text: &str, style: Type| {
+            let font = style.font();
+            ui.painter().layout_no_wrap(rslicer_ui::line(text).into(), font, colors(ui).ink).size().x
+        };
+        let arrange = |is_brief: bool| {
+            let mut spots = Vec::new();
+            let (mut x, mut y) = (0.0, 0.0);
+            for slot in 0..=count {
+                let width = if slot == count || is_short {
+                    size::TARGET + space::XS
+                } else {
+                    let place = places[slot].map_or(0.0, |place| match is_brief {
+                        true => 16.0,
+                        false => measure(place, Type::Caption) + 20.0,
+                    });
+                    (measure(&names[slot], Type::Body) + place + 40.0).min(room)
+                };
+                if x > 0.0 && x + width > room {
+                    (x, y) = (0.0, y + line);
                 }
-                label(ui, "Any color", Type::Body);
-            });
-            if let Some((color, close)) = chosen {
-                let tag = (!close).then_some(0xC0_10_2E + slot as u64);
-                self.workspace.set_color(slot, color, tag);
-                if close {
+                spots.push((x, y, width));
+                x += width + gap;
+            }
+            spots
+        };
+        // Rather without the names of the slots than with one more line.
+        let height = |spots: &[(f32, f32, f32)]| spots.last().map_or(0.0, |spot| spot.1);
+        let (full, brief) = (arrange(false), arrange(true));
+        let is_brief = height(&brief) < height(&full);
+        let spots = if is_brief { brief } else { full };
+        let y = height(&spots);
+        let mut wants_more = false;
+        let list = ScrollArea::vertical().id_salt("filaments").max_height(LINES * line);
+        list.show(ui, |ui| {
+            let origin = ui.cursor().min;
+            ui.allocate_space(vec2(room, y + line - space::S));
+            for (slot, (x, y, width)) in spots.into_iter().enumerate() {
+                let place = Rect::from_min_size(origin + vec2(x, y), vec2(width, row_height(ui)));
+                let mut child = ui.new_child(egui::UiBuilder::new().max_rect(place).id_salt(slot));
+                if slot == count {
+                    wants_more = add_button(&mut child, "Add a filament").clicked();
+                    continue;
+                }
+                let id = Id::unique(("filament", slot));
+                let shown = rgb(color(self.workspace.document(), slot));
+                let popup = id.with("popup");
+                let chip = FilamentChip::new(id, shown, slot + 1, &names[slot])
+                    .loaded(places[slot])
+                    .brief(is_brief)
+                    .chosen(Popup::is_id_open(ui.ctx(), popup))
+                    .swatch_only(is_short)
+                    .show(&mut child);
+                give_back(ui, chip.id, popup);
+                self.filament_picker(&chip, popup, slot, ui.max_rect().x_range());
+            }
+        });
+        if wants_more {
+            self.workspace.add_filament();
+        }
+        let origins = (0..self.workspace.document().filament_count())
+            .filter_map(|slot| Some((slot, self.workspace.filament_origin(slot)?)));
+        let origins: Vec<(usize, String)> = origins.collect();
+        if let [(slot, origin), rest @ ..] = &origins[..] {
+            let text = match rest.len() {
+                0 => format!("Filament {}: {origin}", slot + 1),
+                more => format!("Filament {}: {origin}, and {more} more", slot + 1),
+            };
+            origin_line(ui, &text);
+        }
+    }
+
+    fn quality_line(&mut self, ui: &mut Ui) {
+        let shown = self.workspace.quality_tiles();
+        let heights: Vec<String> = shown
+            .iter()
+            .map(|tile| tile.layer_height.map(|height| format!("{height:.2} mm")).unwrap_or_default())
+            .collect();
+        let items: Vec<Tile> = shown
+            .iter()
+            .zip(&heights)
+            .map(|(tile, height)| Tile { name: &tile.name, caption: height, dot: tile.is_changed })
+            .collect();
+        let chosen = shown.iter().position(|tile| tile.is_in_use);
+        let top = ui.cursor().min;
+        let picked = tiles(ui, Id::unique("quality"), "Quality", &items, chosen, true);
+        let place = Rect::from_min_max(top, ui.min_rect().max);
+        if let Some(Choice::Item(i)) = picked {
+            self.workspace.choose_quality(&shown[i].key);
+        }
+        let anchor = ui.interact(place, Id::unique("quality-list"), Sense::hover());
+        let open = (picked == Some(Choice::More)).then_some(SetOpenCommand::Bool(true));
+        let more = Id::unique("quality").with("more");
+        give_back(ui, more, Popup::default_response_id(&anchor));
+        popover(&anchor, open, "Quality").show(|ui| {
+            ui.set_width(place.width().max(PICKER) - space::M);
+            let rows = self.rows();
+            let current = position(&rows.processes, self.workspace.key(Scope::Print, 0));
+            let list = PickList::new(Id::unique("quality-search"), "Find a quality");
+            match list.show(ui, &rows.process_items(), current) {
+                Some(Pick::Item(i)) => {
+                    self.workspace.choose_quality(&rows.processes[i].key);
                     ui.close();
                 }
+                Some(Pick::Star(i)) => self.star(Kind::Process, &rows.processes[i]),
+                None => {}
+            }
+            menu_divider(ui);
+            if MenuItem::new("Process settings").icon(Icon::SlidersHorizontal).show(ui).clicked() {
+                self.workspace.show_scope(Scope::Print, 0);
+                ui.close();
             }
         });
     }
 }
 
-fn named(ui: &mut Ui, name: &str) {
-    let (rect, _) = ui.allocate_exact_size(vec2(62.0, 28.0), Sense::hover());
-    let ink = colors(ui).ink_2;
-    ui.painter().text(rect.left_center(), egui::Align2::LEFT_CENTER, name, Type::Body.font(), ink);
+/// How wide pickers are: enough for names and makers side by side.
+pub(super) const PICKER: f32 = 340.0;
+
+/// What opens from a line of the card.
+pub(super) fn popover<'a>(anchor: &Response, open: Option<SetOpenCommand>, name: &str) -> Popup<'a> {
+    Popup::menu(anchor)
+        .open_memory(open)
+        .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
+        .gap(space::XS)
+        .accessible_name(name)
 }
 
-fn nozzle_width(ui: &Ui, text: &str) -> f32 {
-    let galley = ui.painter().layout_no_wrap(text.to_owned(), Type::Body.font(), colors(ui).ink);
-    (galley.size().x + 20.0).ceil()
+/// Gives the focus back to what opened a popover, once that is closed and nothing else took it.
+pub(super) fn give_back(ui: &Ui, anchor: Id, popup: Id) {
+    let was_open = popup.with("was-open");
+    let is_open = Popup::is_id_open(ui.ctx(), popup);
+    let before = ui.data_mut(|d| std::mem::replace(d.get_temp_mut_or_default::<bool>(was_open), is_open));
+    if before && !is_open && ui.memory(|m| m.focused().is_none()) {
+        ui.memory_mut(|m| m.request_focus(anchor));
+    }
 }
 
-/// A size to choose. The dots have the proportions of the openings.
-pub(in crate::view) fn nozzle_choice(ui: &mut Ui, size: f64, is_on: bool) -> egui::Response {
-    let c = colors(ui);
-    let (rect, response) = ui.allocate_exact_size(vec2(48.0, 48.0), Sense::click());
-    let name = format!("{size} mm");
-    response.widget_info(|| WidgetInfo::selected(egui::Role::RadioButton, true, is_on, &name));
-    let fill = if is_on {
-        c.accent_soft
-    } else if response.hovered() {
-        c.hover
-    } else {
-        c.raised
-    };
-    let line = if is_on { c.accent } else { c.outline };
-    ui.painter().rect(rect, RADIUS, fill, egui::Stroke::new(1.0, line), StrokeKind::Inside);
-    let radius = (size as f32 * 10.0).clamp(1.0, 11.0);
-    let ink = if is_on { c.accent } else { c.ink_2 };
-    ui.painter().circle_filled(rect.center() - vec2(0.0, 7.0), radius, ink);
-    let text = Rect::from_min_max(rect.left_bottom() - vec2(0.0, 18.0), rect.max);
-    ui.painter().text(
-        text.center(),
-        egui::Align2::CENTER_CENTER,
-        size.to_string(),
-        Type::Small.font(),
-        c.ink,
-    );
-    focus_ring(ui, &response, rect);
-    response
+/// Says what a preset that came with a file is, in one line.
+fn origin_line(ui: &mut Ui, text: &str) {
+    ui.scope(|ui| truncated(ui, text, Type::Small, colors(ui).ink_3).on_hover_text(text));
 }

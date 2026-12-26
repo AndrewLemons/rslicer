@@ -93,6 +93,35 @@ impl Setting {
         self.def().choices
     }
 
+    /// Numbers that are worth choosing from, beside typing another one.
+    pub fn suggestions(&self) -> &'static [Choice] {
+        if matches!(self.kind, ValueKind::Bool | ValueKind::Choice | ValueKind::Text | ValueKind::Block) {
+            return &[];
+        }
+        self.choices()
+    }
+
+    /// What a number stands for, if it is more than a number: "Same as top".
+    pub fn meaning(&self, value: &str) -> Option<&'static str> {
+        let same = |choice: &&Choice| number(choice.value) == number(value) && number(choice.label).is_none();
+        self.suggestions().iter().find(same).map(|choice| choice.label)
+    }
+
+    /// A color, as `#RRGGBB`.
+    pub fn is_color(&self) -> bool {
+        self.def().editor == Editor::Color && self.kind == ValueKind::Text
+    }
+
+    /// One place, as `10x20`.
+    pub fn is_point(&self) -> bool {
+        matches!(self.def().kind, Kind::Point) && !whole_list(self.def())
+    }
+
+    /// The corners of an outline, as `0x0, 10x0, 10x20`.
+    pub fn is_outline(&self) -> bool {
+        matches!(self.def().kind, Kind::Point) && whole_list(self.def())
+    }
+
     /// Where it is listed: *Process · Strength · Infill*.
     pub fn place_text(&self) -> String {
         let page = &catalogue().pages[self.place.0];
@@ -121,7 +150,10 @@ impl Setting {
                 1 => "1 line".to_owned(),
                 n => format!("{n} lines"),
             },
+            _ if self.is_outline() => super::workspace::counted(value.split(',').count(), "point"),
+            _ if self.is_point() => value.replace('x', " × "),
             ValueKind::Text => value.to_owned(),
+            _ if let Some(meaning) = self.meaning(value) => meaning.to_owned(),
             _ => match number(value) {
                 Some(v) if value.trim().ends_with('%') => format!("{}%", rslicer_ui::expr::format(v, 3)),
                 Some(v) if self.unit == "%" || self.unit == "°" => {
@@ -256,6 +288,7 @@ fn kind(def: &OptionDef) -> ValueKind {
         _ if whole_list(def) => ValueKind::Text,
         Kind::Bool => ValueKind::Bool,
         Kind::Int if def.editor == Editor::Default => ValueKind::Integer,
+        Kind::Int if def.editor == Editor::IntOrChoice && !def.choices.is_empty() => ValueKind::Integer,
         Kind::Float => ValueKind::Number,
         Kind::Percent => ValueKind::Percent,
         Kind::FloatOrPercent => ValueKind::NumberOrPercent,
@@ -400,5 +433,15 @@ mod tests {
         assert_eq!(read(def, &different, second), "350");
         assert_eq!(write(def, &different, second, "300"), text::parse_value(def, "200,300"));
         assert_eq!(write(def, &different, second, "fast"), None);
+    }
+    #[test]
+    fn places_and_outlines_are_told_in_words() {
+        let point = catalogue().get("extruder.offset").unwrap();
+        assert!(point.is_point() && !point.is_outline());
+        assert_eq!(point.display("0x2"), "0 × 2");
+        let outline = catalogue().get("bed.printable_area").unwrap();
+        assert!(outline.is_outline() && !outline.is_point());
+        assert_eq!(outline.display("0x0, 10x0, 10x20"), "3 points");
+        assert_eq!(outline.display(""), "Empty");
     }
 }

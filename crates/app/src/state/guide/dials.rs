@@ -4,13 +4,14 @@
 use rslicer_config::keys::*;
 use rslicer_config::{Lookup, OptionId};
 use rslicer_model::Document;
+use serde::{Deserialize, Serialize};
 
 use crate::state::catalogue::{self, Scope};
 use crate::state::command::Command;
 use crate::state::resolved::Resolved;
 use crate::state::settings_list::{self, Editor, Target};
 
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Serialize, Deserialize)]
 pub enum Dial {
     Strength,
     Supports,

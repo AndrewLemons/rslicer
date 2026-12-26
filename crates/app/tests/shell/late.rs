@@ -69,7 +69,7 @@ pub fn click(harness: &mut Harness<'static, App>, label: &str) {
     let is_it = |node: &egui_kittest::kittest::AccessKitNode| {
         [Role::Button, Role::MenuItem].contains(&node.role()) && node.label().as_deref() == Some(label)
     };
-    harness.get_by(is_it).click();
+    harness.query_by(is_it).unwrap_or_else(|| panic!("no button “{label}”")).click();
     harness.run_steps(4);
 }
 

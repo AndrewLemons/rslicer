@@ -28,17 +28,23 @@ impl Observer for Watcher {
     }
 }
 
+/// What the slicer does one after the other, in the words that [`JobCtx::progress`] gets.
+pub const STEPS: [(Step, &str); 8] = [
+    (Step::Slice, "Cutting layers"),
+    (Step::Walls, "Walls"),
+    (Step::Shells, "Top and bottom"),
+    (Step::Infill, "Infill"),
+    (Step::Support, "Supports"),
+    (Step::Tools, "Filaments"),
+    (Step::SkirtBrim, "Skirt and brim"),
+    (Step::Gcode, "G-code"),
+];
+
+/// The last thing: something to look at.
+pub const PREVIEW: &str = "Preview";
+
 fn title(step: Step) -> &'static str {
-    match step {
-        Step::Slice => "Cutting layers",
-        Step::Walls => "Walls",
-        Step::Shells => "Top and bottom",
-        Step::Infill => "Infill",
-        Step::Support => "Supports",
-        Step::Tools => "Filaments",
-        Step::SkirtBrim => "Skirt and brim",
-        Step::Gcode => "G-code",
-    }
+    STEPS.iter().find(|(known, _)| *known == step).map_or("", |(_, title)| title)
 }
 
 pub(super) fn slice(engine: &Engine, job: &SliceRequest, ctx: &JobCtx) -> Result<Sliced, EngineError> {
@@ -76,7 +82,7 @@ pub(super) fn slice(engine: &Engine, job: &SliceRequest, ctx: &JobCtx) -> Result
     let Some(print) = slicing.print.clone() else {
         return Err(EngineError::Other("The slicer stopped before the G-code was done.".into()));
     };
-    ctx.progress(0.95, "Preview");
+    ctx.progress(0.95, PREVIEW);
     let problems = problems(job, &slicing, &objects);
     let shown = engine.guarded(ctx, |ctx| Ok(toolpath::build(&print.layers, &print.times, ctx)?));
     if matches!(shown, Err(EngineError::Memory(_))) {
