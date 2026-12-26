@@ -48,7 +48,7 @@ pub fn settings(project: &DynamicConfig) -> Result<DynamicConfig, ProjectError> 
 
 /// Sentences about what a project brings, apart from what the arguments replace.
 pub fn warnings(document: &Document, args: &Args) -> Result<Vec<String>, ProjectError> {
-    let project = &document.setup.project;
+    let project = &document.profiles.project;
     let (selection, followed) = open(project)?;
     let risks = risks(&selection);
 
@@ -205,9 +205,9 @@ mod tests {
             [preset(Kind::Filament, "Bambu PLA Basic @BBL X1C")],
         );
         let mut document = Document::default();
-        document.setup.edit().project = selection.full_config();
+        document.profiles.edit().project = selection.full_config();
         for (key, value) in changes {
-            document.setup.edit().project.set_text(OptionId::from_key(key).unwrap(), value).unwrap();
+            document.profiles.edit().project.set_text(OptionId::from_key(key).unwrap(), value).unwrap();
         }
         document.add_plate();
         document
@@ -246,12 +246,12 @@ mod tests {
         ] {
             let mut document = project(&[(key, value)]);
             let id = OptionId::from_key(key).unwrap();
-            let own = document.setup.project.text(id);
-            let known = project(&[]).setup.project.text(id);
+            let own = document.profiles.project.text(id);
+            let known = project(&[]).profiles.project.text(id);
             for (declared, is_own) in
                 [(Some([key; 3]), true), (Some(["wall_loops", "", "wall_loops"]), false), (None, false)]
             {
-                let config = &mut document.setup.edit().project;
+                let config = &mut document.profiles.edit().project;
                 config.remove(keys::DIFFERENT_SETTINGS_TO_SYSTEM);
                 if let Some(names) = declared {
                     config.set(
@@ -264,11 +264,11 @@ mod tests {
                 let text = told(&document, &[]);
                 assert!(text.contains(key) && text.lines().count() == 1, "{key}: {text}");
                 assert_eq!(text.contains("another version"), !is_own, "{key}: {text}");
-                let sliced = Args::with(&[]).resolve(Some(&document.setup.project)).unwrap();
+                let sliced = Args::with(&[]).resolve(Some(&document.profiles.project)).unwrap();
                 assert_eq!(sliced.text(id), if is_own { own.clone() } else { known.clone() }, "{key}");
                 // Typed by the user.
                 assert_eq!(told(&document, &[(key, value)]), "", "{key}");
-                let typed = Args::with(&[(key, value)]).resolve(Some(&document.setup.project)).unwrap();
+                let typed = Args::with(&[(key, value)]).resolve(Some(&document.profiles.project)).unwrap();
                 assert_eq!(typed.text(id), own, "{key}");
             }
         }
@@ -277,7 +277,7 @@ mod tests {
     #[test]
     fn old_projects_follow_the_presets_whatever_else_is_given() {
         let project_of = |changes: &[(&str, &str)]| {
-            let mut config = project(changes).setup.project.clone();
+            let mut config = project(changes).profiles.project.clone();
             config.remove(keys::DIFFERENT_SETTINGS_TO_SYSTEM);
             config
         };

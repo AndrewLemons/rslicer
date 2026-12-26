@@ -307,7 +307,7 @@ pub fn load(args: &Input, room: f64) -> Result<Loaded> {
                 files.push(read);
             }
             // Somebody took the settings out to share just the models, so that they do not belong to a certain bed.
-            Model::Project(project) if project.document.setup.project.is_empty() => {
+            Model::Project(project) if project.document.profiles.project.is_empty() => {
                 if is_first {
                     settings::warn_about(&project.report, &path.display().to_string());
                     models::tell(path, &project.problems);
@@ -327,7 +327,7 @@ pub fn load(args: &Input, room: f64) -> Result<Loaded> {
                 }
                 settings::warn_about(&project.report, &path.display().to_string());
                 models::tell(path, &project.problems);
-                let config = args.settings.resolve(Some(&project.document.setup.project))?;
+                let config = args.settings.resolve(Some(&project.document.profiles.project))?;
                 foreign::warnings(&project.document, &args.settings)?.iter().for_each(|text| warn(text));
                 let colors = Vec::new();
                 return Ok(Loaded {

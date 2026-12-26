@@ -18,7 +18,7 @@ pub fn run(paths: &[PathBuf], reading: &Reading, as_json: bool) -> Result<()> {
             Model::Project(project) => {
                 let document = &project.document;
                 let objects = document.objects.iter().map(|o| (**o).clone()).collect();
-                let setup = &document.setup;
+                let setup = &document.profiles;
                 let names = json!({
                     "machine": &*setup.printer.name,
                     "process": &*setup.process.name,

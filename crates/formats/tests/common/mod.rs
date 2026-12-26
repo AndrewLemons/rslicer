@@ -28,7 +28,7 @@ pub fn painted_cube() -> Document {
     let mut document = Document::default();
     let mut part = Part::new("Cube", cube(10.0));
     part.paint.color = paint(&[(1, 2), (5, 3)]).into();
-    document.setup.edit().project = settings(&[("filament_colour", "#FF0000;#00FF00;#0000FF")]);
+    document.profiles.edit().project = settings(&[("filament_colour", "#FF0000;#00FF00;#0000FF")]);
     add(&mut document, "Cube", [part], &[[50.0, 50.0]]);
     document
 }
@@ -54,7 +54,7 @@ pub fn paint(states: &[(u32, u8)]) -> Paint {
 }
 
 pub fn write(document: &Document) -> Vec<u8> {
-    let project = &document.setup.project;
+    let project = &document.profiles.project;
     let settings = (!project.is_empty()).then_some(project);
     Export::new(document, settings).write(Cursor::new(Vec::new())).unwrap().into_inner()
 }
@@ -110,7 +110,7 @@ pub fn edit(data: &[u8], name: &str, change: impl Fn(&str) -> String) -> Vec<u8>
 
 /// The same document with ids in the order of things, so that projects from different sources can be compared.
 pub fn numbered(document: &Document) -> Document {
-    let mut new = Document::new((*document.setup).clone());
+    let mut new = Document::new((*document.profiles).clone());
     new.plates = document.plates.iter().map(|p| Plate { id: PlateId::default(), ..(**p).clone() }).collect();
     new.info = document.info.clone();
     new.repair();
@@ -169,7 +169,7 @@ pub fn rich() -> Document {
         ("machine_start_gcode", "G28\nM117 \"Hello\" ; <home>"),
     ]);
     let profile = |name: &str| Profile::new(name, DynamicConfig::new());
-    let mut document = Document::new(Setup {
+    let mut document = Document::new(Profiles {
         printer: profile("Some printer 0.4"),
         process: profile("0.20 mm & more"),
         filaments: vec![profile("PLA red"), profile("PETG \"white\"")],

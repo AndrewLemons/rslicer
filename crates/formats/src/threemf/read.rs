@@ -11,7 +11,7 @@ use rslicer_geometry::glam::{DAffine3, DVec2};
 use rslicer_mesh::{MAX_PIECES, MAX_STATE, Monitor, Paint, Painted, State, limit_pieces};
 use rslicer_model::{
     Attachment, Color, Document, EmbeddedPreset, Info, Instance, InstanceId, Object, Origin, Painting, Part,
-    Plate, PlateGrid, PlateId, PresetKind, Profile, Setup, Shared, SharedMesh, TextureDisplacement,
+    Plate, PlateGrid, PlateId, PresetKind, Profile, Profiles, Shared, SharedMesh, TextureDisplacement,
     Thumbnails,
 };
 use rustc_hash::FxHashMap;
@@ -97,7 +97,7 @@ pub struct Options<'a> {
 /// The contents of a 3MF file.
 #[derive(Clone, Debug, Default)]
 pub struct Project {
-    /// All settings are in `setup.project`; see the [module](super::threemf) documentation.
+    /// All settings are in `profiles.project`; see the [module](super::threemf) documentation.
     pub document: Document,
     pub program: Program,
     /// What could not be taken over from the settings.
@@ -372,8 +372,8 @@ impl<'a> Reader<'a> {
     fn read(mut self) -> Result<Project> {
         let settings = self.settings()?;
         let mut document = self.setup(settings);
-        let filaments = document.setup.filaments.len();
-        let has_filaments = self.program.has_plates() && !document.setup.project.is_empty();
+        let filaments = document.profiles.filaments.len();
+        let has_filaments = self.program.has_plates() && !document.profiles.project.is_empty();
 
         // Every copy is an object of its own in files of programs that do not know settings of objects.
         let has_copies = self.program.has_plates();
@@ -462,7 +462,7 @@ impl<'a> Reader<'a> {
         let filaments = (0..filaments.len().max(colors).clamp(1, MAX_FILAMENTS))
             .map(|slot| profile(filaments.get(slot).map_or("", |name| name)))
             .collect();
-        Document::new(Setup {
+        Document::new(Profiles {
             printer: profile(&name(keys::PRINTER_SETTINGS_ID.id)),
             process: profile(&name(keys::PRINT_SETTINGS_ID.id)),
             filaments,
@@ -784,7 +784,7 @@ impl<'a> Reader<'a> {
             }
         }
         let mut custom = custom.unwrap_or_default();
-        let settings = document.setup.project.clone();
+        let settings = document.profiles.project.clone();
         let towers = settings.get(keys::WIPE_TOWER_X).zip(settings.get(keys::WIPE_TOWER_Y));
 
         let nozzles = settings.get_or_default(keys::NOZZLE_DIAMETER);
@@ -832,7 +832,7 @@ impl<'a> Reader<'a> {
         index_of: &FxHashMap<Key, usize>,
     ) -> Vec<(u32, InstanceId)> {
         let bed =
-            super::write::bed(&document.setup.project).or(self.options.bed).unwrap_or(DVec2::splat(200.0));
+            super::write::bed(&document.profiles.project).or(self.options.bed).unwrap_or(DVec2::splat(200.0));
         let count = document.plates.len();
         let grid = PlateGrid::for_count(bed, count);
         let ids: Vec<PlateId> = document.plates.iter().map(|plate| plate.id).collect();

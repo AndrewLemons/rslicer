@@ -4,7 +4,9 @@ use rslicer_geometry::TransformExt;
 use rslicer_geometry::glam::{DAffine3, DMat3, DVec3};
 use rslicer_mesh::{RestingFace, lay_flat, resting_faces};
 
-use crate::{Document, Instance, InstanceId, Object, ObjectId, Part, PartId, PartKind, PlateId, Setup};
+use crate::{
+    Document, Instance, InstanceId, Object, ObjectId, Part, PartId, PartKind, PlateId, Profiles, Setup,
+};
 
 /// Applies a linear map about a point that stays where it is.
 ///
@@ -169,12 +171,27 @@ impl Document {
     }
 
     /// Replaces the printer, process and filaments. Slots that no longer exist are remapped as if they were removed.
+    ///
+    /// From then on the project is about these presets, and what was read from a file of another program is forgotten.
     pub fn set_setup(&mut self, setup: Setup) {
-        while self.setup.filaments.len() > setup.filaments.len().max(1) {
-            self.remove_filament(self.setup.filaments.len() - 1, None);
-        }
-        self.setup = setup.into();
+        self.drop_slots_from(setup.filaments.len());
+        self.setup = Some(setup.into());
+        self.profiles = Default::default();
+    }
+
+    /// As [`set_setup`](Self::set_setup), for settings without presets.
+    pub fn set_profiles(&mut self, profiles: Profiles) {
+        self.drop_slots_from(profiles.filaments.len());
+        (self.setup, self.profiles) = (None, profiles.into());
         self.repair();
+    }
+
+    fn drop_slots_from(&mut self, count: usize) {
+        while self.filament_count() > count.max(1) {
+            if !self.remove_filament(self.filament_count() - 1, None) {
+                return;
+            }
+        }
     }
 }
 

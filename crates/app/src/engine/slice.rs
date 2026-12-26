@@ -194,7 +194,7 @@ fn problems(job: &SliceRequest, slicing: &Slicing, objects: &[ObjectId]) -> Vec<
         problems.push(plain(Severity::Warning, crate::state::workspace::sentence(text)));
     }
     let filaments = |slots: &[u16]| {
-        let setup = &document.setup;
+        let setup = &document.profiles;
         let names = slots.iter().filter_map(|slot| setup.filaments.get(usize::from(*slot)));
         let mut names: Vec<String> = names.map(|f| f.name.to_string()).collect();
         names.dedup();

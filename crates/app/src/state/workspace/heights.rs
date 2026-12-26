@@ -60,7 +60,7 @@ impl Workspace {
     /// Everything but the curve itself that decides about the layers.
     fn ladder_key(&self, object: &Object, copy: &Instance) -> u64 {
         let mut hash = DefaultHasher::new();
-        self.document().setup.version().hash(&mut hash);
+        self.document().profiles.version().hash(&mut hash);
         (object.id, copy.id).hash(&mut hash);
         copy.transform.to_cols_array().map(f64::to_bits).hash(&mut hash);
         for part in &object.parts {

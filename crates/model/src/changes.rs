@@ -94,7 +94,11 @@ impl ObjectChanges {
 
 impl Changes {
     pub fn between(old: &Document, new: &Document) -> Self {
-        let mut out = Self { setup: old.setup != new.setup, info: old.info != new.info, ..Self::default() };
+        let mut out = Self {
+            setup: old.setup != new.setup || old.profiles != new.profiles,
+            info: old.info != new.info,
+            ..Self::default()
+        };
         if !old.plates.is_same(&new.plates) {
             let removed = old.plates.iter().filter(|p| !new.plates.contains(p.id));
             let is_other = |p: &&Arc<_>| old.plates.get(crate::Node::id(&***p)) != Some(*p);

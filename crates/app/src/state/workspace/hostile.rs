@@ -79,7 +79,7 @@ fn owner(id: OptionId) -> Option<Kind> {
 
 /// Changes settings as if somebody had done so in the presets.
 fn change(file: &mut File, ids: impl Iterator<Item = OptionId>) {
-    let settings = &mut file.document.setup.edit().project;
+    let settings = &mut file.document.profiles.edit().project;
     let mut declared = vec![String::new(); 4];
     for id in ids {
         let usual = settings.text(id).unwrap_or_default();
@@ -111,7 +111,7 @@ fn embed(file: &mut File, kind: Kind, name: &str, parent: &str, own: &[(&str, &s
     });
     own.iter().for_each(|(key, value)| json[*key] = (*value).into());
     file.document.info.edit().presets.push(EmbeddedPreset { kind: embedded, json: json.to_string().into() });
-    let settings = &mut file.document.setup.edit().project;
+    let settings = &mut file.document.profiles.edit().project;
     if !parent.is_empty() {
         // Without values of its own, so that only the preset counts.
         let ids: Vec<_> =
@@ -201,7 +201,7 @@ fn bad_files() -> Vec<(String, File)> {
             });
             add(&format!("printer on {parent:?} with {own:?} and heat"), &|file| {
                 embed(file, Kind::Printer, named, parent, own);
-                let settings = &mut file.document.setup.edit().project;
+                let settings = &mut file.document.profiles.edit().project;
                 settings.set_text(keys::NOZZLE_TEMPERATURE.id, "400,400,400,400").unwrap();
                 let declared = ["", "nozzle_temperature", "nozzle_temperature", ""].map(Arc::from);
                 settings.set(keys::DIFFERENT_SETTINGS_TO_SYSTEM, declared.into_iter().collect());
@@ -223,7 +223,7 @@ fn bad_files() -> Vec<(String, File)> {
     let settings = |file: &File| {
         let mut settings = DynamicConfig::new();
         for id in risky() {
-            let usual = file.document.setup.project.text(id).unwrap_or_default();
+            let usual = file.document.profiles.project.text(id).unwrap_or_default();
             _ = settings.set_text(id, &wrong(id, &usual));
         }
         settings
@@ -318,7 +318,7 @@ fn what_a_file_brings_never_counts_as_the_users_own() {
     embed(&mut foreign, Kind::Printer, "Tuned", "", &[("machine_start_gcode", EVIL)]);
     // Without any settings, so it goes on with those of the user.
     let mut bare = harmless();
-    bare.document.setup.edit().project = DynamicConfig::new();
+    bare.document.profiles.edit().project = DynamicConfig::new();
     let files = [&bad, &foreign, &bare];
     for first in files {
         for second in files {
@@ -371,7 +371,7 @@ fn presets_kept_in_a_project_do_not_get_into_the_next_one() {
     w.edit_project("Use it", None, |project| project.presets.printer = kept);
     assert!(has_foreign(w.presets()));
     let mut bare = harmless();
-    bare.document.setup.edit().project = DynamicConfig::new();
+    bare.document.profiles.edit().project = DynamicConfig::new();
     begin(&mut w, &bare);
     assert!(!has_foreign(w.presets()));
     assert_eq!(&*w.presets().printer.preset.name, P1S);

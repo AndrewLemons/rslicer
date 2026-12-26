@@ -472,7 +472,7 @@ impl Workspace {
             tracing::warn!(issue = %warning.issue, "left out a preset of the project");
             damaged += 1;
         }
-        let settings = document.setup.project.clone();
+        let settings = document.profiles.project.clone();
         let mut replaced = Vec::new();
         let presets = if settings.is_empty() {
             mine.clone()

@@ -5,7 +5,7 @@
 //! clones, meshes exist once, and [`Changes::between`] finds out what differs by comparing pointers.
 //!
 //! ```text
-//! Document ─┬─ Setup      printer, process and filament settings, project options
+//! Document ─┬─ Setup      chosen printer, process and filaments, unsaved edits, settings of the project itself
 //!           ├─ Plate      name, lock, own settings, insertions at heights
 //!           ├─ Object ─┬─ Part      mesh, transform, kind, settings, painting
 //!           │          └─ Instance  plate, transform
@@ -32,6 +32,7 @@ mod info;
 mod object;
 mod paint;
 mod plate;
+mod profiles;
 mod setup;
 mod shared;
 mod solid;
@@ -50,7 +51,9 @@ pub use object::{
     Part, PartConnector, PartKind, SeamModifier, SvgFile, TextStyle, TextureDisplacement, Unit,
 };
 pub use plate::{Plate, PlateGrid, Thumbnails};
-pub use setup::{Color, Profile, Setup};
+pub use profiles::{Profile, Profiles};
+pub use rslicer_presets::Setup;
+pub use setup::Color;
 pub use shared::{List, Node, Shared};
 pub use solid::SharedMesh;
 pub use trial::{Calibration, Trial};

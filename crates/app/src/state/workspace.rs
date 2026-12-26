@@ -770,7 +770,7 @@ impl Workspace {
         if document.plate(self.plate).is_none() {
             self.plate = document.plates[0].id;
         }
-        if document.setup.version() != self.derived.version {
+        if document.profiles.version() != self.derived.version {
             self.derived = Derived::of(&project);
         }
         self.fingerprints =
@@ -1402,7 +1402,7 @@ impl Derived {
         let config = project.presets.full_config();
         let invalid = validate(&config, false).into_iter().map(|i| (i.id, plainly(&i.reason))).collect();
         Self {
-            version: project.document.setup.version(),
+            version: project.document.profiles.version(),
             volume: Arc::new(BuildVolume::of(&project.presets.printer)),
             config: Arc::new(config),
             invalid,

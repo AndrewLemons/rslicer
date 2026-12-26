@@ -13,4 +13,5 @@ workspace = true
 rslicer-geometry.workspace = true
 rslicer-mesh.workspace = true
 rslicer-config.workspace = true
+rslicer-presets.workspace = true
 thiserror.workspace = true

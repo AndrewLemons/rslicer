@@ -75,7 +75,7 @@ fn mirrored_copies_stay_mirrored() {
 #[test]
 fn excluded_volumes_survive() {
     let mut document = painted_cube();
-    document.setup.edit().project = settings(&[
+    document.profiles.edit().project = settings(&[
         ("bed_exclude_volume_mode", "per_extruder"),
         ("bed_exclude_area", "0x0,10x0,10x10,0x10"),
         ("bed_exclude_volumes", "0..10;1x1,2x1,2x2,1x2"),
@@ -85,7 +85,7 @@ fn excluded_volumes_survive() {
         ),
         ("filament_colour", "#FF0000;#00FF00;#0000FF"),
     ]);
-    assert_eq!(read(write(&document)).document.setup.project, document.setup.project);
+    assert_eq!(read(write(&document)).document.profiles.project, document.profiles.project);
 }
 
 fn sliced<'a>(document: &Document) -> SlicedPlate<'a> {
@@ -147,7 +147,7 @@ fn sliced_plates_survive() {
 
     let document = painted_cube();
     for is_only_gcode in [false, true] {
-        let mut export = Export::new(&document, Some(&document.setup.project));
+        let mut export = Export::new(&document, Some(&document.profiles.project));
         export.sliced.push(sliced(&document));
         export.is_only_gcode = is_only_gcode;
         let data = export.write(Cursor::new(Vec::new())).unwrap().into_inner();
@@ -486,7 +486,7 @@ fn plates_keep_how_a_calibration_is_read() {
     plate.settings.set(keys::LAYER_HEIGHT, 0.32);
     plate.settings.set(keys::NOZZLE_TEMPERATURE, [230, 230].into_iter().collect());
     plate.settings.set(keys::ENABLE_PRESSURE_ADVANCE, [false].into_iter().collect());
-    let data = Export::new(&document, Some(&document.setup.project)).write(Cursor::new(Vec::new()));
+    let data = Export::new(&document, Some(&document.profiles.project)).write(Cursor::new(Vec::new()));
     let data = data.unwrap().into_inner();
     let read = open(data.clone()).unwrap().document;
     assert_eq!(read.plates[0].trial, document.plates[0].trial);
@@ -529,7 +529,7 @@ fn plates_keep_how_a_calibration_is_read() {
 #[test]
 fn mixed_filaments_survive() {
     let mut document = painted_cube();
-    document.setup.edit().project = settings(&[
+    document.profiles.edit().project = settings(&[
         ("filament_colour", "#FF0000;#00FF00;#0000FF;#FFFFFF;#808080"),
         ("filament_is_mixed", "0,0,0,0,1"),
         ("filament_mixed_components", ";;;;\"3,2\""),
@@ -537,8 +537,8 @@ fn mixed_filaments_survive() {
     ]);
     document.objects.at_mut(0).parts.at_mut(0).paint.color = paint(&[(0, 2), (1, 5)]).into();
     let read = read(write(&document)).document;
-    assert_eq!(read.setup.project, document.setup.project);
-    assert_eq!(read.setup.filaments.len(), 5);
+    assert_eq!(read.profiles.project, document.profiles.project);
+    assert_eq!(read.profiles.filaments.len(), 5);
     assert_eq!(read.objects[0].parts[0].paint, document.objects[0].parts[0].paint);
 }
 
@@ -759,7 +759,7 @@ fn projects_have_no_way_to_a_printer() {
     let fields: String = private.iter().map(|id| format!(",\"{id}\":\"hunter2\"")).collect();
     let preset = format!("{{\"name\":\"Mine\",\"new_option\":[\"kept\"]{fields}}}");
     let mut document = painted_cube();
-    private.iter().for_each(|id| document.setup.edit().project.set_text(*id, "hunter2").unwrap());
+    private.iter().for_each(|id| document.profiles.edit().project.set_text(*id, "hunter2").unwrap());
     document.info.edit().presets = [preset.as_str(), &preset[1..]]
         .map(|json| EmbeddedPreset { kind: PresetKind::Printer, json: json.into() })
         .to_vec();
@@ -774,7 +774,7 @@ fn projects_have_no_way_to_a_printer() {
         text.replacen('{', &format!("{{{},", &fields[1..]), 1)
     });
     let project = read(edit(&data, PRESET, |_| preset.clone()));
-    assert!(!project.document.setup.project.ids().any(|id| id.is_connection()));
+    assert!(!project.document.profiles.project.ids().any(|id| id.is_connection()));
     let [preset] = &project.document.info.presets[..] else { panic!("one preset can be read") };
     assert!(preset.json.contains("kept") && !preset.json.contains("hunter2"), "{}", preset.json);
 }
@@ -836,8 +836,8 @@ fn the_reference_understands_projects() {
     let theirs =
         theirs.unwrap_or_else(|e| panic!("{e}: {output:?}")).project(Options::default()).unwrap().document;
 
-    let project = |document: &Document, id| document.setup.project.text(id);
-    for id in ours.setup.project.ids() {
+    let project = |document: &Document, id| document.profiles.project.text(id);
+    for id in ours.profiles.project.ids() {
         assert_eq!(project(&theirs, id), project(&ours, id), "{id}");
     }
     for (a, b) in ours.plates.iter().zip(&theirs.plates) {
@@ -1043,7 +1043,7 @@ fn files_of_strangers_never_take_the_place_of_ours() {
         all
     };
     for (is_sliced, is_only_gcode) in [(false, false), (true, false), (true, true)] {
-        let mut export = Export::new(&document, Some(&document.setup.project));
+        let mut export = Export::new(&document, Some(&document.profiles.project));
         export.sliced.extend(is_sliced.then(|| sliced(&document)));
         export.is_only_gcode = is_only_gcode;
         let all = list(&export.write(Cursor::new(Vec::new())).unwrap().into_inner());

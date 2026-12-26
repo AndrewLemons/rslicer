@@ -153,7 +153,7 @@ pub(super) fn open(
         }
         // Without settings it is meant to be printed with those in use, and nothing says where its objects should be.
         // Orca: Plater.cpp::Plater::priv::load_files
-        if project.program.has_plates() && !project.document.setup.project.is_empty() && !only_models {
+        if project.program.has_plates() && !project.document.profiles.project.is_empty() && !only_models {
             return Ok(Opened::Project(Box::new(project)));
         }
         return Ok(Opened::Models(models_of(project)));
@@ -196,7 +196,7 @@ fn models_of(project: threemf::Project) -> Models {
     }
     if is_ours {
         let count = used.last().map_or(0, |last| last + 1);
-        colors = (0..count).map_while(|slot| document.setup.color(slot)).collect();
+        colors = (0..count).map_while(|slot| document.profiles.color(slot)).collect();
     }
     let tints = used.iter().map(|&number| {
         let color = colors.get(number).map(|Color([r, g, b, _])| [*r, *g, *b]);

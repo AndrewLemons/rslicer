@@ -1261,7 +1261,7 @@ mod tests {
         let read = w.engine.open(&path, false, Default::default(), &engine::JobCtx::detached()).unwrap();
         let Opened::Project(mut old) = read else { panic!("a project") };
         for declared in [Some("wall_loops;"), None] {
-            let setup = &mut old.document.setup.edit().project;
+            let setup = &mut old.document.profiles.edit().project;
             setup.remove(keys::DIFFERENT_SETTINGS_TO_SYSTEM);
             if let Some(names) = declared {
                 let names = [names, "", ""].map(Arc::from).into_iter().collect();
@@ -1285,9 +1285,9 @@ mod tests {
         let read = w.engine.open(&path, false, Default::default(), &engine::JobCtx::detached()).unwrap();
         let Opened::Project(mut file) = read else { panic!("a project") };
         // Without a printer.
-        let ids: Vec<_> = file.document.setup.project.ids().filter(|id| Kind::Printer.has(*id)).collect();
+        let ids: Vec<_> = file.document.profiles.project.ids().filter(|id| Kind::Printer.has(*id)).collect();
         let ids = ids.into_iter().chain([keys::PRINTER_SETTINGS_ID.id]);
-        ids.for_each(|id| _ = file.document.setup.edit().project.remove(id));
+        ids.for_each(|id| _ = file.document.profiles.edit().project.remove(id));
         w.begin_file(files::Origin::of(&path), *file);
         assert_eq!(w.config().get_or_default(keys::Z_OFFSET), -2.0);
         assert!(w.risk_question.is_none(), "{:?}", asked(&w));

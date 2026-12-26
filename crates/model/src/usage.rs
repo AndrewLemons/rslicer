@@ -21,9 +21,18 @@ impl Document {
     ///
     /// Mixed filaments are in it as such; [`MixedFilaments::expand`](rslicer_config::mixed::MixedFilaments::expand) gives
     /// the ones to load. Numbers beyond the last slot stand for the first filament, as they do when slicing.
+    ///
+    /// Presets are not resolved here, so a project with a [`setup`](Self::setup) needs
+    /// [`filaments_used_with`](Self::filaments_used_with).
     // Orca: PartPlate.cpp::PartPlate::get_extruders
     pub fn filaments_used(&self, plate: PlateId) -> BTreeSet<usize> {
-        let count = self.setup.filaments.len() as i32;
+        self.filaments_used_with(&self.project_layers(), plate)
+    }
+
+    /// As [`filaments_used`](Self::filaments_used), with the configuration that the presets of the project give.
+    pub fn filaments_used_with(&self, config: &dyn Lookup, plate: PlateId) -> BTreeSet<usize> {
+        let count = self.filament_count() as i32;
+        let on = self.plate(plate).map(|p| &**p);
         let slot = |number: i32| (number > 0).then(|| if number > count { 0 } else { number as usize - 1 });
         let mut used = BTreeSet::new();
         let mut last: Option<&Object> = None;
@@ -36,7 +45,7 @@ impl Document {
             for part in object.parts.iter().filter(|p| is_region(p.kind)) {
                 // Orca checks whether the number exists before it falls back to that of the object.
                 used.insert(slot(object.filament_of(part) as i32 + 1).unwrap_or(0));
-                self.with_settings(self.plate(plate).map(|p| &**p), Some(object), Some(part), |settings| {
+                self.with_config(config, on, Some(object), Some(part), |settings| {
                     used.extend(FEATURES.iter().filter_map(|key| slot(settings.get_or_default(*key))));
                 });
                 if part.is_solid() {
@@ -48,7 +57,7 @@ impl Document {
                 let keys = FEATURES.iter().chain([&keys::EXTRUDER]);
                 used.extend(keys.filter_map(|key| slot(DynamicConfig::get(&range.settings, *key)?)));
             }
-            self.with_settings(self.plate(plate).map(|p| &**p), Some(object), None, |settings| {
+            self.with_config(config, on, Some(object), None, |settings| {
                 let has_support = settings.get_or_default(keys::ENABLE_SUPPORT)
                     || settings.get_or_default(keys::RAFT_LAYERS) > 0
                     || object.has_kind(PartKind::SupportEnforcer);

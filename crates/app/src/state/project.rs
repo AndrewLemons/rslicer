@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use rslicer_config::{DynamicConfig, Lookup, color::parse_color, keys};
-use rslicer_model::{Color, Document, Profile, Setup, Shared, Snapshot};
+use rslicer_model::{Color, Document, Profile, Profiles, Shared, Snapshot};
 use rslicer_orca::{Choice, Preset, Selection};
 
 /// Colours for new filament slots, apart in hue and lightness.
@@ -70,15 +70,15 @@ impl Project {
             bases.push(base);
             profile
         };
-        let setup = Setup {
+        let profiles = Profiles {
             printer: profile(&self.presets.printer),
             process: profile(&self.presets.process),
             filaments: self.presets.filaments.iter().map(&mut profile).collect(),
             project: self.presets.project.clone(),
         };
         self.bases = bases;
-        if *self.document.setup != setup {
-            self.document.set_setup(setup);
+        if *self.document.profiles != profiles {
+            self.document.set_profiles(profiles);
         }
     }
 
@@ -114,7 +114,7 @@ impl Project {
     }
 
     pub fn color(&self, slot: usize) -> [u8; 3] {
-        let Color([r, g, b, _]) = self.document.setup.color(slot).unwrap_or(Color::rgb(128, 128, 128));
+        let Color([r, g, b, _]) = self.document.profiles.color(slot).unwrap_or(Color::rgb(128, 128, 128));
         [r, g, b]
     }
 }
@@ -163,7 +163,7 @@ pub(crate) mod tests {
     fn the_document_follows_the_presets() {
         let mut project = project();
         let plate = project.document.plates[0].id;
-        assert_eq!(&*project.document.setup.printer.name, PRINTER);
+        assert_eq!(&*project.document.profiles.printer.name, PRINTER);
         let before = project.document.fingerprint(plate);
         let loops = rslicer_config::OptionId::from_key("wall_loops").unwrap();
         project.presets.process.set(loops, rslicer_config::Value::Int(7)).unwrap();
@@ -180,7 +180,7 @@ pub(crate) mod tests {
         let old = project.clone();
         project.set_color(0, [1, 2, 3]);
         assert_eq!(project.color(0), [1, 2, 3]);
-        assert!(project.document.setup.process.base.is_same(&old.document.setup.process.base));
+        assert!(project.document.profiles.process.base.is_same(&old.document.profiles.process.base));
     }
 
     #[test]
