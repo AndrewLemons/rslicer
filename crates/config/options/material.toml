@@ -61,9 +61,14 @@ label = "Minimum nozzle hardness"
 mode = "develop"
 per = "filament"
 steps = ["gcode"]
+choices = [
+    ["0", "Any nozzle"],
+]
+editor = "int_or_choice"
 harm = "none"
 tooltip = """
-Minimum HRC of nozzle required to print the filament. A value of 0 means no checking of the nozzle's HRC."""
+How hard a nozzle has to be for this filament. Abrasive ones, such as those with carbon fibers, wear out brass. There is \
+a warning if the nozzle of the printer is softer."""
 
 [material.diameter]
 orca = "filament_diameter"

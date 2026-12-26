@@ -261,7 +261,8 @@ unit = "mm"
 mode = "advanced"
 steps = ["support"]
 harm = "none"
-tooltip = "This is the spacing of bottom interface lines. 0 means solid interface."
+tooltip = """
+Distance between the lines of the bottom interface. 0 makes it solid. More comes off more easily."""
 
 [support.pattern]
 orca = "support_base_pattern"
@@ -575,8 +576,13 @@ max = 2
 label = "Support walls"
 mode = "advanced"
 steps = ["support"]
+choices = [
+    ["0", "Automatic"],
+]
+editor = "int_or_choice"
 harm = "none"
-tooltip = "This setting specifies the count of support walls in the range of [0,2]. 0 means auto."
+tooltip = """
+Walls around tree supports. More make them stronger, and harder to take off."""
 
 [support.ironing.enabled]
 orca = "support_ironing"

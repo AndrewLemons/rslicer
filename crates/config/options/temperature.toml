@@ -18,8 +18,8 @@ steps = ["tools"]
 harm = "heat"
 heats = "bed"
 tooltip = """
-This is the bed temperature for layers except for the first one. A value of 0 means the filament does not \
-support printing on the Cool Plate SuperTack."""
+Heat of the bed after the first layer. More holds the part down better; too much softens its foot. 0 says that the \
+filament does not go with this surface."""
 
 [temperature.bed.cool]
 orca = "cool_plate_temp"
@@ -35,8 +35,8 @@ steps = ["tools"]
 harm = "heat"
 heats = "bed"
 tooltip = """
-This is the bed temperature for layers except for the first one. A value of 0 means the filament does not \
-support printing on the Cool Plate."""
+Heat of the bed after the first layer. More holds the part down better; too much softens its foot. 0 says that the \
+filament does not go with this surface."""
 
 [temperature.bed.textured_cool]
 orca = "textured_cool_plate_temp"
@@ -52,8 +52,8 @@ steps = ["tools"]
 harm = "heat"
 heats = "bed"
 tooltip = """
-This is the bed temperature for layers except for the first one. A value of 0 means the filament does not \
-support printing on the Textured Cool Plate."""
+Heat of the bed after the first layer. More holds the part down better; too much softens its foot. 0 says that the \
+filament does not go with this surface."""
 
 [temperature.bed.engineering]
 orca = "eng_plate_temp"
@@ -69,8 +69,8 @@ steps = ["tools"]
 harm = "heat"
 heats = "bed"
 tooltip = """
-This is the bed temperature for layers except for the first one. A value of 0 means the filament does not \
-support printing on the Engineering Plate."""
+Heat of the bed after the first layer. More holds the part down better; too much softens its foot. 0 says that the \
+filament does not go with this surface."""
 
 [temperature.bed.high_temperature]
 orca = "hot_plate_temp"
@@ -86,8 +86,8 @@ steps = ["tools"]
 harm = "heat"
 heats = "bed"
 tooltip = """
-This is the bed temperature for layers except for the first one. A value of 0 means the filament does not \
-support printing on the High Temp Plate."""
+Heat of the bed after the first layer. More holds the part down better; too much softens its foot. 0 says that the \
+filament does not go with this surface."""
 
 [temperature.bed.textured_pei]
 orca = "textured_plate_temp"
@@ -103,8 +103,8 @@ steps = ["tools"]
 harm = "heat"
 heats = "bed"
 tooltip = """
-This is the bed temperature for layers except for the first one. A value of 0 means the filament does not \
-support printing on the Textured PEI Plate."""
+Heat of the bed after the first layer. More holds the part down better; too much softens its foot. 0 says that the \
+filament does not go with this surface."""
 
 [temperature.first_layer_bed.supertack]
 orca = "supertack_plate_temp_initial_layer"
@@ -120,8 +120,8 @@ steps = ["gcode"]
 harm = "heat"
 heats = "bed"
 tooltip = """
-This is the bed temperature of the first layer. A value of 0 means the filament does not support printing on the \
-Cool Plate SuperTack."""
+Heat of the bed for the first layer. More sticks better; too much makes the foot of the part bulge. 0 says that the \
+filament does not go with this surface."""
 
 [temperature.first_layer_bed.cool]
 orca = "cool_plate_temp_initial_layer"
@@ -137,8 +137,8 @@ steps = ["gcode"]
 harm = "heat"
 heats = "bed"
 tooltip = """
-This is the bed temperature of the first layer. A value of 0 means the filament does not support printing on the \
-Cool Plate."""
+Heat of the bed for the first layer. More sticks better; too much makes the foot of the part bulge. 0 says that the \
+filament does not go with this surface."""
 
 [temperature.first_layer_bed.textured_cool]
 orca = "textured_cool_plate_temp_initial_layer"
@@ -154,8 +154,8 @@ steps = ["gcode"]
 harm = "heat"
 heats = "bed"
 tooltip = """
-This is the bed temperature of the first layer. A value of 0 means the filament does not support printing on the \
-Textured Cool Plate."""
+Heat of the bed for the first layer. More sticks better; too much makes the foot of the part bulge. 0 says that the \
+filament does not go with this surface."""
 
 [temperature.first_layer_bed.engineering]
 orca = "eng_plate_temp_initial_layer"
@@ -171,8 +171,8 @@ steps = ["gcode"]
 harm = "heat"
 heats = "bed"
 tooltip = """
-This is the bed temperature of the first layer. A value of 0 means the filament does not support printing on the \
-Engineering Plate."""
+Heat of the bed for the first layer. More sticks better; too much makes the foot of the part bulge. 0 says that the \
+filament does not go with this surface."""
 
 [temperature.first_layer_bed.high_temperature]
 orca = "hot_plate_temp_initial_layer"
@@ -187,8 +187,8 @@ steps = ["gcode"]
 harm = "heat"
 heats = "bed"
 tooltip = """
-This is the bed temperature of the first layer. A value of 0 means the filament does not support printing on the \
-High Temp Plate."""
+Heat of the bed for the first layer. More sticks better; too much makes the foot of the part bulge. 0 says that the \
+filament does not go with this surface."""
 
 [temperature.first_layer_bed.textured_pei]
 orca = "textured_plate_temp_initial_layer"
@@ -204,8 +204,8 @@ steps = ["gcode"]
 harm = "heat"
 heats = "bed"
 tooltip = """
-This is the bed temperature of the first layer. A value of 0 means the filament does not support printing on the \
-Textured PEI Plate."""
+Heat of the bed for the first layer. More sticks better; too much makes the foot of the part bulge. 0 says that the \
+filament does not go with this surface."""
 
 [temperature.bed_choice]
 orca = "bed_temperature_formula"

@@ -11,6 +11,7 @@ default = [1]
 min = 0
 max = 2
 label = "Flow ratio"
+full_label = "Filament flow ratio"
 mode = "advanced"
 per = "filament_variant"
 steps = ["skirt_brim", "gcode"]

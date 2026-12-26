@@ -518,7 +518,7 @@ their values is described in [PRESETS.md](PRESETS.md).
 | `material.diameter` | number | mm | `1.75` | 0 to 100 | filament | Thickness of the filament. | `filament_diameter` |
 | `material.extruder_compatibility` | whole number |  | `0` | 0 to 2147483647 | filament | A single 32-bit int encoding the compatibility level of a filament across all extruders (up to 10). | `filament_extruder_compatibility` |
 | `material.for_support` | switch |  | `false` |  | filament | Made for supports, and not used for the part itself. | `filament_is_support` |
-| `material.min_nozzle_hardness` | whole number |  | `0` | 0 to 500 | filament | Minimum HRC of nozzle required to print the filament. | `required_nozzle_HRC` |
+| `material.min_nozzle_hardness` | whole number |  | `0` | 0 to 500 | filament | How hard a nozzle has to be for this filament. | `required_nozzle_HRC` |
 | `material.price` | number | money/kg | `0` | 0 to 1000000 | filament | Filament price, for statistical purposes only. | `filament_cost` |
 | `material.printable_extruders` | whole number |  | `3` | 0 to 2147483647 | filament | The filament is printable in extruder. | `filament_printable` |
 | `material.shrinkage_xy` | percentage | % | `"100%"` | 50 to 150 | filament | Size after cooling, compared with the model: 99% if 100 mm come out as 99 mm. | `filament_shrink` |
@@ -569,7 +569,7 @@ their values is described in [PRESETS.md](PRESETS.md).
 | `nozzle.cooling_rate` | number |  | `2` | -1000 to 1000 | printer | How fast the nozzle cools down, in °C per second. | `hotend_cooling_rate` |
 | `nozzle.diameter` | number, per tool | mm | `0.4` | 0 to 100 | printer | The diameter of nozzle. | `nozzle_diameter` |
 | `nozzle.flow` | choice, per tool |  | `"standard"` |  | project | Nozzle volume type for extruders. One of `standard`, `high`, `hybrid`, `tpu_high`, `e3d_high`, `extra_high`. | `nozzle_volume_type` |
-| `nozzle.hardness` | whole number | HRC | `0` | 0 to 500 | printer | The nozzle's hardness. | `nozzle_hrc` |
+| `nozzle.hardness` | whole number | HRC | `0` | 0 to 500 | printer | How hard the nozzle is. | `nozzle_hrc` |
 | `nozzle.heating_rate` | number |  | `2` | -1000 to 1000 | printer | How fast the nozzle heats up, in °C per second. | `hotend_heating_rate` |
 | `nozzle.height` | number | mm | `2.5` | 0 to 1000 | printer | The height of nozzle tip. | `nozzle_height` |
 | `nozzle.inventory` | text, per tool |  |  |  | project | Physical nozzle counts per extruder, keyed by nozzle volume type. | `extruder_nozzle_stats` |
@@ -583,7 +583,7 @@ their values is described in [PRESETS.md](PRESETS.md).
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `ooze_prevention.enabled` | switch |  | `false` |  | process | This option will drop the temperature of the inactive extruders to prevent oozing. | `ooze_prevention` |
 | `ooze_prevention.preheat_steps` | whole number |  | `1` | 1 to 10 | process | Insert multiple preheat commands (e.g. M104.1). | `preheat_steps` |
-| `ooze_prevention.preheat_time` | number | s | `30` | 0 to 120 | process | To reduce the waiting time after tool change, Orca can preheat the next tool while the current tool is still in use. | `preheat_time` |
+| `ooze_prevention.preheat_time` | number | s | `30` | 0 to 120 | process | How long before a tool change the next tool starts to heat up. | `preheat_time` |
 | `ooze_prevention.temperature_change` | whole number | ∆℃ | `-5` | -1500 to 1500 | process | Temperature difference to be applied when an extruder is not active. | `standby_temperature_delta` |
 
 ## output
@@ -652,7 +652,7 @@ their values is described in [PRESETS.md](PRESETS.md).
 | Setting | Type | Unit | Default | Range | Presets | Description | Orca |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `prime_tower.brim_width` | number | mm | `3` | -1 to 100 | process | Brim around the prime tower. | `prime_tower_brim_width` |
-| `prime_tower.change_tools_on_tower` | switch |  | `false` |  | printer | Force the toolhead to travel to the prime tower before issuing the tool change command (Tx). | `tool_change_on_wipe_tower` |
+| `prime_tower.change_tools_on_tower` | switch |  | `false` |  | printer | Moves above the prime tower before each tool change, so that nothing drips on the part. | `tool_change_on_wipe_tower` |
 | `prime_tower.combine_sparse_layers` | switch |  | `false` |  | process | If enabled, consecutive layers on which the prime tower has no filament change are printed as a single thicker tower layer instead of one thin layer each, the same way infill combination merges sparse infill. | `wipe_tower_sparse_layers_combination` |
 | `prime_tower.cone_angle` | number | ° | `30` | 0 to 90 | process | Angle at the apex of the cone that is used to stabilize the prime tower. | `wipe_tower_cone_angle` |
 | `prime_tower.enabled` | switch |  | `false` |  | process | The prime tower can be used to clean up residue on the nozzle and stabilize the chamber pressure inside the nozzle in order to avoid appearance defects when printing objects. | `enable_prime_tower` |
@@ -831,7 +831,7 @@ their values is described in [PRESETS.md](PRESETS.md).
 | `skirt.draft_shield` | choice |  | `"disabled"` |  | process | Makes the skirt as tall as the print, to keep drafts away. One of `disabled`, `enabled`. | `draft_shield` |
 | `skirt.layers` | whole number | layers | `1` | -1000 to 10000 | process | Number of skirt layers: usually only one. | `skirt_height` |
 | `skirt.loops` | whole number |  | `1` | 0 to 10 | process | Lines around the print before it starts, which get the filament flowing. | `skirt_loops` |
-| `skirt.min_length` | number | mm | `0` | 0 to 10000 | process | Minimum filament extrusion length in mm when printing the skirt. | `min_skirt_length` |
+| `skirt.min_length` | number | mm | `0` | 0 to 10000 | process | How much filament the skirt uses at least. | `min_skirt_length` |
 | `skirt.single_loop_after_first_layer` | switch |  | `false` |  | process | Limits the skirt/draft shield loops to one wall after the first layer. | `single_loop_draft_shield` |
 | `skirt.start_angle` | number | ° | `-135` | -180 to 180 | process | Angle from the object center to skirt start point. | `skirt_start_angle` |
 | `skirt.type` | choice |  | `"combined"` |  | process | Combined - single skirt for all objects, Per object - individual object skirt. One of `combined`, `per_object`. | `skirt_type` |
@@ -920,7 +920,7 @@ their values is described in [PRESETS.md](PRESETS.md).
 | `speed.overhang.from_50_percent` | number or percentage | mm/s | `0` | 0 to 5000 | process | Speed where 50 to 75% of a line hangs in the air. | `overhang_3_4_speed` |
 | `speed.overhang.from_75_percent` | number or percentage | mm/s | `0` | 0 to 5000 | process | Speed where more than 75% of a line hangs in the air. | `overhang_4_4_speed` |
 | `speed.overhang.slow_curled_walls` | switch |  | `false` |  | process | Slows down where edges are likely to curl up, so that the nozzle does not hit them. | `slowdown_for_curled_perimeters` |
-| `speed.skirt` | number | mm/s | `50` | 0 to 5000 | process | Speed of skirt, in mm/s. | `skirt_speed` |
+| `speed.skirt` | number | mm/s | `50` | 0 to 5000 | process | Speed of the skirt. | `skirt_speed` |
 | `speed.slow_layers` | whole number | layers | `0` | 0 to 100000 | process | Over how many layers the speed goes up from that of the first layer to the full one. | `slow_down_layers` |
 | `speed.small_support_wall` | number or percentage | mm/s | `"50%"` | 0 to 5000 | process | Same as "Small walls", but for supports. | `small_support_perimeter_speed` |
 | `speed.small_support_wall_threshold` | number | mm | `0` | 0 to 1000 | process | This sets the threshold for small support wall length. | `small_support_perimeter_threshold` |
@@ -957,7 +957,7 @@ their values is described in [PRESETS.md](PRESETS.md).
 | `support.ignore_small_overhangs` | switch |  | `true` |  | process | Leaves out supports below small overhangs, which mostly print well without. | `support_remove_small_overhang` |
 | `support.independent_layer_height` | switch |  | `true` |  | process | Lets supports have thicker layers than the part, which saves time. | `independent_support_layer_height` |
 | `support.interface.bottom_layers` | whole number | layers | `0` | -1 to 100000 | process | Closed layers where supports stand on the part. | `support_interface_bottom_layers` |
-| `support.interface.bottom_spacing` | number | mm | `0.5` | 0 to 1000 | process | This is the spacing of bottom interface lines. | `support_bottom_interface_spacing` |
+| `support.interface.bottom_spacing` | number | mm | `0.5` | 0 to 1000 | process | Distance between the lines of the bottom interface. | `support_bottom_interface_spacing` |
 | `support.interface.loops` | switch |  | `false` |  | process | This covers the top contact layer of the supports with loops. | `support_interface_loop_pattern` |
 | `support.interface.pattern` | choice |  | `"auto"` |  | process | This is the line pattern for support interfaces. One of `auto`, `rectilinear`, `concentric`, `spiral_inset`, `rectilinear_interlaced`, `grid`. | `support_interface_pattern` |
 | `support.interface.top_layers` | whole number | layers | `3` | 0 to 100000 | process | Closed layers on top of the supports. | `support_interface_top_layers` |
@@ -989,28 +989,28 @@ their values is described in [PRESETS.md](PRESETS.md).
 | `support.tree.branch_distance` | number | mm | `5` | 1 to 10 | process | This setting determines the distance between neighboring tree support nodes. | `tree_support_branch_distance` |
 | `support.tree.brim_width` | number |  | `3` | 0 to 100 | process | Distance from tree branch to the outermost brim line. | `tree_support_brim_width` |
 | `support.type` | choice |  | `"normal_auto"` |  | process | Normal (auto) and Tree (auto) are used to generate support automatically. One of `normal_auto`, `tree_auto`, `normal_manual`, `tree_manual`. | `support_type` |
-| `support.wall_count` | whole number |  | `0` | 0 to 2 | process | This setting specifies the count of support walls in the range of [0,2]. | `tree_support_wall_count` |
+| `support.wall_count` | whole number |  | `0` | 0 to 2 | process | Walls around tree supports. | `tree_support_wall_count` |
 | `support.xy_distance` | number | mm | `0.35` | 0 to 10 | process | Gap between supports and the walls next to them. | `support_object_xy_distance` |
 
 ## temperature
 
 | Setting | Type | Unit | Default | Range | Presets | Description | Orca |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `temperature.bed.cool` | whole number | ℃ | `35` | 0 to 300 | filament | This is the bed temperature for layers except for the first one. | `cool_plate_temp` |
-| `temperature.bed.engineering` | whole number | ℃ | `45` | 0 to 300 | filament | This is the bed temperature for layers except for the first one. | `eng_plate_temp` |
-| `temperature.bed.high_temperature` | whole number | ℃ | `45` | 0 to 300 | filament | This is the bed temperature for layers except for the first one. | `hot_plate_temp` |
-| `temperature.bed.supertack` | whole number | ℃ | `35` | 0 to 120 | filament | This is the bed temperature for layers except for the first one. | `supertack_plate_temp` |
-| `temperature.bed.textured_cool` | whole number | ℃ | `40` | 0 to 300 | filament | This is the bed temperature for layers except for the first one. | `textured_cool_plate_temp` |
-| `temperature.bed.textured_pei` | whole number | ℃ | `45` | 0 to 300 | filament | This is the bed temperature for layers except for the first one. | `textured_plate_temp` |
+| `temperature.bed.cool` | whole number | ℃ | `35` | 0 to 300 | filament | Heat of the bed after the first layer. | `cool_plate_temp` |
+| `temperature.bed.engineering` | whole number | ℃ | `45` | 0 to 300 | filament | Heat of the bed after the first layer. | `eng_plate_temp` |
+| `temperature.bed.high_temperature` | whole number | ℃ | `45` | 0 to 300 | filament | Heat of the bed after the first layer. | `hot_plate_temp` |
+| `temperature.bed.supertack` | whole number | ℃ | `35` | 0 to 120 | filament | Heat of the bed after the first layer. | `supertack_plate_temp` |
+| `temperature.bed.textured_cool` | whole number | ℃ | `40` | 0 to 300 | filament | Heat of the bed after the first layer. | `textured_cool_plate_temp` |
+| `temperature.bed.textured_pei` | whole number | ℃ | `45` | 0 to 300 | filament | Heat of the bed after the first layer. | `textured_plate_temp` |
 | `temperature.bed_choice` | choice |  | `"highest"` |  | printer | This option determines how the bed temperature is set during slicing: based on the temperature of the first filament or the highest temperature of the printed filaments. One of `first_filament`, `highest`. | `bed_temperature_formula` |
 | `temperature.chamber` | whole number | ℃ | `0` | 0 to 1500 | filament | How warm the chamber should be. | `chamber_temperature` |
 | `temperature.control_chamber` | switch |  | `false` |  | filament | Waits for the chamber to get warm before the print, and turns its heater off at the end (M191 and M141). | `activate_chamber_temp_control` |
-| `temperature.first_layer_bed.cool` | whole number | ℃ | `35` | 0 to 120 | filament | This is the bed temperature of the first layer. | `cool_plate_temp_initial_layer` |
-| `temperature.first_layer_bed.engineering` | whole number | ℃ | `45` | 0 to 300 | filament | This is the bed temperature of the first layer. | `eng_plate_temp_initial_layer` |
-| `temperature.first_layer_bed.high_temperature` | whole number | ℃ | `45` | -1000 to 300 | filament | This is the bed temperature of the first layer. | `hot_plate_temp_initial_layer` |
-| `temperature.first_layer_bed.supertack` | whole number | ℃ | `35` | 0 to 120 | filament | This is the bed temperature of the first layer. | `supertack_plate_temp_initial_layer` |
-| `temperature.first_layer_bed.textured_cool` | whole number | ℃ | `40` | 0 to 120 | filament | This is the bed temperature of the first layer. | `textured_cool_plate_temp_initial_layer` |
-| `temperature.first_layer_bed.textured_pei` | whole number | ℃ | `45` | 0 to 300 | filament | This is the bed temperature of the first layer. | `textured_plate_temp_initial_layer` |
+| `temperature.first_layer_bed.cool` | whole number | ℃ | `35` | 0 to 120 | filament | Heat of the bed for the first layer. | `cool_plate_temp_initial_layer` |
+| `temperature.first_layer_bed.engineering` | whole number | ℃ | `45` | 0 to 300 | filament | Heat of the bed for the first layer. | `eng_plate_temp_initial_layer` |
+| `temperature.first_layer_bed.high_temperature` | whole number | ℃ | `45` | -1000 to 300 | filament | Heat of the bed for the first layer. | `hot_plate_temp_initial_layer` |
+| `temperature.first_layer_bed.supertack` | whole number | ℃ | `35` | 0 to 120 | filament | Heat of the bed for the first layer. | `supertack_plate_temp_initial_layer` |
+| `temperature.first_layer_bed.textured_cool` | whole number | ℃ | `40` | 0 to 120 | filament | Heat of the bed for the first layer. | `textured_cool_plate_temp_initial_layer` |
+| `temperature.first_layer_bed.textured_pei` | whole number | ℃ | `45` | 0 to 300 | filament | Heat of the bed for the first layer. | `textured_plate_temp_initial_layer` |
 | `temperature.first_layer_nozzle` | whole number | ℃ | `200` | 0 to 1500 | filament | Nozzle temperature for printing the first layer with this filament. | `nozzle_temperature_initial_layer` |
 | `temperature.idle_nozzle` | whole number | ℃ | `0` | 0 to 1500 | filament | Temperature of a nozzle that is not in use, on printers with several. | `idle_temperature` |
 | `temperature.max_nozzle` | whole number | ℃ | `240` | 0 to 1500 | filament | The hottest nozzle that the maker recommends. | `nozzle_temperature_range_high` |

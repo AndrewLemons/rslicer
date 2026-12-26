@@ -177,8 +177,13 @@ unit = "mm/s"
 mode = "advanced"
 per = "filament_variant"
 limits = [0, 1000]
+choices = [
+    ["0", "As retraction"],
+]
+editor = "number_or_choice"
 harm = "limit"
-tooltip = "Speed for reloading filament into the nozzle. Zero means same speed of retraction."
+tooltip = """
+Speed for pushing filament back into the nozzle after a retraction. As retraction uses the same speed both ways."""
 
 [filament.retraction.extra_restart_length]
 orca = "filament_retract_restart_extra"

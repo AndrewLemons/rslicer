@@ -89,6 +89,7 @@ orca = "extruder_type"
 type = "[enum:ExtruderType]"
 default = ["direct_drive"]
 label = "Type"
+full_label = "Extruder type"
 mode = "advanced"
 per = "extruder"
 steps = ["slice"]

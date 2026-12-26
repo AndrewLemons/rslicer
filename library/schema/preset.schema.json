@@ -839,7 +839,7 @@
             },
             "parallel_printheads": {
               "type": "boolean",
-              "title": "Parallel printheads",
+              "title": "Can print in parallel",
               "description": "Enable printer settings for machines that can use multiple printheads in parallel.",
               "default": false
             },
@@ -1223,7 +1223,7 @@
                   "maxItems": 64
                 }
               ],
-              "title": "Type",
+              "title": "Extruder type",
               "description": "This setting is only used for initial value of manual calibration of pressure advance. Bowden extruder usually has larger PA value. This setting doesn't influence normal slicing.",
               "default": "direct_drive"
             }
@@ -1391,7 +1391,7 @@
             },
             "end": {
               "type": "string",
-              "title": "End G-code",
+              "title": "Printer end G-code",
               "description": "Add end G-code when finishing the entire print.",
               "default": "M104 S0 ; turn off temperature\nG28 X0  ; home X axis\nM84     ; disable motors\n"
             },
@@ -1448,7 +1448,7 @@
             },
             "start": {
               "type": "string",
-              "title": "Start G-code",
+              "title": "Printer start G-code",
               "description": "G-code added when starting a print.",
               "default": "G28 ; home all axes\nG1 Z5 F5000 ; lift nozzle\n"
             },
@@ -1962,7 +1962,7 @@
               "minimum": 0,
               "maximum": 500,
               "title": "Nozzle hardness",
-              "description": "The nozzle's hardness. Zero means no checking for nozzle hardness during slicing.\n\nFrom 0 to 500 HRC.",
+              "description": "How hard the nozzle is. Abrasive filaments wear soft nozzles, so there is a warning if a filament needs a harder one. Not known leaves that out.\n\nFrom 0 to 500 HRC.",
               "default": 0
             },
             "heating_rate": {
@@ -2159,7 +2159,7 @@
             "change_tools_on_tower": {
               "type": "boolean",
               "title": "Change tools on the prime tower",
-              "description": "Force the toolhead to travel to the prime tower before issuing the tool change command (Tx).\n\nOnly relevant for multi-extruder (multi-toolhead) printers using a Type 2 prime tower. By default Orca skips the travel on multi-toolhead machines because the firmware handles the head swap, which can result in the Tx command being issued above the printed part. Enable this option if you want the tool change to always be issued above the prime tower instead.",
+              "description": "Moves above the prime tower before each tool change, so that nothing drips on the part. Only for printers with several toolheads, whose firmware changes them wherever they are otherwise.",
               "default": false
             },
             "purge": {
@@ -3988,7 +3988,7 @@
               "type": "number",
               "minimum": 0,
               "maximum": 2,
-              "title": "Flow ratio",
+              "title": "Filament flow ratio",
               "description": "The material may have volumetric change after switching between molten and crystalline states. This setting changes all extrusion flow of this filament in G-code proportionally. The recommended value range is between 0.95 and 1.05. You may be able to tune this value to get a nice flat surface if there is slight overflow or underflow.\n\nFrom 0 to 2.",
               "default": 1
             },
@@ -4202,7 +4202,7 @@
               "minimum": 0,
               "maximum": 500,
               "title": "Minimum nozzle hardness",
-              "description": "Minimum HRC of nozzle required to print the filament. A value of 0 means no checking of the nozzle's HRC.\n\nFrom 0 to 500.",
+              "description": "How hard a nozzle has to be for this filament. Abrasive ones, such as those with carbon fibers, wear out brass. There is a warning if the nozzle of the printer is softer.\n\nFrom 0 to 500.",
               "default": 0
             },
             "price": {
@@ -4778,7 +4778,7 @@
                 }
               ],
               "title": "Deretraction speed",
-              "description": "Speed for reloading filament into the nozzle. Zero means same speed of retraction.\n\nFrom 0 to 1000 mm/s. Replaces that of the printer; `\"printer\"` takes back what a parent says.",
+              "description": "Speed for pushing filament back into the nozzle after a retraction. As retraction uses the same speed both ways.\n\nFrom 0 to 1000 mm/s. Replaces that of the printer; `\"printer\"` takes back what a parent says.",
               "default": 0
             },
             "extra_restart_length": {
@@ -4982,7 +4982,7 @@
                   "minimum": 0,
                   "maximum": 300,
                   "title": "Bed temperature, smooth cool plate",
-                  "description": "This is the bed temperature for layers except for the first one. A value of 0 means the filament does not support printing on the Cool Plate.\n\nFrom 0 to 300 ℃.",
+                  "description": "Heat of the bed after the first layer. More holds the part down better; too much softens its foot. 0 says that the filament does not go with this surface.\n\nFrom 0 to 300 ℃.",
                   "default": 35
                 },
                 "engineering": {
@@ -4990,7 +4990,7 @@
                   "minimum": 0,
                   "maximum": 300,
                   "title": "Bed temperature, engineering plate",
-                  "description": "This is the bed temperature for layers except for the first one. A value of 0 means the filament does not support printing on the Engineering Plate.\n\nFrom 0 to 300 ℃.",
+                  "description": "Heat of the bed after the first layer. More holds the part down better; too much softens its foot. 0 says that the filament does not go with this surface.\n\nFrom 0 to 300 ℃.",
                   "default": 45
                 },
                 "high_temperature": {
@@ -4998,7 +4998,7 @@
                   "minimum": 0,
                   "maximum": 300,
                   "title": "Bed temperature, smooth high temp plate",
-                  "description": "This is the bed temperature for layers except for the first one. A value of 0 means the filament does not support printing on the High Temp Plate.\n\nFrom 0 to 300 ℃.",
+                  "description": "Heat of the bed after the first layer. More holds the part down better; too much softens its foot. 0 says that the filament does not go with this surface.\n\nFrom 0 to 300 ℃.",
                   "default": 45
                 },
                 "supertack": {
@@ -5006,7 +5006,7 @@
                   "minimum": 0,
                   "maximum": 120,
                   "title": "Bed temperature, cool plate (SuperTack)",
-                  "description": "This is the bed temperature for layers except for the first one. A value of 0 means the filament does not support printing on the Cool Plate SuperTack.\n\nFrom 0 to 120 ℃.",
+                  "description": "Heat of the bed after the first layer. More holds the part down better; too much softens its foot. 0 says that the filament does not go with this surface.\n\nFrom 0 to 120 ℃.",
                   "default": 35
                 },
                 "textured_cool": {
@@ -5014,7 +5014,7 @@
                   "minimum": 0,
                   "maximum": 300,
                   "title": "Bed temperature, textured cool plate",
-                  "description": "This is the bed temperature for layers except for the first one. A value of 0 means the filament does not support printing on the Textured Cool Plate.\n\nFrom 0 to 300 ℃.",
+                  "description": "Heat of the bed after the first layer. More holds the part down better; too much softens its foot. 0 says that the filament does not go with this surface.\n\nFrom 0 to 300 ℃.",
                   "default": 40
                 },
                 "textured_pei": {
@@ -5022,7 +5022,7 @@
                   "minimum": 0,
                   "maximum": 300,
                   "title": "Bed temperature, textured PEI plate",
-                  "description": "This is the bed temperature for layers except for the first one. A value of 0 means the filament does not support printing on the Textured PEI Plate.\n\nFrom 0 to 300 ℃.",
+                  "description": "Heat of the bed after the first layer. More holds the part down better; too much softens its foot. 0 says that the filament does not go with this surface.\n\nFrom 0 to 300 ℃.",
                   "default": 45
                 }
               },
@@ -5051,7 +5051,7 @@
                   "minimum": 0,
                   "maximum": 120,
                   "title": "Bed temperature, smooth cool plate, first layer",
-                  "description": "This is the bed temperature of the first layer. A value of 0 means the filament does not support printing on the Cool Plate.\n\nFrom 0 to 120 ℃.",
+                  "description": "Heat of the bed for the first layer. More sticks better; too much makes the foot of the part bulge. 0 says that the filament does not go with this surface.\n\nFrom 0 to 120 ℃.",
                   "default": 35
                 },
                 "engineering": {
@@ -5059,7 +5059,7 @@
                   "minimum": 0,
                   "maximum": 300,
                   "title": "Bed temperature, engineering plate, first layer",
-                  "description": "This is the bed temperature of the first layer. A value of 0 means the filament does not support printing on the Engineering Plate.\n\nFrom 0 to 300 ℃.",
+                  "description": "Heat of the bed for the first layer. More sticks better; too much makes the foot of the part bulge. 0 says that the filament does not go with this surface.\n\nFrom 0 to 300 ℃.",
                   "default": 45
                 },
                 "high_temperature": {
@@ -5067,7 +5067,7 @@
                   "minimum": -1000,
                   "maximum": 300,
                   "title": "Bed temperature, smooth high temp plate, first layer",
-                  "description": "This is the bed temperature of the first layer. A value of 0 means the filament does not support printing on the High Temp Plate.\n\nFrom -1000 to 300 ℃.",
+                  "description": "Heat of the bed for the first layer. More sticks better; too much makes the foot of the part bulge. 0 says that the filament does not go with this surface.\n\nFrom -1000 to 300 ℃.",
                   "default": 45
                 },
                 "supertack": {
@@ -5075,7 +5075,7 @@
                   "minimum": 0,
                   "maximum": 120,
                   "title": "Bed temperature, cool plate (SuperTack), first layer",
-                  "description": "This is the bed temperature of the first layer. A value of 0 means the filament does not support printing on the Cool Plate SuperTack.\n\nFrom 0 to 120 ℃.",
+                  "description": "Heat of the bed for the first layer. More sticks better; too much makes the foot of the part bulge. 0 says that the filament does not go with this surface.\n\nFrom 0 to 120 ℃.",
                   "default": 35
                 },
                 "textured_cool": {
@@ -5083,7 +5083,7 @@
                   "minimum": 0,
                   "maximum": 120,
                   "title": "Bed temperature, textured cool plate, first layer",
-                  "description": "This is the bed temperature of the first layer. A value of 0 means the filament does not support printing on the Textured Cool Plate.\n\nFrom 0 to 120 ℃.",
+                  "description": "Heat of the bed for the first layer. More sticks better; too much makes the foot of the part bulge. 0 says that the filament does not go with this surface.\n\nFrom 0 to 120 ℃.",
                   "default": 40
                 },
                 "textured_pei": {
@@ -5091,7 +5091,7 @@
                   "minimum": 0,
                   "maximum": 300,
                   "title": "Bed temperature, textured PEI plate, first layer",
-                  "description": "This is the bed temperature of the first layer. A value of 0 means the filament does not support printing on the Textured PEI Plate.\n\nFrom 0 to 300 ℃.",
+                  "description": "Heat of the bed for the first layer. More sticks better; too much makes the foot of the part bulge. 0 says that the filament does not go with this surface.\n\nFrom 0 to 300 ℃.",
                   "default": 45
                 }
               },
@@ -6267,7 +6267,7 @@
               "type": "number",
               "minimum": 0.01,
               "maximum": 2,
-              "title": "Flow ratio",
+              "title": "Overall flow ratio",
               "description": "How much plastic comes out for this print, on top of the filament's own flow ratio.\n\nFrom 0.01 to 2.",
               "default": 1
             },
@@ -7057,7 +7057,7 @@
               "minimum": 0,
               "maximum": 120,
               "title": "Preheat time",
-              "description": "To reduce the waiting time after tool change, Orca can preheat the next tool while the current tool is still in use. This setting specifies the time in seconds to preheat the next tool. Orca will insert a M104 command to preheat the tool in advance.\n\nFrom 0 to 120 s.",
+              "description": "How long before a tool change the next tool starts to heat up. More makes sure that it is hot in time, but it may ooze while it waits.\n\nFrom 0 to 120 s.",
               "default": 30
             },
             "temperature_change": {
@@ -7796,7 +7796,7 @@
               "minimum": 0,
               "maximum": 10000,
               "title": "Minimum skirt extrusion",
-              "description": "Minimum filament extrusion length in mm when printing the skirt. Zero means this feature is disabled.\n\nUsing a non-zero value is useful if the printer is set up to print without a prime line.\nFinal number of loops is not taking into account while arranging or validating objects distance. Increase loop number in such case.\n\nFrom 0 to 10000 mm.",
+              "description": "How much filament the skirt uses at least. More loops are added until it does, which gets the filament flowing on printers that print no prime line.\n\nFrom 0 to 10000 mm.",
               "default": 0
             },
             "single_loop_after_first_layer": {
@@ -8576,7 +8576,7 @@
               "minimum": 0,
               "maximum": 5000,
               "title": "Skirt speed",
-              "description": "Speed of skirt, in mm/s. Zero means use default layer extrusion speed.\n\nFrom 0 to 5000 mm/s.",
+              "description": "Speed of the skirt. Slower sticks better. As the layer uses the speeds of the first layer.\n\nFrom 0 to 5000 mm/s.",
               "default": 50
             },
             "slow_layers": {
@@ -8820,7 +8820,7 @@
                   "minimum": 0,
                   "maximum": 1000,
                   "title": "Support bottom interface spacing",
-                  "description": "This is the spacing of bottom interface lines. 0 means solid interface.\n\nFrom 0 to 1000 mm.",
+                  "description": "Distance between the lines of the bottom interface. 0 makes it solid. More comes off more easily.\n\nFrom 0 to 1000 mm.",
                   "default": 0.5
                 },
                 "loops": {
@@ -9146,7 +9146,7 @@
               "minimum": 0,
               "maximum": 2,
               "title": "Support walls",
-              "description": "This setting specifies the count of support walls in the range of [0,2]. 0 means auto.\n\nFrom 0 to 2.",
+              "description": "Walls around tree supports. More make them stronger, and harder to take off.\n\nFrom 0 to 2.",
               "default": 0
             },
             "xy_distance": {

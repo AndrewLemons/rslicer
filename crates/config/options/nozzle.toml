@@ -72,8 +72,14 @@ label = "Nozzle hardness"
 unit = "HRC"
 mode = "develop"
 steps = ["gcode"]
+choices = [
+    ["0", "Not known"],
+]
+editor = "int_or_choice"
 harm = "none"
-tooltip = "The nozzle's hardness. Zero means no checking for nozzle hardness during slicing."
+tooltip = """
+How hard the nozzle is. Abrasive filaments wear soft nozzles, so there is a warning if a filament needs a harder one. Not \
+known leaves that out."""
 
 [nozzle.diameter]
 orca = "nozzle_diameter"

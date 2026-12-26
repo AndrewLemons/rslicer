@@ -11,6 +11,7 @@ default = 0
 min = 0
 max = 100
 label = "Brim width"
+full_label = "Brim width"
 unit = "mm"
 steps = ["support"]
 harm = "none"

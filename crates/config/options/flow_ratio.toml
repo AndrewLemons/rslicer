@@ -154,6 +154,7 @@ default = 1
 min = 0.01
 max = 2
 label = "Flow ratio"
+full_label = "Overall flow ratio"
 mode = "advanced"
 steps = ["gcode"]
 harm = "other"

@@ -45,6 +45,7 @@ G28 X0  ; home X axis
 M84     ; disable motors
 """
 label = "End G-code"
+full_label = "Printer end G-code"
 mode = "advanced"
 steps = ["gcode"]
 multiline = true
@@ -199,6 +200,7 @@ G28 ; home all axes
 G1 Z5 F5000 ; lift nozzle
 """
 label = "Start G-code"
+full_label = "Printer start G-code"
 mode = "advanced"
 steps = ["gcode"]
 multiline = true

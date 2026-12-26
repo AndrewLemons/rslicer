@@ -42,9 +42,8 @@ mode = "advanced"
 steps = ["gcode"]
 harm = "none"
 tooltip = """
-To reduce the waiting time after tool change, Orca can preheat the next tool while the current tool is still in \
-use. This setting specifies the time in seconds to preheat the next tool. Orca will insert a M104 command to \
-preheat the tool in advance."""
+How long before a tool change the next tool starts to heat up. More makes sure that it is hot in time, but it may ooze \
+while it waits."""
 
 [ooze_prevention.preheat_steps]
 orca = "preheat_steps"

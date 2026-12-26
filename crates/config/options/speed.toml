@@ -302,8 +302,13 @@ full_label = "Skirt speed"
 unit = "mm/s"
 mode = "advanced"
 steps = ["tools"]
+choices = [
+    ["0", "As the layer"],
+]
+editor = "number_or_choice"
 harm = "none"
-tooltip = "Speed of skirt, in mm/s. Zero means use default layer extrusion speed."
+tooltip = """
+Speed of the skirt. Slower sticks better. As the layer uses the speeds of the first layer."""
 
 [speed.travel]
 orca = "travel_speed"

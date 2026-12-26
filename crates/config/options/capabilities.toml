@@ -83,6 +83,7 @@ orca = "support_parallel_printheads"
 type = "bool"
 default = false
 label = "Parallel printheads"
+full_label = "Can print in parallel"
 mode = "advanced"
 steps = ["slice"]
 unread = "inert"
