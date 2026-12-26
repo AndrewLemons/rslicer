@@ -97,16 +97,16 @@ impl Shell {
             let width = (ui.available_width() - NETWORK - space::M).max(160.0);
             let query = &mut self.workspace.adding.query;
             let field = search_field(ui, search_id(), "Find a printer", query, &hint, width);
+            // Asked for before the focus comes back.
+            let is_entered = field.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
             if ui.memory(|m| m.focused().is_none()) {
                 field.request_focus();
             }
-            let is_entered = field.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
             if is_entered && !self.workspace.adding.query.trim().is_empty() {
                 let models = self.workspace.shelf.models().clone();
                 let first = self.workspace.adding.listed(&models).first().map(|model| (*model).clone());
-                match first {
-                    Some(first) => self.choose_model(ui, &first),
-                    None => field.request_focus(),
+                if let Some(first) = first {
+                    self.choose_model(ui, &first);
                 }
             }
             let button =

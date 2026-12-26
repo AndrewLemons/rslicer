@@ -1657,11 +1657,25 @@ fn is_about_plate(command: Command) -> bool {
 
 /// Errors of libraries are written to follow a colon.
 pub(crate) fn sentence(text: impl Into<String>) -> String {
-    let mut text = text.into();
+    let mut text = quoted(&text.into());
     if let Some(first) = text.get_mut(..1) {
         first.make_ascii_uppercase();
     }
     text
+}
+
+/// Names in errors of libraries stand between backticks, which only programmers read as quotes.
+pub(crate) fn quoted(text: &str) -> String {
+    let mut is_open = false;
+    text.chars()
+        .map(|c| match c {
+            '`' => {
+                is_open = !is_open;
+                if is_open { '“' } else { '”' }
+            }
+            c => c,
+        })
+        .collect()
 }
 
 /// `a, b and c`.

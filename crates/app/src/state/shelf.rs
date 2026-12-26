@@ -21,7 +21,7 @@ use tempfile::TempDir;
 
 use super::models::Models;
 use super::workspace::risks::of_file;
-use super::workspace::{file_name, sentence};
+use super::workspace::{file_name, quoted, sentence};
 
 /// What is wrong with a file, for those who do not know how it is made.
 pub fn finding_text(kind: &FindingKind) -> String {
@@ -37,18 +37,7 @@ pub fn finding_text(kind: &FindingKind) -> String {
         }
         other => other.to_string(),
     };
-    let mut quotes = 0;
-    let quoted: String = text
-        .chars()
-        .map(|c| match c {
-            '`' => {
-                quotes += 1;
-                if quotes % 2 == 1 { '“' } else { '”' }
-            }
-            c => c,
-        })
-        .collect();
-    sentence(quoted)
+    sentence(text)
 }
 
 /// `Kim's filaments` is known as `kim-s-filaments`.
@@ -535,7 +524,10 @@ impl Reading {
         }
         let count = results.iter().filter(|result| result.is_ok()).count();
         let failed = results.into_iter().filter_map(Result::err).map(|error| sentence(error.to_string()));
-        let left_out = found.left_out.iter().map(|one| format!("{}: {}", file_name(&one.file), one.why));
+        let left_out = found
+            .left_out
+            .iter()
+            .map(|one| format!("{}: {}", file_name(&one.file), quoted(&one.why.to_string())));
         let told = found.presets.iter().filter(|one| !one.notes.is_empty());
         let notes = told.map(|one| {
             (one.name.clone(), one.notes.iter().map(|note| sentence(note.to_string())).collect::<Vec<_>>())

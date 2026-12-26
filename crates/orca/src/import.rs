@@ -75,7 +75,7 @@ pub enum Note {
     File(OptionId),
     #[error("`{0}` tells how to reach a printer and was left out")]
     Connection(OptionId),
-    #[error("`{0}` is no setting that is known here")]
+    #[error("`{0}` is not a setting of this version")]
     UnknownSetting(String),
     #[error("`{id}` cannot be `{value}`")]
     BadValue { id: OptionId, value: String },

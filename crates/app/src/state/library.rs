@@ -590,6 +590,10 @@ impl Workspace {
 
     /// Takes in what was dropped on the window: presets into the library, everything else into the project.
     pub fn take_dropped(&mut self, paths: &[PathBuf], at: Option<glam::Vec2>) {
+        // Like the menu, it waits for the answer.
+        if self.is_asking() {
+            return;
+        }
         let is_listing = matches!(self.stage().sheet(), Some(Sheet::Library(_)));
         let (presets, others): (Vec<_>, Vec<_>) =
             paths.iter().partition(|path| is_preset_file(path) || is_listing && can_be_presets(path));
@@ -612,6 +616,7 @@ impl Workspace {
     /// What dropping files on the window would do now.
     pub fn drop_hint(&self) -> &'static str {
         match self.stage().sheet() {
+            _ if self.is_asking() => "Answer the question first",
             Some(Sheet::Library(_)) => "Let go to import presets, or to open a model",
             _ => "Let go to open",
         }
@@ -659,7 +664,7 @@ impl Workspace {
     }
 
     /// Whether nothing went on in the library that the user would miss.
-    pub(super) fn say_offline(&mut self, hosts: &[String]) {
+    pub fn say_offline(&mut self, hosts: &[String]) {
         if let Some(host) = hosts.first() {
             let text = format!("{host} cannot be reached now. Your libraries work without it.");
             self.note(NoteKind::Info, text, None);
@@ -723,8 +728,8 @@ impl Review {
 mod tests {
     use super::*;
     use crate::state::project::tests::key;
-    use crate::state::workspace::Offered;
     use crate::state::workspace::tests::{settle, workspace};
+    use crate::state::workspace::{Offered, Pending};
 
     fn entries(lines: &[Line]) -> Vec<&Entry> {
         lines.iter().filter_map(|line| if let Line::Preset(one) = line { Some(one) } else { None }).collect()
@@ -825,6 +830,10 @@ mod tests {
         settle(&mut w);
         w.take_dropped(&[file("a.bbscfg")], None);
         assert!(matches!(w.stage().sheet(), Some(Sheet::Library(_))));
+        settle(&mut w);
+        w.ask(Pending::Quit);
+        w.take_dropped(&[file("a.bbscfg")], None);
+        assert!(w.library_task().is_none(), "one thing after the other");
     }
 
     #[test]

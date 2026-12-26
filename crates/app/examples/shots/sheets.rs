@@ -72,6 +72,17 @@ pub const SCREENS: &[Screen] = &[
     }),
     ("libraries", NORMAL, false, libraries),
     ("libraries-dark", NORMAL, true, libraries),
+    ("libraries-update-dark", NORMAL, true, updated),
+    ("libraries-update-review", NORMAL, false, |app| {
+        updated(app);
+        let id = app.shell.workspace.shelf.reviews[0].pending.id.clone();
+        let page = LibraryPage::Review(id, false);
+        app.shell.workspace.library.page = Some(page);
+    }),
+    ("libraries-offline", NORMAL, false, |app| {
+        libraries(app);
+        app.shell.workspace.say_offline(&["presets.example.org".into()]);
+    }),
     ("libraries-review", NORMAL, false, review),
     ("libraries-review-dark", NORMAL, true, review),
     ("libraries-review-small", SMALL, false, review),
@@ -158,6 +169,14 @@ fn filaments(app: &mut App) {
     set_up(app);
     app.shell.workspace.set_setting(&Target::Filament(1), "flow.ratio", Some("0.97"), None);
     list(app, LibraryTab::Filaments);
+}
+
+/// The one that waits is a new version of a library in use.
+fn updated(app: &mut App) {
+    libraries(app);
+    let review = &mut app.shell.workspace.shelf.reviews[0];
+    review.current = Some("1.1".into());
+    review.changed = review.new.split_off(1);
 }
 
 fn review(app: &mut App) {

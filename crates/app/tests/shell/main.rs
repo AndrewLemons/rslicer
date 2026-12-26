@@ -165,7 +165,9 @@ fn the_first_run_needs_no_mouse() {
     harness.run_steps(4);
     harness.get_by_role_and_label(Role::Button, "Use this printer");
     // One step back, and on again.
-    press(&mut harness, Modifiers::NONE, Key::Escape);
+    harness.get_by_role_and_label(Role::Button, "Back").focus();
+    harness.run_steps(2);
+    press(&mut harness, Modifiers::NONE, Key::Enter);
     harness.run_steps(4);
     assert!(harness.query_by_label("Use this printer").is_none());
     press(&mut harness, Modifiers::NONE, Key::Enter);

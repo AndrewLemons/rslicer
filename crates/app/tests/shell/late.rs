@@ -622,10 +622,9 @@ fn work_can_be_saved_when_leaving() {
     settle(&mut harness);
     let written = || std::fs::metadata(&path).unwrap().modified().unwrap();
     // Into the file that it is from.
-    for (question, save) in [
-        ("Start a new project?", "Save and start new"),
-        ("Quit without saving?", "Save and quit"),
-    ] {
+    for (question, save) in
+        [("Start a new project?", "Save and start new"), ("Quit without saving?", "Save and quit")]
+    {
         let before = written();
         workspace(&mut harness).run(Command::AddCube);
         std::thread::sleep(Duration::from_millis(20));
