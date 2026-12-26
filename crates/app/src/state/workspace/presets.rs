@@ -1,7 +1,8 @@
 //! Choosing, changing and keeping presets.
 
-use rslicer_config::enums::BedType;
+use rslicer_config::enums::{BedType, GcodeFlavor};
 use rslicer_config::{ConfigEnum, EnumValue, Lookup, MAX_FILAMENTS, OptionId, color, keys};
+use rslicer_device::HostKind;
 use rslicer_presets::{
     Adapted, Choice, Conditions, CopyAs, Dependents, Export, Facts, Incoming, Installed, Libraries,
     MyPrinter, Offers, OwnError, OwnLibrary, PresetKey, PrinterInUse, PrinterSection, Reference, Saved,
@@ -303,6 +304,20 @@ impl Workspace {
         Some(&self.resolved.composition.as_ref()?.section)
     }
 
+    /// How the printer in use is most likely reached.
+    pub fn usual_connection(&self) -> HostKind {
+        let Some(composition) = &self.resolved.composition else { return HostKind::BambuLan };
+        let hint = composition.section.host_type.as_deref().map(HostKind::from_profile);
+        let is_klipper = || composition.config.get_or_default(keys::GCODE_FLAVOR) == GcodeFlavor::Klipper;
+        match hint {
+            // Orca has one word for OctoPrint and for Klipper with an imitation of it, whose own interface can do more.
+            Some(Ok(HostKind::OctoPrint)) if is_klipper() => HostKind::Moonraker,
+            Some(Ok(kind)) => kind,
+            _ if composition.section.maker.as_deref() == Some(BAMBU) => HostKind::BambuLan,
+            _ => HostKind::Moonraker,
+        }
+    }
+
     /// What is installed in each tool of the printer in use.
     pub fn installed(&self) -> Vec<Facts> {
         let facts = self.setup().map(|setup| self.resolved.libraries.facts_in_use(&setup.printer));
@@ -385,7 +400,7 @@ impl Workspace {
     /// Shows a preset among the first, or not any more.
     pub fn mark_favorite(&mut self, kind: Kind, key: &PresetKey, is_marked: bool) {
         let Some(favorites) = &mut self.shelf.favorites else {
-            return self.fail("The list of favourites cannot be read, so it is left as it is.");
+            return self.fail("The list of favorites cannot be read, so it is left as it is.");
         };
         if let Err(error) = favorites.mark(&self.shelf.libraries, kind, key, is_marked) {
             self.fail(error.to_string());
@@ -759,7 +774,7 @@ impl Workspace {
     }
 
     pub fn set_color(&mut self, slot: usize, color: [u8; 3], tag: Option<u64>) {
-        self.edit("Change colour", tag, |document| project::set_color(document, slot, color));
+        self.edit("Change color", tag, |document| project::set_color(document, slot, color));
         self.remember();
     }
 
@@ -1118,7 +1133,7 @@ impl Workspace {
             if let Some(known) = &mut self.shelf.favorites
                 && let Err(error) = known.mark(&self.shelf.libraries, *kind, key, true)
             {
-                tracing::warn!(%error, "a favourite is left out");
+                tracing::warn!(%error, "a favorite is left out");
             }
         }
         let text = format!("Imported {} from {from}", counted(count, "preset"));

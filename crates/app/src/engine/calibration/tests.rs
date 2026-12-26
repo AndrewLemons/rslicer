@@ -275,7 +275,7 @@ fn the_tower_is_two_pillars_joined_by_bridges() {
         let (tower, trial) = (&made.objects[0].0, &made.trial);
         let bounds = tower.bounds(&DAffine3::IDENTITY);
         assert!((bounds.max.z - trial.height()).abs() < 1e-3, "{printer:?}");
-        assert!((bounds.min + bounds.max).truncate().length() < 1e-3, "{printer:?}: centred");
+        assert!((bounds.min + bounds.max).truncate().length() < 1e-3, "{printer:?}: centered");
         for i in 0..trial.values.len() {
             let z = trial.step * i as f64;
             let bridge = section(tower, z + trial.step - 0.1);

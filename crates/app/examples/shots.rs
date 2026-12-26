@@ -417,7 +417,12 @@ const SCREENS: &[Screen] = &[
     ("setup-filaments", NORMAL, false, set_up),
     ("setup-filaments-dark", NORMAL, true, set_up),
     ("setup-quality", NORMAL, false, set_up),
-    ("provenance", NORMAL, false, set_up),
+    ("provenance", NORMAL, false, |app| {
+        set_up(app);
+        app.shell.workspace.set_setting(&Target::Print, "top_shell.layers", Some("7"), None);
+        app.shell.workspace.save_preset(Scope::Print, 0, Some(("Dense top", Offered::Model)));
+        app.shell.workspace.notes.clear();
+    }),
     ("save-as", NORMAL, false, |app| {
         set_up(app);
         app.shell.workspace.set_setting(&Target::Print, "wall.loops", Some("4"), None);
@@ -970,6 +975,11 @@ fn main() {
             harness.run_steps(2);
             harness.drag_at(at);
             harness.drop_at(at);
+            harness.run_steps(4);
+            // What counts says which file it is in.
+            let own = harness.query_all_by_label("Dense top").last().expect("a row").rect();
+            harness.hover_at(own.center());
+            harness.run_steps(40);
         }
         harness.run_steps(12);
         let path = Path::new(&dir).join(format!("{name}.png"));

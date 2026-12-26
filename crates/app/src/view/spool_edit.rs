@@ -59,18 +59,18 @@ impl Shell {
                 work.chosen = Some(chosen);
             }
             ui.add_space(8.0);
-            label_color(ui, "Colour", Type::Small, c.ink_2);
+            label_color(ui, "Color", Type::Small, c.ink_2);
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
                 for (i, color) in FILAMENT_COLORS.into_iter().enumerate() {
-                    if swatch(ui, rgb(color), "", &format!("Colour {}", i + 1), 28.0).clicked() {
+                    if swatch(ui, rgb(color), "", &format!("Color {}", i + 1), 28.0).clicked() {
                         work.color = rgb(color);
                     }
                 }
             });
             ui.horizontal(|ui| {
                 ui.color_edit_button_srgba(&mut work.color);
-                label(ui, "Any colour", Type::Body);
+                label(ui, "Any color", Type::Body);
             });
             ui.add_space(12.0);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {

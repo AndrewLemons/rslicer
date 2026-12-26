@@ -92,7 +92,7 @@ impl Workspace {
         matching.most = most;
         let coloring = matching.coloring.clone();
         let engine = self.engine.clone();
-        self.jobs.start(JobKey::Load, "Finding colours", move |ctx| {
+        self.jobs.start(JobKey::Load, "Finding colors", move |ctx| {
             Done::Recolored(engine.guarded(ctx, |ctx| coloring.with_colors(most, ctx)))
         });
     }
@@ -110,7 +110,7 @@ impl Workspace {
         let Some(matching) = &mut self.matching else { return };
         change(&mut matching.slots, &matching.coloring);
         let (painted, ids) = (matching.objects(), matching.objects.clone());
-        self.edit("Match colours", None, |d| {
+        self.edit("Match colors", None, |d| {
             for (id, from) in ids.into_iter().zip(painted) {
                 let Some(object) = d.object_mut(id) else { continue };
                 object.set_filament(from.filament());

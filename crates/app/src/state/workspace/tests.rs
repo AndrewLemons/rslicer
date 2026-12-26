@@ -333,6 +333,18 @@ fn the_first_printer_is_asked_for_and_remembered() {
 }
 
 #[test]
+fn new_connections_start_with_what_the_printer_is_usually_reached_by() {
+    let mut w = workspace();
+    let kinds = ["bambu/p1s", "prusa/mk4s", "qidi/q2", "snapmaker/u1", "voron/2.4-350"].map(|printer| {
+        w.choose_printer(&key(&format!("rslicer:{printer}")));
+        assert_eq!(w.key(Scope::Printer, 0).unwrap().to_string(), format!("rslicer:{printer}"));
+        w.usual_connection()
+    });
+    use rslicer_device::HostKind::{BambuLan, Moonraker, PrusaLink, Qidi, Snapmaker};
+    assert_eq!(kinds, [BambuLan, PrusaLink, Qidi, Snapmaker, Moonraker]);
+}
+
+#[test]
 fn favourites_and_what_was_used_come_first() {
     let mut w = workspace();
     let offers = w.offers();
@@ -637,7 +649,7 @@ fn colours_of_models_become_filaments() {
     let mut w = workspace();
     w.open(&path, None);
     settle(&mut w);
-    let matching = w.matching.as_ref().expect("a question about colours");
+    let matching = w.matching.as_ref().expect("a question about colors");
     assert_eq!(matching.colors().len(), 2);
     w.match_new();
     assert_eq!(w.document().filament_count(), 3);

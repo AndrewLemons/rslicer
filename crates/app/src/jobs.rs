@@ -6,7 +6,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
-#[error("Cancelled")]
+#[error("Canceled")]
 pub struct Cancelled;
 
 /// A job panicked. The rest of the application carries on.
@@ -246,7 +246,7 @@ mod tests {
         jobs.start(JobKey::Slice(1), "Second", |_| 2);
         assert_eq!(wait(&mut jobs), Ok(2));
         std::thread::sleep(Duration::from_millis(20));
-        assert!(jobs.take().is_none(), "a cancelled job must stay silent");
+        assert!(jobs.take().is_none(), "a canceled job must stay silent");
     }
 
     #[test]

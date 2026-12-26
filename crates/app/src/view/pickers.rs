@@ -33,7 +33,7 @@ pub struct Rows {
     tuned: String,
 }
 
-const FIRST: &str = "Favourites and last used";
+const FIRST: &str = "Favorites and last used";
 const OWN: &str = "Yours";
 
 impl Rows {
@@ -141,7 +141,11 @@ fn with_first(rows: Vec<Row>, first: &[PresetKey], has_makers: bool) -> Vec<Row>
     let copy = |key: &PresetKey| {
         let row = rows.iter().find(|row| row.key == *key)?;
         // Without the heading of the maker, the row has to say it.
-        let detail = if has_makers { row.group.to_string() } else { row.detail.clone() };
+        let detail = match (has_makers, row.detail.as_str()) {
+            (true, "") => row.group.to_string(),
+            (true, material) => format!("{} · {material}", row.group),
+            (false, detail) => detail.to_owned(),
+        };
         Some(Row { group: group.clone(), detail, is_first: true, ..row.clone() })
     };
     let mut all: Vec<Row> = first.iter().filter_map(copy).collect();

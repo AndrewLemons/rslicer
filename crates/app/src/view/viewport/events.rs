@@ -22,7 +22,7 @@ pub(super) fn look(kind: CustomGcodeKind) -> (Icon, &'static str) {
     match kind {
         CustomGcodeKind::Pause => (Icon::Pause, "Pause"),
         CustomGcodeKind::ToolChange => (Icon::Spool, "Change filament"),
-        CustomGcodeKind::ColorChange => (Icon::Droplet, "Change colour"),
+        CustomGcodeKind::ColorChange => (Icon::Droplet, "Change color"),
         CustomGcodeKind::Template => (Icon::Type, "Template G-code of the printer"),
         _ => (Icon::Type, "Custom G-code"),
     }

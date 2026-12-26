@@ -305,7 +305,7 @@ fn list(ui: &mut Ui, state_id: Id, items: &[SelectItem], selected: Option<usize>
             }
             let star = item.star.map(|on| {
                 let place = Rect::from_center_size(rect.right_center() - vec2(16.0, 0.0), vec2(24.0, 24.0));
-                let name = if on { "Take off the favourites" } else { "Add to the favourites" };
+                let name = if on { "Take off the favorites" } else { "Add to the favorites" };
                 let star = ui.interact(place, state_id.with(("star", index)), Sense::click());
                 let label = format!("{name}: {}", crate::line(item.label));
                 star.widget_info(|| WidgetInfo::labeled(Role::Button, true, &label));

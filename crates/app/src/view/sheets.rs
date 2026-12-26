@@ -154,7 +154,7 @@ impl Shell {
             segmented(ui, &mut p.orthographic, &[(false, "Perspective"), (true, "Parallel")], false);
         });
         ui.add_space(10.0);
-        label(ui, "Toolpath colours", Type::Heading);
+        label(ui, "Toolpath colors", Type::Heading);
         named(ui, "Features", |ui| {
             segmented(ui, &mut p.classic_features, &[(false, "Distinct"), (true, "Orca")], false);
         });
@@ -168,7 +168,7 @@ impl Shell {
         });
         label_color(
             ui,
-            "“Distinct”, Viridis and Cividis stay readable with colour vision deficiencies.",
+            "“Distinct”, Viridis and Cividis stay readable with color vision deficiencies.",
             Type::Small,
             colors(ui).ink_3,
         );

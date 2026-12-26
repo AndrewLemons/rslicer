@@ -1,5 +1,7 @@
 //! Where the value of a setting comes from, in words.
 
+use std::path::Path;
+
 use rslicer_config::OptionId;
 use rslicer_presets::{
     Conditions, Kind, Layer, Libraries, LibraryId, OwnLibrary, PresetKey, Reference, Scope as Table, Source,
@@ -67,7 +69,7 @@ pub fn origins(presets: &Resolved, id: OptionId, scope: Scope, slot: usize, tool
                         kind,
                         key: origin.preset.clone(),
                         library: library_name(libraries, origin.preset),
-                        file: origin.file.to_owned(),
+                        file: below(libraries, origin.preset, origin.file),
                         line: origin.line,
                     }),
                 }
@@ -75,6 +77,14 @@ pub fn origins(presets: &Resolved, id: OptionId, scope: Scope, slot: usize, tool
         }
     };
     trace.layers.iter().rev().map(origin).collect()
+}
+
+/// The place of a file in its library, which is shorter than the one on the disk.
+fn below(libraries: &Libraries, key: &PresetKey, file: &str) -> String {
+    let library = libraries.get(&key.library);
+    let folder = library.and_then(|library| library.folder());
+    let short = folder.and_then(|folder| Path::new(file).strip_prefix(folder).ok());
+    short.map_or_else(|| file.to_owned(), |short| short.display().to_string())
 }
 
 pub fn library_name(libraries: &Libraries, key: &PresetKey) -> String {

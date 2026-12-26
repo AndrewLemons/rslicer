@@ -100,7 +100,7 @@ commands! {
         BrimEars "brim-ears" "Brim ears" BrimEars "B";
         PaintSupports "paint-supports" "Paint supports" Supports "P";
         PaintSeam "paint-seam" "Paint seam" Seam "";
-        PaintColor "paint-color" "Paint colour" PaintBucket "N";
+        PaintColor "paint-color" "Paint color" PaintBucket "N";
         PaintFuzzy "paint-fuzzy" "Paint fuzzy skin" Fuzzy "";
         Arrange "arrange" "Arrange plate" LayoutGrid "A";
         FillPlate "fill-plate" "Fill plate with copies" LayoutGrid "";
@@ -111,7 +111,7 @@ commands! {
         MirrorZ "mirror-z" "Mirror top to bottom" FlipHorizontal "";
         ResetTransform "reset-transform" "Reset rotation and scale" RotateCcw "";
         Inches "inches" "Take as inches instead" Ruler "";
-        Meters "meters" "Take as metres instead" Ruler "";
+        Meters "meters" "Take as meters instead" Ruler "";
         Split "split" "Split into objects" Split "";
         SplitParts "split-parts" "Split into parts" ListTree "";
         Merge "merge" "Combine into one object" Merge "";

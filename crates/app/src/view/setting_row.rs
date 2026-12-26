@@ -11,7 +11,7 @@ use rslicer_ui::{
 
 use rslicer_config::text;
 
-use super::provenance;
+use super::provenance::{self, FileAction};
 use crate::state::catalogue::{self, Setting, ValueKind};
 use crate::state::guide;
 use crate::state::origins::Origin;
@@ -35,8 +35,8 @@ pub enum RowAction {
     Own,
     /// Open the editor for long text.
     Edit,
-    /// Show the file that says it.
-    Reveal(PathBuf),
+    /// Show or open the file that says it.
+    File(FileAction),
 }
 
 pub struct SettingRow<'a> {
@@ -150,7 +150,7 @@ impl SettingRow<'_> {
         }
         let shown = popup.show(|ui| provenance::chain(ui, self.setting, &(self.origins)(), self.file));
         match shown {
-            Some(shown) => action = shown.inner.map(RowAction::Reveal).or(action),
+            Some(shown) => action = shown.inner.map(RowAction::File).or(action),
             None => self.explain(hover, focused),
         }
         action

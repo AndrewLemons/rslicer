@@ -16,7 +16,7 @@ use super::setup::{flow_label, nozzle_choice};
 use super::{Shell, SystemRequest, menu_row};
 use crate::state::catalogue::Scope;
 use crate::state::models::{Model, Models, with_nozzle};
-use crate::state::workspace::{Details, Offered, Request, Sheet, counted, reveal, sentence};
+use crate::state::workspace::{Details, Offered, Request, Sheet, counted, open_text, reveal, sentence};
 
 const ROW: f32 = 34.0;
 const CARD: f32 = 132.0;
@@ -574,7 +574,7 @@ impl Shell {
         Popup::menu(&button).show(|ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
             if let Some(row) = row {
-                let text = if row.is_favorite { "Take off the favourites" } else { "Add to the favourites" };
+                let text = if row.is_favorite { "Take off the favorites" } else { "Add to the favorites" };
                 if menu_row(ui, Some(Icon::Star), text, "", true) {
                     self.star(kind, row);
                 }
@@ -615,10 +615,13 @@ impl Shell {
             if !is_own {
                 return;
             }
-            if let Some(path) = self.workspace.file_of(kind, key)
-                && menu_row(ui, Some(Icon::FolderOpen), "Show the file", "", true)
-            {
-                reveal(&path);
+            if let Some(path) = self.workspace.file_of(kind, key) {
+                if menu_row(ui, Some(Icon::ExternalLink), "Open the file", "", true) {
+                    open_text(&path);
+                }
+                if menu_row(ui, Some(Icon::FolderOpen), "Show the file", "", true) {
+                    reveal(&path);
+                }
             }
             hairline(ui);
             if kind != Kind::Printer && menu_row(ui, Some(Icon::Split), "Stop following its parent", "", true)

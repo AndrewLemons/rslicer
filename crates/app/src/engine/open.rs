@@ -172,7 +172,7 @@ pub(super) fn open(
         Contents::Scene(mut scene) => {
             let problems = std::mem::take(&mut scene.problems);
             let objects = scene.objects.clone();
-            ctx.progress(0.7, "Finding its colours");
+            ctx.progress(0.7, "Finding its colors");
             let coloring =
                 Coloring::find(Arc::new(scene), FEW_COLORS, ctx).map_err(|e| failed(path, e, false))?;
             Ok(Opened::Models(Models { problems, ..coloring.settle(objects) }))

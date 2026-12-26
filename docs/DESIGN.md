@@ -75,7 +75,7 @@ Everything on that path is always on screen. Everything else is one search away.
 - **Printers are the user's own**, by the name that they gave them. Model and nozzle are in the list; size, flow and material of
   the nozzle are behind one button. Adding one is: maker, picture, nozzle, name. The first run is the same.
 - **Lists say each thing once.** A filament shows its name, and its material or maker; the maker is the heading. A quality
-  shows its layer height. Favourites and what was last used come first. A mark says what is tuned for the printer in use, and what
+  shows its layer height. Favorites and what was last used come first. A mark says what is tuned for the printer in use, and what
   it means is a hover away. Only what fits the printer is offered.
 - **Where a value is from** is a click on the name of a setting (or ⇧F1): the preset that says it, when it does
   ("for 0.2 mm nozzles"), and what that replaced, down to the built-in value.

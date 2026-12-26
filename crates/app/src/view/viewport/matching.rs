@@ -16,7 +16,7 @@ impl Shell {
         let w = &mut self.workspace;
         fitted(ui, Id::unique("matching"), at, width, |ui| {
             let c = colors(ui);
-            label(ui, "Colours and filaments", Type::Strong);
+            label(ui, "Colors and filaments", Type::Strong);
             truncated(ui, &name, Type::Small, c.ink_3);
             if can_vary {
                 let mut count = most as f64;
@@ -37,7 +37,7 @@ impl Shell {
                         let (rect, _) = ui.allocate_exact_size(egui::vec2(16.0, 20.0), egui::Sense::hover());
                         Icon::ChevronRight.paint(ui.painter(), rect.center(), 14.0, c.ink_3);
                         spot(ui, crate::state::project::color(w.document(), *slot));
-                        let name = format!("Filament for colour {}", index + 1);
+                        let name = format!("Filament for color {}", index + 1);
                         let select = Select::new(&name, Id::unique(("match", index)));
                         let select = select.width(ui.available_width()).list_width(260.0);
                         if let (_, Some(slot)) = select.show(ui, &items, Some(*slot)) {
@@ -52,7 +52,7 @@ impl Shell {
             if ui
                 .add(Button::new("Add these as filaments").icon(Icon::Plus).min_width(ui.available_width()))
                 .on_hover_text(
-                    "One filament for each colour, like your first one. Load them in the printer later.",
+                    "One filament for each color, like your first one. Load them in the printer later.",
                 )
                 .clicked()
             {

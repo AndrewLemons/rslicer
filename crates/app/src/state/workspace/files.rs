@@ -315,7 +315,7 @@ impl Workspace {
 
     /// Models without a unit are taken to be in millimetres. Offers another one if they are tiny that way.
     fn ask_for_unit(&mut self, ids: &[ObjectId], units: &[Unit]) {
-        for (unit, name) in [(Unit::Inch, "inches"), (Unit::Meter, "metres")] {
+        for (unit, name) in [(Unit::Inch, "inches"), (Unit::Meter, "meters")] {
             let tiny: Vec<_> =
                 ids.iter().zip(units).filter(|(_, u)| **u == unit).map(|(id, _)| *id).collect();
             if !tiny.is_empty() {

@@ -559,7 +559,7 @@ impl PrintSheet {
                     small_icon(ui, Icon::Info, c.ink_2);
                     label_color(
                         ui,
-                        "It will look different: this spool has another colour.",
+                        "It will look different: this spool has another color.",
                         Type::Small,
                         c.ink_2,
                     );

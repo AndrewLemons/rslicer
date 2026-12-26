@@ -122,7 +122,7 @@ const PRINT: &[Essential] = &[
     e(
         "prime_tower.enabled",
         "Special",
-        "A small tower that cleans the nozzle after each colour change. Leave it on for prints with several filaments.",
+        "A small tower that cleans the nozzle after each color change. Leave it on for prints with several filaments.",
     ),
 ];
 
@@ -176,11 +176,7 @@ const PRINTER: &[Essential] = &[
         "How far the filament is pulled back before the nozzle travels. More stops strings; too much clogs. Direct drives need \
          under 1 mm, Bowden tubes 3 to 6 mm.",
     ),
-    e(
-        "z_hop.height",
-        "Nozzle",
-        "Lifts the nozzle while travelling so that it does not knock into the print.",
-    ),
+    e("z_hop.height", "Nozzle", "Lifts the nozzle while traveling so that it does not knock into the print."),
     e("gcode.start", "G-code", "Commands sent before the print: heating, homing, priming."),
     e("gcode.end", "G-code", "Commands sent after the print: cooling down, parking."),
 ];
@@ -305,7 +301,7 @@ pub const EVERYDAY: &[(&str, &[&str])] = &[
     ),
     ("elephant foot bulge first layer squished", &["elephant_foot.compensation", "layer.first_layer_height"]),
     ("texture grip hide layer lines", &["fuzzy_skin.walls"]),
-    ("colour change waste purge multicolour", &["prime_tower.enabled", "flush.into_infill"]),
+    ("color colour change waste purge multicolor multicolour", &["prime_tower.enabled", "flush.into_infill"]),
     ("timelapse camera", &["timelapse.type"]),
     ("solid fill hollow", &["sparse_infill.density"]),
 ];

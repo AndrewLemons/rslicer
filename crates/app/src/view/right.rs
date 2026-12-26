@@ -9,6 +9,7 @@ use rslicer_ui::{
     search_field, segmented, swatch, tabs, text_field,
 };
 
+use super::provenance::FileAction;
 use super::setting_row::{ROW, RowAction, SettingRow, TALL_ROW, is_typed_in as types_in};
 use super::{Shell, menu_row, rgb};
 use crate::state::catalogue::{Level, Scope, catalogue};
@@ -16,7 +17,7 @@ use crate::state::command::Command;
 use crate::state::origins::Origin;
 use crate::state::project::color;
 use crate::state::settings_list::{Filter, Line, Target};
-use crate::state::workspace::{Offered, Request, Workspace, counted, is_risky, reveal};
+use crate::state::workspace::{Offered, Request, Workspace, counted, is_risky, open_text, reveal};
 
 pub struct SettingsPanel {
     scope: Scope,
@@ -595,7 +596,8 @@ impl Shell {
                         setting.map(|s| self.workspace.editor().row(&target, s).value).unwrap_or_default();
                     self.settings.block = Some((target.clone(), id, text));
                 }
-                RowAction::Reveal(path) => reveal(&path),
+                RowAction::File(FileAction::Show(path)) => reveal(&path),
+                RowAction::File(FileAction::Open(path)) => open_text(&path),
             }
         }
     }

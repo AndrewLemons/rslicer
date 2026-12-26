@@ -183,7 +183,7 @@ impl Gallery {
         text_field(ui, Id::unique("name"), "Name", &mut self.name, "Name", 220.0);
         search_field(ui, Id::unique("search"), "Find setting", &mut self.search, "Find a setting", 220.0);
 
-        heading(ui, "Colour");
+        heading(ui, "Color");
         ui.horizontal(|ui| {
             for (i, rgb) in
                 [0xF2F2EE, 0x1B1B1B, 0xE4572E, 0x2E86AB, 0xF6C90E, 0x4C9F70].into_iter().enumerate()

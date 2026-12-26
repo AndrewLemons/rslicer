@@ -260,7 +260,7 @@ mod tests {
         let slots = |needs: &[Need]| -> Vec<Option<u8>> {
             assign(needs, &spools, 1).into_iter().map(|id| id.map(|id| id.slot)).collect()
         };
-        assert_eq!(slots(&[need(0, "PLA", red)]), [Some(2)], "not the PETG of the same colour");
+        assert_eq!(slots(&[need(0, "PLA", red)]), [Some(2)], "not the PETG of the same color");
         assert_eq!(slots(&[need(0, "PLA", white), need(3, "PLA", [235, 112, 35])]), [Some(3), Some(1)]);
         // Two reds: the closer one gets the red spool, the other the next best.
         assert_eq!(slots(&[need(0, "PLA", [255, 60, 30]), need(1, "PLA", red)]), [Some(1), Some(2)]);
@@ -277,7 +277,7 @@ mod tests {
         assert!(!is_other(cream, [255; 3]) && !is_other(orange, [0xe8, 0x4a, 0x27]));
         let mut two = spool(0, "PLA", green);
         two.filament.colors.push([255; 4]);
-        assert!(!is_other_color(&need(0, "PLA", cream), &two), "one of its colours is right");
+        assert!(!is_other_color(&need(0, "PLA", cream), &two), "one of its colors is right");
         two.filament.colors = vec![[0; 4]];
         assert!(!is_other_color(&need(0, "PLA", cream), &two), "unknown");
     }

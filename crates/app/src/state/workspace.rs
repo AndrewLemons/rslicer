@@ -1489,6 +1489,20 @@ pub fn reveal(path: &Path) {
     }
 }
 
+/// Opens a file in the editor for text.
+pub fn open_text(path: &Path) {
+    // Few computers know a program for files that end in `toml`. This one is asked for the usual editor instead.
+    #[cfg(target_os = "macos")]
+    let command = std::process::Command::new("open").arg("-t").arg(path).spawn();
+    #[cfg(windows)]
+    let command = std::process::Command::new("notepad").arg(path).spawn();
+    #[cfg(not(any(target_os = "macos", windows)))]
+    let command = std::process::Command::new("xdg-open").arg(path).spawn();
+    if let Err(error) = command {
+        tracing::warn!(%error, "could not open the editor");
+    }
+}
+
 #[cfg(test)]
 mod arranging;
 #[cfg(test)]

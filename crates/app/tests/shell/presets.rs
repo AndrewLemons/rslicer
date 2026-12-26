@@ -2,6 +2,7 @@
 
 use rslicer_app::state::catalogue::Scope;
 use rslicer_app::state::settings_list::Target;
+use rslicer_app::state::workspace::Offered;
 use rslicer_config::{Lookup, keys};
 
 use super::late::{click, has};
@@ -71,8 +72,6 @@ fn another_nozzle_is_no_other_printer() {
 #[test]
 fn a_value_says_where_it_is_from() {
     let mut harness = workshop();
-    let target = Target::Print;
-    workspace(&mut harness).set_setting(&target, "shell.top_layers", None, None);
     let field = harness.get_by_role_and_label(Role::SpinButton, "Top solid layers").rect();
     let at = field.left_center() - vec2(150.0, 0.0);
     harness.hover_at(at);
@@ -83,6 +82,37 @@ fn a_value_says_where_it_is_from() {
     let values = |text: &str| harness.query_all_by_label(text).count();
     assert_eq!(values("Without any preset"), 1, "what it all began with");
     assert_eq!(values("5 layers"), 1);
+}
+
+#[test]
+fn the_file_of_a_value_is_shown_and_ones_own_can_be_opened() {
+    let mut harness = workshop();
+    let w = workspace(&mut harness);
+    w.set_setting(&Target::Print, "wall.loops", Some("4"), None);
+    w.save_preset(Scope::Print, 0, Some(("Sturdy", Offered::Anywhere)));
+    settle(&mut harness);
+    let field = harness.get_by_role_and_label(Role::SpinButton, "Wall loops").rect();
+    let at = field.left_center() - vec2(150.0, 0.0);
+    harness.hover_at(at);
+    harness.run_steps(2);
+    harness.drag_at(at);
+    harness.drop_at(at);
+    harness.run_steps(4);
+    assert_eq!(
+        harness.query_all_by_role_and_label(Role::Button, "Open the file").count(),
+        1,
+        "only that of the user"
+    );
+    let is_file = |node: &egui_kittest::kittest::AccessKitNode<'_>| {
+        [node.label(), node.value()].into_iter().flatten().any(|text| text.starts_with("Your presets\n"))
+    };
+    harness.hover_at(egui::Pos2::ZERO);
+    harness.run_steps(4);
+    let before = harness.query_all_by(is_file).count();
+    let own = harness.query_all_by_label("Sturdy").last().expect("what counts").rect();
+    harness.hover_at(own.center());
+    harness.run_steps(40);
+    assert_eq!(harness.query_all_by(is_file).count(), before + 1);
 }
 
 #[test]

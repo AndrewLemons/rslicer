@@ -208,7 +208,7 @@ impl Shell {
                     named(ui, if slot == 0 { "Filament" } else { "" });
                     ui.spacing_mut().item_spacing.x = 6.0;
                     let shown = rgb(color(self.workspace.document(), slot));
-                    let name = format!("Colour of filament {}", slot + 1);
+                    let name = format!("Color of filament {}", slot + 1);
                     let picker = swatch(ui, shown, &(slot + 1).to_string(), &name, 28.0);
                     self.color_menu(&picker, slot);
                     let named = self.workspace.named(Scope::Filament, slot);
@@ -274,13 +274,13 @@ impl Shell {
     fn color_menu(&mut self, picker: &egui::Response, slot: usize) {
         Popup::menu(picker).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
             ui.set_width(196.0);
-            label(ui, "Colour", Type::Small);
+            label(ui, "Color", Type::Small);
             ui.add_space(4.0);
             let mut chosen = None;
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
                 for (i, color) in FILAMENT_COLORS.into_iter().enumerate() {
-                    if swatch(ui, rgb(color), "", &format!("Colour {}", i + 1), 28.0).clicked() {
+                    if swatch(ui, rgb(color), "", &format!("Color {}", i + 1), 28.0).clicked() {
                         chosen = Some((color, true));
                     }
                 }
@@ -291,7 +291,7 @@ impl Shell {
                 if ui.color_edit_button_srgba(&mut shown).changed() {
                     chosen = Some((bytes(shown), false));
                 }
-                label(ui, "Any colour", Type::Body);
+                label(ui, "Any color", Type::Body);
             });
             if let Some((color, close)) = chosen {
                 let tag = (!close).then_some(0xC0_10_2E + slot as u64);

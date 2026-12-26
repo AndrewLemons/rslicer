@@ -22,7 +22,6 @@ use super::images::Images;
 use super::presets::fit;
 use super::{Shell, duration, menu_row};
 use crate::printers::{AttemptState, Chosen, Event, is_same_printer, open_page, spools};
-use crate::state::models::BAMBU;
 use crate::state::workspace::{NoteAction, NoteKind, Pending, Sheet, is_known, sentence};
 
 /// Pictures older than this get their age written on them. Some printers send less than one a second.
@@ -864,7 +863,7 @@ impl Shell {
         ui.horizontal(|ui| {
             label(ui, "Filaments", Type::Heading);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let about = "Replaces the filaments of the project by what is loaded, with the colours";
+                let about = "Replaces the filaments of the project by what is loaded, with the colors";
                 let button = ui.add(Button::quiet("Use in the project").compact());
                 if button.on_hover_text(about).clicked() {
                     self.workspace.adopt_spools(&spools::spools(status));
@@ -1055,9 +1054,7 @@ impl Shell {
         label(ui, "Not in the list?", Type::Strong);
         label_color(ui, "Enter its address yourself.", Type::Small, c.ink_2);
         if ui.add(Button::new("Enter an address").icon(Icon::Keyboard)).clicked() {
-            let model = self.workspace.printer_section();
-            let is_bambu = model.is_none_or(|model| model.maker.as_deref() == Some(BAMBU));
-            let kind = if is_bambu { HostKind::BambuLan } else { HostKind::Moonraker };
+            let kind = self.workspace.usual_connection();
             chosen = Some(Form::new(PrinterConfig { kind, ..PrinterConfig::default() }, true));
         }
         self.sheets.printers.page = match chosen {

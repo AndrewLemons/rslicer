@@ -602,10 +602,10 @@ impl Shell {
         let items: Vec<SelectItem> = ColorMode::ALL.iter().map(|m| SelectItem::new(m.label().0)).collect();
         let current = ColorMode::ALL.iter().position(|m| *m == self.viewport.color_mode);
         ui.horizontal(|ui| {
-            label(ui, "Colour by", Type::Body);
+            label(ui, "Color by", Type::Body);
             ui.add_space(6.0);
             let select =
-                Select::new("Colour toolpaths by", Id::unique("color-mode")).width(ui.available_width());
+                Select::new("Color toolpaths by", Id::unique("color-mode")).width(ui.available_width());
             if let (_, Some(picked)) = select.show(ui, &items, current) {
                 self.viewport.color_mode = ColorMode::ALL[picked];
             }

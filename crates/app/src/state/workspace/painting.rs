@@ -23,7 +23,7 @@ impl Medium {
         match self {
             Self::Supports => "Paint supports",
             Self::Seam => "Paint seam",
-            Self::Color => "Paint colour",
+            Self::Color => "Paint color",
             Self::Fuzzy => "Paint fuzzy skin",
         }
     }
