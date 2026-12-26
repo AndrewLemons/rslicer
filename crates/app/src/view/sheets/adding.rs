@@ -11,6 +11,7 @@ use rslicer_ui::{
 };
 
 use super::pages::import_menu;
+use super::{BAR, page_scroll, reaching_out};
 use crate::state::adding::{Maker, Step, makers};
 use crate::state::models::Model;
 use crate::state::nozzles::flow_label;
@@ -126,9 +127,7 @@ impl Shell {
         let models = self.workspace.shelf.models().clone();
         let (common, all) = makers(&models);
         let mut chosen = None;
-        ScrollArea::vertical().id_salt("makers").auto_shrink([false, false]).show(ui, |ui| {
-            // Clear of the bar.
-            ui.set_max_width(ui.available_width() - size::ICON_SMALL);
+        page_scroll(ui, "makers", |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
             section_header(ui, "Most common", None, |_| {});
             for (rect, maker) in grid(ui, &common, MAKER) {
@@ -137,21 +136,24 @@ impl Shell {
                 }
             }
             ui.add_space(space::M);
+            ui.spacing_mut().item_spacing.y = 0.0;
             section_header(ui, "All makers", Some(&all.len().to_string()), |_| {});
             // Down, then to the right, as in a dictionary.
             let columns = columns(ui.available_width(), NAME);
-            ui.columns(columns, |columns| {
-                let rows = all.len().div_ceil(columns.len());
-                for (ui, makers) in columns.iter_mut().zip(all.chunks(rows.max(1))) {
-                    ui.spacing_mut().item_spacing.y = 0.0;
-                    for maker in makers {
-                        let count = maker.count.to_string();
-                        let row = TreeRow::new(Id::unique(("maker", &maker.name)), maker.label()).flat();
-                        if row.detail(&count).show(ui).row.clicked() {
-                            chosen = Some(maker.name.clone());
+            reaching_out(ui, |ui| {
+                ui.columns(columns, |columns| {
+                    let rows = all.len().div_ceil(columns.len());
+                    for (ui, makers) in columns.iter_mut().zip(all.chunks(rows.max(1))) {
+                        ui.spacing_mut().item_spacing.y = 0.0;
+                        for maker in makers {
+                            let count = maker.count.to_string();
+                            let row = TreeRow::new(Id::unique(("maker", &maker.name)), maker.label()).flat();
+                            if row.detail(&count).show(ui).row.clicked() {
+                                chosen = Some(maker.name.clone());
+                            }
                         }
                     }
-                }
+                })
             });
         });
         if let Some(maker) = chosen {
@@ -195,8 +197,8 @@ impl Shell {
             ui.add_space(space::XXXL);
             let text =
                 "Try fewer letters, or only the maker. For a printer that is not here, look for “generic”.";
-            empty_state(ui, Icon::Search, "No printer is called like that", text, |ui| {
-                if ui.add(Button::new("Clear the search")).clicked() {
+            empty_state(ui, Icon::Search, "No printer found", text, |ui| {
+                if ui.add(Button::new("Clear search")).clicked() {
                     self.workspace.adding.query.clear();
                     ui.memory_mut(|m| m.request_focus(search_id()));
                 }
@@ -207,10 +209,13 @@ impl Shell {
         let mut chosen = None;
         let salt = ("models", self.workspace.adding.query.clone(), title);
         let scroll = ScrollArea::vertical().id_salt(salt).auto_shrink([false, false]);
-        let per_row = columns(ui.available_width() - size::ICON_SMALL, CARD.x);
+        let per_row = columns(ui.available_width(), CARD.x);
+        // The bar is in the margin.
+        let place = ui.available_rect_before_wrap();
+        let ui = &mut ui.new_child(UiBuilder::new().max_rect(place.with_max_x(place.right() + BAR)));
         ui.spacing_mut().item_spacing.y = GAP;
         scroll.show_rows(ui, CARD.y, listed.len().div_ceil(per_row), |ui, rows| {
-            ui.set_max_width(ui.available_width() - size::ICON_SMALL);
+            ui.set_max_width(ui.available_width() - BAR);
             let first = rows.start * per_row;
             let shown = &listed[first..(rows.end * per_row).min(listed.len())];
             for (index, (rect, model)) in grid(ui, shown, CARD).into_iter().enumerate() {
@@ -283,7 +288,7 @@ impl Shell {
         wrapped(ui, &model.full_name(), Type::Title);
         ui.add_space(space::M);
         if !model.nozzles().is_empty() {
-            let which = if model.tools() > 1 { "Nozzles in it now" } else { "Nozzle in it now" };
+            let which = if model.tools() > 1 { "Installed nozzles" } else { "Installed nozzle" };
             label_color(ui, which, Type::Heading, c.ink_2);
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing = vec2(space::S, space::S);
@@ -293,28 +298,28 @@ impl Shell {
                     }
                 }
             });
-            label_color(ui, "The mark on its side says the size.", Type::Small, c.ink_3);
+            label_color(ui, "The size is marked on its side.", Type::Small, c.ink_3);
             ui.add_space(space::M);
         }
         let flows = &model.section.nozzle_flows;
         if flows.len() > 1 {
-            label_color(ui, "Flow of the nozzle", Type::Heading, c.ink_2);
+            label_color(ui, "Nozzle flow", Type::Heading, c.ink_2);
             let names: Vec<_> = flows.iter().map(|flow| flow_label(flow)).collect();
             let items: Vec<_> = names.iter().map(|name| Segment::new(name)).collect();
             let now = flows.iter().position(|flow| new.flow.as_ref() == Some(flow));
-            let segments = Segments::new(Id::unique("new-flow"), "Flow of the nozzle", &items);
+            let segments = Segments::new(Id::unique("new-flow"), "Nozzle flow", &items);
             if let Some(flow) = segments.width(FIELDS).show(ui, now) {
                 new.flow = Some(flows[flow].clone());
             }
             ui.add_space(space::M);
         }
-        label_color(ui, "What you call it", Type::Heading, c.ink_2);
+        label_color(ui, "Name", Type::Heading, c.ink_2);
         let hint = &model.name;
         let field =
             text_field(ui, Id::unique("printer-name"), "Name of the printer", &mut new.name, hint, FIELDS);
         let is_entered = field.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
         if is_taken {
-            label_color(ui, "You have one of this name already.", Type::Small, c.danger);
+            label_color(ui, "You already have a printer with this name.", Type::Small, c.danger);
         }
         ui.add_space(space::XL);
         let button = Button::primary("Use this printer").height(size::PRIMARY);

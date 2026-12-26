@@ -263,8 +263,9 @@ impl Shell {
                 || is_hovered
                 || (is_in_row || ui.memory(|m| m.has_focus(id))) && rslicer_ui::theme::focus_visible(ui.ctx())
         });
-        let marks = [facts.filament.is_some(), facts.trouble.is_some(), facts.own_settings > 0, has_printer];
-        let room = marks.iter().filter(|is_there| **is_there).count() as f32 * MARK;
+        let marks = [facts.filament.is_some(), facts.trouble.is_some(), has_printer];
+        let marks = marks.iter().filter(|is_there| **is_there).count() as f32 * size::TARGET;
+        let room = marks + if facts.own_settings > 0 { count_width(facts.own_settings) } else { 0.0 };
         let is_skipped = facts.is_printed == Some(false);
         let row = TreeRow::new(id, &facts.name)
             .depth(line.depth)
@@ -356,7 +357,7 @@ impl Shell {
         if let Some(slot) = facts.filament {
             let color = rgb(crate::state::project::color(self.workspace.document(), slot));
             let name = format!("Filament {}", slot + 1);
-            let response = mark(ui, mark_id(node, MARKS[0]), &name, is_stop, |ui, rect| {
+            let response = mark(ui, mark_id(node, MARKS[0]), size::TARGET, &name, is_stop, |ui, rect| {
                 let place = Rect::from_center_size(rect.center(), Vec2::splat(size::SWATCH));
                 paint_swatch(ui, place, color, &(slot + 1).to_string());
             });
@@ -372,7 +373,7 @@ impl Shell {
                 _ => (Icon::TriangleAlert, c.warning),
             };
             let name = format!("Show the problem: {}", trouble.text);
-            let response = mark(ui, mark_id(node, MARKS[1]), &name, is_stop, |ui, rect| {
+            let response = mark(ui, mark_id(node, MARKS[1]), size::TARGET, &name, is_stop, |ui, rect| {
                 if is_crowded {
                     ui.painter().circle_filled(rect.center(), size::DOT / 2.0, ink);
                 } else {
@@ -385,21 +386,14 @@ impl Shell {
         }
         if facts.own_settings > 0 {
             let about = format!("{} of its own", counted(facts.own_settings, "setting"));
-            let response = mark(ui, mark_id(node, MARKS[2]), &about, is_stop, |ui, rect| {
+            let width = count_width(facts.own_settings);
+            let response = mark(ui, mark_id(node, MARKS[2]), width, &about, is_stop, |ui, rect| {
+                let (painter, font) = (ui.painter(), Type::Caption.font());
+                let end = rect.right_center() - vec2(space::XS, 0.0);
                 let count = facts.own_settings.to_string();
-                Icon::SlidersHorizontal.paint(
-                    ui.painter(),
-                    rect.center() - vec2(4.0 * count.len() as f32, 0.0),
-                    size::ICON_SMALL,
-                    c.accent,
-                );
-                ui.painter().text(
-                    pos2(rect.center().x + 9.0 - 1.0 * count.len() as f32, rect.center().y),
-                    egui::Align2::CENTER_CENTER,
-                    count,
-                    Type::Caption.font(),
-                    c.accent,
-                );
+                let text = painter.text(end, egui::Align2::RIGHT_CENTER, count, font, c.accent);
+                let icon = pos2(text.left() - space::HAIR - size::ICON_SMALL / 2.0, end.y);
+                Icon::SlidersHorizontal.paint(painter, icon, size::ICON_SMALL, c.accent);
             });
             if response.on_hover_text(&about).clicked() {
                 self.workspace.hold(line);
@@ -410,7 +404,7 @@ impl Shell {
             let is_printed = facts.is_printed != Some(false);
             let (icon, name) =
                 if is_printed { (Icon::Printer, "Do not print it") } else { (Icon::PrinterOff, "Print it") };
-            let response = mark(ui, mark_id(node, MARKS[3]), name, is_stop, |ui, rect| {
+            let response = mark(ui, mark_id(node, MARKS[3]), size::TARGET, name, is_stop, |ui, rect| {
                 icon.paint(ui.painter(), rect.center(), size::ICON, c.ink_2);
             });
             if response.on_hover_text(name).clicked() {
@@ -441,12 +435,23 @@ fn mark_id(node: Node, mark: &str) -> Id {
     Id::unique(("mark", node, mark))
 }
 
-/// Room for one mark at the end of a row.
-const MARK: f32 = size::TARGET;
+/// Room for how many settings something has of its own, beside their icon.
+fn count_width(count: usize) -> f32 {
+    /// Of a digit in a caption.
+    const DIGIT: f32 = 7.0;
+    2.0 * space::XS + size::ICON_SMALL + space::HAIR + DIGIT * count.to_string().len() as f32
+}
 
 /// A small button in a row.
-fn mark(ui: &mut Ui, id: Id, name: &str, is_stop: bool, paint: impl FnOnce(&Ui, Rect)) -> egui::Response {
-    let (_, rect) = ui.allocate_space(vec2(MARK, MARK));
+fn mark(
+    ui: &mut Ui,
+    id: Id,
+    width: f32,
+    name: &str,
+    is_stop: bool,
+    paint: impl FnOnce(&Ui, Rect),
+) -> egui::Response {
+    let (_, rect) = ui.allocate_space(vec2(width, size::TARGET));
     let sense = if is_stop { Sense::click() } else { Sense::click() - Sense::FOCUSABLE };
     let response = ui.interact(rect, id, sense);
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));

@@ -11,7 +11,8 @@ use rslicer_ui::{
     truncated,
 };
 
-use super::pages::caption;
+use super::page_scroll;
+use super::pages::{caption, field_line};
 use crate::engine::{Calibration, about, value_text};
 use crate::state::calibrating::{self, CARDS, Reading, best, is_measured};
 use crate::state::workspace::{piece_text, short};
@@ -51,9 +52,9 @@ impl Shell {
         const FOOTER: f32 = size::PRIMARY + 2.0 * space::M + 18.0;
         let c = colors(ui);
         let card = self.workspace.calibrating.card();
-        let scroll = ScrollArea::vertical().id_salt(card.kind).auto_shrink([false, false]);
-        scroll.max_height((ui.available_height() - FOOTER).max(80.0)).show(ui, |ui| {
-            ui.set_max_width(ui.available_width() - size::ICON_SMALL);
+        let page = vec2(ui.available_width(), (ui.available_height() - FOOTER).max(80.0));
+        let (page, _) = ui.allocate_exact_size(page, Sense::hover());
+        page_scroll(&mut ui.new_child(UiBuilder::new().max_rect(page)), card.kind, |ui| {
             ui.spacing_mut().item_spacing.y = space::S;
             let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), LARGE), Sense::hover());
             ui.painter().rect_filled(rect, radius::CARD, c.sunken);
@@ -91,14 +92,14 @@ impl Shell {
         };
         match kind {
             Calibration::FlowRate => {
-                let items = ["First: up to 20% off", "Then: up to 4% off"];
-                if let Some(chosen) = choose("How exactly", items, wish.is_fine) {
+                let items = ["First pass: ±20%", "Second pass: ±4%"];
+                if let Some(chosen) = choose("Range", items, wish.is_fine) {
                     self.workspace.calibrating.is_fine = chosen == 1;
                 }
             }
             Calibration::PressureAdvance => {
-                let items = ["At the nozzle", "Through a tube"];
-                if let Some(chosen) = choose("Where the filament is pushed", items, wish.is_bowden) {
+                let items = ["Direct drive", "Bowden"];
+                if let Some(chosen) = choose("Extruder", items, wish.is_bowden) {
                     self.workspace.calibrating.bowden = Some(chosen == 1);
                 }
             }
@@ -140,8 +141,7 @@ impl Shell {
     fn result_row(&mut self, ui: &mut Ui, trial: &Trial) {
         let plate = self.workspace.plate();
         let reading = self.workspace.calibrating.reading(plate);
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = space::M;
+        field_line(ui, |ui| {
             if is_measured(trial.kind) {
                 label(ui, "Best at a height of", Type::Body);
                 let mut height = match reading {
@@ -154,11 +154,11 @@ impl Shell {
                     self.workspace.calibrating.read(plate, Reading::Height(height));
                 }
             } else {
-                label(ui, "Best one", Type::Body);
+                label(ui, "Best piece", Type::Body);
                 let names: Vec<_> = (0..trial.values.len()).map(|i| piece_text(trial, i)).collect();
                 let items: Vec<_> = names.iter().map(|name| SelectItem::new(name)).collect();
                 let now = reading.and_then(|reading| best(trial, reading));
-                let select = Select::new("Best one", Id::unique(("calibration-piece", plate)));
+                let select = Select::new("Best piece", Id::unique(("calibration-piece", plate)));
                 let (_, picked) = select.width(130.0).placeholder("Choose").show(ui, &items, now);
                 if let Some(index) = picked {
                     self.workspace.calibrating.read(plate, Reading::Piece(index));
@@ -168,9 +168,9 @@ impl Shell {
         let value = reading.and_then(|reading| best(trial, reading)).and_then(|best| trial.values.get(best));
         if let Some(value) = value.copied() {
             let text = format!("Use {}", value_text(trial.kind, value));
-            let button = ui.add(Button::primary(&text).height(size::PRIMARY).min_width(ui.available_width()));
+            let button = ui.add(Button::new(&text).height(size::PRIMARY).min_width(ui.available_width()));
             let filament = self.workspace.tested(trial).unwrap_or_default();
-            if button.on_hover_text(format!("Writes it into {}", short(&filament))).clicked() {
+            if button.on_hover_text(format!("Saves it in {}", short(&filament))).clicked() {
                 self.workspace.use_result(trial, value);
             }
         }

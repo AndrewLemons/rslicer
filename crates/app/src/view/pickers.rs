@@ -5,6 +5,8 @@ use std::sync::Arc;
 use rslicer_presets::{Kind, Libraries, Offers, PresetKey};
 use rslicer_ui::{Icon, SelectItem};
 
+use crate::state::family::Family;
+
 /// A preset in a list.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Row {
@@ -22,42 +24,6 @@ pub struct Row {
     /// It is also listed below, where it belongs.
     pub is_first: bool,
     pub tip: String,
-}
-
-/// Materials that are printed alike, as people ask for them.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Family {
-    Pla,
-    Petg,
-    Tpu,
-    Abs,
-    Other,
-}
-
-impl Family {
-    pub const ALL: [Self; 5] = [Self::Pla, Self::Petg, Self::Tpu, Self::Abs, Self::Other];
-
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Pla => "PLA",
-            Self::Petg => "PETG",
-            Self::Tpu => "TPU",
-            Self::Abs => "ABS, ASA",
-            Self::Other => "Other",
-        }
-    }
-
-    /// Of a material as presets name it, such as `PLA-CF`.
-    pub fn of(material: &str) -> Self {
-        let base = material.split(['-', ' ', '+']).next().unwrap_or_default().to_uppercase();
-        match base.as_str() {
-            "PLA" => Self::Pla,
-            "PETG" | "PCTG" | "PET" => Self::Petg,
-            "TPU" | "TPE" | "TPC" | "TPV" => Self::Tpu,
-            "ABS" | "ASA" => Self::Abs,
-            _ => Self::Other,
-        }
-    }
 }
 
 /// What can be chosen for the printer in use.
@@ -232,17 +198,6 @@ pub fn position(rows: &[Row], key: Option<&PresetKey>) -> Option<usize> {
 mod tests {
     use super::*;
     use crate::state::workspace::tests::workspace;
-
-    #[test]
-    fn materials_go_into_families() {
-        let of = |names: &[&str]| names.iter().map(|name| Family::of(name)).collect::<Vec<_>>();
-        assert_eq!(of(&["PLA", "PLA-CF", "PLA Silk", "pla+"]), [Family::Pla; 4]);
-        assert_eq!(
-            of(&["PETG", "PCTG", "ASA-GF", "TPU"]),
-            [Family::Petg, Family::Petg, Family::Abs, Family::Tpu]
-        );
-        assert_eq!(of(&["PVA", "PA-CF", "PETROL", ""]), [Family::Other; 4]);
-    }
 
     #[test]
     fn filaments_of_the_maker_of_the_printer_come_first() {

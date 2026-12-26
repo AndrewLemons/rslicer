@@ -1,6 +1,6 @@
 //! Libraries of presets: those that are here, what of others waits for a look, and how to share one's own.
 
-use egui::{Align, Id, Key, Layout, Rect, ScrollArea, Sense, Ui, vec2};
+use egui::{Align, Id, Key, Layout, Rect, Sense, Ui, vec2};
 use rslicer_presets::sources::Source;
 use rslicer_presets::{LibraryId, OwnLibrary};
 use rslicer_ui::theme::{Type, colors, radius, size, space};
@@ -10,6 +10,7 @@ use rslicer_ui::{
 };
 
 use super::library::{show_name, title_row};
+use super::page_scroll;
 use super::pages::{empty_library, field_line, wide_text};
 use crate::state::library::LibraryPage;
 use crate::state::shelf::{Listed, Task, place_of};
@@ -30,23 +31,21 @@ impl Shell {
                 label_color(ui, task, Type::Small, c.ink_2);
                 ui.add(egui::Spinner::new().size(size::ICON_SMALL).color(c.ink_3));
             } else if list.iter().any(|one| matches!(one.source, Some(Source::Address(_))))
-                && ui.add(Button::new("Look for updates").icon(Icon::RefreshCw)).clicked()
+                && ui.add(Button::new("Check for updates").icon(Icon::RefreshCw)).clicked()
             {
                 self.workspace.arrange_libraries(Task::UpdateAll(false));
             }
         });
-        ScrollArea::vertical().id_salt("libraries").auto_shrink([false, false]).show(ui, |ui| {
-            ui.set_max_width(ui.available_width() - size::ICON_SMALL);
+        page_scroll(ui, "libraries", |ui| {
             ui.spacing_mut().item_spacing.y = space::S;
             for review in self.workspace.shelf.reviews.clone() {
                 let detail = match review.risks.len() {
-                    0 => "Nothing in it is unusual".to_owned(),
-                    count => format!("{} in it could do harm", counted(count, "thing")),
+                    0 => "Nothing unusual in it".to_owned(),
+                    count => format!("{} in it could harm a printer", counted(count, "thing")),
                 };
                 let title = review.news();
                 let card = Card::new(Tone::Suggestion, &title).icon(Icon::BookOpen).detail(&detail);
-                if ui.push_id(&review.pending.id, |ui| card.actions(&["Look at it"]).show(ui)).inner.is_some()
-                {
+                if ui.push_id(&review.pending.id, |ui| card.actions(&["Review"]).show(ui)).inner.is_some() {
                     let page = LibraryPage::Review(review.pending.id.clone(), false);
                     self.workspace.library.page = Some(page);
                 }
@@ -134,10 +133,10 @@ impl Shell {
         rslicer_ui::menu(&button).show(|ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
             if matches!(library.source, Some(Source::Address(_))) {
-                if menu_row(ui, Some(Icon::RefreshCw), "Look for a newer version", "", true) {
+                if menu_row(ui, Some(Icon::RefreshCw), "Check for updates", "", true) {
                     task = Some(Task::Update(id.clone()));
                 }
-                let look = MenuItem::new("Look at every start").checked(library.is_automatic);
+                let look = MenuItem::new("Check for updates at every start").checked(library.is_automatic);
                 if look.show(ui).clicked() {
                     task = Some(Task::Automatic(id.clone(), !library.is_automatic));
                     ui.close();
@@ -169,9 +168,8 @@ impl Shell {
             }
             if !is_own && !is_built_in {
                 menu_divider(ui);
-                let (icon, text) =
-                    if library.is_enabled { (Icon::EyeOff, "Switch off") } else { (Icon::Eye, "Switch on") };
-                if menu_row(ui, Some(icon), text, "", true) {
+                let text = if library.is_enabled { "Turn off" } else { "Turn on" };
+                if menu_row(ui, Some(Icon::Power), text, "", true) {
                     task = Some(Task::Enable(id.clone(), !library.is_enabled));
                 }
                 if MenuItem::new("Remove").icon(Icon::Trash2).danger().show(ui).clicked() {
@@ -189,7 +187,7 @@ impl Shell {
         section_header(ui, "Add a library", None, |_| {});
         field_line(ui, |ui| {
             const BUTTONS: f32 = 124.0;
-            let name = "Its web address";
+            let name = "Web address";
             let address = &mut self.workspace.library.address;
             let hint = "https://github.com/someone/presets";
             let width = ui.available_width() - BUTTONS;
@@ -200,11 +198,11 @@ impl Shell {
             if can_add && (button.clicked() || is_entered) {
                 self.workspace.add_library();
             }
-            if icon_button(ui, Icon::FolderOpen, "Use a folder on this computer").clicked() {
+            if icon_button(ui, Icon::FolderOpen, "Choose a folder on this computer").clicked() {
                 self.system.push(SystemRequest::AddLibrary);
             }
         });
-        let text = "Nothing in it is used before you have seen what it does.";
+        let text = "You see what is in it before any of it is used.";
         label_color(ui, text, Type::Small, colors(ui).ink_2);
     }
 
@@ -216,7 +214,7 @@ impl Shell {
             if ui.add(Button::new("Pack your presets…").icon(Icon::Upload)).clicked() {
                 self.workspace.library.page = Some(LibraryPage::Share { name: String::new() });
             }
-            if ui.add(Button::new("Begin a library…").icon(Icon::Plus)).clicked() {
+            if ui.add(Button::new("Create a library…").icon(Icon::Plus)).clicked() {
                 self.workspace.library.page = Some(empty_library());
             }
         });

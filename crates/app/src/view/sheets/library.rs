@@ -1,16 +1,19 @@
 //! The library: the user's printers, filaments and qualities, and what the libraries offer. Those of others are among the
 //! pages in [`super::pages`].
 
-use egui::{Align, Id, Key, Layout, Rect, Response, Role, ScrollArea, Sense, Ui, WidgetInfo, pos2, vec2};
+use egui::{
+    Align, Id, Key, Layout, Rect, Response, Role, ScrollArea, Sense, Ui, UiBuilder, WidgetInfo, pos2, vec2,
+};
 use rslicer_presets::{Kind, PresetKey};
 use rslicer_ui::theme::{Type, colors, focus_ring, radius, row_height, size, space};
 use rslicer_ui::{
-    Button, Card, Icon, MenuItem, Segment, Segments, Tone, TreeRow, empty_state, icon_button, label,
+    Button, Card, Icon, MenuItem, Segment, Segments, Tone, TreeRow, chip, empty_state, icon_button, label,
     label_color, menu_divider, search_field, section_header, text_field, truncated,
 };
 
 use super::pages::import_menu;
-use super::{beside_pages, page_list};
+use super::{BAR, beside_pages, page_list, page_scroll, scrolled_place};
+use crate::state::family::Family;
 use crate::state::library::{Entry, LibraryPage, Line, Mistake};
 use crate::state::stage::{LibraryTab, Sheet, Surface};
 use crate::state::workspace::{Offered, counted, open_text, reveal};
@@ -93,7 +96,25 @@ impl Shell {
                 }
             }
         });
+        self.library_families(ui, tab);
         ui.add_space(space::XS);
+    }
+
+    /// Asks for one kind of material, which people choose before the maker.
+    fn library_families(&mut self, ui: &mut Ui, tab: LibraryTab) {
+        let families = self.workspace.library_families(tab);
+        if families.is_empty() {
+            return;
+        }
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = vec2(space::S, space::S);
+            for family in families {
+                let mut is_on = self.workspace.library.family == Some(family);
+                if chip(ui, &mut is_on, family.label(), None).changed() {
+                    self.workspace.library.family = is_on.then_some(family);
+                }
+            }
+        });
     }
 
     fn mistakes_card(&mut self, ui: &mut Ui) {
@@ -104,8 +125,8 @@ impl Shell {
         }
         let title = format!("{} in the files of your presets", counted(serious, "mistake"));
         let card = Card::new(Tone::Warning, &title)
-            .detail("What they are about is left out, or not as you wrote it.");
-        if card.actions(&["Show them"]).show(ui).is_some() {
+            .detail("The settings that they are about are left out, or not as you wrote them.");
+        if card.actions(&["Show"]).show(ui).is_some() {
             self.workspace.library.page = Some(LibraryPage::Mistakes);
         }
     }
@@ -119,13 +140,22 @@ impl Shell {
         let is_pictured = tab == LibraryTab::Printers && !is_search;
         let height = if is_pictured { PICTURED } else { row_height(ui) };
         ui.spacing_mut().item_spacing.y = 0.0;
-        let salt = ("library", tab, self.workspace.library.shows_all, is_search);
+        let shown = &self.workspace.library;
+        let salt = ("library", tab, shown.shows_all, is_search, shown.family.map(Family::label));
+        let ui =
+            &mut ui.new_child(UiBuilder::new().max_rect(scrolled_place(ui.available_rect_before_wrap())));
         let scroll = ScrollArea::vertical().id_salt(salt).auto_shrink([false, false]);
         scroll.show_rows(ui, height, lines.len(), |ui, rows| {
-            ui.set_max_width(ui.available_width() - size::ICON_SMALL);
+            // The fill of rows reaches out as far at the right as at the left.
+            ui.set_max_width(ui.available_width() - BAR + space::M);
             for line in &lines[rows] {
                 match line {
-                    Line::Heading(text) => section_header(ui, text, None, |_| {}),
+                    Line::Heading(text) => {
+                        let margin = egui::Margin::symmetric(space::M as i8, 0);
+                        egui::Frame::new().inner_margin(margin).show(ui, |ui| {
+                            section_header(ui, text, None, |_| {});
+                        });
+                    }
                     Line::Preset(entry) if self.rename_line(ui, entry, height) => {}
                     Line::Preset(entry) if is_pictured => self.own_printer(ui, entry),
                     Line::Preset(entry) => self.preset_line(ui, entry),
@@ -139,9 +169,9 @@ impl Shell {
     fn empty_library(&mut self, ui: &mut Ui, tab: LibraryTab) {
         ui.add_space(space::XXXL);
         if !self.workspace.library.query.trim().is_empty() {
-            let text = "Neither yours nor those of the libraries for the printer in use.";
-            return empty_state(ui, Icon::Search, "Nothing is called like that", text, |ui| {
-                if ui.add(Button::new("Clear the search")).clicked() {
+            let text = "Neither among your presets nor among those for the printer in use. Try another word.";
+            return empty_state(ui, Icon::Search, "Nothing found", text, |ui| {
+                if ui.add(Button::new("Clear search")).clicked() {
                     self.workspace.library.query.clear();
                 }
             });
@@ -230,9 +260,9 @@ impl Shell {
         rslicer_ui::menu(&menu).show(|ui| self.preset_menu(ui, entry));
         if entry.kind != Kind::Printer && (has_star || is_active) {
             let (icon, text) = if entry.is_favorite {
-                (Icon::StarFilled, "Take off the favorites")
+                (Icon::StarFilled, "Remove from favorites")
             } else {
-                (Icon::Star, "Add to the favorites")
+                (Icon::Star, "Add to favorites")
             };
             if icon_button(ui, icon, text).clicked() {
                 self.workspace.mark_favorite(entry.kind, &entry.key, !entry.is_favorite);
@@ -271,7 +301,7 @@ impl Shell {
             }
         }
         if kind != Kind::Printer {
-            let text = if entry.is_favorite { "Take off the favorites" } else { "Add to the favorites" };
+            let text = if entry.is_favorite { "Remove from favorites" } else { "Add to favorites" };
             if menu_row(ui, Some(Icon::Star), text, "", true) {
                 self.workspace.mark_favorite(kind, key, !entry.is_favorite);
             }
@@ -297,7 +327,7 @@ impl Shell {
             return;
         }
         if let Some(path) = self.workspace.file_of(kind, key) {
-            if menu_row(ui, Some(Icon::ExternalLink), "Open the file", "", true) {
+            if menu_row(ui, Some(Icon::ExternalLink), "Open file", "", true) {
                 open_text(&path);
             }
             if menu_row(ui, Some(Icon::FolderOpen), show_name(ui), "", true) {
@@ -398,14 +428,14 @@ impl Shell {
             pos2(place.right() + space::L, rect.center().y - 18.0),
             pos2(end.left() - space::M, rect.center().y + 18.0),
         );
-        let mut child = ui.new_child(egui::UiBuilder::new().max_rect(lines));
+        let mut child = ui.new_child(UiBuilder::new().max_rect(lines));
         child.spacing_mut().item_spacing.y = 0.0;
         truncated(&mut child, &entry.name, Type::Strong, c.ink);
         let detail = if entry.is_in_use { format!("In use · {detail}") } else { detail };
         truncated(&mut child, &detail, Type::Small, c.ink_2);
         focus_ring(ui, &response, rect.shrink(1.0));
         let layout = Layout::right_to_left(Align::Center);
-        let mut buttons = ui.new_child(egui::UiBuilder::new().max_rect(end).layout(layout));
+        let mut buttons = ui.new_child(UiBuilder::new().max_rect(end).layout(layout));
         buttons.spacing_mut().item_spacing.x = space::HAIR;
         self.preset_buttons(&mut buttons, entry, false, is_active);
         let tip = self.preset_tip(entry);
@@ -425,7 +455,13 @@ impl Shell {
 
     /// What is not on show, and the way to it.
     fn more_line(&mut self, ui: &mut Ui, tab: LibraryTab, count: usize) {
-        let what = if tab == LibraryTab::Filaments { "filaments" } else { "quality presets" };
+        let what = match (tab, self.workspace.library.family) {
+            (LibraryTab::Filaments, Some(family)) if family != Family::Other => {
+                format!("{} filaments", family.label())
+            }
+            (LibraryTab::Filaments, _) => "filaments".to_owned(),
+            _ => "quality presets".to_owned(),
+        };
         let text = format!("{count} more {what} for this printer");
         ui.horizontal(|ui| {
             ui.set_min_height(row_height(ui));
@@ -447,8 +483,7 @@ impl Shell {
         let c = colors(ui);
         let about = "Edit and save a file, and come back here: rslicer reads it again.";
         label_color(ui, about, Type::Body, c.ink_2);
-        ScrollArea::vertical().id_salt("mistakes").auto_shrink([false, false]).show(ui, |ui| {
-            ui.set_max_width(ui.available_width() - size::ICON_SMALL);
+        page_scroll(ui, "mistakes", |ui| {
             ui.spacing_mut().item_spacing.y = space::S;
             if mistakes.is_empty() {
                 ui.add_space(space::XXXL);
@@ -467,11 +502,8 @@ impl Shell {
         };
         let tone = if mistake.is_serious { Tone::Warning } else { Tone::Suggestion };
         let card = Card::new(tone, &mistake.text).detail(&detail);
-        let actions: &[&str] = if mistake.belongs_at.is_some() {
-            &["Move it there", "Open the file"]
-        } else {
-            &["Open the file"]
-        };
+        let actions: &[&str] =
+            if mistake.belongs_at.is_some() { &["Move", "Open file"] } else { &["Open file"] };
         match card.actions(actions).show(ui) {
             Some(0) if mistake.belongs_at.is_some() => self.workspace.put_in_place(mistake),
             Some(_) => open_text(&mistake.path),

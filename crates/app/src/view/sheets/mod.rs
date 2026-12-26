@@ -20,6 +20,8 @@ use crate::state::stage::{Place, PrinterPage, Sheet};
 use crate::view::printers::PrinterSheet;
 use crate::view::{Layout, Shell};
 
+/// What the bar of a page that scrolls takes of the margin of the sheet.
+const BAR: f32 = size::ICON_SMALL;
 /// Width of the list of pages.
 const PAGES: f32 = 184.0;
 /// The same with icons only, where the sheet is narrower than this.
@@ -130,19 +132,23 @@ fn is_rail(ui: &Ui) -> bool {
     ui.max_rect().width() <= RAIL
 }
 
-/// The part of a page that scrolls. What is in it lines up with the title above it, and leaves room at both sides for the
-/// fill of rows, which reaches out by [`space::M`].
+/// The part of a page that scrolls. What is in it lines up with what is above it, at both sides. The fill of rows and the
+/// bar are in the margin of the sheet, see [`scrolled_place`].
 fn page_scroll<R>(ui: &mut Ui, salt: impl egui::AsIdSalt, content: impl FnOnce(&mut Ui) -> R) -> R {
     let all = ui.available_rect_before_wrap();
-    let place = all.with_min_x(all.left() - space::M);
-    let mut outer = ui.new_child(UiBuilder::new().max_rect(place));
-    let margin = Margin { left: space::M as i8, right: size::ICON_SMALL as i8, ..Margin::ZERO };
+    let mut outer = ui.new_child(UiBuilder::new().max_rect(scrolled_place(all)));
+    let margin = Margin { left: space::M as i8, right: BAR as i8, ..Margin::ZERO };
     let shown = ScrollArea::vertical()
         .id_salt(salt)
         .auto_shrink([false, false])
         .show(&mut outer, |ui| egui::Frame::new().inner_margin(margin).show(ui, content).inner);
     ui.allocate_rect(all, Sense::hover());
     shown.inner
+}
+
+/// Where a part of a page scrolls: wider than the page by the fill of rows at the left, and by the bar at the right.
+fn scrolled_place(page: Rect) -> Rect {
+    Rect::from_min_max(page.min - vec2(space::M, 0.0), page.max + vec2(BAR, 0.0))
 }
 
 /// Rows whose content lines up with what is above them, while their fill reaches out at both sides.

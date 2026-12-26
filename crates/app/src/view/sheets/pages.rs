@@ -1,17 +1,17 @@
 //! Pages of the library that lie over its lists: what an import brought, and what a library of somebody else does.
 
-use egui::{Align, Frame, Id, Key, Layout, Margin, RichText, ScrollArea, Ui, vec2};
+use egui::{Align, Frame, Id, Key, Layout, Margin, RichText, Ui, vec2};
 use rslicer_presets::LibraryId;
 use rslicer_presets::sources::NewLibrary;
 use rslicer_presets::trust::Place;
 use rslicer_ui::theme::{Type, colors, radius, size, space};
 use rslicer_ui::{
-    Button, Card, Icon, MenuItem, Section, Tone, label, label_color, menu_divider, section_header,
-    text_field, truncated,
+    Button, Card, Icon, MenuItem, Section, Tone, label, label_color, menu_divider, text_field, truncated,
 };
 
 use super::adding::wrapped;
 use super::library::back_row;
+use super::page_scroll;
 use crate::state::library::{LibraryPage, Report};
 use crate::state::shelf::{Review, library_id, place_of};
 use crate::state::workspace::in_words;
@@ -36,7 +36,7 @@ impl Shell {
     // ---- Imports ----
 
     fn report_page(&mut self, ui: &mut Ui, report: &Report) {
-        let mut is_done = back_row(ui, &format!("Import from {}", report.from));
+        let mut is_done = back_row(ui, &format!("Import from “{}”", report.from));
         let c = colors(ui);
         label_color(ui, &report.summary, Type::Body, c.ink_2);
         above_footer(ui, "report", |ui| {
@@ -46,7 +46,7 @@ impl Shell {
                         let card = Card::new(Tone::Warning, section.title);
                         _ = card.detail(section.about).show(ui);
                     } else {
-                        section_header(ui, section.title, None, |_| {});
+                        caption(ui, section.title);
                         label_color(ui, section.about, Type::Small, c.ink_2);
                     }
                     for (name, lines) in &section.entries {
@@ -105,9 +105,8 @@ impl Shell {
             if ui.add_enabled(!is_busy, agree).clicked() {
                 self.workspace.agree(&review);
             }
-            let refuse = Button::new("Do not use it").height(size::PRIMARY);
-            if ui.add_enabled(!is_busy, refuse).on_hover_text("Forgets it. You can fetch it again").clicked()
-            {
+            let refuse = Button::new("Discard").height(size::PRIMARY);
+            if ui.add_enabled(!is_busy, refuse).on_hover_text("You can add it again later").clicked() {
                 self.workspace.refuse(&review);
             }
         });
@@ -115,12 +114,12 @@ impl Shell {
 
     fn risks(&mut self, ui: &mut Ui, review: &Review, is_open: bool) {
         if review.risks.is_empty() {
-            let text = "No hotter, no faster and no larger than what is known, and no commands of its own.";
-            _ = Card::new(Tone::Success, "Nothing in it is unusual").detail(text).show(ui);
+            let text = "Its temperatures, speeds and sizes are within what is known, and it has no commands of its own.";
+            _ = Card::new(Tone::Success, "Nothing unusual in it").detail(text).show(ui);
             return;
         }
-        let text = "It can all be right. Use it if you trust whoever made it.";
-        _ = Card::new(Tone::Warning, "This is what could do harm").detail(text).show(ui);
+        let text = "All of it may be right. Use it only if you trust whoever made it.";
+        _ = Card::new(Tone::Warning, "Some of it could harm a printer").detail(text).show(ui);
         let shown = review.shown_risks(is_open);
         let mut last = "";
         for risk in &review.risks[..shown] {
@@ -151,20 +150,20 @@ impl Shell {
     // ---- Libraries for others ----
 
     fn create_page(&mut self, ui: &mut Ui, mut name: String, mut author: String) {
-        let goes_back = back_row(ui, "Begin a library");
+        let goes_back = back_row(ui, "Create a library");
         let text = "A library is a folder of small text files, for presets that you keep apart from your own or make for others.";
         wide_text(ui, text);
         ui.add_space(space::M);
         caption(ui, "Name of the library");
         let field = Id::unique("library-name");
         let response =
-            text_field(ui, field, "Name of the library", &mut name, "Such as Kim’s filaments", FIELD);
+            text_field(ui, field, "Name of the library", &mut name, "For example Kim’s filaments", FIELD);
         if self.workspace.library.page == Some(empty_library()) && ui.memory(|m| m.focused() != Some(field)) {
             response.request_focus();
         }
         ui.add_space(space::S);
-        caption(ui, "Who makes it");
-        text_field(ui, Id::unique("library-author"), "Who makes it", &mut author, "", FIELD);
+        caption(ui, "Author");
+        text_field(ui, Id::unique("library-author"), "Author", &mut author, "", FIELD);
         ui.add_space(space::L);
         let id = library_id(&name);
         let is_entered = ui.input(|i| i.key_pressed(Key::Enter)) && ui.ctx().text_edit_focused();
@@ -190,10 +189,10 @@ impl Shell {
                     each new version that you put there.";
         wide_text(ui, text);
         ui.add_space(space::M);
-        caption(ui, "What others know it as");
+        caption(ui, "Name of the library");
         let field = Id::unique("published-name");
         let response =
-            text_field(ui, field, "What others know it as", &mut name, "Such as Kim’s filaments", FIELD);
+            text_field(ui, field, "Name of the library", &mut name, "For example Kim’s filaments", FIELD);
         if name.is_empty() && ui.memory(|m| m.focused().is_none()) {
             response.request_focus();
         }
@@ -236,11 +235,13 @@ pub(super) fn import_menu(ui: &mut Ui, system: &mut Vec<SystemRequest>) {
 /// A page that scrolls, with room for buttons below it.
 fn above_footer(ui: &mut Ui, salt: &str, add: impl FnOnce(&mut Ui)) {
     let height = (ui.available_height() - FOOTER - space::S).max(80.0);
-    let scroll = ScrollArea::vertical().id_salt(salt).auto_shrink([false, false]).max_height(height);
-    scroll.show(ui, |ui| {
-        ui.set_max_width(ui.available_width() - size::ICON_SMALL);
-        ui.spacing_mut().item_spacing.y = space::XS;
-        add(ui);
+    let page = vec2(ui.available_width(), height);
+    ui.allocate_ui(page, |ui| {
+        ui.set_min_size(page);
+        page_scroll(ui, salt, |ui| {
+            ui.spacing_mut().item_spacing.y = space::XS;
+            add(ui);
+        });
     });
 }
 

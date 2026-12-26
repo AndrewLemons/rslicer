@@ -4,8 +4,8 @@ use egui::{
     vec2,
 };
 
-use super::paint::{self, Look, elided};
 use super::button::Button;
+use super::paint::{self, Look, elided};
 use super::text::search_field;
 use crate::theme::{Type, colors, focus_ring, radius, row_height, size, space};
 use crate::{Icon, fuzzy};
@@ -449,7 +449,7 @@ fn list(
             }
             let star = item.star.map(|on| {
                 let place = Rect::from_center_size(rect.right_center() - vec2(16.0, 0.0), vec2(24.0, 24.0));
-                let name = if on { "Take off the favorites" } else { "Add to the favorites" };
+                let name = if on { "Remove from favorites" } else { "Add to favorites" };
                 let star = ui.interact(place, state_id.with(("star", index)), sense);
                 let label = format!("{name}: {}", crate::line(item.label));
                 star.widget_info(|| WidgetInfo::labeled(Role::Button, true, &label));

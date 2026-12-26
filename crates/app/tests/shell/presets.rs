@@ -178,7 +178,7 @@ fn a_library_is_looked_through_before_it_is_used() {
     let mut harness = workshop();
     harness.state_mut().shell.workspace.show(Surface::Sheet(Sheet::Library(LibraryTab::Libraries)));
     harness.run_steps(4);
-    fill(&mut harness, "Its web address", &folder.path().display().to_string());
+    fill(&mut harness, "Web address", &folder.path().display().to_string());
     click(&mut harness, "Add library");
     settle(&mut harness);
     let is_told = harness.query_all_by_label_contains("330").next().is_some();

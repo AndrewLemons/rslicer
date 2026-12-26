@@ -10,6 +10,7 @@ pub mod connecting;
 pub mod customizing;
 pub mod datadir;
 pub mod disk;
+pub mod family;
 pub mod graphics;
 pub mod guide;
 pub mod hints;

@@ -122,7 +122,7 @@ Reference size 1440 × 900 pt. All numbers are points at 100% scale.
   then is left to its sign; names lose their middle last, keep six letters at least, and are told in full on hover.
 - **Pages that need room** (Library, Preferences, Calibrate, first run) open as a *sheet*: a panel centered
   on the stage (on the window below 1180 pt, so that no side panel is covered by half), at most 880 × 640, with the scene dimmed behind it. Esc closes it. They are not modal for jobs: slicing
-  goes on.
+  goes on. What is on a page lines up with its title at both sides; the fill of rows and the scroll bar are in the margin.
 - There is no home screen. An empty project shows the plate and, centered on it, a drop target: *Drop a model here*,
   *Open…*, recent files and basic shapes. The dock and the inspector's settings stay quiet until there is something to
   act on. While a file is held over the window, only the plate lights up and says what happens: *Add bracket.stl to
@@ -306,7 +306,8 @@ Kept small on purpose: the things people ask for, not a layout engine.
 - **Saving asks for a name** and for which printers to list the preset. Everything else follows from what is open. Ids, files
   and what it builds on are never typed. A changed preset of the user's own is saved with one click.
 - **The Library sheet** lists the user's own first, with all that can be done with them, and says in plain words what is wrong with
-  a file that was edited by hand. Files changed by other programs are read when the window gets the focus.
+  a file that was edited by hand. Files changed by other programs are read when the window gets the focus. Filaments are
+  narrowed by the same row of materials as in the picker.
 - **Libraries** of others are used only after a look at what in them could do harm, and so is each new version. Being offline is
   no error: only who asks for an update hears that there was no network.
 

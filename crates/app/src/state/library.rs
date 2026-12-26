@@ -9,6 +9,7 @@ use rslicer_presets::{Kind, Libraries, LibraryId, Offers, OwnLibrary, PresetKey}
 use rslicer_ui::fuzzy;
 
 use super::catalogue::Scope;
+use super::family::Family;
 use super::shelf::{Imported, Review, Task, finding_text};
 use super::stage::{InspectorPage, LibraryTab, Sheet, Surface};
 use super::workspace::{NoteKind, Workspace, counted, printer_detail};
@@ -27,6 +28,8 @@ pub struct LibraryView {
     pub query: String,
     /// Also lists what the user neither made nor used.
     pub shows_all: bool,
+    /// Lists only filaments of these materials.
+    pub family: Option<Family>,
     pub renaming: Option<Renaming>,
     pub page: Option<LibraryPage>,
     /// Where a library to be added is.
@@ -81,6 +84,7 @@ struct Basis {
     tab: LibraryTab,
     query: String,
     shows_all: bool,
+    family: Option<Family>,
     in_use: Vec<(Option<PresetKey>, usize)>,
 }
 
@@ -303,6 +307,7 @@ impl Workspace {
             tab,
             query: self.library.query.trim().into(),
             shows_all: self.library.shows_all,
+            family: self.library.family,
             in_use: Kind::ALL.into_iter().flat_map(|kind| self.in_use(kind)).collect(),
         };
         if let Some((of, lines)) = &self.library.lines
@@ -329,6 +334,23 @@ impl Workspace {
             _ => 0,
         };
         self.library.query.trim().is_empty() && count > SHORT
+    }
+
+    /// The families of materials to choose from, if it is worth asking for one.
+    pub fn library_families(&mut self, tab: LibraryTab) -> Vec<Family> {
+        if tab != LibraryTab::Filaments || !self.library.query.trim().is_empty() {
+            return Vec::new();
+        }
+        let offers = self.offers();
+        let has =
+            |family: &Family| offered_filaments(&offers).any(|one| Family::of(&one.material) == *family);
+        let families: Vec<_> = Family::ALL.into_iter().filter(has).collect();
+        let is_worth_it = families.len() > 1 && offered_filaments(&offers).count() > SHORT;
+        // Another printer may not have what was asked for.
+        if self.library.family.is_some_and(|family| !is_worth_it || !families.contains(&family)) {
+            self.library.family = None;
+        }
+        if is_worth_it { families } else { Vec::new() }
     }
 
     fn search(&self, tab: LibraryTab, query: &str, offers: &Offers) -> Vec<Line> {
@@ -359,7 +381,10 @@ impl Workspace {
     }
 
     fn list(&self, kind: Kind, offers: &Offers) -> Vec<Line> {
-        let own = self.own_entries(kind, offers);
+        let family = self.library.family.filter(|_| kind == Kind::Filament);
+        let is_wanted = |one: &Entry| family.is_none_or(|family| Family::of(&one.facts) == family);
+        let mut own = self.own_entries(kind, offers);
+        own.retain(is_wanted);
         let mut lines = Vec::new();
         if kind == Kind::Printer {
             return own.into_iter().map(Line::Preset).collect();
@@ -368,7 +393,8 @@ impl Workspace {
             lines.push(Line::Heading("Yours".into()));
             lines.extend(own.into_iter().map(Line::Preset));
         }
-        let offered = self.offered_entries(kind, offers);
+        let mut offered = self.offered_entries(kind, offers);
+        offered.retain(|(_, one)| is_wanted(one));
         let count = offered.len();
         if self.library.shows_all || count <= SHORT {
             let mut last = None;
@@ -784,6 +810,24 @@ mod tests {
         assert!(entries(&lines).len() > few + 100 && headings(&lines).contains(&"Bambu Lab"));
         assert!(!lines.iter().any(|line| matches!(line, Line::More(_))));
         assert!(Arc::ptr_eq(&lines, &w.library_lines(LibraryTab::Filaments)), "made once");
+    }
+
+    #[test]
+    fn filaments_are_chosen_by_material_before_the_maker() {
+        let mut w = workspace();
+        let families = w.library_families(LibraryTab::Filaments);
+        assert!(families.contains(&Family::Pla) && families.contains(&Family::Petg), "{families:?}");
+        assert!(w.library_families(LibraryTab::Quality).is_empty());
+        w.library.shows_all = true;
+        w.library.family = Some(Family::Petg);
+        let lines = w.library_lines(LibraryTab::Filaments);
+        assert!(entries(&lines).iter().all(|one| Family::of(&one.facts) == Family::Petg));
+        assert!(entries(&lines).iter().any(|one| one.key == key("rslicer:bambu/petg-hf")));
+        // What is looked for by name is found in all of them.
+        w.library.query = "pla basic".into();
+        assert!(w.library_families(LibraryTab::Filaments).is_empty());
+        assert!(!w.library_lines(LibraryTab::Filaments).is_empty());
+        assert!(!w.library_lines(LibraryTab::Quality).is_empty());
     }
 
     #[test]

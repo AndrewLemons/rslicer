@@ -7,8 +7,9 @@ use rslicer_ui::{Icon, MenuItem, Pick, PickList, chip, label, label_color, menu_
 
 use super::setup::PICKER;
 use crate::state::catalogue::Scope;
+use crate::state::family::Family;
 use crate::state::project::{FILAMENT_COLORS, color};
-use crate::view::pickers::{Family, position};
+use crate::view::pickers::position;
 use crate::view::{Shell, bytes, rgb};
 
 /// Marks one drag through the colors as one change, with the number of the filament added.
