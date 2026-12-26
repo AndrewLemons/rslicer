@@ -98,7 +98,7 @@ their values is described in [PRESETS.md](PRESETS.md).
 | Setting | Type | Unit | Default | Range | Presets | Description | Orca |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `bottom_surface.density` | percentage | % | `"100%"` | 10 to 100 | process | Density of the bottom surface layer. | `bottom_surface_density` |
-| `bottom_surface.direction` | number | ° | `-1` | -1 to 360 | process | Fixed angle for the bottom solid infill lines. | `bottom_layer_direction` |
+| `bottom_surface.direction` | number | ° | `-1` | -1 to 360 | process | Fixed angle for the lines of bottom surfaces. | `bottom_layer_direction` |
 | `bottom_surface.fill_order` | choice |  | `"default"` |  | process | Direction in which bottom surfaces are filled when using a center-based pattern (Concentric, Spiral Inset, Archimedean Chords, Octagram Spiral). One of `default`, `outward`, `inward`. | `bottom_surface_fill_order` |
 | `bottom_surface.pattern` | choice |  | `"monotonic"` |  | process | The pattern of the first layer, as seen from below. One of `monotonic`, `monotonic_line`, `rectilinear`, `aligned_rectilinear`, `zig_zag`, `cross_zag`, `locked_zag`, `line`, `grid`, `triangles`, `tri_hexagon`, `cubic`, `adaptive_cubic`, `quarter_cubic`, `support_cubic`, `lightning`, `honeycomb`, `honeycomb_3d`, `lateral_honeycomb`, `lateral_lattice`, `cross_hatch`, `tpms_d`, `tpms_fk`, `gyroid`, `concentric`, `spiral_inset`, `hilbert_curve`, `archimedean_chords`, `octagram_spiral`. | `bottom_surface_pattern` |
 
@@ -238,7 +238,7 @@ their values is described in [PRESETS.md](PRESETS.md).
 | `fan.first_layer_speed` | whole number | % | `-1` | -1 to 100 | filament | Fan speed on the first layer, whatever else is set. | `initial_layer_fan_speed` |
 | `fan.full_speed_layer` | whole number | layer | `0` | 0 to 1000 | filament | The fan speeds up step by step until this layer. | `full_fan_speed_layer` |
 | `fan.internal_bridge_speed` | whole number | % | `-1` | -1 to 100 | filament | The part cooling fan speed used for all internal bridges. | `internal_bridge_fan_speed` |
-| `fan.ironing_speed` | whole number | % | `-1` | -1 to 100 | filament | This part cooling fan speed is applied when ironing. | `ironing_fan_speed` |
+| `fan.ironing_speed` | whole number | % | `-1` | -1 to 100 | filament | Fan speed while ironing. | `ironing_fan_speed` |
 | `fan.kick_start_time` | number | s | `0` | 0 to 100000 | printer | Emit a max fan speed command for this amount of seconds before reducing to target speed to kick-start the cooling fan. | `fan_kickstart` |
 | `fan.max_layer_time` | number | s | `60` | 0 to 1000 | filament | The fan runs on layers that take less time than this. | `fan_cooling_layer_time` |
 | `fan.max_speed` | number | % | `100` | 0 to 100 | filament | The part cooling fan speed may be increased when auto cooling is enabled. | `fan_max_speed` |
@@ -745,11 +745,11 @@ their values is described in [PRESETS.md](PRESETS.md).
 | `ramming.extruder_change.length` | number | mm | `10` | 0 to 1000 | filament | When changing the extruder, it is recommended to extrude a certain length of filament from the original extruder. | `filament_change_length` |
 | `ramming.extruder_change.pre_cooling_temperature` | whole number | ℃ | `0` | 0 to 1000 | filament | To prevent oozing, the nozzle temperature will be cooled during ramming. | `filament_pre_cooling_temperature` |
 | `ramming.extruder_change.travel_time` | number | s | `0` | 0 to 100000 | filament | To prevent oozing, the nozzle will perform a reverse travel movement for a certain period after the ramming is complete. | `filament_ramming_travel_time` |
-| `ramming.extruder_change.volumetric_speed` | number | mm³/s | `-1` | -1 to 200 | filament | The maximum volumetric speed for ramming before extruder change, where -1 means using the maximum volumetric speed. | `filament_ramming_volumetric_speed` |
+| `ramming.extruder_change.volumetric_speed` | number | mm³/s | `-1` | -1 to 200 | filament | The maximum volumetric speed for ramming before extruder change, or the highest that the filament allows. | `filament_ramming_volumetric_speed` |
 | `ramming.hotend_change.length` | number | mm | `10` | 0 to 1000 | filament | When changing the hotend, it is recommended to extrude a certain length of filament from the original nozzle. | `filament_change_length_nc` |
 | `ramming.hotend_change.pre_cooling_temperature` | whole number | ℃ | `0` | 0 to 1000 | filament | To prevent oozing, the nozzle temperature will be cooled during ramming. | `filament_pre_cooling_temperature_nc` |
 | `ramming.hotend_change.travel_time` | number | s | `0` | 0 to 100000 | filament | To prevent oozing, the nozzle will perform a reverse travel movement for a certain period after the ramming is complete. | `filament_ramming_travel_time_nc` |
-| `ramming.hotend_change.volumetric_speed` | number | mm³/s | `-1` | -1 to 200 | filament | The maximum volumetric speed for ramming before a hotend change, where -1 means using the maximum volumetric speed. | `filament_ramming_volumetric_speed_nc` |
+| `ramming.hotend_change.volumetric_speed` | number | mm³/s | `-1` | -1 to 200 | filament | The maximum volumetric speed for ramming before a hotend change, or the highest that the filament allows. | `filament_ramming_volumetric_speed_nc` |
 | `ramming.multi_tool.enabled` | switch |  | `false` |  | filament | Perform ramming when using multi-tool printer (i.e. when the 'Single Extruder Multimaterial' in Printer Settings is unchecked). | `filament_multitool_ramming` |
 | `ramming.multi_tool.flow` | number | mm³/s | `10` | 0 to 10000 | filament | Flow used for ramming the filament before the tool change. | `filament_multitool_ramming_flow` |
 | `ramming.multi_tool.volume` | number | mm³ | `10` | 0 to 100000 | filament | The volume to be rammed before the tool change. | `filament_multitool_ramming_volume` |
@@ -1052,7 +1052,7 @@ their values is described in [PRESETS.md](PRESETS.md).
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `top_surface.calibration_order` | switch |  | `false` |  | process | Print the top surface in the order that flow calibration needs. | `calib_flowrate_topinfill_special_order` |
 | `top_surface.density` | percentage | % | `"100%"` | 0 to 100 | process | How closely the lines on top lie. | `top_surface_density` |
-| `top_surface.direction` | number | ° | `-1` | -1 to 360 | process | Fixed angle for the top solid infill and ironing lines. | `top_layer_direction` |
+| `top_surface.direction` | number | ° | `-1` | -1 to 360 | process | Fixed angle for the lines of top surfaces and of ironing. | `top_layer_direction` |
 | `top_surface.expansion` | number | mm | `0` | 0 to 100 | process | Expands the top surfaces by this distance to connect distinct top surfaces and fill gaps. | `top_surface_expansion` |
 | `top_surface.expansion_direction` | choice |  | `"inward_and_outward"` |  | process | Direction in which the top surface expansion grows. One of `inward_and_outward`, `inward`, `outward`. | `top_surface_expansion_direction` |
 | `top_surface.expansion_margin` | number | mm | `0` | 0 to 10 | process | Using “Top surface expansion” may cause a surface that did not previously touch the model's outer walls to now do so. | `top_surface_expansion_margin` |

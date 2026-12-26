@@ -125,10 +125,13 @@ max = 360
 label = "Top direction"
 unit = "°"
 steps = ["shells"]
+choices = [
+    ["-1", "Automatic"],
+]
+editor = "number_or_choice"
 harm = "none"
 tooltip = """
-Fixed angle for the top solid infill and ironing lines.
-Set to -1 to follow the default solid infill direction."""
+Fixed angle for the lines of top surfaces and of ironing. Automatic follows the direction of solid infill."""
 
 [top_surface.calibration_order]
 orca = "calib_flowrate_topinfill_special_order"

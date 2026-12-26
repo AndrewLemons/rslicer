@@ -140,10 +140,14 @@ unit = "mm³/s"
 mode = "advanced"
 per = "filament_variant"
 steps = ["tools"]
+choices = [
+    ["-1", "Highest"],
+]
+editor = "number_or_choice"
 harm = "limit"
 tooltip = """
-The maximum volumetric speed for ramming before extruder change, where -1 means using the maximum volumetric \
-speed."""
+The maximum volumetric speed for ramming before extruder change, or the highest \
+that the filament allows."""
 
 [ramming.hotend_change.travel_time]
 orca = "filament_ramming_travel_time_nc"
@@ -189,7 +193,11 @@ unit = "mm³/s"
 mode = "advanced"
 per = "filament_variant"
 steps = ["tools"]
+choices = [
+    ["-1", "Highest"],
+]
+editor = "number_or_choice"
 harm = "limit"
 tooltip = """
-The maximum volumetric speed for ramming before a hotend change, where -1 means using the maximum volumetric \
-speed."""
+The maximum volumetric speed for ramming before a hotend change, or the highest \
+that the filament allows."""

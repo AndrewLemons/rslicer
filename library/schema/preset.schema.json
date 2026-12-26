@@ -3718,7 +3718,7 @@
                 }
               ],
               "title": "First layer fan speed",
-              "description": "Fan speed on the first layer, whatever else is set. A little air protects printed fan ducts from a hot bed. Only used if no layer is without the fan. -1 turns it off.\n\nFrom -1 to 100 %.",
+              "description": "Fan speed on the first layer, whatever else is set. A little air protects printed fan ducts from a hot bed. Only used if no layer is without the fan. Not set leaves it to the other fan settings.\n\nFrom -1 to 100 %.",
               "default": -1
             },
             "full_speed_layer": {
@@ -3742,7 +3742,7 @@
                 }
               ],
               "title": "Internal bridge fan speed",
-              "description": "The part cooling fan speed used for all internal bridges. Set to -1 to use the overhang fan speed settings instead.\n\nReducing the internal bridges fan speed, compared to your regular fan speed, can help reduce part warping due to excessive cooling applied over a large surface for a prolonged period of time.\n\nFrom -1 to 100 %.",
+              "description": "The part cooling fan speed used for all internal bridges. As overhangs uses the fan speed for overhangs instead.\n\nReducing the internal bridges fan speed, compared to your regular fan speed, can help reduce part warping due to excessive cooling applied over a large surface for a prolonged period of time.\n\nFrom -1 to 100 %.",
               "default": -1
             },
             "ironing_speed": {
@@ -3758,7 +3758,7 @@
                 }
               ],
               "title": "Ironing fan speed",
-              "description": "This part cooling fan speed is applied when ironing. Setting this parameter to a lower than regular speed reduces possible nozzle clogging due to the low volumetric flow rate, making the interface smoother.\nSet to -1 to disable it.\n\nFrom -1 to 100 %.",
+              "description": "Fan speed while ironing. Slower than usual makes the surface smoother and a clogged nozzle less likely, since very little filament flows. Not set keeps the speed of the layer.\n\nFrom -1 to 100 %.",
               "default": -1
             },
             "max_layer_time": {
@@ -3865,7 +3865,7 @@
                 }
               ],
               "title": "Support interface fan speed",
-              "description": "Fan speed for the layers between supports and the part. More makes supports come off more easily. -1 changes nothing.\n\nFrom -1 to 100 %.",
+              "description": "Fan speed for the layers between supports and the part. More makes supports come off more easily. Not set keeps the speed of the layer.\n\nFrom -1 to 100 %.",
               "default": -1
             }
           },
@@ -4386,7 +4386,7 @@
                   "minimum": -1,
                   "maximum": 1000,
                   "title": "Interface layer print temperature",
-                  "description": "Print temperature for prime tower interface layer (where different materials meet). If set to -1, use max recommended nozzle temperature.\n\nFrom -1 to 1000 ℃.",
+                  "description": "Print temperature for prime tower interface layer (where different materials meet). Highest recommended uses the top of the range that the filament is meant for.\n\nFrom -1 to 1000 ℃.",
                   "default": -1
                 }
               },
@@ -4492,7 +4492,7 @@
                   "minimum": -1,
                   "maximum": 200,
                   "title": "Ramming speed (extruder change)",
-                  "description": "The maximum volumetric speed for ramming before extruder change, where -1 means using the maximum volumetric speed.\n\nFrom -1 to 200 mm³/s.",
+                  "description": "The maximum volumetric speed for ramming before extruder change, or the highest that the filament allows.\n\nFrom -1 to 200 mm³/s.",
                   "default": -1
                 }
               },
@@ -4531,7 +4531,7 @@
                   "minimum": -1,
                   "maximum": 200,
                   "title": "Ramming speed (hotend change)",
-                  "description": "The maximum volumetric speed for ramming before a hotend change, where -1 means using the maximum volumetric speed.\n\nFrom -1 to 200 mm³/s.",
+                  "description": "The maximum volumetric speed for ramming before a hotend change, or the highest that the filament allows.\n\nFrom -1 to 200 mm³/s.",
                   "default": -1
                 }
               },
@@ -5829,7 +5829,7 @@
               "minimum": -1,
               "maximum": 360,
               "title": "Bottom direction",
-              "description": "Fixed angle for the bottom solid infill lines.\nSet to -1 to follow the default solid infill direction.\n\nFrom -1 to 360 °.",
+              "description": "Fixed angle for the lines of bottom surfaces. Automatic follows the direction of solid infill.\n\nFrom -1 to 360 °.",
               "default": -1
             },
             "fill_order": {
@@ -7339,7 +7339,7 @@
                 },
                 "enabled": {
                   "type": "boolean",
-                  "title": "Stronger layers between materials",
+                  "title": "Layers between materials",
                   "description": "Enable optimized prime tower interface behavior when different materials meet.",
                   "default": false
                 }
@@ -9229,7 +9229,7 @@
               "minimum": -1,
               "maximum": 360,
               "title": "Top direction",
-              "description": "Fixed angle for the top solid infill and ironing lines.\nSet to -1 to follow the default solid infill direction.\n\nFrom -1 to 360 °.",
+              "description": "Fixed angle for the lines of top surfaces and of ironing. Automatic follows the direction of solid infill.\n\nFrom -1 to 360 °.",
               "default": -1
             },
             "expansion": {

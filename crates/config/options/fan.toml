@@ -104,10 +104,14 @@ unit = "%"
 mode = "advanced"
 per = "filament"
 steps = ["gcode"]
+choices = [
+    ["-1", "Not set"],
+]
+editor = "int_or_choice"
 harm = "cooling"
 tooltip = """
 Fan speed on the first layer, whatever else is set. A little air protects printed fan ducts from a hot bed. Only \
-used if no layer is without the fan. -1 turns it off."""
+used if no layer is without the fan. Not set leaves it to the other fan settings."""
 
 [fan.support_interface_speed]
 orca = "support_material_interface_fan_speed"
@@ -120,10 +124,14 @@ unit = "%"
 mode = "advanced"
 per = "filament"
 steps = ["gcode"]
+choices = [
+    ["-1", "Not set"],
+]
+editor = "int_or_choice"
 harm = "none"
 tooltip = """
-Fan speed for the layers between supports and the part. More makes supports come off more easily. -1 changes \
-nothing."""
+Fan speed for the layers between supports and the part. More makes supports come off more easily. Not set keeps \
+the speed of the layer."""
 
 [fan.internal_bridge_speed]
 orca = "internal_bridge_fan_speed"
@@ -136,10 +144,14 @@ unit = "%"
 mode = "advanced"
 per = "filament"
 steps = ["gcode"]
+choices = [
+    ["-1", "As overhangs"],
+]
+editor = "int_or_choice"
 harm = "cooling"
 tooltip = """
-The part cooling fan speed used for all internal bridges. Set to -1 to use the overhang fan speed settings \
-instead.
+The part cooling fan speed used for all internal bridges. As overhangs uses the fan speed for \
+overhangs instead.
 
 Reducing the internal bridges fan speed, compared to your regular fan speed, can help reduce part warping due to \
 excessive cooling applied over a large surface for a prolonged period of time."""
@@ -155,11 +167,14 @@ unit = "%"
 mode = "advanced"
 per = "filament"
 steps = ["gcode"]
+choices = [
+    ["-1", "Not set"],
+]
+editor = "int_or_choice"
 harm = "none"
 tooltip = """
-This part cooling fan speed is applied when ironing. Setting this parameter to a lower than regular speed \
-reduces possible nozzle clogging due to the low volumetric flow rate, making the interface smoother.
-Set to -1 to disable it."""
+Fan speed while ironing. Slower than usual makes the surface smoother and a clogged nozzle less likely, since \
+very little filament flows. Not set keeps the speed of the layer."""
 
 [fan.speed_up_time]
 orca = "fan_speedup_time"

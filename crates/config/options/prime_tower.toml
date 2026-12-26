@@ -481,8 +481,12 @@ unit = "℃"
 mode = "advanced"
 per = "filament"
 steps = ["tools"]
+choices = [
+    ["-1", "Highest recommended"],
+]
+editor = "int_or_choice"
 harm = "heat"
 heats = "nozzle"
 tooltip = """
-Print temperature for prime tower interface layer (where different materials meet). If set to -1, use max \
-recommended nozzle temperature."""
+Print temperature for prime tower interface layer (where different materials meet). Highest \
+recommended uses the top of the range that the filament is meant for."""
