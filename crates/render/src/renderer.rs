@@ -1,13 +1,18 @@
+use std::sync::{Mutex, OnceLock, PoisonError};
+
 use bytemuck::{Pod, Zeroable};
-use glam::{Mat4, UVec2, Vec3, Vec4};
+use glam::{Mat4, UVec2, Vec2, Vec3, Vec4};
 use wgpu::util::DeviceExt;
 
+use crate::blur::{Blurring, Frosted};
+use crate::shadow::{Ground, casting_layers, plate_area};
 use crate::toolpath::Kind;
-use crate::{Camera, Instance, Scene, ToolpathView};
+use crate::{Aabb, Bed, Camera, Instance, Scene, SceneLook, ToolpathView};
 
 const COLOR: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
-const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth24PlusStencil8;
-const MASK: wgpu::TextureFormat = wgpu::TextureFormat::R8Unorm;
+const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
+const MASK: wgpu::TextureFormat = wgpu::TextureFormat::Rg8Unorm;
+const SHADOW: wgpu::TextureFormat = wgpu::TextureFormat::Rg8Unorm;
 const SAMPLES: u32 = 4;
 
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -17,14 +22,34 @@ struct Globals {
     eye: Vec4,
     back: Vec4,
     section: Vec4,
+    fade: Vec4,
     viewport: [f32; 2],
     scale: f32,
-    pad: f32,
+    shadow: f32,
     top: Vec4,
     bottom: Vec4,
-    bed: Vec4,
+    plate: Vec4,
     grid: Vec4,
-    accent: Vec4,
+    text: Vec4,
+    outline: Vec4,
+    hover: Vec4,
+}
+
+impl Globals {
+    /// A camera with nothing special about it. The rest is set by the caller.
+    fn new(look: &SceneLook) -> Self {
+        Self {
+            shadow: look.shadow,
+            top: rgb(look.top),
+            bottom: rgb(look.bottom),
+            plate: rgb(look.plate),
+            grid: rgb(look.grid),
+            text: rgb(look.text),
+            outline: rgb(look.outline),
+            hover: rgb(look.hover),
+            ..Self::zeroed()
+        }
+    }
 }
 
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -61,6 +86,7 @@ struct MeshInstance {
     rows: [Vec4; 3],
     color: Vec4,
     extra: Vec4,
+    more: Vec4,
 }
 
 fn rgb(c: [u8; 3]) -> Vec4 {
@@ -89,8 +115,22 @@ pub struct Target {
     color_view: wgpu::TextureView,
     multisampled: wgpu::TextureView,
     depth: wgpu::TextureView,
-    mask: wgpu::TextureView,
-    mask_group: wgpu::BindGroup,
+    /// Made when something is first outlined.
+    mask: OnceLock<Mask>,
+    /// Shadows on the plates of the scene that was last drawn here, in their order.
+    grounds: Mutex<Vec<Ground>>,
+    frosted: Option<Frosted>,
+}
+
+struct Mask {
+    view: wgpu::TextureView,
+    multisampled: wgpu::TextureView,
+    group: wgpu::BindGroup,
+}
+
+/// Bytes per pixel of textures with four samples that are never read after their pass. Apple GPUs keep them in tile memory.
+const fn transient(bytes: u64) -> u64 {
+    if cfg!(all(target_vendor = "apple", target_arch = "aarch64")) { 0 } else { bytes }
 }
 
 impl Target {
@@ -103,11 +143,20 @@ impl Target {
         &self.color_view
     }
 
+    /// A small, blurred copy of the finished picture, to be drawn with linear filtering. Up to date after each
+    /// [`Renderer::render`]. `None` unless [`Renderer::frost`] asked for it.
+    pub fn frosted(&self) -> Option<&wgpu::TextureView> {
+        self.frosted.as_ref().map(|frosted| &frosted.view)
+    }
+
     /// Bytes on the GPU.
     pub fn memory(&self) -> u64 {
-        // Colour and mask, then 4x colour and 4x depth-stencil, which are transient: Apple GPUs keep them in tile memory.
-        let transient = if cfg!(all(target_vendor = "apple", target_arch = "aarch64")) { 0 } else { 16 + 32 };
-        self.size.x as u64 * self.size.y as u64 * (4 + 1 + transient)
+        let pixels = u64::from(self.size.x) * u64::from(self.size.y);
+        let grounds = self.grounds.lock().unwrap_or_else(PoisonError::into_inner);
+        pixels * (4 + transient(16 + 16))
+            + self.mask.get().map_or(0, |_| pixels * (2 + transient(8)))
+            + self.frosted.as_ref().map_or(0, Frosted::memory)
+            + grounds.iter().map(Ground::memory).sum::<u64>()
     }
 }
 
@@ -130,12 +179,19 @@ pub struct Renderer {
     backdrop: wgpu::RenderPipeline,
     bed: wgpu::RenderPipeline,
     bed_below: wgpu::RenderPipeline,
-    shadow: wgpu::RenderPipeline,
+    wall: wgpu::RenderPipeline,
+    floor: wgpu::RenderPipeline,
     mesh: wgpu::RenderPipeline,
     mesh_transparent: wgpu::RenderPipeline,
+    footprint: wgpu::RenderPipeline,
+    path_footprint: wgpu::RenderPipeline,
+    occluder: wgpu::RenderPipeline,
+    mask_hidden: wgpu::RenderPipeline,
     mask: wgpu::RenderPipeline,
     outline: wgpu::RenderPipeline,
     path: wgpu::RenderPipeline,
+    shadows: Blurring,
+    frosting: Blurring,
 }
 
 const MESH_LAYOUT: [Option<wgpu::VertexBufferLayout>; 2] = [
@@ -147,7 +203,7 @@ const MESH_LAYOUT: [Option<wgpu::VertexBufferLayout>; 2] = [
     Some(wgpu::VertexBufferLayout {
         array_stride: size_of::<MeshInstance>() as u64,
         step_mode: wgpu::VertexStepMode::Instance,
-        attributes: &wgpu::vertex_attr_array![1 => Float32x4, 2 => Float32x4, 3 => Float32x4, 4 => Float32x4, 5 => Float32x4],
+        attributes: &wgpu::vertex_attr_array![1 => Float32x4, 2 => Float32x4, 3 => Float32x4, 4 => Float32x4, 5 => Float32x4, 6 => Float32x4],
     }),
 ];
 
@@ -184,7 +240,8 @@ struct PipelineSpec<'a> {
     buffers: &'a [Option<wgpu::VertexBufferLayout<'a>>],
     topology: wgpu::PrimitiveTopology,
     depth: Option<wgpu::DepthStencilState>,
-    blend: bool,
+    blend: Option<wgpu::BlendState>,
+    write: wgpu::ColorWrites,
     format: wgpu::TextureFormat,
     samples: u32,
 }
@@ -209,8 +266,8 @@ impl PipelineSpec<'_> {
                 compilation_options: Default::default(),
                 targets: &[Some(wgpu::ColorTargetState {
                     format: self.format,
-                    blend: self.blend.then_some(wgpu::BlendState::ALPHA_BLENDING),
-                    write_mask: wgpu::ColorWrites::ALL,
+                    blend: self.blend,
+                    write_mask: self.write,
                 })],
             }),
             multiview_mask: None,
@@ -219,22 +276,25 @@ impl PipelineSpec<'_> {
     }
 }
 
-fn depth_state(
-    write: bool,
-    test: bool,
-    stencil: Option<(wgpu::CompareFunction, wgpu::StencilOperation)>,
-) -> wgpu::DepthStencilState {
-    let face = stencil.map_or(wgpu::StencilFaceState::IGNORE, |(compare, pass_op)| wgpu::StencilFaceState {
-        compare,
-        pass_op,
-        ..wgpu::StencilFaceState::IGNORE
-    });
+const OVER: Option<wgpu::BlendState> = Some(wgpu::BlendState::ALPHA_BLENDING);
+
+/// Keeps the largest value of each channel.
+const MOST: Option<wgpu::BlendState> = {
+    let most = wgpu::BlendComponent {
+        src_factor: wgpu::BlendFactor::One,
+        dst_factor: wgpu::BlendFactor::One,
+        operation: wgpu::BlendOperation::Max,
+    };
+    Some(wgpu::BlendState { color: most, alpha: most })
+};
+
+fn depth_state(write: bool, test: bool) -> wgpu::DepthStencilState {
     let compare = if test { wgpu::CompareFunction::GreaterEqual } else { wgpu::CompareFunction::Always };
     wgpu::DepthStencilState {
         format: DEPTH,
         depth_write_enabled: Some(write),
         depth_compare: Some(compare),
-        stencil: wgpu::StencilState { front: face, back: face, read_mask: 0xFF, write_mask: 0xFF },
+        stencil: wgpu::StencilState::default(),
         bias: wgpu::DepthBiasState::default(),
     }
 }
@@ -272,19 +332,21 @@ impl Renderer {
                 count: None,
             }],
         });
+        let picture = |binding| wgpu::BindGroupLayoutEntry {
+            binding,
+            visibility: wgpu::ShaderStages::FRAGMENT,
+            ty: wgpu::BindingType::Texture {
+                sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                view_dimension: wgpu::TextureViewDimension::D2,
+                multisampled: false,
+            },
+            count: None,
+        };
         let print_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("bed print"),
             entries: &[
-                wgpu::BindGroupLayoutEntry {
-                    binding: 0,
-                    visibility: wgpu::ShaderStages::FRAGMENT,
-                    ty: wgpu::BindingType::Texture {
-                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
-                        view_dimension: wgpu::TextureViewDimension::D2,
-                        multisampled: false,
-                    },
-                    count: None,
-                },
+                picture(0),
+                picture(2),
                 wgpu::BindGroupLayoutEntry {
                     binding: 1,
                     visibility: wgpu::ShaderStages::FRAGMENT,
@@ -309,7 +371,7 @@ impl Renderer {
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::R8Unorm,
+            format: SHADOW,
             usage: wgpu::TextureUsages::TEXTURE_BINDING,
             view_formats: &[],
         });
@@ -334,9 +396,8 @@ impl Renderer {
         let masked = layout(&[Some(&globals_layout), Some(&mask_layout)]);
         let pathed = layout(&[Some(&globals_layout), Some(&path_layout), Some(&chunk_layout)]);
 
-        use wgpu::CompareFunction::Equal;
+        use wgpu::ColorWrites;
         use wgpu::PrimitiveTopology::{TriangleList, TriangleStrip};
-        use wgpu::StencilOperation::{IncrementClamp, Replace};
         let spec = |label, entries, buffers, topology, depth, blend| PipelineSpec {
             label,
             module: &scene,
@@ -346,67 +407,78 @@ impl Renderer {
             topology,
             depth: Some(depth),
             blend,
+            write: ColorWrites::ALL,
             format: COLOR,
             samples: SAMPLES,
         };
         let bed = |label, depth| PipelineSpec {
             layout: &printed,
-            ..spec(label, ["bed_vs", "bed_fs"], &BED_LAYOUT, TriangleStrip, depth, true)
+            ..spec(label, ["bed_vs", "bed_fs"], &BED_LAYOUT, TriangleStrip, depth, OVER)
         };
-        let bed_stencil = Some((wgpu::CompareFunction::Always, Replace));
+        let mesh = |label, fragment, depth, blend| {
+            spec(label, ["mesh_vs", fragment], &MESH_LAYOUT, TriangleList, depth, blend)
+        };
+        let mask = |label, fragment, depth, write| PipelineSpec {
+            format: MASK,
+            write,
+            ..mesh(label, fragment, depth, MOST)
+        };
+        let path_spec = |label, fragment| PipelineSpec {
+            module: &path,
+            layout: &pathed,
+            ..spec(label, ["path_vs", fragment], &PATH_LAYOUT, TriangleStrip, depth_state(true, true), None)
+        };
+        let footprint = |spec| PipelineSpec { depth: None, blend: MOST, format: SHADOW, samples: 1, ..spec };
         Self {
             backdrop: spec(
                 "backdrop",
                 ["backdrop_vs", "backdrop_fs"],
                 &[],
                 TriangleList,
-                depth_state(false, false, None),
-                false,
+                depth_state(false, false),
+                None,
             )
             .build(device),
-            bed: bed("bed", depth_state(true, true, bed_stencil)).build(device),
-            bed_below: bed("bed from below", depth_state(false, true, None)).build(device),
-            shadow: spec(
-                "shadow",
-                ["shadow_vs", "shadow_fs"],
-                &MESH_LAYOUT,
-                TriangleList,
-                depth_state(false, true, Some((Equal, IncrementClamp))),
-                true,
+            bed: bed("bed", depth_state(true, true)).build(device),
+            bed_below: bed("bed from below", depth_state(false, true)).build(device),
+            wall: spec(
+                "side of a bed",
+                ["wall_vs", "wall_fs"],
+                &BED_LAYOUT,
+                TriangleStrip,
+                depth_state(true, true),
+                OVER,
             )
             .build(device),
-            mesh: spec(
-                "mesh",
-                ["mesh_vs", "mesh_fs"],
-                &MESH_LAYOUT,
-                TriangleList,
-                depth_state(true, true, None),
-                false,
+            floor: spec(
+                "below a bed",
+                ["floor_vs", "floor_fs"],
+                &BED_LAYOUT,
+                TriangleStrip,
+                depth_state(false, false),
+                OVER,
             )
             .build(device),
-            mesh_transparent: spec(
-                "glass",
-                ["mesh_vs", "mesh_fs"],
-                &MESH_LAYOUT,
-                TriangleList,
-                depth_state(false, true, None),
-                true,
+            mesh: mesh("mesh", "mesh_fs", depth_state(true, true), None).build(device),
+            mesh_transparent: mesh("glass", "mesh_fs", depth_state(false, true), OVER).build(device),
+            footprint: footprint(mesh("footprint", "footprint_fs", depth_state(false, false), None))
+                .build(device),
+            path_footprint: footprint(path_spec("toolpath footprint", "path_footprint_fs")).build(device),
+            occluder: mask(
+                "in front of a selection",
+                "mask_fs",
+                depth_state(true, true),
+                ColorWrites::empty(),
             )
             .build(device),
-            mask: PipelineSpec {
-                depth: None,
-                format: MASK,
-                samples: 1,
-                ..spec(
-                    "mask",
-                    ["mesh_vs", "mask_fs"],
-                    &MESH_LAYOUT,
-                    TriangleList,
-                    depth_state(false, false, None),
-                    false,
-                )
-            }
+            mask_hidden: mask(
+                "hidden selection",
+                "mask_hidden_fs",
+                depth_state(false, false),
+                ColorWrites::ALL,
+            )
             .build(device),
+            mask: mask("selection", "mask_fs", depth_state(false, true), ColorWrites::ALL).build(device),
             outline: PipelineSpec {
                 label: "outline",
                 module: &outline,
@@ -415,24 +487,15 @@ impl Renderer {
                 buffers: &[],
                 topology: TriangleList,
                 depth: None,
-                blend: true,
+                blend: OVER,
+                write: ColorWrites::ALL,
                 format: COLOR,
                 samples: 1,
             }
             .build(device),
-            path: PipelineSpec {
-                label: "toolpath",
-                module: &path,
-                layout: &pathed,
-                entries: ["path_vs", "path_fs"],
-                buffers: &PATH_LAYOUT,
-                topology: TriangleStrip,
-                depth: Some(depth_state(true, true, None)),
-                blend: false,
-                format: COLOR,
-                samples: SAMPLES,
-            }
-            .build(device),
+            path: path_spec("toolpath", "path_fs").build(device),
+            shadows: Blurring::new(device, SHADOW),
+            frosting: Blurring::new(device, COLOR),
             globals_layout,
             path_layout,
             chunk_layout,
@@ -445,42 +508,55 @@ impl Renderer {
 
     pub fn target(&self, device: &wgpu::Device, size: UVec2) -> Target {
         let size = size.clamp(UVec2::ONE, UVec2::splat(device.limits().max_texture_dimension_2d));
-        let texture = |label, format, samples, usage| {
-            device.create_texture(&wgpu::TextureDescriptor {
-                label: Some(label),
-                size: wgpu::Extent3d { width: size.x, height: size.y, depth_or_array_layers: 1 },
-                mip_level_count: 1,
-                sample_count: samples,
-                dimension: wgpu::TextureDimension::D2,
-                format,
-                usage,
-                view_formats: &[],
-            })
-        };
         use wgpu::TextureUsages as Usage;
-        let attachment = Usage::RENDER_ATTACHMENT;
-        // Never read after the pass, so tile-based GPUs need not back them with memory at all.
-        let transient = attachment | Usage::TRANSIENT_ATTACHMENT;
+        let color = texture(
+            device,
+            "viewport",
+            size,
+            COLOR,
+            1,
+            Usage::RENDER_ATTACHMENT | Usage::TEXTURE_BINDING | Usage::COPY_SRC,
+        );
         let view = |t: &wgpu::Texture| t.create_view(&Default::default());
-        let color = texture("viewport", COLOR, 1, attachment | Usage::TEXTURE_BINDING | Usage::COPY_SRC);
-        let mask = view(&texture("mask", MASK, 1, attachment | Usage::TEXTURE_BINDING));
-        let mask_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("mask"),
-            layout: &self.mask_layout,
-            entries: &[wgpu::BindGroupEntry {
-                binding: 0,
-                resource: wgpu::BindingResource::TextureView(&mask),
-            }],
-        });
         Target {
             size,
             color_view: view(&color),
             color,
-            multisampled: view(&texture("viewport 4x", COLOR, SAMPLES, transient)),
-            depth: view(&texture("depth", DEPTH, SAMPLES, transient)),
-            mask,
-            mask_group,
+            multisampled: view(&texture(device, "viewport 4x", size, COLOR, SAMPLES, TRANSIENT)),
+            depth: view(&texture(device, "depth", size, DEPTH, SAMPLES, TRANSIENT)),
+            mask: OnceLock::new(),
+            grounds: Mutex::default(),
+            frosted: None,
         }
+    }
+
+    fn mask(&self, device: &wgpu::Device, size: UVec2) -> Mask {
+        use wgpu::TextureUsages as Usage;
+        let view = |label, samples, usage| {
+            texture(device, label, size, MASK, samples, usage).create_view(&Default::default())
+        };
+        let resolved = view("mask", 1, Usage::RENDER_ATTACHMENT | Usage::TEXTURE_BINDING);
+        let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("mask"),
+            layout: &self.mask_layout,
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: wgpu::BindingResource::TextureView(&resolved),
+            }],
+        });
+        Mask { view: resolved, multisampled: view("mask 4x", SAMPLES, TRANSIENT), group }
+    }
+
+    /// Keeps a blurred copy of `target` for panels to rest on, or not. `scale` is pixels per point. Allocates only when
+    /// that changes; the copy itself is made by [`Renderer::render`]. Returns whether [`Target::frosted`] is another
+    /// texture now.
+    pub fn frost(&self, device: &wgpu::Device, target: &mut Target, scale: Option<f32>) -> bool {
+        if target.frosted.as_ref().map(|frosted| frosted.scale) == scale {
+            return false;
+        }
+        target.frosted =
+            scale.map(|scale| Frosted::new(device, &self.frosting, &target.color_view, target.size, scale));
+        true
     }
 
     /// Records and submits one picture. `scale` is pixels per point.
@@ -495,9 +571,10 @@ impl Renderer {
     ) -> wgpu::SubmissionIndex {
         let size = target.size.as_vec2();
         let below = camera.backward().z < 0.0;
-        let b = &scene.backdrop;
+        let look = scene.look();
+        let clip = camera.matrix(size.x / size.y);
         let globals = Globals {
-            clip: camera.matrix(size.x / size.y),
+            clip,
             eye: camera.eye().extend(if camera.orthographic { 1.0 } else { 0.0 }),
             back: camera.backward().extend({
                 // At unit depth in perspective, everywhere in orthographic.
@@ -507,12 +584,7 @@ impl Renderer {
             section: scene.section.map_or(Vec4::ZERO, |s| s.normal.extend(s.normal.dot(s.point))),
             viewport: size.into(),
             scale,
-            pad: 0.0,
-            top: rgb(b.top),
-            bottom: rgb(b.bottom),
-            bed: rgb(b.bed),
-            grid: rgb(b.grid),
-            accent: rgb(b.accent),
+            ..Globals::new(&look)
         };
         let buffer = |label: &str, contents: &[u8], usage| {
             // wgpu rejects empty buffers, and an empty scene is normal.
@@ -539,63 +611,133 @@ impl Renderer {
             })
         };
         let globals = uniform_group(&self.globals_layout, bytemuck::bytes_of(&globals), None);
+        // With no plate chosen, as in small pictures, all are equal.
+        let dimmed: Vec<&Bed> = match scene.beds.iter().any(|bed| bed.active) {
+            true => scene.beds.iter().filter(|bed| !bed.active).collect(),
+            false => Vec::new(),
+        };
         let beds: Vec<BedInstance> = scene
             .beds
             .iter()
             .map(|bed| BedInstance {
                 rect: Vec4::new(bed.origin.x, bed.origin.y, bed.size.x, bed.size.y),
-                flags: Vec4::new(bed.round as u8 as f32, bed.active as u8 as f32, bed.front, 0.0),
+                flags: Vec4::new(
+                    f32::from(bed.round),
+                    f32::from(!dimmed.is_empty() && !bed.active),
+                    bed.front,
+                    0.0,
+                ),
                 excluded: bed.excluded.map_or(Vec4::ZERO, |[a, b]| Vec4::new(a.x, a.y, b.x, b.y)),
-                print: bed.print.as_ref().map_or(Vec4::ONE, |print| {
+                print: bed.print.as_ref().map_or(Vec4::new(0.0, 0.0, 1.0, 1.0), |print| {
                     let [a, b] = print.rect;
                     Vec4::new(a.x, a.y, b.x, b.y)
                 }),
             })
             .collect();
         let bed_buffer = buffer("beds", bytemuck::cast_slice(&beds), wgpu::BufferUsages::VERTEX);
-        let prints: Vec<_> = scene
-            .beds
+        let bounds: Vec<Aabb> =
+            scene.instances.iter().map(|i| i.mesh.bounds().transformed(&i.matrix)).collect();
+        let meshes: Vec<MeshInstance> = scene
+            .instances
             .iter()
-            .map(|bed| {
-                let view = bed.print.as_ref().map_or(&self.blank, |print| &print.view);
-                device.create_bind_group(&wgpu::BindGroupDescriptor {
-                    label: Some("bed print"),
-                    layout: &self.print_layout,
-                    entries: &[
-                        wgpu::BindGroupEntry {
-                            binding: 0,
-                            resource: wgpu::BindingResource::TextureView(view),
-                        },
-                        wgpu::BindGroupEntry {
-                            binding: 1,
-                            resource: wgpu::BindingResource::Sampler(&self.print_sampler),
-                        },
-                    ],
-                })
+            .zip(&bounds)
+            .map(|(instance, bounds)| {
+                let middle = bounds.center().truncate();
+                let is_aside = dimmed.iter().any(|bed| {
+                    let [min, max] = plate_area(bed);
+                    middle.cmpge(min).all() && middle.cmple(max).all()
+                });
+                mesh_instance(instance, is_aside)
             })
             .collect();
-        let meshes: Vec<MeshInstance> = scene.instances.iter().map(mesh_instance).collect();
         let mesh_buffer = buffer("mesh instances", bytemuck::cast_slice(&meshes), wgpu::BufferUsages::VERTEX);
+        let draw_meshes = |pass: &mut wgpu::RenderPass, pipeline, wanted: &dyn Fn(usize) -> bool| {
+            pass.set_pipeline(pipeline);
+            pass.set_vertex_buffer(1, mesh_buffer.slice(..));
+            for (i, instance) in scene.instances.iter().enumerate().filter(|(i, _)| wanted(*i)) {
+                instance.mesh.draw(pass, i as u32);
+            }
+        };
 
         let paths: Vec<_> = scene
             .toolpaths
             .iter()
-            .filter(|view| !view.path.chunks.is_empty())
             .map(|view| {
                 let (globals, chunks, draws) = prepare_path(view);
                 let globals = uniform_group(&self.path_layout, bytemuck::bytes_of(&globals), None);
                 let size = size_of::<ChunkUniform>() as u64;
-                (
-                    view,
-                    globals,
-                    uniform_group(&self.chunk_layout, bytemuck::cast_slice(&chunks), Some(size)),
-                    draws,
-                )
+                let chunks = uniform_group(&self.chunk_layout, bytemuck::cast_slice(&chunks), Some(size));
+                (view, globals, chunks, draws)
             })
             .collect();
 
         let mut encoder =
             device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("viewport") });
+
+        let mut grounds = target.grounds.lock().unwrap_or_else(PoisonError::into_inner);
+        grounds.resize_with(scene.beds.len(), Ground::default);
+        if !below {
+            // Small pictures need no fine shadows.
+            let finest = (target.size.max_element() / 2).clamp(64, 1024);
+            for (ground, bed) in grounds.iter_mut().zip(&scene.beds) {
+                let shown = (&scene.instances, &scene.toolpaths);
+                let Some(casting) = ground.update(device, &self.shadows, bed, shown.0, shown.1, finest)
+                else {
+                    continue;
+                };
+                {
+                    let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                        label: Some("footprints"),
+                        color_attachments: &[Some(flat(casting.view, CLEAR))],
+                        ..Default::default()
+                    });
+                    for (channel, clip) in casting.clips.into_iter().enumerate() {
+                        let mut fade = Vec4::splat(-1.0);
+                        fade[channel] = casting.fade[channel];
+                        let globals = Globals {
+                            clip,
+                            eye: Vec4::W,
+                            back: Vec3::Z.extend(casting.mm_per_pixel),
+                            fade,
+                            scale: 1.0,
+                            ..Globals::new(&look)
+                        };
+                        let globals = uniform_group(&self.globals_layout, bytemuck::bytes_of(&globals), None);
+                        pass.set_bind_group(0, &globals, &[]);
+                        draw_meshes(&mut pass, &self.footprint, &|i| casting.meshes.contains(&i));
+                        for (view, globals, chunks, draws) in casting.paths.iter().map(|&i| &paths[i]) {
+                            pass.set_pipeline(&self.path_footprint);
+                            pass.set_bind_group(1, globals, &[]);
+                            for moves in casting_layers(view).map(|l| view.path.source().layer_moves(l)) {
+                                draw_path(&mut pass, view, chunks, draws.iter().enumerate(), Some(&moves));
+                            }
+                        }
+                    }
+                }
+                self.shadows.soften(&mut encoder, casting.soften);
+            }
+        }
+        let prints: Vec<_> = scene
+            .beds
+            .iter()
+            .zip(&*grounds)
+            .map(|(bed, ground)| {
+                let print = bed.print.as_ref().map_or(&self.blank, |print| &print.view);
+                let shadow = ground.view().filter(|_| !below).unwrap_or(&self.blank);
+                let entry = |binding, resource| wgpu::BindGroupEntry { binding, resource };
+                device.create_bind_group(&wgpu::BindGroupDescriptor {
+                    label: Some("bed print"),
+                    layout: &self.print_layout,
+                    entries: &[
+                        entry(0, wgpu::BindingResource::TextureView(print)),
+                        entry(1, wgpu::BindingResource::Sampler(&self.print_sampler)),
+                        entry(2, wgpu::BindingResource::TextureView(shadow)),
+                    ],
+                })
+            })
+            .collect();
+        drop(grounds);
+
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("scene"),
@@ -603,91 +745,78 @@ impl Renderer {
                     view: &target.multisampled,
                     depth_slice: None,
                     resolve_target: Some(&target.color_view),
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
-                        store: wgpu::StoreOp::Discard,
-                    },
+                    ops: wgpu::Operations { load: CLEAR, store: wgpu::StoreOp::Discard },
                 })],
-                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                    view: &target.depth,
-                    depth_ops: Some(wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(0.0),
-                        store: wgpu::StoreOp::Discard,
-                    }),
-                    stencil_ops: Some(wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(0),
-                        store: wgpu::StoreOp::Discard,
-                    }),
-                }),
+                depth_stencil_attachment: Some(fresh_depth(&target.depth)),
                 ..Default::default()
             });
             pass.set_bind_group(0, &globals, &[]);
             pass.set_pipeline(&self.backdrop);
             pass.draw(0..3, 0..1);
             let draw_beds = |pass: &mut wgpu::RenderPass, pipeline| {
-                if !beds.is_empty() {
-                    pass.set_pipeline(pipeline);
-                    pass.set_stencil_reference(1);
-                    pass.set_vertex_buffer(0, bed_buffer.slice(..));
-                    for (i, print) in (0u32..).zip(&prints) {
-                        pass.set_bind_group(1, print, &[]);
-                        pass.draw(0..4, i..i + 1);
-                    }
-                }
-            };
-            let draw_meshes = |pass: &mut wgpu::RenderPass, pipeline, wanted: &dyn Fn(&Instance) -> bool| {
                 pass.set_pipeline(pipeline);
-                pass.set_vertex_buffer(1, mesh_buffer.slice(..));
-                for (i, instance) in (0u32..).zip(&scene.instances).filter(|(_, m)| wanted(m)) {
-                    instance.mesh.draw(pass, i);
+                pass.set_vertex_buffer(0, bed_buffer.slice(..));
+                for (i, print) in (0u32..).zip(&prints) {
+                    pass.set_bind_group(1, print, &[]);
+                    pass.draw(0..4, i..i + 1);
                 }
             };
-            if !below {
+            if !below && !beds.is_empty() {
+                pass.set_vertex_buffer(0, bed_buffer.slice(..));
+                pass.set_pipeline(&self.floor);
+                pass.draw(0..4, 0..beds.len() as u32);
+                pass.set_pipeline(&self.wall);
+                pass.draw(0..130, 0..beds.len() as u32);
                 draw_beds(&mut pass, &self.bed);
-                draw_meshes(&mut pass, &self.shadow, &|m| m.opacity >= 1.0 && !m.skin);
             }
-            draw_meshes(&mut pass, &self.mesh, &|m| m.opacity >= 1.0);
+            draw_meshes(&mut pass, &self.mesh, &|i| scene.instances[i].opacity >= 1.0);
             pass.set_pipeline(&self.path);
-            for (view, globals, chunk_group, draws) in &paths {
+            for (view, globals, chunks, draws) in &paths {
                 pass.set_bind_group(1, globals, &[]);
                 // Nearest layers first, so hidden lines fail the depth test early.
-                let mut order: Vec<_> = draws.iter().enumerate().collect();
-                if !below {
-                    order.reverse();
-                }
-                for (i, (chunk, range)) in order {
-                    let chunk = &view.path.chunks[*chunk];
-                    pass.set_bind_group(2, chunk_group, &[(i * size_of::<ChunkUniform>()) as u32]);
-                    pass.set_vertex_buffer(0, chunk.points.slice(..chunk.count as u64 * 8));
-                    pass.set_vertex_buffer(1, chunk.points.slice(8..));
-                    pass.set_vertex_buffer(2, chunk.attributes.slice(..));
-                    pass.draw(0..4, range.clone());
+                if below {
+                    draw_path(&mut pass, view, chunks, draws.iter().enumerate(), None);
+                } else {
+                    draw_path(&mut pass, view, chunks, draws.iter().enumerate().rev(), None);
                 }
             }
             if below {
                 draw_beds(&mut pass, &self.bed_below);
             }
-            draw_meshes(&mut pass, &self.mesh_transparent, &|m| m.opacity < 1.0);
+            draw_meshes(&mut pass, &self.mesh_transparent, &|i| scene.instances[i].opacity < 1.0);
         }
-        if scene.instances.iter().any(|i| i.selected) {
-            let flat = |view, load| wgpu::RenderPassColorAttachment {
-                view,
-                depth_slice: None,
-                resolve_target: None,
-                ops: wgpu::Operations { load, store: wgpu::StoreOp::Store },
-            };
+
+        let is_marked = |i: usize| scene.instances[i].selected || scene.instances[i].hovered;
+        let marked = (0..bounds.len()).filter(|&i| is_marked(i) && !bounds[i].is_empty());
+        let area = marked
+            .map(|i| on_screen(&bounds[i], &clip, size))
+            .reduce(|[a, b], [c, d]| [a.min(c), b.max(d)])
+            .and_then(|area| pixels(area, 4.0 * scale, target.size));
+        if let Some([x, y, width, height]) = area {
+            let mask = target.mask.get_or_init(|| self.mask(device, target.size));
             {
                 let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                     label: Some("selection mask"),
-                    color_attachments: &[Some(flat(&target.mask, wgpu::LoadOp::Clear(wgpu::Color::BLACK)))],
+                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                        view: &mask.multisampled,
+                        depth_slice: None,
+                        resolve_target: Some(&mask.view),
+                        ops: wgpu::Operations { load: CLEAR, store: wgpu::StoreOp::Discard },
+                    })],
+                    depth_stencil_attachment: Some(fresh_depth(&target.depth)),
                     ..Default::default()
                 });
                 pass.set_bind_group(0, &globals, &[]);
-                pass.set_pipeline(&self.mask);
-                pass.set_vertex_buffer(1, mesh_buffer.slice(..));
-                for (i, instance) in (0u32..).zip(&scene.instances).filter(|(_, m)| m.selected) {
-                    instance.mesh.draw(&mut pass, i);
-                }
+                pass.set_scissor_rect(x, y, width, height);
+                let [low, high] =
+                    [Vec2::new(x as f32, y as f32), Vec2::new((x + width) as f32, (y + height) as f32)];
+                draw_meshes(&mut pass, &self.occluder, &|i| {
+                    let one = &scene.instances[i];
+                    let [min, max] = on_screen(&bounds[i], &clip, size);
+                    one.opacity >= 1.0 && !one.skin && min.cmple(high).all() && max.cmpge(low).all()
+                });
+                draw_meshes(&mut pass, &self.mask_hidden, &is_marked);
+                draw_meshes(&mut pass, &self.mask, &is_marked);
             }
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("outline"),
@@ -695,9 +824,13 @@ impl Renderer {
                 ..Default::default()
             });
             pass.set_bind_group(0, &globals, &[]);
-            pass.set_bind_group(1, &target.mask_group, &[]);
+            pass.set_bind_group(1, &mask.group, &[]);
+            pass.set_scissor_rect(x, y, width, height);
             pass.set_pipeline(&self.outline);
             pass.draw(0..3, 0..1);
+        }
+        if let Some(frosted) = &target.frosted {
+            frosted.record(&self.frosting, &mut encoder);
         }
         queue.submit([encoder.finish()])
     }
@@ -715,6 +848,65 @@ impl Renderer {
         self.render(device, queue, scene, camera, &target, 1.0);
         read_back(device, queue, &target)
     }
+}
+
+const TRANSIENT: wgpu::TextureUsages =
+    wgpu::TextureUsages::RENDER_ATTACHMENT.union(wgpu::TextureUsages::TRANSIENT_ATTACHMENT);
+const CLEAR: wgpu::LoadOp<wgpu::Color> = wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT);
+
+fn texture(
+    device: &wgpu::Device,
+    label: &str,
+    size: UVec2,
+    format: wgpu::TextureFormat,
+    samples: u32,
+    usage: wgpu::TextureUsages,
+) -> wgpu::Texture {
+    device.create_texture(&wgpu::TextureDescriptor {
+        label: Some(label),
+        size: wgpu::Extent3d { width: size.x, height: size.y, depth_or_array_layers: 1 },
+        mip_level_count: 1,
+        sample_count: samples,
+        dimension: wgpu::TextureDimension::D2,
+        format,
+        usage,
+        view_formats: &[],
+    })
+}
+
+fn flat(view: &wgpu::TextureView, load: wgpu::LoadOp<wgpu::Color>) -> wgpu::RenderPassColorAttachment<'_> {
+    wgpu::RenderPassColorAttachment {
+        view,
+        depth_slice: None,
+        resolve_target: None,
+        ops: wgpu::Operations { load, store: wgpu::StoreOp::Store },
+    }
+}
+
+/// Reversed depth, so 0 is far away.
+fn fresh_depth(view: &wgpu::TextureView) -> wgpu::RenderPassDepthStencilAttachment<'_> {
+    wgpu::RenderPassDepthStencilAttachment {
+        view,
+        depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Clear(0.0), store: wgpu::StoreOp::Discard }),
+        stencil_ops: None,
+    }
+}
+
+/// Corners in pixels of what `bounds` can cover. Everything if part of it is behind the eye.
+fn on_screen(bounds: &Aabb, clip: &Mat4, size: Vec2) -> [Vec2; 2] {
+    let corners = bounds.corners().map(|corner| *clip * corner.extend(1.0));
+    if corners.iter().any(|c| c.w < 1e-3) {
+        return [Vec2::ZERO, size];
+    }
+    let corners = corners.map(|c| (Vec2::new(c.x, -c.y) / c.w * 0.5 + 0.5) * size);
+    corners.iter().fold([Vec2::INFINITY, Vec2::NEG_INFINITY], |[a, b], &c| [a.min(c), b.max(c)])
+}
+
+/// The part of a picture of `size` within `reach` of `area`, as x, y, width and height. `None` if there is none.
+fn pixels([min, max]: [Vec2; 2], reach: f32, size: UVec2) -> Option<[u32; 4]> {
+    let min = (min - reach).floor().max(Vec2::ZERO).as_uvec2().min(size);
+    let max = (max + reach).ceil().max(Vec2::ZERO).as_uvec2().min(size);
+    (min.cmplt(max).all()).then(|| [min.x, min.y, max.x - min.x, max.y - min.y])
 }
 
 pub(crate) fn read_back(device: &wgpu::Device, queue: &wgpu::Queue, target: &Target) -> Option<Image> {
@@ -749,7 +941,7 @@ pub(crate) fn read_back(device: &wgpu::Device, queue: &wgpu::Queue, target: &Tar
     Some(Image { size, rgba })
 }
 
-fn mesh_instance(instance: &Instance) -> MeshInstance {
+fn mesh_instance(instance: &Instance, is_aside: bool) -> MeshInstance {
     let m = instance.matrix.transpose();
     // The normal of a face `a` degrees from vertical points down by sin(a).
     let overhang = instance.overhang_angle.map_or(-2.0, |a| -a.to_radians().sin());
@@ -760,10 +952,41 @@ fn mesh_instance(instance: &Instance) -> MeshInstance {
             let [bottom, top] = instance.band.unwrap_or_default();
             Vec4::new(overhang, instance.skin as u8 as f32, bottom, top)
         },
+        more: {
+            let outline = match (instance.selected, instance.hovered) {
+                (true, _) => 1.0,
+                (_, true) => 2.0,
+                _ => 0.0,
+            };
+            Vec4::new(f32::from(is_aside), outline, 0.0, 0.0)
+        },
     }
 }
 
 type PathDraw = (usize, std::ops::Range<u32>);
+
+/// Draws parts of a toolpath, or of them only those that belong to `moves`.
+fn draw_path<'a>(
+    pass: &mut wgpu::RenderPass,
+    view: &ToolpathView,
+    chunks: &wgpu::BindGroup,
+    draws: impl Iterator<Item = (usize, &'a PathDraw)>,
+    moves: Option<&std::ops::Range<usize>>,
+) {
+    for (i, (chunk, range)) in draws {
+        let chunk = &view.path.chunks[*chunk];
+        let within = |at: usize| (at.saturating_sub(chunk.first) as u32).clamp(range.start, range.end);
+        let range = moves.map_or(range.clone(), |moves| within(moves.start)..within(moves.end));
+        if range.is_empty() {
+            continue;
+        }
+        pass.set_bind_group(2, chunks, &[(i * size_of::<ChunkUniform>()) as u32]);
+        pass.set_vertex_buffer(0, chunk.points.slice(..chunk.count as u64 * 8));
+        pass.set_vertex_buffer(1, chunk.points.slice(8..));
+        pass.set_vertex_buffer(2, chunk.attributes.slice(..));
+        pass.draw(0..4, range);
+    }
+}
 
 fn prepare_path(view: &ToolpathView) -> (PathGlobals, Vec<ChunkUniform>, Vec<PathDraw>) {
     let path = &view.path;
@@ -800,6 +1023,10 @@ fn prepare_path(view: &ToolpathView) -> (PathGlobals, Vec<ChunkUniform>, Vec<Pat
             pad: [0; 59],
         });
         draws.push((index, range));
+    }
+    if chunks.is_empty() {
+        // The binding needs one, drawn or not.
+        chunks.push(ChunkUniform::zeroed());
     }
     (globals, chunks, draws)
 }

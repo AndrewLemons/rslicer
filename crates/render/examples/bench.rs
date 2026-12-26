@@ -4,8 +4,10 @@
 use std::sync::Arc;
 use std::time::Instant;
 
-use glam::{UVec2, Vec2, Vec3};
+use glam::{Mat4, UVec2, Vec2, Vec3};
 use rslicer_render::*;
+
+mod shared;
 
 fn toolpath(moves: usize) -> Toolpath {
     let mut b = ToolpathBuilder::new(Vec3::ZERO);
@@ -51,13 +53,56 @@ fn toolpath(moves: usize) -> Toolpath {
     b.finish()
 }
 
+/// Frame times of a model of 50,000 triangles in a window of 1440 by 900 points at 2x.
+fn model(device: &wgpu::Device, queue: &wgpu::Queue, renderer: &Renderer) {
+    let vase = Arc::new(shared::vase(device, 158));
+    let mut target = renderer.target(device, UVec2::new(2880, 1800));
+    let mut camera = Camera::default();
+    camera.fit(&Aabb::new(Vec3::ZERO, Vec3::new(256.0, 256.0, 0.0)), 1.6);
+    let scene = |x: f32, selected| Scene {
+        beds: vec![shared::bed(Vec2::ZERO, true, None)],
+        instances: vec![Instance {
+            selected,
+            ..Instance::new(vase.clone(), Mat4::from_translation(Vec3::new(x, 128.0, 0.0)), [230, 120, 40])
+        }],
+        ..Scene::new(SceneLook::light())
+    };
+    let mut before = 0;
+    for (name, selected, drags, frosts) in [
+        ("50k triangles, turning", false, false, false),
+        ("  + blurred copy", false, false, true),
+        ("  + selected", true, false, true),
+        ("  + dragged", true, true, true),
+    ] {
+        renderer.frost(device, &mut target, frosts.then_some(2.0));
+        let mut times = Vec::new();
+        for frame in 0..80 {
+            camera.yaw += 0.02;
+            let scene = scene(if drags { 60.0 + frame as f32 } else { 128.0 }, selected);
+            let start = Instant::now();
+            renderer.render(device, queue, &scene, &camera, &target, 2.0);
+            device.poll(wgpu::PollType::wait_indefinitely()).expect("poll");
+            times.push(start.elapsed().as_secs_f64() * 1e3);
+        }
+        times.drain(..20);
+        times.sort_by(f64::total_cmp);
+        let memory = target.memory();
+        println!(
+            "{name}: median {:.2} ms, best {:.2} ms; textures {:.2} MB (+{:.2})",
+            times[times.len() / 2],
+            times[0],
+            memory as f64 / 1e6,
+            (memory - before) as f64 / 1e6
+        );
+        before = memory;
+    }
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let millions: f32 = args.get(1).and_then(|a| a.parse().ok()).unwrap_or(10.0);
-    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
-    let adapter = pollster::block_on(instance.request_adapter(&Default::default())).expect("adapter");
-    let (device, queue) = pollster::block_on(adapter.request_device(&Default::default())).expect("device");
-    println!("{}", adapter.get_info().name);
+    let (device, queue, name) = shared::gpu();
+    println!("{name}");
 
     let start = Instant::now();
     let path = Arc::new(toolpath((millions * 1e6) as usize));
@@ -79,6 +124,7 @@ fn main() {
     println!("pipelines {:?}", start.elapsed());
     let size = UVec2::new(2400, 1600);
     let target = renderer.target(&device, size);
+    model(&device, &queue, &renderer);
     let ramp: Vec<_> = (0..32).map(|i| Ramp::Viridis.color(i as f32 / 31.0)).collect();
     let features: Vec<_> = Feature::ALL.map(|f| FeaturePalette::default().color(f)).into();
     let mut camera = Camera::default();

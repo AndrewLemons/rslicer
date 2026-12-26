@@ -137,7 +137,7 @@ fn safe(v: vec3f, fallback: vec3f) -> vec3f {
         color = mix(path.palette[i].rgb, path.palette[i + 1u].rgb, t - f32(i));
     }
     if index < chunk.focus_from {
-        color = mix(vec3f(dot(color, vec3f(0.3, 0.59, 0.11))), g.bed.rgb, 0.55);
+        color = mix(vec3f(dot(color, vec3f(0.3, 0.59, 0.11))), g.plate.rgb, 0.55);
     }
     out.color = color;
     out.across = across;
@@ -158,4 +158,9 @@ fn safe(v: vec3f, fallback: vec3f) -> vec3f {
     let edge = 1.0 - mix(0.05, 0.28 * smoothstep(0.55, 1.0, abs(in.across)), in.detail);
     let color = shade(in.color, n, towards_viewer(in.world)) * edge;
     return vec4f(mix(color, mix(g.bottom.rgb, g.top.rgb, 0.5), path.look.x), 1.0);
+}
+
+// What casts a shadow, from above.
+@fragment fn path_footprint_fs(in: PathOut) -> @location(0) vec4f {
+    return footprint(in.world.z);
 }

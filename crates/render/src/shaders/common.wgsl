@@ -6,14 +6,20 @@ struct Globals {
     back: vec4f,
     // Section plane: normal and offset. A zero normal disables it.
     section: vec4f,
+    // How quickly the footprints for shadows fade with height, per mm; negative leaves a channel as it is.
+    fade: vec4f,
     viewport: vec2f,
+    // Pixels per point.
     scale: f32,
-    pad: f32,
+    // Darkness of shadows.
+    shadow: f32,
     top: vec4f,
     bottom: vec4f,
-    bed: vec4f,
+    plate: vec4f,
     grid: vec4f,
-    accent: vec4f,
+    text: vec4f,
+    outline: vec4f,
+    hover: vec4f,
 }
 
 @group(0) @binding(0) var<uniform> g: Globals;
@@ -34,16 +40,26 @@ fn cut_away(p: vec3f) -> bool {
 fn linear(c: vec3f) -> vec3f { return pow(c, vec3f(2.2)); }
 fn encoded(c: vec3f) -> vec3f { return pow(max(c, vec3f(0.0)), vec3f(1.0 / 2.2)); }
 
-// A soft key light from the upper left of the viewer, sky light from above, and a fill so no face goes black.
+// The gradient behind everything, at a height on the screen from 0 to 1.
+fn studio(y: f32) -> vec3f { return mix(g.bottom.rgb, g.top.rgb, y); }
+
+// Studio light: a large soft lamp up on the left of the viewer, a bright ceiling, and enough from everywhere else that no
+// side goes black. A side that faces the lamp has exactly the color of the filament.
 fn shade(color: vec3f, n: vec3f, view: vec3f) -> vec3f {
     let right = normalize(vec3f(-g.back.y, g.back.x, 0.0001));
     let up = cross(g.back.xyz, right);
-    let key = normalize(g.back.xyz * 0.75 - right * 0.45 + up * 0.55);
-    let diffuse = max(dot(n, key), 0.0);
-    let sky = 0.5 + 0.5 * n.z;
-    let facing = max(dot(n, view), 0.0);
-    let light = 0.62 * diffuse + 0.30 * sky + 0.14 * facing + 0.06;
-    let half_way = normalize(key + view);
-    let gloss = 0.05 * pow(max(dot(n, half_way), 0.0), 24.0);
-    return encoded(linear(color) * light + gloss);
+    let lamp = normalize(g.back.xyz * 0.78 - right * 0.52 + up * 0.46);
+    // Wrapped around, as from a lamp with a size.
+    let wrapped = dot(n, lamp) * 0.5 + 0.5;
+    let ceiling = 0.5 + 0.5 * n.z;
+    let light = 0.12 + 0.72 * wrapped * wrapped + 0.24 * ceiling;
+    // A faint sheen at grazing angles lets black filament show its form.
+    let grazing = 1.0 - max(dot(n, view), 0.0);
+    let sheen = 0.012 * wrapped + 0.035 * grazing * grazing * grazing;
+    return encoded(linear(color) * min(light, 1.0) + sheen);
+}
+
+// How much of a plate's shadow reaches the footprint of something `z` above it.
+fn footprint(z: f32) -> vec4f {
+    return select(exp(-max(z, 0.0) * g.fade), vec4f(0.0), g.fade < vec4f(0.0));
 }

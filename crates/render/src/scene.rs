@@ -3,7 +3,7 @@ use std::sync::Arc;
 use glam::{Mat4, UVec2, Vec2, Vec3};
 
 use crate::upload::filled;
-use crate::{Aabb, GpuToolpath, UploadError, Visibility};
+use crate::{Aabb, GpuToolpath, SceneLook, UploadError, Visibility};
 
 /// Vertex and index buffers of one mesh. The CPU copy stays with whoever owns the document.
 pub struct GpuMesh {
@@ -156,6 +156,8 @@ pub struct Instance {
     pub opacity: f32,
     /// Draws the outline.
     pub selected: bool,
+    /// Under the pointer: draws a thinner outline.
+    pub hovered: bool,
     /// Marks faces steeper than this many degrees from vertical.
     pub overhang_angle: Option<f32>,
     /// Part of the surface of another mesh, drawn over it. Casts no shadow.
@@ -173,6 +175,7 @@ impl Instance {
             color,
             opacity: 1.0,
             selected: false,
+            hovered: false,
             overhang_angle: None,
             skin: false,
             band: None,
@@ -187,6 +190,7 @@ impl PartialEq for Instance {
             && self.color == other.color
             && self.opacity == other.opacity
             && self.selected == other.selected
+            && self.hovered == other.hovered
             && self.overhang_angle == other.overhang_angle
             && self.skin == other.skin
             && self.band == other.band
@@ -200,7 +204,7 @@ pub struct Bed {
     pub origin: Vec2,
     pub size: Vec2,
     pub round: bool,
-    /// The plate being worked on gets the full grid.
+    /// The plate being worked on. The others are dimmed, with what is on them.
     pub active: bool,
     /// An area the nozzle must not enter, as min and max corners relative to the origin.
     pub excluded: Option<[Vec2; 2]>,
@@ -330,14 +334,16 @@ pub struct Backdrop {
     pub bottom: [u8; 3],
     pub bed: [u8; 3],
     pub grid: [u8; 3],
-    /// Selection outline and the frame of the active bed.
+    /// Selection outline.
     pub accent: [u8; 3],
 }
 
 /// Everything the viewport shows. Build a fresh one each frame; an unchanged scene costs nothing.
 #[derive(Clone, PartialEq)]
 pub struct Scene {
+    /// Used without a `look`.
     pub backdrop: Backdrop,
+    pub look: Option<SceneLook>,
     pub beds: Vec<Bed>,
     pub instances: Vec<Instance>,
     pub toolpaths: Vec<ToolpathView>,
@@ -346,7 +352,23 @@ pub struct Scene {
 
 impl Scene {
     pub fn empty(backdrop: Backdrop) -> Self {
-        Self { backdrop, beds: Vec::new(), instances: Vec::new(), toolpaths: Vec::new(), section: None }
+        Self {
+            backdrop,
+            look: None,
+            beds: Vec::new(),
+            instances: Vec::new(),
+            toolpaths: Vec::new(),
+            section: None,
+        }
+    }
+
+    pub fn new(look: SceneLook) -> Self {
+        let SceneLook { top, bottom, plate: bed, grid, outline: accent, .. } = look;
+        Self { look: Some(look), ..Self::empty(Backdrop { top, bottom, bed, grid, accent }) }
+    }
+
+    pub fn look(&self) -> SceneLook {
+        self.look.unwrap_or_else(|| self.backdrop.into())
     }
 }
 
@@ -451,5 +473,149 @@ mod tests {
         assert!(GpuToolpath::new(&device, path, ColorMode::Feature).is_err());
         // The device still works.
         assert!(GpuMesh::new(&device, &points, &triangles).is_ok());
+    }
+
+    /// Two cubes on a plate, one behind the other from the front, and a neighbouring plate.
+    fn studio(device: &wgpu::Device) -> (Scene, Camera) {
+        let corners = Aabb::new(Vec3::ZERO, Vec3::splat(20.0)).corners();
+        let faces = [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]];
+        let triangles: Vec<_> = faces.iter().flat_map(|&[a, b, c, d]| [[a, b, c], [a, c, d]]).collect();
+        let cube = Arc::new(GpuMesh::new(device, &corners, &triangles).unwrap());
+        let at = |x, y| Instance::new(cube.clone(), Mat4::from_translation(Vec3::new(x, y, 0.0)), [200; 3]);
+        let bed = |x: f32, active| Bed {
+            origin: Vec2::new(x, 0.0),
+            size: Vec2::splat(100.0),
+            round: false,
+            active,
+            excluded: None,
+            front: 0.0,
+            print: None,
+        };
+        let look = SceneLook { outline: [0, 0, 255], hover: [0, 255, 0], ..SceneLook::light() };
+        let scene = Scene {
+            beds: vec![bed(0.0, true), bed(120.0, false)],
+            instances: vec![at(40.0, 20.0), at(40.0, 60.0)],
+            ..Scene::new(look)
+        };
+        let mut camera = Camera { orthographic: true, ..Camera::default() };
+        camera.look(crate::View::Top);
+        camera.fit(&Aabb::new(Vec3::ZERO, Vec3::new(100.0, 100.0, 0.0)), 1.0);
+        (scene, camera)
+    }
+
+    /// The color at a place of the world.
+    fn color(image: &crate::Image, camera: &Camera, at: Vec3) -> [i32; 3] {
+        let size = image.size.as_vec2();
+        let p = camera.project(at, size).unwrap().as_uvec2().min(image.size - 1);
+        let i = (p.y * image.size.x + p.x) as usize * 4;
+        [0, 1, 2].map(|c| i32::from(image.rgba[i + c]))
+    }
+
+    #[test]
+    fn shadows_follow_objects_but_not_the_camera() {
+        let Some((device, queue)) = gpu(wgpu::Limits::default()) else { return };
+        let renderer = Renderer::new(&device);
+        let (mut scene, camera) = studio(&device);
+        let target = renderer.target(&device, UVec2::splat(400));
+        let picture = |scene: &Scene, camera: &Camera| {
+            renderer.render(&device, &queue, scene, camera, &target, 1.0);
+            crate::renderer::read_back(&device, &queue, &target).unwrap()
+        };
+        // Beside the grid lines.
+        let (beside, open) = (Vec3::new(62.0, 28.0, 0.0), Vec3::new(15.0, 45.0, 0.0));
+        let first = picture(&scene, &camera);
+        assert!(color(&first, &camera, beside)[0] + 40 < color(&first, &camera, open)[0]);
+        let mut turned = camera;
+        turned.orbit(Vec2::new(30.0, -40.0));
+        picture(&scene, &turned);
+        assert!(picture(&scene, &camera).rgba == first.rgba);
+        // Moved away, its shadow goes with it. A new target gives the same picture.
+        scene.instances[0].matrix = Mat4::from_translation(Vec3::new(5.0, 5.0, 0.0));
+        let moved = picture(&scene, &camera);
+        assert_eq!(color(&moved, &camera, beside), color(&moved, &camera, open));
+        let fresh = renderer.target(&device, UVec2::splat(400));
+        renderer.render(&device, &queue, &scene, &camera, &fresh, 1.0);
+        assert!(crate::renderer::read_back(&device, &queue, &fresh).unwrap().rgba == moved.rgba);
+        // Nothing left: no shadow, and no memory for it.
+        let with_shadows = target.memory();
+        scene.instances.clear();
+        let empty = picture(&scene, &camera);
+        assert_eq!(color(&empty, &camera, beside), color(&empty, &camera, open));
+        assert!(target.memory() < with_shadows);
+    }
+
+    #[test]
+    fn outlines_are_equally_wide_at_any_zoom_and_leave_the_color_alone() {
+        let Some((device, queue)) = gpu(wgpu::Limits::default()) else { return };
+        let renderer = Renderer::new(&device);
+        let (mut scene, camera) = studio(&device);
+        let size = UVec2::splat(400);
+        let shoot =
+            |scene: &Scene, camera: &Camera| renderer.snapshot(&device, &queue, scene, camera, size).unwrap();
+        let inside = Vec3::new(50.0, 30.0, 20.0);
+        let plain = color(&shoot(&scene, &camera), &camera, inside);
+        for (selected, hovered, channel) in [(true, false, 2), (false, true, 1)] {
+            (scene.instances[0].selected, scene.instances[0].hovered) = (selected, hovered);
+            let widths = [1.0, 2.0].map(|zoom| {
+                let mut camera = camera;
+                camera.target = inside;
+                camera.distance /= zoom;
+                let image = shoot(&scene, &camera);
+                assert_eq!(color(&image, &camera, inside), plain, "no tint");
+                // How much of the outline's color there is along a line that leaves the cube.
+                let row = image.rgba.chunks(size.x as usize * 4).nth(200).unwrap();
+                let pixels = row[..200 * 4].as_chunks::<4>().0;
+                let excess = |p: &[u8; 4]| {
+                    let others = p[..3].iter().enumerate().filter(|(i, _)| *i != channel);
+                    let most = others.map(|(_, c)| i32::from(*c)).max().unwrap();
+                    (i32::from(p[channel]) - most - 12).max(0)
+                };
+                pixels.iter().map(excess).sum::<i32>() as f32 / 243.0
+            });
+            let expected = if selected { 1.5 } else { 1.0 };
+            for width in widths {
+                assert!((width - expected).abs() < 0.45, "{widths:?} instead of {expected}");
+            }
+        }
+    }
+
+    #[test]
+    fn hidden_parts_of_an_outline_are_weaker() {
+        let Some((device, queue)) = gpu(wgpu::Limits::default()) else { return };
+        let renderer = Renderer::new(&device);
+        let (mut scene, mut camera) = studio(&device);
+        // From the front, the second cube is behind the first and a little higher.
+        scene.instances[1].matrix = Mat4::from_translation(Vec3::new(40.0, 60.0, 10.0));
+        camera.look(crate::View::Front);
+        // The most of it across the edge.
+        let blue = |image: &crate::Image, edge: f32| {
+            let steps = (-10..=10).map(|i| Vec3::new(50.0, 60.0, edge + i as f32 * 0.1));
+            let blueness = steps.map(|at| color(image, &camera, at)).map(|[r, _, b]| b - r);
+            blueness.max().unwrap()
+        };
+        for hovered in [false, true] {
+            scene.instances[1].selected = true;
+            scene.instances[0].hovered = hovered;
+            let image = renderer.snapshot(&device, &queue, &scene, &camera, UVec2::splat(400)).unwrap();
+            let (hidden, open) = (blue(&image, 10.0), blue(&image, 30.0));
+            assert!(hidden > 30 && hidden < open * 2 / 3, "{hidden} of {open}");
+        }
+    }
+
+    #[test]
+    fn a_blurred_copy_is_made_only_on_request() {
+        let Some((device, queue)) = gpu(wgpu::Limits::default()) else { return };
+        let renderer = Renderer::new(&device);
+        let (scene, camera) = studio(&device);
+        let mut target = renderer.target(&device, UVec2::new(640, 400));
+        renderer.render(&device, &queue, &scene, &camera, &target, 2.0);
+        let without = target.memory();
+        assert!(target.frosted().is_none());
+        assert!(renderer.frost(&device, &mut target, Some(2.0)));
+        assert!(!renderer.frost(&device, &mut target, Some(2.0)), "kept while nothing changes");
+        assert!(target.frosted().is_some());
+        assert_eq!(target.memory() - without, 80 * 50 * 4 * 2);
+        renderer.render(&device, &queue, &scene, &camera, &target, 2.0);
+        assert!(renderer.frost(&device, &mut target, None) && target.memory() == without);
     }
 }

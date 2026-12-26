@@ -7,7 +7,7 @@ use egui::{PointerButton, Rect, Response, Sense, Ui};
 use egui_wgpu::RenderState;
 use glam::{UVec2, Vec2};
 
-use crate::{Camera, CameraMotion, Ray, Renderer, Scene, Target};
+use crate::{Aabb, Camera, CameraMotion, FreeSpace, Ray, Renderer, Scene, Target};
 
 const FRAMES_IN_FLIGHT: usize = 2;
 
@@ -29,10 +29,15 @@ pub struct Viewport {
     pub navigation: Navigation,
     /// Leaves scrolling to someone else.
     pub keeps_still: bool,
+    /// Keeps a blurred copy of the picture for [`Viewport::frosted`].
+    pub frosts: bool,
     renderer: Option<Arc<Renderer>>,
     /// A renderer being built on another thread.
     starting: Option<JoinHandle<Renderer>>,
     target: Option<(Target, egui::TextureId)>,
+    frosted: Option<egui::TextureId>,
+    /// Size of the viewport when room was last made.
+    room_in: egui::Vec2,
     drawn: Option<(Scene, Camera)>,
     redraws: u64,
     /// Pictures that the GPU may still be at, oldest first.
@@ -74,6 +79,31 @@ impl Viewport {
     /// GPU bytes of the viewport's own textures.
     pub fn memory(&self) -> u64 {
         self.target.as_ref().map_or(0, |(t, _)| t.memory())
+    }
+
+    /// Keeps the middle of the picture in the middle of `free`, the part of `rect` that nothing covers. Call it on each frame
+    /// before [`Viewport::interact`]. When a panel starts to fold, `free` should at once be what it will be in the end: the
+    /// picture then moves over by itself, or jumps without `animate`. A window that changes its size never waits for that.
+    pub fn make_room(&mut self, rect: Rect, free: Rect, animate: bool) {
+        let corner = |p: egui::Pos2| Vec2::new(p.x - rect.left(), p.y - rect.top());
+        let size = Vec2::new(rect.width(), rect.height()).max(Vec2::ONE);
+        let to = FreeSpace::new(corner(free.min), corner(free.max), size);
+        let same_window = std::mem::replace(&mut self.room_in, rect.size()) == rect.size();
+        self.motion.make_room(&mut self.camera, to, animate && same_window);
+    }
+
+    /// Shows `bounds` as large as the free space allows, even if that is still about to change.
+    pub fn frame(&mut self, rect: Rect, bounds: &Aabb, animate: bool) {
+        let mut to = Camera { free: self.motion.destination(&self.camera), ..self.camera };
+        to.fit(bounds, rect.aspect_ratio());
+        self.motion.fly(&mut self.camera, to, animate);
+    }
+
+    /// The blurred copy of what is behind `panel`: a texture and the part of it to draw, below the panel's own translucent
+    /// color. Call it after [`Viewport::paint`]. `None` while there is no copy: the panel then has to be opaque.
+    pub fn frosted(&self, rect: Rect, panel: Rect) -> Option<(egui::TextureId, Rect)> {
+        let part = |p: egui::Pos2| ((p - rect.min) / rect.size()).to_pos2();
+        self.frosted.map(|texture| (texture, Rect::from_min_max(part(panel.min), part(panel.max))))
     }
 
     /// Handles camera input for `rect` and returns its response, for the caller's own clicks and drags.
@@ -145,7 +175,7 @@ impl Viewport {
             ui.ctx().request_repaint();
         }
         if !self.is_ready() {
-            let [r, g, b] = scene.backdrop.top;
+            let [r, g, b] = scene.look().top;
             ui.painter().rect_filled(rect, 0.0, egui::Color32::from_rgb(r, g, b));
             return;
         }
@@ -171,7 +201,23 @@ impl Viewport {
             self.target = Some((target, id));
             self.drawn = None;
         }
-        let Some((target, texture)) = &self.target else { return };
+        let Some((target, texture)) = &mut self.target else { return };
+        if renderer.frost(&state.device, target, self.frosts.then_some(scale)) {
+            let mut egui = state.renderer.write();
+            let linear = wgpu::FilterMode::Linear;
+            self.frosted = match (target.frosted(), self.frosted) {
+                (Some(view), Some(id)) => {
+                    egui.update_egui_texture_from_wgpu_texture(&state.device, view, linear, id);
+                    Some(id)
+                }
+                (Some(view), None) => Some(egui.register_native_texture(&state.device, view, linear)),
+                (None, known) => {
+                    known.inspect(|id| egui.free_texture(id));
+                    None
+                }
+            };
+            self.drawn = None;
+        }
         if self.drawn.as_ref().is_none_or(|(s, c)| *s != scene || *c != self.camera) {
             // The system slows down only windows that can be seen. Frames of a covered one would pile up by the thousand,
             // with several megabytes each.

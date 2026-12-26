@@ -80,6 +80,34 @@ impl View {
     }
 }
 
+/// The part of a viewport that nothing covers, as fractions of its size, so that it means the same in points and pixels.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct FreeSpace {
+    /// From the middle of the viewport: −1 is the left or bottom edge, 1 the right or top one.
+    pub center: Vec2,
+    /// 1 is all of the viewport.
+    pub size: Vec2,
+}
+
+impl FreeSpace {
+    pub const ALL: Self = Self { center: Vec2::ZERO, size: Vec2::ONE };
+
+    /// `min` and `max` are corners in a viewport of `size`, origin top left. What is too small to show anything in counts
+    /// as everything.
+    pub fn new(min: Vec2, max: Vec2, size: Vec2) -> Self {
+        let (min, max) = (min.max(Vec2::ZERO) / size, max.min(size) / size);
+        let free = max - min;
+        if free.is_nan() || free.min_element() < 0.05 {
+            return Self::ALL;
+        }
+        Self { center: (min + max - 1.0) * vec2(1.0, -1.0), size: free }
+    }
+
+    fn lerp(self, to: Self, t: f32) -> Self {
+        Self { center: self.center.lerp(to.center, t), size: self.size.lerp(to.size, t) }
+    }
+}
+
 /// An orbit camera around `target`, Z up.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Camera {
@@ -89,6 +117,8 @@ pub struct Camera {
     pub yaw: f32,
     pub pitch: f32,
     pub orthographic: bool,
+    /// The target appears in the middle of it. The scale does not depend on it.
+    pub free: FreeSpace,
 }
 
 const FOV: f32 = 35.0;
@@ -96,7 +126,7 @@ const FOV: f32 = 35.0;
 impl Default for Camera {
     fn default() -> Self {
         let (yaw, pitch) = View::Default.angles();
-        Self { target: Vec3::ZERO, distance: 500.0, yaw, pitch, orthographic: false }
+        Self { target: Vec3::ZERO, distance: 500.0, yaw, pitch, orthographic: false, free: FreeSpace::ALL }
     }
 }
 
@@ -150,7 +180,9 @@ impl Camera {
                 vec3(0.0, 0.0, near).extend(0.0),
             )
         };
-        projection * self.view_matrix()
+        // An off-centre projection rather than a turned camera: what is on the plate looks the same wherever it appears.
+        let shift = Mat4::from_translation(self.free.center.extend(0.0));
+        shift * projection * self.view_matrix()
     }
 
     /// Millimetres covered by one point of a viewport `height` points tall, at `at`.
@@ -173,8 +205,8 @@ impl Camera {
     /// The ray through point `at` of a viewport of `size`.
     pub fn ray(&self, at: Vec2, size: Vec2) -> Ray {
         let half = (FOV * 0.5).to_radians().tan();
-        let ndc =
-            vec2(at.x / size.x * 2.0 - 1.0, 1.0 - at.y / size.y * 2.0) * vec2(size.x / size.y, 1.0) * half;
+        let ndc = vec2(at.x / size.x * 2.0 - 1.0, 1.0 - at.y / size.y * 2.0) - self.free.center;
+        let ndc = ndc * vec2(size.x / size.y, 1.0) * half;
         let across = self.right() * ndc.x + self.up() * ndc.y;
         if self.orthographic {
             let origin = self.eye() + across * self.distance + self.backward() * 4000.0;
@@ -214,13 +246,14 @@ impl Camera {
         (self.yaw, self.pitch) = view.angles();
     }
 
-    /// Centres on `bounds` and backs off until they fit, with some air.
+    /// Centres on `bounds` and backs off until they fit into the free space, with some air. `aspect` is that of the whole
+    /// viewport.
     pub fn fit(&mut self, bounds: &Aabb, aspect: f32) {
         if bounds.is_empty() {
             return;
         }
         self.target = bounds.center();
-        let half = (FOV * 0.5).to_radians().tan();
+        let half = (FOV * 0.5).to_radians().tan() * self.free.size;
         let (r, u, b) = (self.right(), self.up(), self.backward());
         // Exact for each corner, so long thin parts fill the view as well as cubes do.
         self.distance = bounds
@@ -228,7 +261,7 @@ impl Camera {
             .iter()
             .map(|&corner| {
                 let d = corner - self.target;
-                let across = (d.dot(r).abs() / (half * aspect)).max(d.dot(u).abs() / half);
+                let across = (d.dot(r).abs() / (half.x * aspect)).max(d.dot(u).abs() / half.y);
                 across * 1.12 + if self.orthographic { 0.0 } else { d.dot(b) }
             })
             .fold(10.0, f32::max);
@@ -243,46 +276,95 @@ impl Camera {
             yaw: self.yaw + turn * t,
             pitch: self.pitch + (to.pitch - self.pitch) * t,
             orthographic: to.orthographic,
+            free: self.free,
         }
+    }
+}
+
+/// Progress from one value to another, slowing down at the end.
+#[derive(Clone, Copy, Debug)]
+struct Flight<T> {
+    from: T,
+    to: T,
+    at: f32,
+}
+
+impl<T: Copy> Flight<T> {
+    const SECONDS: f32 = 0.25;
+
+    fn new(from: T, to: T) -> Self {
+        Self { from, to, at: 0.0 }
+    }
+
+    /// The value `dt` seconds later, and whether that is the last.
+    fn advance(&mut self, dt: f32, lerp: impl Fn(T, T, f32) -> T) -> (T, bool) {
+        self.at += dt / Self::SECONDS;
+        if self.at >= 1.0 {
+            return (self.to, true);
+        }
+        (lerp(self.from, self.to, 1.0 - (1.0 - self.at).powi(3)), false)
     }
 }
 
 /// Moves a camera smoothly to a new place. Any direct manipulation should cancel it.
+///
+/// Making room for panels is a movement of its own: it goes on while the user turns the view.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct CameraMotion {
-    flight: Option<(Camera, Camera, f32)>,
+    flight: Option<Flight<Camera>>,
+    shift: Option<Flight<FreeSpace>>,
 }
 
 impl CameraMotion {
-    const SECONDS: f32 = 0.22;
-
+    /// Goes to the place of `to`. Its free space does not count: see [`CameraMotion::make_room`].
     pub fn fly(&mut self, camera: &mut Camera, to: Camera, animate: bool) {
         if animate {
-            self.flight = Some((*camera, to, 0.0));
+            self.flight = Some(Flight::new(*camera, to));
         } else {
-            *camera = to;
+            *camera = Camera { free: camera.free, ..to };
             self.flight = None;
         }
     }
 
+    /// Moves the middle of the picture into the middle of `to`. Can be called on every frame: nothing starts again while
+    /// `to` stays the same.
+    pub fn make_room(&mut self, camera: &mut Camera, to: FreeSpace, animate: bool) {
+        if !animate {
+            camera.free = to;
+            self.shift = None;
+        } else if self.destination(camera) != to {
+            self.shift = Some(Flight::new(camera.free, to));
+        }
+    }
+
+    /// The free space once all movement has ended.
+    pub fn destination(&self, camera: &Camera) -> FreeSpace {
+        self.shift.map_or(camera.free, |shift| shift.to)
+    }
+
+    /// Stays at this place. Room for panels is still made.
     pub fn cancel(&mut self) {
         self.flight = None;
     }
 
     pub fn is_flying(&self) -> bool {
-        self.flight.is_some()
+        self.flight.is_some() || self.shift.is_some()
     }
 
     /// Advances by `dt` seconds. Returns true while moving.
     pub fn advance(&mut self, camera: &mut Camera, dt: f32) -> bool {
-        let Some((from, to, t)) = &mut self.flight else { return false };
-        *t = (*t + dt / Self::SECONDS).min(1.0);
-        let eased = 1.0 - (1.0 - *t).powi(3);
-        *camera = if *t >= 1.0 { *to } else { from.lerp(to, eased) };
-        if *t >= 1.0 {
-            self.flight = None;
+        let moved = self.is_flying();
+        if let Some(flight) = &mut self.flight {
+            let (at, done) = flight.advance(dt, |from, to, t| from.lerp(&to, t));
+            *camera = Camera { free: camera.free, ..at };
+            self.flight = self.flight.filter(|_| !done);
         }
-        true
+        if let Some(shift) = &mut self.shift {
+            let (free, done) = shift.advance(dt, FreeSpace::lerp);
+            camera.free = free;
+            self.shift = self.shift.filter(|_| !done);
+        }
+        moved
     }
 }
 
@@ -292,12 +374,20 @@ mod tests {
 
     const SIZE: Vec2 = Vec2::new(800.0, 600.0);
 
+    /// Between a panel on the left and a wider one on the right, below a row on top.
+    fn beside_panels() -> FreeSpace {
+        FreeSpace::new(vec2(150.0, 60.0), vec2(560.0, 590.0), SIZE)
+    }
+
     fn cameras() -> impl Iterator<Item = Camera> {
         [View::Default, View::Top, View::Bottom, View::Front, View::Left].into_iter().flat_map(|view| {
-            [false, true].map(|orthographic| {
-                let mut camera = Camera { orthographic, target: vec3(10.0, 20.0, 5.0), ..Camera::default() };
-                camera.look(view);
-                camera
+            [FreeSpace::ALL, beside_panels()].into_iter().flat_map(move |free| {
+                [false, true].map(|orthographic| {
+                    let target = vec3(10.0, 20.0, 5.0);
+                    let mut camera = Camera { orthographic, target, free, ..Camera::default() };
+                    camera.look(view);
+                    camera
+                })
             })
         })
     }
@@ -333,6 +423,7 @@ mod tests {
             let mut extent: f32 = 0.0;
             for corner in bounds.corners() {
                 let ndc = camera.project(corner, SIZE).unwrap() / SIZE * 2.0 - 1.0;
+                let ndc = (ndc - camera.free.center * vec2(1.0, -1.0)) / camera.free.size;
                 assert!(ndc.abs().max_element() <= 1.0, "{camera:?}: {ndc}");
                 extent = extent.max(ndc.abs().max_element());
             }
@@ -362,5 +453,52 @@ mod tests {
         assert!(camera.yaw.abs() <= 0.1);
         while motion.advance(&mut camera, 0.05) {}
         assert_eq!(camera, to);
+    }
+
+    #[test]
+    fn what_is_framed_is_in_the_middle_of_the_free_space() {
+        let plate = Aabb::new(Vec3::ZERO, vec3(256.0, 256.0, 0.0));
+        for mut camera in cameras().filter(|camera| camera.free != FreeSpace::ALL) {
+            camera.fit(&plate, SIZE.x / SIZE.y);
+            let center = camera.project(plate.center(), SIZE).unwrap();
+            assert!(center.distance(vec2(355.0, 325.0)) < 0.05, "{center}");
+            // Turning keeps it there.
+            camera.orbit(vec2(40.0, 10.0));
+            assert!(camera.project(plate.center(), SIZE).unwrap().distance(center) < 0.05);
+        }
+    }
+
+    #[test]
+    fn free_space_neither_scales_nor_turns() {
+        for camera in cameras() {
+            let moved = Camera { free: beside_panels(), ..camera };
+            let whole = Camera { free: FreeSpace::ALL, ..camera };
+            let by = vec2(355.0, 325.0) - SIZE / 2.0;
+            for p in [camera.target, camera.target + vec3(20.0, -30.0, 10.0)] {
+                let (a, b) = (whole.project(p, SIZE).unwrap(), moved.project(p, SIZE).unwrap());
+                assert!((b - a).distance(by) < 0.05, "{a} {b}");
+            }
+        }
+        let nothing_left = FreeSpace::new(vec2(500.0, 0.0), vec2(400.0, 600.0), SIZE);
+        assert_eq!(nothing_left, FreeSpace::ALL);
+    }
+
+    #[test]
+    fn room_is_made_while_the_user_turns_the_view() {
+        let mut camera = Camera::default();
+        let mut motion = CameraMotion::default();
+        let to = beside_panels();
+        for _ in 0..3 {
+            motion.make_room(&mut camera, to, true);
+            motion.advance(&mut camera, 0.05);
+        }
+        assert!(camera.free != FreeSpace::ALL && camera.free != to);
+        assert_eq!(motion.destination(&camera), to);
+        motion.fly(&mut camera, Camera { distance: 300.0, ..Camera::default() }, true);
+        motion.cancel();
+        while motion.advance(&mut camera, 0.05) {}
+        assert_eq!((camera.free, camera.distance), (to, 500.0));
+        motion.make_room(&mut camera, FreeSpace::ALL, false);
+        assert!(camera.free == FreeSpace::ALL && !motion.is_flying());
     }
 }
