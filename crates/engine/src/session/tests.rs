@@ -216,7 +216,7 @@ fn says_what_is_wrong() {
     assert_eq!(crash.unwrap_err(), Failure::Crashed("boom".into()));
     assert!(run(plate(vec![cube(50.0)]), Step::Slice).is_ok(), "the session goes on");
     let failure = run(plate(vec![cube(-50.0)]), Step::Slice).unwrap_err();
-    assert_eq!(failure.to_string(), "The object is not entirely on the bed.");
+    assert_eq!(failure.to_string(), "The object is not entirely on the plate.");
 }
 
 /// The nozzle touches the bed there to find out whether filament has wrapped around it.

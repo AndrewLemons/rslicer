@@ -1521,7 +1521,7 @@ fn nothing_gets_out_that_leaves_the_printable_space() {
         let said = w.notes.iter().map(|n| &n.text).chain(w.problems(w.plate()).map(|p| &p.text));
         let said: Vec<_> = said.cloned().collect();
         assert!(
-            said.iter().any(|text| text.contains("leave the space") || text.contains("wider than the bed")),
+            said.iter().any(|text| text.contains("leave the space") || text.contains("wider than the plate")),
             "{said:?}"
         );
         // An export begins with `finished`, and what goes to a printer or its memory card with this.

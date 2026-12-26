@@ -64,12 +64,12 @@ pub enum Reason {
     #[error("The preset has {written}, which must be a mistake of its author. {meant} is used instead.")]
     Misprint { written: String, meant: String },
 
-    #[error("The object is not entirely on the bed.")]
+    #[error("The object is not entirely on the plate.")]
     OutsideBed,
     #[error("The object is in an area that has to stay free.")]
     InExcludedArea,
     /// What makes an object wider than it is.
-    #[error("With this setting, the print gets wider than the bed.")]
+    #[error("With this setting, the print gets wider than the plate.")]
     GrownOffBed,
     #[error(
         "{} would leave the space in which the printer can print by {beyond:.1} mm, at X {x:.1}, Y {y:.1}, Z {z:.2}.",
@@ -125,11 +125,11 @@ pub enum Reason {
     #[error("Filament {filament} asks for a nozzle at {celsius} °C, which no printer withstands.")]
     NozzleTooHot { filament: usize, celsius: i32 },
     #[error(
-        "Filament {filament} asks for a bed at {celsius} °C, which is more than most printers withstand."
+        "Filament {filament} asks for a plate at {celsius} °C, which is more than most printers withstand."
     )]
     BedTooHot { filament: usize, celsius: i32 },
     #[error(
-        "The first layer is printed at Z {z:.2} mm, so the nozzle may scratch the bed. The Z offset of the printer \
+        "The first layer is printed at Z {z:.2} mm, so the nozzle may scratch the plate. The Z offset of the printer \
          and its plate is {offset:.2} mm."
     )]
     BelowBed { z: f64, offset: f64 },
@@ -144,9 +144,9 @@ pub enum Reason {
     PulledTooFar { filament: usize, length: f64 },
     #[error("A change of filament pushes out {volume:.0} mm³, which is far more than any needs.")]
     FlushedTooMuch { volume: f64 },
-    #[error("The offset of the nozzle moves the toolhead off the bed.")]
+    #[error("The offset of the nozzle moves the toolhead off the plate.")]
     CarriageOutsideBed,
-    #[error("Filament {filament} is not meant for this type of bed.")]
+    #[error("Filament {filament} is not meant for this build surface.")]
     BedType { filament: usize },
     #[error("Adaptive pressure advance is on, but there are no measurements for it.")]
     NoPressureModel,
@@ -219,7 +219,7 @@ pub enum Reason {
     TowerOverlap(Overlap),
     #[error("The prime tower has all layers, because the toolhead would hit something beside a lower one.")]
     TowerKeptWhole,
-    #[error("Something is printed where the filaments are primed at the edge of the bed.")]
+    #[error("Something is printed where the filaments are primed at the edge of the plate.")]
     PrimingOverlap,
     #[error("With a prime tower, all objects need the same number of raft layers.")]
     TowerNeedsRafts,
