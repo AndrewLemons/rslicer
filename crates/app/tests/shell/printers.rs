@@ -8,7 +8,8 @@ use super::*;
 
 /// Goes through the controls with the Tab key, and presses Enter on the one with this name.
 fn tab_to(harness: &mut Harness<'static, App>, label: &str) {
-    for _ in 0..150 {
+    // As many as there can be in a window full of settings.
+    for _ in 0..400 {
         let is_there = harness
             .query_all_by(|node| node.is_focused() && node.label().as_deref() == Some(label))
             .next()
