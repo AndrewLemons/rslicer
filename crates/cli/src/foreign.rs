@@ -244,13 +244,12 @@ mod tests {
             let slots = config.value(id).and_then(Value::list_len).filter(|_| is_list).unwrap_or(1).max(1);
             config.set_text(id, &vec![*value; slots].join(",")).unwrap();
         }
-        let mut document = Document::default();
-        document.profiles.edit().project = config;
-        Project { document, ..Project::default() }
+        Project { config, ..Project::default() }
     }
 
     fn take(project: &Project, args: &[&str]) -> (Chosen, String) {
-        let project = &mut Project { document: project.document.clone(), ..Project::default() };
+        let (document, config) = (project.document.clone(), project.config.clone());
+        let project = &mut Project { document, config, ..Project::default() };
         let (chosen, texts) = read(args).unwrap().take_over(project).unwrap();
         (chosen, texts.join("\n"))
     }
@@ -268,7 +267,7 @@ mod tests {
         ] {
             let mut declared = project(honest);
             let names: Vec<&str> = honest.iter().map(|(key, _)| *key).collect();
-            let config = &mut declared.document.profiles.edit().project;
+            let config = &mut declared.config;
             let names = [names.join(";"); 1].map(Arc::from);
             config.set(keys::DIFFERENT_SETTINGS_TO_SYSTEM, names.iter().cycle().take(3).cloned().collect());
             assert_eq!(told(&declared, &[]), "", "{honest:?}");
@@ -292,25 +291,20 @@ mod tests {
         ] {
             let mut project_of = project(&[(key, value)]);
             let id = OptionId::from_key(key).unwrap();
-            let own = project_of.document.profiles.project.text(id);
-            let known = project(&[]).document.profiles.project.text(id);
+            let own = project_of.config.text(id);
+            let known = project(&[]).config.text(id);
             for (declared, is_own) in
                 [(Some([key; 3]), true), (Some(["wall_loops", "", "wall_loops"]), false), (None, false)]
             {
-                let config = &mut project_of.document.profiles.edit().project;
+                let config = &mut project_of.config;
                 config.remove(keys::DIFFERENT_SETTINGS_TO_SYSTEM);
                 if let Some(names) = declared {
                     config
                         .set(keys::DIFFERENT_SETTINGS_TO_SYSTEM, names.map(Arc::from).into_iter().collect());
                 }
                 let (chosen, text) = take(&project_of, &[]);
-                // Where a project declares some of its changes, the others are none, so there may be nothing to tell.
-                let is_silent = !is_own && declared.is_some() && text.is_empty();
-                assert!(
-                    is_silent || text.contains(id.name()) && text.lines().count() == 1,
-                    "{key} {declared:?}: {text}"
-                );
-                assert_eq!(text.contains("another version"), !is_own && !is_silent, "{key}: {text}");
+                assert!(text.contains(id.name()) && text.lines().count() == 1, "{key} {declared:?}: {text}");
+                assert_eq!(text.contains("another version"), !is_own, "{key}: {text}");
                 assert_eq!(chosen.config.text(id), if is_own { own.clone() } else { known.clone() }, "{key}");
                 // Typed by the user.
                 let (typed, text) = take(&project_of, &["--set", &format!("{key}={value}")]);
@@ -329,13 +323,13 @@ mod tests {
 
     #[test]
     fn old_projects_follow_the_presets_whatever_else_is_given() {
-        let known = project(&[]).document.profiles.project.clone();
+        let known = project(&[]).config;
         let mut old = project(&[
             ("machine_start_gcode", "M104 S400"),
             ("nozzle_temperature_range_high", "480"),
             ("nozzle_temperature", "220"),
         ]);
-        let config = &mut old.document.profiles.edit().project;
+        let config = &mut old.config;
         // The file is from before there were several variants of nozzles, so it has one value for a filament.
         for key in [keys::FILAMENT_EXTRUDER_VARIANT.id, keys::FILAMENT_SELF_INDEX.id] {
             config.remove(key);
@@ -431,9 +425,9 @@ mod tests {
         ];
         for key in needed {
             let mut project = project(&[("printer_settings_id", "Toaster"), ("inherits_group", ";;")]);
-            project.document.profiles.edit().project.remove(key);
+            project.config.remove(key);
             for args in [&[][..], &["--process", "bambu/standard-0.20"]] {
-                let mut project = Project { document: project.document.clone(), ..Project::default() };
+                let mut project = Project { config: project.config.clone(), ..Project::default() };
                 let error = read(args).unwrap().take_over(&mut project).err().unwrap();
                 let text = error.to_string();
                 let start = "the project does not have all settings of its printer “Toaster”";

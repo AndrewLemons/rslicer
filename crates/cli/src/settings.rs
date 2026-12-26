@@ -328,7 +328,7 @@ impl Given {
         project: &Project,
         texts: &mut Vec<String>,
     ) -> Result<(Setup, Option<Arc<Library>>)> {
-        let saved = Some(&project.document.profiles.project).filter(|saved| !saved.is_empty());
+        let saved = Some(&project.config).filter(|saved| !saved.is_empty());
         let libraries = &self.data.libraries;
         let mut opened = match carried.open(libraries, saved) {
             Err(own::OpenError::Missing(missing)) => {
@@ -390,8 +390,7 @@ impl Given {
         texts: &mut Vec<String>,
         stated: &mut Vec<orca::Stated>,
     ) -> Result<(Setup, Option<Arc<Library>>)> {
-        let document = &project.document;
-        let config = &document.profiles.project;
+        let Project { document, config, .. } = project;
         let has = |kind: &Kind| match kind {
             Kind::Printer => self.printer.is_some(),
             Kind::Process => self.process.is_some(),

@@ -22,7 +22,7 @@ use crate::sheet::{INSTALLED, Sheet, lists, table};
 /// What a project file says about its presets.
 #[derive(Clone, Copy, Debug)]
 pub struct Saved<'a> {
-    /// All settings, as in `Document::profiles.project` after reading.
+    /// All settings, as in `threemf::Project::config`.
     pub config: &'a DynamicConfig,
     /// The presets in the project, as JSON.
     pub presets: &'a [(Kind, &'a str)],

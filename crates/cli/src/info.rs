@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 
 use anyhow::Result;
+use rslicer_config::{Lookup, keys};
 use rslicer_geometry::glam::DAffine3;
 use rslicer_model::Object;
 use serde_json::{Value, json};
@@ -18,7 +19,7 @@ pub fn run(paths: &[PathBuf], reading: &Reading, as_json: bool) -> Result<()> {
             Model::Project(project) => {
                 let document = &project.document;
                 let objects = document.objects.iter().map(|o| (**o).clone()).collect();
-                let setup = &document.profiles;
+                let config = &project.config;
                 let names = match project.presets.as_ref().map(|presets| &presets.setup) {
                     Some(setup) => json!({
                         "printer": setup.printer.preset.to_string(),
@@ -26,9 +27,9 @@ pub fn run(paths: &[PathBuf], reading: &Reading, as_json: bool) -> Result<()> {
                         "filaments": setup.filaments.iter().map(|one| one.preset.to_string()).collect::<Vec<_>>(),
                     }),
                     None => json!({
-                        "printer": &*setup.printer.name,
-                        "process": &*setup.process.name,
-                        "filaments": setup.filaments.iter().map(|one| &*one.name).collect::<Vec<_>>(),
+                        "printer": &*config.get_or_default(keys::PRINTER_SETTINGS_ID),
+                        "process": &*config.get_or_default(keys::PRINT_SETTINGS_ID),
+                        "filaments": config.get_or_default(keys::FILAMENT_SETTINGS_ID).iter().map(|one| &**one).collect::<Vec<_>>(),
                     }),
                 };
                 (objects, Some(document.plates.len()), Some(names), project.problems)

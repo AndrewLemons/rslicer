@@ -316,9 +316,7 @@ pub fn load(args: &Input, given: &Given, room: f64) -> Result<Loaded> {
                 files.push(read);
             }
             // Somebody took the settings out to share just the models, so that they do not belong to a certain bed.
-            Model::Project(project)
-                if project.presets.is_none() && project.document.profiles.project.is_empty() =>
-            {
+            Model::Project(project) if project.presets.is_none() && project.config.is_empty() => {
                 if is_first {
                     settings::warn_about(&project.report, &path.display().to_string());
                     models::tell(path, &project.problems);
