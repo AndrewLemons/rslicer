@@ -15,8 +15,9 @@ use rslicer_presets::{
 };
 
 use crate::import::{LeftOut, Note, ORDER, Why};
+use crate::interop::Names;
 use crate::make::{FILES, Found, Made, Maker, Raw, Wish, usual_spots};
-use crate::sheet::{INSTALLED, Sheet, table};
+use crate::sheet::{INSTALLED, Sheet, lists, table};
 
 /// What a project file says about its presets.
 #[derive(Clone, Copy, Debug)]
@@ -313,23 +314,24 @@ impl<'a> Opening<'a> {
         let slots = self.config.get(keys::PRINTER_EXTRUDER_VARIANT).map_or(0, |list| list.len());
         let is_mounted_only = (1..composition.printer.places.len()).contains(&slots);
         let all = [(&printer, &printer_found), (&process, &process_found)];
-        for (part, found) in all.into_iter().chain(filaments.iter().map(|(part, found)| (part, found))) {
+        let all: Vec<_> =
+            all.into_iter().chain(filaments.iter().map(|(part, found)| (part, found))).collect();
+        let mut meant = Vec::new();
+        for (part, found) in &all {
             let (own, edits) = match part.place {
                 Place::Filament(slot) => (&composition.filaments[slot], &mut setup.filaments[slot].edits),
                 Place::Process => (&composition.process, &mut setup.process.edits),
                 _ => (&composition.printer, &mut setup.printer.edits),
             };
+            let elsewhere = self.elsewhere(part, found, own);
             if !found.is_complete {
-                edits.apply(&edits_of(part, found, own, is_mounted_only));
+                edits.apply(&edits_of(part, found, own, elsewhere.as_ref(), is_mounted_only));
             }
+            meant.push(elsewhere);
         }
-        self.follow(
-            &mut setup,
-            &composition,
-            all.into_iter().chain(filaments.iter().map(|(part, found)| (part, found))),
-        )?;
+        self.follow(&mut setup, &composition, &all, &meant)?;
 
-        for (part, found) in all.into_iter().chain(filaments.iter().map(|(part, found)| (part, found))) {
+        for (part, found) in all {
             let (place, name) = (part.place.clone(), clean_name(&part.name));
             self.uses.push(Use { place, name, origin: found.origin.clone(), notes: found.notes.clone() });
         }
@@ -493,16 +495,22 @@ impl<'a> Opening<'a> {
     /// harmless values stay as they are.
     ///
     /// If the diameter of the nozzle follows, so do the widths and heights of lines, which were made for another one.
-    fn follow<'p>(
+    ///
+    /// `meant` has what [`elsewhere`](Self::elsewhere) says of each part.
+    fn follow(
         &mut self,
         setup: &mut Setup,
         composition: &Composition,
-        parts: impl Iterator<Item = (&'p Part, &'p Recognized)>,
+        parts: &[(&Part, &Recognized)],
+        meant: &[Option<DynamicConfig>],
     ) -> Result<(), OpenError> {
         let strangers = [self.maker.home().clone()];
         let risks = self.maker.libraries.setup_risks(setup, &strangers).map_err(ComposeError::from)?;
         let has_other_nozzle = !self.followed.is_empty();
-        for (part, _) in parts.filter(|(_, found)| matches!(found.origin, Origin::Known(_))) {
+        for ((part, found), meant) in parts.iter().zip(meant) {
+            if !matches!(found.origin, Origin::Known(_)) {
+                continue;
+            }
             let (own, edits) = match part.place {
                 Place::Filament(slot) => (&composition.filaments[slot], &mut setup.filaments[slot].edits),
                 Place::Process => (&composition.process, &mut setup.process.edits),
@@ -520,6 +528,11 @@ impl<'a> Opening<'a> {
                 ids.extend(edits.ids().filter(|id| is_size(*id)));
             }
             ids.retain(|id| !part.declared.contains(id));
+            let is_meant = |id: OptionId| {
+                let meant = meant.as_ref().and_then(|meant| meant.value(id));
+                meant.zip(edits.value(id)).is_some_and(|(meant, saved)| meant.is_close(saved))
+            };
+            ids.retain(|id| !is_meant(*id));
             for id in ids {
                 let Some(saved) = edits.remove(id) else { continue };
                 let here = own.settings.value(id).cloned().unwrap_or_else(|| id.default_value().clone());
@@ -527,6 +540,22 @@ impl<'a> Opening<'a> {
             }
         }
         Ok(())
+    }
+
+    /// What a preset of Orca has, if the project uses it where another one took its place in our library: with another
+    /// nozzle or in another printer than it is for. Its values are as good as those of the preset that is there.
+    fn elsewhere(
+        &self,
+        part: &Part,
+        found: &Recognized,
+        own: &rslicer_presets::Part,
+    ) -> Option<DynamicConfig> {
+        if part.kind == Kind::Printer || !found.is_official {
+            return None;
+        }
+        let known = Names::get().find(part.kind, &part.name).filter(|known| known.key() == found.key)?;
+        let facts = known.nearest(&self.maker.libraries, &own.facts())?;
+        Some(lists(&own.chain, part.kind, &facts))
     }
 
     /// The settings of each filament.
@@ -597,6 +626,7 @@ fn edits_of(
     part: &Part,
     found: &Recognized,
     own: &rslicer_presets::Part,
+    elsewhere: Option<&DynamicConfig>,
     is_mounted_only: bool,
 ) -> DynamicConfig {
     let mut config = part.config.clone();
@@ -610,8 +640,13 @@ fn edits_of(
     let sheet = Sheet::whole(part.kind, [config], &usual_spots(part.kind, &facts));
     // The project has a plate already, so that the usual one of the printer makes no difference. Orca knows it for models only.
     let is_plate = |id: OptionId| id == keys::DEFAULT_BED_TYPE.id && !part.declared.contains(&id);
-    let is_declared =
-        |id: OptionId| !found.is_official || part.declared.is_empty() || part.declared.contains(&id);
+    let is_other = |id: OptionId| {
+        let meant = elsewhere.and_then(|meant| meant.value(id));
+        meant.is_some_and(|meant| own.settings.value(id).is_none_or(|here| !here.is_close(meant)))
+    };
+    let is_declared = |id: OptionId| {
+        !found.is_official || part.declared.is_empty() || part.declared.contains(&id) || is_other(id)
+    };
     let mut edits =
         sheet.edits(own, is_mounted_only, |id| is_declared(id) && !PROJECT.contains(&id) && !is_plate(id));
     // Projects have the settings as they are printed, where some follow from others: a vase has one wall.

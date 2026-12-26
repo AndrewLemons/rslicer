@@ -6,7 +6,9 @@
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
-use rslicer_presets::{Conditions, Facts, Kind, Libraries, LibraryId, PresetId, PresetKey, Reference};
+use rslicer_presets::{
+    Conditions, Facts, Installed, Kind, Libraries, LibraryId, PresetId, PresetKey, Reference,
+};
 use toml_edit::{DocumentMut, Item, TableLike, Value};
 
 /// The tables by kind.
@@ -48,6 +50,43 @@ impl Known {
 
     pub fn holds(&self, facts: &Facts) -> bool {
         self.facts.is_empty() || self.facts.iter().any(|one| one.hold(facts, &home()))
+    }
+
+    /// The facts closest to these with which it is this preset. `None` if it is with one of these already.
+    pub(crate) fn nearest(&self, libraries: &Libraries, facts: &[Facts]) -> Option<Vec<Facts>> {
+        if facts.iter().any(|facts| self.holds(facts)) {
+            return None;
+        }
+        let is_here = |table: &&Conditions| {
+            let printer = Conditions { printer: table.printer.clone(), ..Conditions::default() };
+            facts.iter().any(|facts| printer.hold(facts, &home()))
+        };
+        let here = self.facts.iter().find(is_here);
+        let table = here.or(self.facts.first())?;
+        let mut other = None;
+        if here.is_none() {
+            let installed = Installed {
+                nozzle: table.nozzle.first().copied().into_iter().collect(),
+                ..Installed::default()
+            };
+            let printer = table.printer.first()?;
+            other = Some(libraries.facts_with(&official(&printer.id), &installed, None).ok()?);
+        }
+        let near = |facts: &Facts| {
+            let mut near = other.clone().unwrap_or_else(|| facts.clone());
+            near.nozzle = table.nozzle.first().copied().or(near.nozzle);
+            for (fact, list) in [
+                (&mut near.nozzle_flow, &table.nozzle_flow),
+                (&mut near.nozzle_material, &table.nozzle_material),
+                (&mut near.extruder, &table.extruder),
+            ] {
+                if fact.as_ref().is_none_or(|fact| !list.contains(fact)) {
+                    *fact = list.first().cloned().or(fact.take());
+                }
+            }
+            near
+        };
+        Some(facts.iter().map(near).collect())
     }
 }
 

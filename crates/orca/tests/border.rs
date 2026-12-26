@@ -254,6 +254,31 @@ fn undeclared_values_are_those_of_the_presets() {
     assert_eq!((followed.id, &followed.place), (keys::MACHINE_START_GCODE.id, &Place::Printer));
 }
 
+/// Orca can be made to use a preset where our library has another in its place, which says otherwise.
+#[test]
+fn presets_out_of_their_place_keep_their_values() {
+    let catalog = Catalog::new(Library::embedded());
+    let mut old = start(&catalog, "Creality K2 0.4 nozzle");
+    // There is `Generic PLA @K2-all` for this nozzle.
+    old.filaments[0] = choose(&catalog, OldKind::Filament, "Generic PLA @Creality K2-all");
+    let mut file = old.full_config();
+    for declares in [false, true] {
+        if declares {
+            old.filaments[0].set(keys::FILAMENT_FLOW_RATIO.id, vec![0.9].into()).unwrap();
+            file = old.full_config();
+        }
+        let opened = read(&file);
+        assert_eq!(opened.followed, []);
+        assert!(opened.library.is_none());
+        assert_eq!(differences(&file, &composed(&official(), &opened)), []);
+    }
+    // What nobody has published stays out.
+    file.set(keys::FILAMENT_START_GCODE, ["M104 S999".into()].into_iter().collect());
+    let opened = read(&file);
+    let [followed] = &*opened.followed else { panic!("{:?}", opened.followed) };
+    assert_eq!(followed.id, keys::FILAMENT_START_GCODE.id);
+}
+
 /// Lines are made for a nozzle, so they follow the preset together with it.
 #[test]
 fn undeclared_nozzles_take_their_lines_with_them() {
