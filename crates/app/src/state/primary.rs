@@ -130,7 +130,7 @@ impl Workspace {
                 let only = self.obstacles().next().cloned().filter(|_| self.obstacles().count() == 1);
                 self.show(Surface::Page(InspectorPage::Problems));
                 if let Some(object) = only.and_then(|only| only.object) {
-                    self.look_at(object);
+                    self.look_at(&[object]);
                 }
             }
         }

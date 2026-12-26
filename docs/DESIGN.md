@@ -296,7 +296,8 @@ Kept small on purpose: the things people ask for, not a layout engine.
   *Slice automatically* is an option in the Slice menu.
 - **Problems** come from live validation (off plate, collisions, unsupported overhangs, incompatible filament). *Show me* frames
   the object, or opens and flashes the setting.
-- **Command palette** (⌘K): actions, settings (with current value), objects, presets, plates in one list.
+- **Command palette** (⌘K): actions, settings (with current value), objects, presets, plates in one list. Before anything is typed it
+  offers what is likely: things to do with the selection by its name, the next step towards a print, then the last commands.
 - **Nothing blocks.** Import, slicing, arranging, saving run as jobs. Slicing shows its progress in the primary button; any other job shows as a pill under the Places capsule
   with its text, progress and *Cancel*, and leaves when it is done.
 

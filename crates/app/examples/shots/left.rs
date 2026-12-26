@@ -58,7 +58,7 @@ pub const SCREENS: &[Screen] = &[
     }),
     ("palette-used-dark", NORMAL, true, |app| {
         model(app);
-        app.shell.open_palette("orient");
+        app.shell.open_palette("highlight overhangs");
     }),
     ("palette-none", NORMAL, false, |app| {
         model(app);

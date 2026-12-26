@@ -205,9 +205,10 @@ impl Workspace {
 
     /// What the panel would edit for the selection.
     fn selected_target(&self) -> Target {
-        if self.selection.is_new {
-            return Target::Print;
-        }
+        if self.selection.is_new { Target::Print } else { self.selection_target() }
+    }
+
+    fn selection_target(&self) -> Target {
         if let Some(part) = self.selection.part {
             return Target::Part(part);
         }
@@ -274,7 +275,7 @@ impl Workspace {
 
     /// What the selection is called, if anything is selected: a name, or how many there are.
     pub fn selection_name(&self) -> Option<String> {
-        subject(self.document(), &self.selected_target())
+        subject(self.document(), &self.selection_target())
     }
 
     /// Chooses the first or the second of [`Self::subjects`]. Selecting something else starts anew.

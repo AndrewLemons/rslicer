@@ -3,13 +3,13 @@ use std::ops::Range;
 use egui::text::{LayoutJob, TextFormat};
 use egui::{
     Align, Align2, Area, Color32, Context, Id, Key, Order, Pos2, Rect, Response, Role, ScrollArea, Sense, Ui,
-    WidgetInfo, pos2, vec2,
+    UiBuilder, WidgetInfo, pos2, vec2,
 };
 
 use super::Surface;
 use super::paint::{self, elided};
 use super::structure::{hairline, right_strip};
-use super::text::{keys, label_color, search_field};
+use super::text::{keys, search_field};
 use crate::Icon;
 use crate::theme::{Type, colors, radius, row_height, size, space};
 
@@ -141,22 +141,19 @@ impl CommandPalette {
                     ui.add_space(space::XS);
                     let below = row_height(ui) + 2.0 * space::M;
                     let height = (room.bottom() - space::XL - ui.cursor().top() - below).clamp(80.0, 420.0);
+                    let height = whole_rows(rows, row_height(ui) + space::XS, height);
+                    // The bar has the margin of the palette for itself.
+                    let place = Rect::from_min_size(ui.cursor().min, vec2(width + space::M, height));
+                    let mut inner = ui.new_child(UiBuilder::new().max_rect(place));
                     let scroll = ScrollArea::vertical().max_height(height).min_scrolled_height(height);
                     let scroll =
                         if result.is_query_changed { scroll.vertical_scroll_offset(0.0) } else { scroll };
-                    scroll.auto_shrink([false, true]).show(ui, |ui| {
-                        if rows.is_empty() {
-                            ui.add_space(space::XXL);
-                            ui.vertical_centered(|ui| {
-                                let ink = colors(ui).ink_2;
-                                label_color(ui, "Nothing found. Try another word.", Type::Body, ink)
-                            });
-                            ui.add_space(space::XXL);
-                        }
+                    scroll.auto_shrink([false, true]).show(&mut inner, |ui| {
+                        ui.set_max_width(width);
                         for (index, row) in rows.iter().enumerate() {
                             if let Some(heading) = row.heading {
                                 let (rect, _) = ui.allocate_exact_size(vec2(width, HEADING), Sense::hover());
-                                let text = paint::text(ui, heading, Type::Caption);
+                                let text = paint::text(ui, heading, Type::Heading);
                                 let at = pos2(rect.left() + space::M, rect.bottom() - 10.0);
                                 paint::put(ui.painter(), text, at, colors(ui).ink_2);
                             }
@@ -175,6 +172,7 @@ impl CommandPalette {
                             }
                         }
                     });
+                    ui.allocate_space(vec2(width, height));
                     ui.add_space(space::XS);
                     hairline(ui);
                     ui.add_space(space::XS);
@@ -198,6 +196,20 @@ impl CommandPalette {
         }
         result
     }
+}
+
+/// How high the list is with at most `room`: all of it, or as many rows as fit and half of the next one, which tells
+/// that there are more.
+fn whole_rows(rows: &[PaletteRow], row: f32, room: f32) -> f32 {
+    let mut height = 0.0;
+    let mut whole = room;
+    for item in rows {
+        height += row + if item.heading.is_some() { HEADING } else { 0.0 };
+        if height - row / 2.0 <= room {
+            whole = height - row / 2.0;
+        }
+    }
+    if height <= room { height } else { whole }
 }
 
 fn row_id(index: usize) -> Id {
@@ -269,4 +281,28 @@ fn highlighted_text(
     add(at..text.len(), Type::Body);
     job.wrap = egui::text::TextWrapping::truncate_at_width(width.max(8.0));
     ui.painter().layout_job(job)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_list_ends_with_half_a_row_if_it_goes_on() {
+        let row = |heading| PaletteRow {
+            heading,
+            icon: Icon::Box,
+            title: "",
+            matches: &[],
+            detail: String::new(),
+            shortcut: "",
+        };
+        let rows = [row(Some("A")), row(None), row(None), row(None)];
+        let all = HEADING + 4.0 * 30.0;
+        assert_eq!(whole_rows(&rows, 30.0, 400.0), all);
+        assert_eq!(whole_rows(&rows, 30.0, all), all);
+        assert_eq!(whole_rows(&rows, 30.0, all - 1.0), all - 15.0);
+        assert_eq!(whole_rows(&rows, 30.0, HEADING + 40.0), HEADING + 15.0);
+        assert_eq!(whole_rows(&[], 30.0, 400.0), 0.0);
+    }
 }

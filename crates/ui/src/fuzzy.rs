@@ -9,10 +9,13 @@ pub fn score(query: &str, text: &str) -> Option<i32> {
     query.split_whitespace().map(|word| word_score(&word.to_lowercase(), &text)).sum()
 }
 
-/// Scores a title plus weaker secondary text. A hit in the title always beats one in the secondary text.
+/// Scores a title plus weaker secondary text. A hit in the title beats one in the secondary text, and scattered letters
+/// in the title count least.
 pub fn score_with(query: &str, title: &str, secondary: &str) -> Option<i32> {
-    if let Some(score) = score(query, title) {
-        return Some(score + 1000);
+    let in_title = score(query, title);
+    let lower = title.to_lowercase();
+    if query.split_whitespace().all(|word| lower.contains(&word.to_lowercase())) {
+        return in_title.map(|score| score + 1000);
     }
     let both = format!("{title} {secondary}").to_lowercase();
     query
@@ -21,7 +24,8 @@ pub fn score_with(query: &str, title: &str, secondary: &str) -> Option<i32> {
             let word = word.to_lowercase();
             both.find(&word).map(|at| if starts_word(&both, at) { 60 } else { 20 })
         })
-        .sum()
+        .sum::<Option<i32>>()
+        .or(in_title.map(|score| score - 100))
 }
 
 /// Which bytes of `text` a query found, for showing why something is in a list. In order, and apart from each other.
@@ -135,5 +139,7 @@ mod tests {
         let title = score_with("seam", "Seam position", "");
         let secondary = score_with("seam", "Wipe", "hides the seam");
         assert!(title > secondary && secondary.is_some());
+        let scattered = score_with("place on face", "Use filament PLA Bronce", "Polymaker");
+        assert!(secondary > scattered && scattered.is_some());
     }
 }

@@ -64,7 +64,7 @@ impl Shell {
             .map(|found| {
                 let entry = &view.all.entries[found.entry];
                 PaletteRow {
-                    heading: found.heading,
+                    heading: found.heading.as_deref(),
                     icon: entry.icon,
                     title: &entry.title,
                     matches: &found.matches,

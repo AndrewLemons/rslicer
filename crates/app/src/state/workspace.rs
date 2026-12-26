@@ -1632,6 +1632,18 @@ pub(crate) fn sentence(text: impl Into<String>) -> String {
     text
 }
 
+/// For a name in the middle of a sentence.
+pub(crate) fn lower_first(text: &str) -> String {
+    let mut chars = text.chars();
+    match chars.next() {
+        // "X-Y hole compensation" and "G-code" keep their capital.
+        Some(c) if chars.clone().next().is_some_and(char::is_lowercase) => {
+            c.to_lowercase().chain(chars).collect()
+        }
+        _ => text.to_owned(),
+    }
+}
+
 /// Names in errors of libraries stand between backticks, which only programmers read as quotes.
 pub(crate) fn quoted(text: &str) -> String {
     let mut is_open = false;
@@ -1666,18 +1678,6 @@ pub(crate) fn plainly(reason: &Reason) -> String {
         Reason::OutOfRange { min: Some(min), .. } => format!("Must be at least {min}"),
         Reason::OutOfRange { max: Some(max), .. } => format!("Must be at most {max}"),
         Reason::LineTooWide(_) => "Too wide for this nozzle".into(),
-/// For a name in the middle of a sentence.
-pub(crate) fn lower_first(text: &str) -> String {
-    let mut chars = text.chars();
-    match chars.next() {
-        // "X-Y hole compensation" and "G-code" keep their capital.
-        Some(c) if chars.clone().next().is_some_and(char::is_lowercase) => {
-            c.to_lowercase().chain(chars).collect()
-        }
-        _ => text.to_owned(),
-    }
-}
-
         other => sentence(other.to_string()),
     }
 }

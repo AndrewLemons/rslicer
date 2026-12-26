@@ -11,13 +11,16 @@ use rslicer_ui::{Icon, fuzzy};
 use super::catalogue::Scope;
 use super::command::Command;
 use super::settings_list::Target;
-use super::stage::{PrinterPage, Surface};
+use super::stage::{InspectorPage, PrinterPage, Surface};
 use super::workspace::{PrinterEntry, Request, Workspace, counted, file_name};
+use crate::engine::Severity;
 
 /// Where something in the palette leads.
 #[derive(Clone, PartialEq, Debug)]
 pub enum Destination {
     Command(Command),
+    /// What keeps the plate from being sliced.
+    Problems,
     Setting(OptionId),
     Object(ObjectId),
     Plate(PlateId),
@@ -36,7 +39,7 @@ impl Destination {
     pub fn verb(&self) -> &'static str {
         match self {
             Self::Command(_) => "Run",
-            Self::Setting(_) | Self::Object(_) | Self::Plate(_) | Self::Printer(_) => "Show",
+            Self::Problems | Self::Setting(_) | Self::Object(_) | Self::Plate(_) | Self::Printer(_) => "Show",
             Self::Quality(_) | Self::Filament(..) | Self::UsePrinter(_) => "Use",
             Self::File(_) => "Open",
         }
@@ -45,6 +48,10 @@ impl Destination {
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Section {
+    /// What can be done with the selection.
+    Selection,
+    /// The next step.
+    Now,
     Recent,
     Actions,
     Settings,
@@ -53,10 +60,14 @@ pub enum Section {
     Presets,
     Printers,
     Files,
+    /// Where to look when nothing was found.
+    Otherwise,
 }
 
 impl Section {
-    const ALL: [Self; 8] = [
+    const ALL: [Self; 11] = [
+        Self::Selection,
+        Self::Now,
         Self::Recent,
         Self::Actions,
         Self::Settings,
@@ -65,10 +76,13 @@ impl Section {
         Self::Presets,
         Self::Printers,
         Self::Files,
+        Self::Otherwise,
     ];
 
-    pub fn label(self) -> &'static str {
+    fn label(self) -> &'static str {
         match self {
+            Self::Selection => "For the selection",
+            Self::Now => "Now",
             Self::Recent => "Last used",
             Self::Actions => "Actions",
             Self::Settings => "Settings",
@@ -77,26 +91,28 @@ impl Section {
             Self::Presets => "Presets",
             Self::Printers => "Printers",
             Self::Files => "Recent files",
+            Self::Otherwise => "Nothing found. Try another word, or go to",
         }
     }
 
     /// How many are listed at most, without a query and with one.
     fn most(self) -> [usize; 2] {
         match self {
+            Self::Selection => [5, 0],
+            Self::Now => [3, 0],
             Self::Recent => [REMEMBERED, 0],
-            Self::Actions => [8, 6],
+            Self::Actions => [0, 6],
             Self::Settings => [0, 12],
-            Self::Objects => [5, 8],
-            Self::Plates => [5, 5],
-            Self::Presets => [0, 8],
-            Self::Printers => [3, 5],
-            Self::Files => [5, 5],
+            Self::Objects | Self::Presets => [0, 8],
+            Self::Plates | Self::Printers => [0, 5],
+            Self::Files => [3, 5],
+            Self::Otherwise => [0, 3],
         }
     }
 }
 
 /// So many commands are offered again.
-const REMEMBERED: usize = 3;
+const REMEMBERED: usize = 5;
 /// A value longer than this says nothing in a line.
 const LONGEST: usize = 32;
 
@@ -117,7 +133,7 @@ pub struct Entry {
 pub struct Found {
     pub entry: usize,
     /// The first one of a section says which.
-    pub heading: Option<&'static str>,
+    pub heading: Option<String>,
     /// The bytes of the title that the query matches.
     pub matches: Vec<Range<usize>>,
 }
@@ -126,6 +142,8 @@ pub struct Found {
 #[derive(Default)]
 pub struct Palette {
     pub entries: Vec<Entry>,
+    /// What is selected, by its name.
+    selection: Option<String>,
 }
 
 impl Palette {
@@ -137,18 +155,39 @@ impl Palette {
         };
         let w = &*w;
         let is_offered = |command: &Command| *command != Command::Palette && w.can(*command);
-        let recent = w.last_run.iter().map(|command| (Section::Recent, *command));
-        let all = Command::ALL.iter().map(|command| (Section::Actions, *command));
-        for (section, command) in recent.chain(all).filter(|(_, command)| is_offered(command)) {
-            let detail = command.group().title().to_owned();
+        let problems = w.problems(w.plate()).filter(|problem| problem.severity == Severity::Error).count();
+        if problems > 0 {
+            let title = format!("Show {}", counted(problems, "problem"));
             add(
-                section,
-                command.icon(),
-                command.title(),
-                detail,
+                Section::Now,
+                Icon::TriangleAlert,
+                &title,
                 String::new(),
-                Destination::Command(command),
+                String::new(),
+                Destination::Problems,
             );
+        }
+        let mut offered = Vec::new();
+        let sections = [
+            (Section::Selection, w.for_selection()),
+            (Section::Now, w.next_steps()),
+            (Section::Recent, w.last_run.clone()),
+            (Section::Actions, Command::ALL.to_vec()),
+            (Section::Otherwise, vec![Command::FindSetting, Command::Shortcuts, Command::Library]),
+        ];
+        for (section, commands) in sections {
+            let is_short = matches!(section, Section::Selection | Section::Now | Section::Recent);
+            for command in commands.into_iter().filter(is_offered) {
+                // The short list that is there before anything is asked says nothing twice.
+                if is_short && offered.contains(&command) {
+                    continue;
+                }
+                offered.extend(is_short.then_some(command));
+                let detail = if section == Section::Actions { command.group().title() } else { "" };
+                let (words, target) = (other_words(command).into(), Destination::Command(command));
+                let title = if is_short { w.title_of(command) } else { command.title().into() };
+                add(section, command.icon(), &title, detail.into(), words, target);
+            }
         }
         let document = w.document();
         for object in &document.objects {
@@ -217,7 +256,7 @@ impl Palette {
             let target = Destination::File(path.clone());
             add(Section::Files, Icon::File, &file_name(&path), folder, "open recent file".into(), target);
         }
-        Self { entries }
+        Self { entries, selection: w.selection_name() }
     }
 
     /// What matches, by section. The section with the best match comes first, and in it the best match.
@@ -231,36 +270,120 @@ impl Palette {
                 found[at(entry.section)].1.push((0, index));
             }
         } else {
-            for (index, entry) in
-                self.entries.iter().enumerate().filter(|(_, e)| e.section != Section::Settings)
-            {
+            let is_asked = |entry: &Entry| entry.section.most()[1] > 0 && entry.section != Section::Otherwise;
+            let others = self.entries.iter().enumerate();
+            for (index, entry) in others.filter(|(_, e)| e.section != Section::Settings && is_asked(e)) {
                 if let Some(score) = fuzzy::score_with(query, &entry.title, &entry.keywords) {
                     found[at(entry.section)].1.push((score, index));
                 }
             }
             // As where settings are listed: by all the words that they are known by.
             let first = self.entries.iter().position(|entry| entry.section == Section::Settings).unwrap_or(0);
-            let settings = w.editor().search(query);
+            let settings = w.editor().search(query).into_iter();
+            // Who asks for a command by its name does not mean settings that are known by the same word besides.
+            let is_named = found[at(Section::Actions)].1.iter().any(|(_, e)| self.says(*e, query));
+            let settings = settings.map(|(setting, score)| (score, first + setting));
             found[at(Section::Settings)].1 =
-                settings.into_iter().map(|(setting, score)| (score, first + setting)).collect();
+                settings.filter(|(_, index)| !is_named || self.says(*index, query)).collect();
             for (_, hits) in &mut found {
                 hits.sort_by_key(|&(score, index)| (-score, index));
             }
             found.sort_by_key(|(_, hits)| hits.first().map_or(0, |(score, _)| -score));
+            if found.iter().all(|(_, hits)| hits.is_empty()) {
+                let others = self.entries.iter().enumerate();
+                let others = others.filter(|(_, entry)| entry.section == Section::Otherwise);
+                found = vec![(Section::Otherwise, others.map(|(index, _)| (0, index)).collect())];
+            }
         }
         let mut all = Vec::new();
         for (section, hits) in found {
             let most = section.most()[usize::from(!query.is_empty())];
             for (place, (_, entry)) in hits.into_iter().take(most).enumerate() {
                 let matches = fuzzy::matches(query, &self.entries[entry].title);
-                all.push(Found { entry, heading: (place == 0).then_some(section.label()), matches });
+                all.push(Found { entry, heading: (place == 0).then(|| self.heading(section)), matches });
             }
         }
         all
     }
+
+    fn heading(&self, section: Section) -> String {
+        match &self.selection {
+            Some(name) if section == Section::Selection => format!("For {name}"),
+            _ => section.label().to_owned(),
+        }
+    }
+
+    /// Whether all the words of a query are in the title, each at the beginning of a word.
+    fn says(&self, entry: usize, query: &str) -> bool {
+        let title = self.entries[entry].title.to_lowercase();
+        let mut words = title.split(|c: char| !c.is_alphanumeric());
+        query.to_lowercase().split_whitespace().all(|asked| words.clone().any(|word| word.starts_with(asked)))
+            && words.next().is_some()
+    }
+}
+
+/// What else a command is called, elsewhere or in other words.
+fn other_words(command: Command) -> &'static str {
+    match command {
+        Command::PlaceOnFace => "place on face bottom",
+        Command::Orient => "auto orient rotate",
+        Command::Arrange => "auto arrange nest layout",
+        Command::Duplicate => "clone copy",
+        Command::Import => "import stl step 3mf part object",
+        Command::ExportGcode => "save gcode file",
+        Command::SendFile => "upload",
+        Command::Frame => "zoom to fit",
+        Command::Preferences => "options settings",
+        Command::Combine => "boolean union difference intersection",
+        Command::Carve => "negative part",
+        Command::Simplify => "decimate reduce triangles",
+        Command::Repair => "fix mesh",
+        Command::Cut => "split plane",
+        Command::LayerHeights => "variable adaptive layer height",
+        Command::BrimEars => "mouse ears",
+        Command::Section => "clipping cross-section",
+        Command::Calibrate => "flow pressure advance temperature tower test",
+        Command::AddPrinter => "connect device machine",
+        Command::Shortcuts => "keys hotkeys",
+        _ => "",
+    }
 }
 
 impl Workspace {
+    /// What is likely to be done with the selection.
+    fn for_selection(&self) -> Vec<Command> {
+        use Command::*;
+        if self.selection.is_empty() {
+            Vec::new()
+        } else if self.selection.part.is_some() || self.selection.range.is_some() {
+            vec![EditLettering, OwnSettings, Rename, Delete]
+        } else if self.selection.copies.len() > 1 {
+            vec![Arrange, Orient, Duplicate, Merge, OwnSettings]
+        } else {
+            vec![EditLettering, PlaceOnFace, Orient, Duplicate, OwnSettings]
+        }
+    }
+
+    /// What leads from here to a print, the next step first.
+    fn next_steps(&self) -> Vec<Command> {
+        use Command::*;
+        let plate = self.plate();
+        if self.is_viewing() {
+            vec![Print, SendFile, CloseFile]
+        } else if self.slicing_progress(plate).is_some() {
+            vec![StopSlicing]
+        } else if !self.has_printable(plate) {
+            vec![Open, Import, Printers]
+        } else if !self.is_sliced(plate) {
+            let has_more = self.document().plates.len() > 1;
+            [Slice, SliceAnyway].into_iter().chain(has_more.then_some(SliceAll)).collect()
+        } else if self.prefs.connections.is_empty() {
+            vec![ExportGcode, Preview, AddPrinter]
+        } else {
+            vec![Print, Preview, ExportGcode]
+        }
+    }
+
     /// What the palette says about an entry at the right. Values of settings are looked up only for those on show.
     pub fn palette_detail(&self, entry: &Entry) -> String {
         let Destination::Setting(id) = entry.target else { return entry.detail.clone() };
@@ -289,6 +412,7 @@ impl Workspace {
                 self.last_run.truncate(REMEMBERED);
                 self.run(command);
             }
+            Destination::Problems => self.show(Surface::Page(InspectorPage::Problems)),
             Destination::Object(id) => {
                 self.select_object(id, false);
                 self.requests.push(Request::Frame(self.selection_bounds()));
@@ -315,7 +439,7 @@ mod tests {
     use crate::state::stage::Place;
     use crate::state::workspace::tests::workspace;
 
-    fn titles(w: &mut Workspace, query: &str) -> Vec<(Option<&'static str>, String)> {
+    fn titles(w: &mut Workspace, query: &str) -> Vec<(Option<String>, String)> {
         let palette = Palette::new(w, &[]);
         let found = palette.find(w, query);
         found.into_iter().map(|one| (one.heading, palette.entries[one.entry].title.clone())).collect()
@@ -343,16 +467,34 @@ mod tests {
     }
 
     #[test]
-    fn the_last_commands_come_first_as_long_as_nothing_is_asked() {
+    fn before_anything_is_asked_there_is_what_is_likely() {
         let mut w = workspace();
-        assert_eq!(titles(&mut w, "")[0], (Some("Actions"), "New project".into()));
-        for command in [Command::AddCube, Command::Overhangs, Command::NewPlate, Command::Overhangs] {
+        let empty = titles(&mut w, "");
+        assert_eq!(empty[0], (Some("Now".into()), "Open project or model…".into()));
+        w.run(Command::AddCube);
+        let likely = titles(&mut w, "");
+        assert_eq!(likely[0], (Some("For Cube".into()), "Lay flat".into()));
+        assert!(likely.contains(&(Some("Now".into()), "Slice plate".into())), "{likely:?}");
+        for command in [Command::Duplicate, Command::Overhangs, Command::NewPlate, Command::Overhangs] {
             w.go_to(Destination::Command(command));
         }
-        let first: Vec<_> = titles(&mut w, "").into_iter().take(4).collect();
-        assert_eq!(first[0], (Some("Last used"), "Highlight overhangs".into()));
-        assert_eq!([&*first[1].1, &*first[2].1], ["Add plate", "Add cube"]);
-        assert_eq!(first[3].0, Some("Actions"));
+        w.run(Command::Deselect);
+        let used = titles(&mut w, "");
+        let at = used.iter().position(|(heading, _)| heading.as_deref() == Some("Last used")).unwrap();
+        assert_eq!([&*used[at].1, &*used[at + 1].1], ["Highlight overhangs", "Add plate"]);
+        w.run(Command::SelectAll);
+        let all = titles(&mut w, "");
+        let names: std::collections::HashSet<_> = all.iter().map(|(_, title)| title).collect();
+        assert_eq!(names.len(), all.len(), "nothing is there twice");
+    }
+
+    #[test]
+    fn the_name_of_a_command_finds_no_settings_by_their_other_words() {
+        let mut w = workspace();
+        w.run(Command::AddCube);
+        let found = titles(&mut w, "arrange");
+        assert!(found.iter().all(|(_, title)| title.to_lowercase().contains("arrange")), "{found:?}");
+        assert_eq!(titles(&mut w, "place on face")[0].1, "Lay flat");
     }
 
     #[test]
@@ -360,11 +502,13 @@ mod tests {
         let mut w = workspace();
         w.run(Command::AddCube);
         let infill = titles(&mut w, "infill");
-        assert_eq!(infill[0].0, Some("Settings"), "{infill:?}");
+        assert_eq!(infill[0].0.as_deref(), Some("Settings"), "{infill:?}");
         assert!(infill[0].1.to_lowercase().contains("infill"));
-        assert_eq!(titles(&mut w, "add sphere")[0], (Some("Actions"), "Add sphere".into()));
-        assert!(titles(&mut w, "cube").iter().any(|(heading, _)| *heading == Some("Objects")));
-        assert_eq!(titles(&mut w, "qqqqq"), []);
+        assert_eq!(titles(&mut w, "add sphere")[0], (Some("Actions".into()), "Add sphere".into()));
+        assert!(titles(&mut w, "cube").iter().any(|(heading, _)| heading.as_deref() == Some("Objects")));
+        let nothing = titles(&mut w, "qqqqq");
+        assert!(nothing[0].0.as_ref().unwrap().starts_with("Nothing found"), "{nothing:?}");
+        assert_eq!(nothing[0].1, "Find a setting", "a way on");
         let headings = titles(&mut w, "la").iter().filter(|(heading, _)| heading.is_some()).count();
         assert!(headings > 1);
     }

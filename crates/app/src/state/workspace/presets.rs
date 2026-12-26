@@ -751,7 +751,8 @@ impl Workspace {
     /// Puts all settings behind a dial back, in one step.
     pub fn reset_dial(&mut self, dial: Dial) {
         let target = self.print_target();
-        let settings: Vec<OptionId> = dial.all_settings().iter().map(|i| self.catalogue.settings[*i].id).collect();
+        let settings: Vec<OptionId> =
+            dial.all_settings().iter().map(|i| self.catalogue.settings[*i].id).collect();
         self.reset_settings(&format!("Reset {}", dial.label().to_lowercase()), &target, &settings);
     }
 
