@@ -5,7 +5,7 @@ use egui::{
 
 use super::paint::{self, elided};
 use crate::Icon;
-use crate::theme::{COMPACT_HEIGHT, Type, colors, focus_ring, motion, radius, row_height, size, space};
+use crate::theme::{Type, colors, focus_ring, motion, radius, row_height, size, space};
 
 /// A full-width hairline.
 pub fn hairline(ui: &mut Ui) {
@@ -240,7 +240,7 @@ impl<'a> TreeRow<'a> {
         ui.painter().rect_filled(rect, radius::CONTROL, fill);
         let mut x = rect.left() + 4.0 + self.depth as f32 * 14.0;
         if let Some(expanded) = self.expanded {
-            let hit = Rect::from_center_size(pos2(x + 8.0, rect.center().y), vec2(18.0, COMPACT_HEIGHT));
+            let hit = Rect::from_center_size(pos2(x + 8.0, rect.center().y), vec2(18.0, size::TARGET));
             let chevron = ui.interact(hit, self.id.with("chevron"), Sense::click() - Sense::FOCUSABLE);
             if chevron.hovered() {
                 ui.painter().circle_filled(hit.center(), 9.0, c.press);
@@ -311,33 +311,6 @@ pub fn tabs<T: PartialEq + Copy>(ui: &mut Ui, value: &mut T, options: &[(T, &str
     let y = row.response.rect.bottom();
     ui.painter().hline(ui.max_rect().x_range(), y, Stroke::new(1.0, c.line));
     changed
-}
-
-/// A horizontal divider that resizes what is above it. Up and Down move it while focused.
-pub fn splitter(ui: &mut Ui, id: Id, name: &str, height: &mut f32, min: f32, max: f32) -> Response {
-    let c = colors(ui);
-    let (_, rect) = ui.allocate_space(vec2(ui.available_width(), 7.0));
-    let mut response = ui.interact(rect, id, Sense::click_and_drag());
-    if response.hovered() || response.dragged() {
-        ui.ctx().set_cursor_icon(CursorIcon::ResizeVertical);
-    }
-    let mut delta = response.drag_delta().y;
-    if response.has_focus() {
-        ui.input_mut(|i| {
-            delta -= i.count_and_consume_key(egui::Modifiers::NONE, Key::ArrowUp) as f32 * 16.0;
-            delta += i.count_and_consume_key(egui::Modifiers::NONE, Key::ArrowDown) as f32 * 16.0;
-        });
-    }
-    if delta != 0.0 {
-        *height = (*height + delta).clamp(min, max.max(min));
-        response.mark_changed();
-    }
-    response.widget_info(|| WidgetInfo::slider(true, *height as f64, name));
-    ui.ctx().accesskit_node_builder(id, |node| node.set_role(Role::Splitter));
-    let active = response.hovered() || response.dragged() || response.has_focus();
-    let stroke = if active { Stroke::new(2.0, c.accent) } else { Stroke::new(1.0, c.line) };
-    ui.painter().hline(rect.x_range(), rect.center().y, stroke);
-    response
 }
 
 /// The edge of a panel that makes it wider and narrower: by dragging, or with Left and Right while focused. A double click

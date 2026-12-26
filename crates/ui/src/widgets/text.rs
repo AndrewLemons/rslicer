@@ -6,7 +6,7 @@ use egui::{
 };
 
 use super::paint::{self, Look};
-use crate::theme::{COMPACT_HEIGHT, Type, colors, radius, row_height, size, space};
+use crate::theme::{Type, colors, radius, row_height, size, space};
 use crate::{Icon, icon_button};
 
 /// More than fits in any line. Laying out a text takes some hundred times the memory of the text.
@@ -152,7 +152,7 @@ pub fn value_field(ui: &mut Ui, id: egui::Id, name: &str, text: &mut String, wid
             .frame(egui::Frame::new().inner_margin(Margin::symmetric(8, 0)))
             .align(Align2::RIGHT_CENTER)
             .desired_width(width - 16.0)
-            .min_size(vec2(width, COMPACT_HEIGHT)),
+            .min_size(vec2(width, size::TARGET)),
     );
     response.widget_info(|| WidgetInfo {
         label: Some(name.into()),
@@ -228,7 +228,7 @@ pub fn secret_field(
     let mut is_shown = ui.data(|d| d.get_temp::<bool>(id)).unwrap_or(false);
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 4.0;
-        let button = COMPACT_HEIGHT + 4.0;
+        let button = size::TARGET + 4.0;
         let response = field(ui, id, name, text, hint, width - button, 8, !is_shown);
         let (icon, about) = if is_shown { (Icon::EyeOff, "Hide") } else { (Icon::Eye, "Show") };
         if icon_button(ui, icon, &format!("{about} {}", name.to_lowercase())).clicked() {
@@ -293,8 +293,8 @@ pub fn search_field(
         c.ink_2,
     );
     if !text.is_empty() {
-        let center = response.rect.right_center() - vec2(COMPACT_HEIGHT / 2.0 + 2.0, 0.0);
-        let rect = egui::Rect::from_center_size(center, vec2(COMPACT_HEIGHT, COMPACT_HEIGHT));
+        let center = response.rect.right_center() - vec2(size::TARGET / 2.0 + 2.0, 0.0);
+        let rect = egui::Rect::from_center_size(center, vec2(size::TARGET, size::TARGET));
         let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect).id_salt((id, "clear")));
         if icon_button(&mut child, Icon::X, "Clear search").clicked() {
             text.clear();

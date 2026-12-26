@@ -5,7 +5,7 @@ use egui::{
 
 use super::paint::{self, Look, elided};
 use super::text::search_field;
-use crate::theme::{COMPACT_HEIGHT, Type, colors, focus_ring, radius, row_height, size};
+use crate::theme::{Type, colors, focus_ring, radius, row_height, size};
 use crate::{Icon, fuzzy};
 
 #[derive(Clone, Copy, Default)]
@@ -232,7 +232,7 @@ impl<'a> Select<'a> {
         let style = if self.strong { Type::Strong } else { Type::Body };
         let is_quiet = self.look == Look::Quiet;
         let (width, height) = if is_quiet {
-            ((paint::text(ui, text, style).size().x + 32.0).min(self.width), COMPACT_HEIGHT)
+            ((paint::text(ui, text, style).size().x + 32.0).min(self.width), size::TARGET)
         } else {
             (self.width, row_height(ui))
         };

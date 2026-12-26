@@ -7,7 +7,7 @@ use super::paint::{self, elided};
 use super::structure::{disclosure, right_strip};
 use super::{Button, ButtonKind};
 use crate::Icon;
-use crate::theme::{COMPACT_HEIGHT, Type, colors, focus_ring, radius, row_height, size, space};
+use crate::theme::{Type, colors, focus_ring, radius, row_height, size, space};
 
 /// Numbers with their units, as one text: `[("2", "h"), ("14", "min")]`. Results use [`Type::Display`].
 pub fn figures(ui: &mut Ui, parts: &[(&str, &str)], style: Type) -> Response {
@@ -327,7 +327,7 @@ impl<'a> Card<'a> {
         let title = wrapped(self.title, title_style, c.ink);
         let detail = (!self.detail.is_empty()).then(|| wrapped(self.detail, Type::Small, c.ink_2));
         let text = title.size().y + detail.as_ref().map_or(0.0, |detail| detail.size().y + 1.0);
-        let below = if self.actions.len() > 1 { COMPACT_HEIGHT + space::M } else { 0.0 };
+        let below = if self.actions.len() > 1 { size::TARGET + space::M } else { 0.0 };
         let height = (text + below + 18.0).max(44.0);
         let (rect, group) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
         let spoken = format!("{} {}", self.title, self.detail);
@@ -353,7 +353,7 @@ impl<'a> Card<'a> {
         } else if below > 0.0 {
             let place = Rect::from_min_size(
                 pos2(at.x, text_top + text + space::M),
-                vec2(rect.right() - 10.0 - at.x, COMPACT_HEIGHT),
+                vec2(rect.right() - 10.0 - at.x, size::TARGET),
             );
             let row = egui::Layout::left_to_right(egui::Align::Center);
             let mut child = ui.new_child(egui::UiBuilder::new().max_rect(place).layout(row));

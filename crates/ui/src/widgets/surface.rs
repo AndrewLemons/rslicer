@@ -204,7 +204,14 @@ pub fn sheet<R>(
         ui.spacing_mut().item_spacing.y = 0.0;
         let close = Frame::new()
             .inner_margin(Margin { left: 20, right: 12, top: 12, bottom: 12 })
-            .show(ui, |ui| super::sheet_header(ui, title))
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    label(ui, title, Type::Title);
+                    let end = Layout::right_to_left(Align::Center);
+                    ui.with_layout(end, |ui| icon_button(ui, Icon::X, "Close")).inner
+                })
+                .inner
+            })
             .inner;
         super::hairline(ui);
         let inner = Frame::new().inner_margin(Margin::same(20)).show(ui, |ui| {

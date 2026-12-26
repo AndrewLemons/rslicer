@@ -1,9 +1,9 @@
-use egui::{Align, Color32, Frame, Layout, Margin, Rect, Response, Role, Sense, Ui, WidgetInfo, pos2, vec2};
+use egui::{Color32, Rect, Response, Role, Sense, Ui, WidgetInfo, pos2, vec2};
 
 use super::paint;
 use super::text::{label, label_color};
 use crate::Icon;
-use crate::theme::{Type, colors, radius, size, space};
+use crate::theme::{Type, colors, radius, space};
 
 /// Progress from 0 to 1, or `None` while the length is unknown.
 pub fn progress_bar(ui: &mut Ui, fraction: Option<f32>, width: f32, name: &str) -> Response {
@@ -34,7 +34,7 @@ pub fn progress_bar(ui: &mut Ui, fraction: Option<f32>, width: f32, name: &str) 
 }
 
 /// Progress as a small ring, for a chip.
-pub fn paint_ring(ui: &Ui, center: egui::Pos2, radius: f32, fraction: f32, ink: Color32) {
+pub(super) fn paint_ring(ui: &Ui, center: egui::Pos2, radius: f32, fraction: f32, ink: Color32) {
     use egui::{Shape, Stroke, epaint::PathShape};
     let painter = ui.painter();
     painter.circle_stroke(center, radius, Stroke::new(2.0, colors(ui).press));
@@ -85,32 +85,4 @@ pub fn empty_state<R>(
         actions(ui)
     })
     .inner
-}
-
-/// An inline message with an icon, tinted by severity, and room for actions. [`crate::Card`] is for what has a title.
-pub fn notice<R>(
-    ui: &mut Ui,
-    icon: Icon,
-    ink: Color32,
-    fill: Color32,
-    text: &str,
-    actions: impl FnOnce(&mut Ui) -> R,
-) -> R {
-    let c = colors(ui);
-    let frame = Frame::new().fill(fill).corner_radius(radius::CARD).inner_margin(Margin::symmetric(10, 8));
-    let shown = frame.show(ui, |ui| {
-        ui.set_min_width(ui.available_width());
-        let row = ui.with_layout(Layout::left_to_right(Align::Min), |ui| {
-            let (rect, _) = ui.allocate_exact_size(vec2(size::ICON, 18.0), Sense::hover());
-            icon.paint(ui.painter(), rect.center(), size::ICON, ink);
-            ui.add_space(2.0);
-            ui.vertical(|ui| {
-                label_color(ui, text, Type::Body, c.ink);
-                actions(ui)
-            })
-            .inner
-        });
-        row.inner
-    });
-    shown.inner
 }

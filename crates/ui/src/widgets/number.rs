@@ -4,7 +4,7 @@ use egui::{
 
 use super::paint::{self, Look};
 use crate::expr;
-use crate::theme::{COMPACT_HEIGHT, Type, colors, row_height};
+use crate::theme::{Type, colors, row_height, size};
 
 /// A number with a unit. Click or Tab to type (expressions work), drag sideways to scrub, arrow keys to step.
 ///
@@ -106,7 +106,7 @@ impl<'a> NumberField<'a> {
         let style = if is_quiet { Type::ValueStrong } else { Type::Value };
         let (width, height) = if is_quiet {
             let text = paint::text(ui, &edit.text, style).size().x;
-            ((text + unit_width + 20.0).max(48.0).min(self.width), COMPACT_HEIGHT)
+            ((text + unit_width + 20.0).max(48.0).min(self.width), size::TARGET)
         } else {
             (self.width, row_height(ui))
         };

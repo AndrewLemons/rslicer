@@ -253,15 +253,6 @@ fn toast_ui<A>(ui: &mut Ui, id: u64, toast: &Toast<A>, most: f32) -> egui::Inner
     })
 }
 
-/// The title row of a sheet. Returns the button that closes it.
-pub(super) fn sheet_header(ui: &mut Ui, title: &str) -> Response {
-    ui.horizontal(|ui| {
-        label(ui, title, Type::Title);
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| icon_button(ui, Icon::X, "Close")).inner
-    })
-    .inner
-}
-
 /// A plate in the middle that everything else waits for.
 pub fn dialog(ctx: &Context, id: Id) -> Modal {
     Modal::new(id).frame(Surface::sheet().frame(ctx)).backdrop_color(current(ctx).colors().scrim)

@@ -76,7 +76,6 @@ struct Gallery {
     range: [usize; 2],
     tops: Vec<f32>,
     position: usize,
-    split: f32,
     toasts: Toasts<()>,
     palette: CommandPalette,
     search_for: Option<&'static str>,
@@ -113,7 +112,6 @@ impl Gallery {
             range: [0, 60],
             tops: (1..=160).map(|i| i as f32 * 0.2).collect(),
             position: 740,
-            split: 120.0,
             toasts: Toasts::default(),
             palette: CommandPalette::default(),
             search_for: None,
@@ -621,7 +619,8 @@ impl Gallery {
             if let (_, Some(picked)) = select.show(ui, &items, Some(self.pattern)) {
                 self.pattern = picked;
             }
-            let select = Select::new("Infill pattern", Id::unique("pictured pattern")).quiet().list_width(300.0);
+            let select =
+                Select::new("Infill pattern", Id::unique("pictured pattern")).quiet().list_width(300.0);
             let (_, picked) = select.show_with(ui, Some(PATTERNS[self.pattern]), |ui| {
                 label(ui, "Whatever is put here", Type::Small);
                 ui.add(Button::new("The first one").compact()).clicked().then_some(0)
@@ -676,7 +675,7 @@ impl Gallery {
             let ui = &mut columns[0];
             section_header(ui, "Objects", Some("3"), |ui| icon_button(ui, Icon::Plus, "Add"));
             self.tree(ui);
-            splitter(ui, Id::unique("split"), "Resize", &mut self.split, 40.0, 240.0);
+            hairline(ui);
             tabs(ui, &mut self.tier, &[(0, "Process"), (1, "Filament"), (2, "Printer")]);
             ui.add_space(space::M);
             Section::new("Walls", Id::unique("walls")).detail("2 changed").show(ui, |ui| {
@@ -758,10 +757,6 @@ impl Gallery {
             ui.set_max_width(260.0);
             self.legend(ui);
             heading(ui, "Messages");
-            let text = "Part of “Bracket” is outside the plate.";
-            notice(ui, Icon::TriangleAlert, c.warning, c.warning_soft, text, |ui| {
-                ui.horizontal(|ui| ui.add(Button::new("Show me").compact()));
-            });
             ui.horizontal(|ui| {
                 badge(ui, "Out of date", c.warning, c.warning_soft);
                 badge(ui, "Error", c.danger, c.danger_soft);
@@ -858,11 +853,11 @@ impl Gallery {
         let shown = sheet(ui.ctx(), Id::unique("sheet"), "Preferences", place, |ui| {
             label(ui, "Appearance", Type::Heading);
             let modes = [(Mode::Light, "Light"), (Mode::Dark, "Dark")];
-            segmented(ui, &mut self.look.mode, &modes, false);
+            pick(ui, "Theme", &mut self.look.mode, &modes);
             let densities = [(Density::Comfortable, "Comfortable"), (Density::Compact, "Compact")];
-            segmented(ui, &mut self.look.density, &densities, false);
+            pick(ui, "Density", &mut self.look.density, &densities);
             let contrasts = [(Contrast::Standard, "Standard"), (Contrast::Increased, "Increased")];
-            segmented(ui, &mut self.look.contrast, &contrasts, false);
+            pick(ui, "Contrast", &mut self.look.contrast, &contrasts);
             ui.horizontal(|ui| {
                 for (accent, name) in Accent::NAMED {
                     let mark = if accent == self.look.accent { "✓" } else { "" };
@@ -1042,6 +1037,14 @@ fn hexagons(painter: &Painter, rect: Rect, ink: Color32) {
             };
             painter.add(egui::Shape::closed_line((0..6).map(corner).collect(), Stroke::new(1.2, ink)));
         }
+    }
+}
+
+fn pick<T: PartialEq + Copy>(ui: &mut Ui, name: &str, value: &mut T, options: &[(T, &str)]) {
+    let items: Vec<Segment> = options.iter().map(|(_, text)| Segment::new(text)).collect();
+    let chosen = options.iter().position(|(option, _)| option == value);
+    if let Some(index) = Segments::new(Id::unique(name), name, &items).show(ui, chosen) {
+        *value = options[index].0;
     }
 }
 

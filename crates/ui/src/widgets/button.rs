@@ -2,7 +2,7 @@ use egui::{Color32, Response, Role, Sense, Stroke, StrokeKind, Ui, Widget, Widge
 
 use super::paint::{self, elided};
 use crate::Icon;
-use crate::theme::{COMPACT_HEIGHT, Type, colors, focus_ring, radius, row_height, size, space};
+use crate::theme::{Type, colors, focus_ring, radius, row_height, size, space};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum ButtonKind {
@@ -24,7 +24,6 @@ pub struct Button<'a> {
     kind: ButtonKind,
     height: Option<f32>,
     min_width: f32,
-    left: bool,
 }
 
 /// Between an icon and its text.
@@ -32,15 +31,7 @@ const ICON_GAP: f32 = space::S;
 
 impl<'a> Button<'a> {
     pub fn new(text: &'a str) -> Self {
-        Self {
-            text,
-            icon: None,
-            trailing: None,
-            kind: ButtonKind::Secondary,
-            height: None,
-            min_width: 0.0,
-            left: false,
-        }
+        Self { text, icon: None, trailing: None, kind: ButtonKind::Secondary, height: None, min_width: 0.0 }
     }
 
     pub fn primary(text: &'a str) -> Self {
@@ -71,7 +62,7 @@ impl<'a> Button<'a> {
     }
 
     pub fn compact(self) -> Self {
-        self.height(COMPACT_HEIGHT)
+        self.height(size::TARGET)
     }
 
     pub fn height(mut self, height: f32) -> Self {
@@ -81,12 +72,6 @@ impl<'a> Button<'a> {
 
     pub fn min_width(mut self, width: f32) -> Self {
         self.min_width = width;
-        self
-    }
-
-    /// Aligns the content left, for menus and lists.
-    pub fn left(mut self) -> Self {
-        self.left = true;
         self
     }
 }
@@ -131,7 +116,7 @@ impl Widget for Button<'_> {
         };
         let painter = ui.painter();
         painter.rect(rect, radius::CONTROL, fill, Stroke::new(1.0, edge), StrokeKind::Inside);
-        let start = if self.left { rect.left() + padding } else { rect.center().x - content / 2.0 };
+        let start = rect.center().x - content / 2.0;
         let y = rect.center().y;
         if let Some(icon) = self.icon {
             let faded =
@@ -140,8 +125,7 @@ impl Widget for Button<'_> {
         }
         let end = paint::put(painter, galley, pos2(start + lead, y), ink);
         if let Some(icon) = self.trailing {
-            let right = if self.left { rect.right() - padding } else { end + trail };
-            let at = pos2(right - size::ICON_SMALL / 2.0, y);
+            let at = pos2(end + trail - size::ICON_SMALL / 2.0, y);
             icon.paint(painter, at, size::ICON_SMALL, if ink == c.ink { c.ink_2 } else { ink });
         }
         focus_ring(ui, &response, rect);
@@ -151,7 +135,7 @@ impl Widget for Button<'_> {
 
 /// A square quiet button. `name` is spoken by screen readers and shown as the tooltip.
 pub fn icon_button(ui: &mut Ui, icon: Icon, name: &str) -> Response {
-    icon_control(ui, icon, name, None, COMPACT_HEIGHT)
+    icon_control(ui, icon, name, None, size::TARGET)
 }
 
 /// An icon button that stays pressed, for tools and visibility.

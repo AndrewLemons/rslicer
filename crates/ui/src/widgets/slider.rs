@@ -1,7 +1,7 @@
 use egui::{CursorIcon, Key, Response, Role, Sense, Stroke, StrokeKind, Ui, WidgetInfo, pos2, vec2};
 
 use super::rule::{arrow_steps, spoken_steps};
-use crate::theme::{COMPACT_HEIGHT, colors, focus_ring_with};
+use crate::theme::{colors, focus_ring_with, size};
 
 /// A handle on a rail, for values where the feel matters more than the number. Arrow keys move it by a hundredth.
 pub fn slider(
@@ -14,8 +14,8 @@ pub fn slider(
     const KNOB: f32 = 7.0;
     let c = colors(ui);
     let (low, high) = (*range.start(), *range.end());
-    let (rect, mut response) = ui.allocate_exact_size(vec2(width, COMPACT_HEIGHT), Sense::click_and_drag());
-    let rail = rect.shrink2(vec2(KNOB, COMPACT_HEIGHT / 2.0 - 2.0));
+    let (rect, mut response) = ui.allocate_exact_size(vec2(width, size::TARGET), Sense::click_and_drag());
+    let rail = rect.shrink2(vec2(KNOB, size::TARGET / 2.0 - 2.0));
     let old = *value;
     if let Some(at) = response.interact_pointer_pos() {
         let t = ((at.x - rail.left()) / rail.width()).clamp(0.0, 1.0);

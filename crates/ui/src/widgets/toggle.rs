@@ -3,14 +3,12 @@ use egui::{Color32, Id, Rect, Response, Role, Sense, Stroke, StrokeKind, Ui, Wid
 use super::filament::paint_swatch;
 use super::paint::{self, elided};
 use crate::Icon;
-use crate::theme::{
-    COMPACT_HEIGHT, Type, colors, focus_ring, focus_ring_with, motion, radius, row_height, size, space,
-};
+use crate::theme::{Type, colors, focus_ring, focus_ring_with, motion, radius, row_height, size, space};
 
 /// An on/off switch. The place of the knob carries the state, not only the color.
 pub fn switch(ui: &mut Ui, on: &mut bool, name: &str) -> Response {
     let c = colors(ui);
-    let (rect, mut response) = ui.allocate_exact_size(vec2(34.0, COMPACT_HEIGHT), Sense::click());
+    let (rect, mut response) = ui.allocate_exact_size(vec2(34.0, size::TARGET), Sense::click());
     if response.clicked() {
         *on = !*on;
         response.mark_changed();
@@ -233,7 +231,7 @@ fn pill(ui: &mut Ui, on: &mut bool, text: &str, count: Option<usize>, has_dot: b
     };
     let galley = paint::text(ui, &text, Type::Small);
     let lead = if has_dot { size::DOT + 6.0 } else { 0.0 };
-    let wanted = vec2(galley.size().x + lead + 20.0, COMPACT_HEIGHT);
+    let wanted = vec2(galley.size().x + lead + 20.0, size::TARGET);
     let (rect, mut response) = ui.allocate_exact_size(wanted, Sense::click());
     if response.clicked() {
         *on = !*on;
@@ -245,7 +243,7 @@ fn pill(ui: &mut Ui, on: &mut bool, text: &str, count: Option<usize>, has_dot: b
     let (fill, border, ink) =
         if *on { (c.accent_soft, c.accent, c.accent) } else { (hover, c.outline, c.ink) };
     let painter = ui.painter();
-    painter.rect(rect, COMPACT_HEIGHT / 2.0, fill, Stroke::new(1.0, border), StrokeKind::Inside);
+    painter.rect(rect, size::TARGET / 2.0, fill, Stroke::new(1.0, border), StrokeKind::Inside);
     if has_dot {
         paint::dot(painter, pos2(rect.left() + 10.0 + size::DOT / 2.0, rect.center().y), c.accent);
     }

@@ -42,7 +42,7 @@ pub mod size {
     pub const CAPSULE: f32 = 44.0;
     pub const PRIMARY: f32 = 32.0;
     pub const DOCK_TOOL: egui::Vec2 = egui::vec2(44.0, 48.0);
-    /// The least size of anything to click.
+    /// The least size of anything to click, and the height of controls within a row or a line of text.
     pub const TARGET: f32 = 24.0;
     /// In rows and buttons.
     pub const ICON: f32 = 16.0;
@@ -53,16 +53,13 @@ pub mod size {
     pub const DOT: f32 = 6.0;
 }
 
-/// Fields and buttons at the comfortable density, for the parts of the app that do not follow the density.
-pub const CONTROL_HEIGHT: f32 = 28.0;
-pub const COMPACT_HEIGHT: f32 = 24.0;
 pub const RADIUS: u8 = radius::CONTROL;
 
 /// The height of rows and controls at the density in use.
 pub fn row_height(ui: &Ui) -> f32 {
     match current(ui.ctx()).density {
         Density::Comfortable => 28.0,
-        Density::Compact => 24.0,
+        Density::Compact => size::TARGET,
     }
 }
 
