@@ -34,7 +34,7 @@ pub use palette::{CommandPalette, PaletteItem};
 pub use result::{Card, LegendRow, Share, Tone, figures, stacked_bar, stat, state_line};
 pub use row::{DialResponse, DialRow, SettingRow, SettingRowResponse};
 pub use rule::{Mark, RuleResponse, bottom_of, layer_rule, move_scrubber};
-pub use select::{Pick, Select, SelectItem};
+pub use select::{Pick, PickList, Select, SelectItem};
 pub use slider::slider;
 pub use status::{badge, empty_state, notice, paint_ring, progress_bar};
 pub use structure::{EdgeHandle, Section, TreeRow, TreeRowResponse, disclosed, hairline, splitter, tabs};

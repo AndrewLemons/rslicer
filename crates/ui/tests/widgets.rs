@@ -6,8 +6,8 @@ use egui_kittest::kittest::{NodeT, Queryable};
 use egui_kittest::{Harness, Node};
 use rslicer_ui::theme;
 use rslicer_ui::widgets::{
-    Choice, DialRow, EdgeHandle, LegendRow, MenuItem, NumberField, PrimaryButton, PrimaryState, SettingRow,
-    Surface, Tile, tiles,
+    Button, Choice, DialRow, EdgeHandle, LegendRow, MenuItem, NumberField, Pick, PickList, PrimaryButton,
+    PrimaryState, SelectItem, SettingRow, Surface, Tile, tiles,
 };
 
 fn harness<'a, S: 'a>(state: S, draw: impl FnMut(&mut Ui, &mut S) + 'a) -> Harness<'a, S> {
@@ -151,4 +151,29 @@ fn the_edge_of_a_panel_can_be_dragged_and_typed() {
     harness.key_press(egui::Key::ArrowLeft);
     harness.run_steps(2);
     assert_eq!(*harness.state(), 324.0);
+}
+
+#[test]
+fn a_list_beside_other_controls_leaves_them_their_keys() {
+    let mut harness = harness((None, false), |ui, told: &mut (Option<usize>, bool)| {
+        let items = ["Grid", "Gyroid", "Cubic"].map(SelectItem::new);
+        if let Some(Pick::Item(picked)) =
+            PickList::new(Id::unique("patterns"), "Find a pattern").show(ui, &items, Some(0))
+        {
+            told.0 = Some(picked);
+        }
+        told.1 |= ui.add(Button::new("Settings")).clicked();
+    });
+    // It has the focus from the start.
+    harness.event(egui::Event::Text("gyr".into()));
+    harness.run_steps(2);
+    harness.key_press(egui::Key::Enter);
+    harness.run_steps(2);
+    assert_eq!(*harness.state(), (Some(1), false));
+    harness.get_by_label("Settings").focus();
+    harness.run_steps(2);
+    harness.state_mut().0 = None;
+    harness.key_press(egui::Key::Enter);
+    harness.run_steps(2);
+    assert_eq!(*harness.state(), (None, true));
 }

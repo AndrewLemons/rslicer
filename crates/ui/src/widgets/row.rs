@@ -24,6 +24,7 @@ pub struct SettingRow<'a> {
     note: &'a str,
     pinned: Option<bool>,
     idle: Option<&'a str>,
+    is_explained: bool,
     inset: f32,
 }
 
@@ -48,6 +49,7 @@ impl<'a> SettingRow<'a> {
             note: "",
             pinned: None,
             idle: None,
+            is_explained: false,
             inset: space::XS,
         }
     }
@@ -79,6 +81,12 @@ impl<'a> SettingRow<'a> {
     /// Why it does nothing right now. The row is dimmed but stays where it is, and can still be changed.
     pub fn idle(mut self, reason: Option<&'a str>) -> Self {
         self.idle = reason;
+        self
+    }
+
+    /// The caller explains the row on hover, and says there why it is idle.
+    pub fn explained(mut self) -> Self {
+        self.is_explained = true;
         self
     }
 
@@ -169,8 +177,10 @@ impl<'a> SettingRow<'a> {
             button.on_hover_text(if is_pinned { "Unpin" } else { "Pin to the top of Essentials" });
         }
         if let Some(reason) = self.idle {
-            row = row.on_hover_text(reason);
-            name = name.on_hover_text(reason);
+            if !self.is_explained {
+                row = row.on_hover_text(reason);
+                name = name.on_hover_text(reason);
+            }
             ui.ctx().accesskit_node_builder(name.id, |node| node.set_description(reason));
         }
         SettingRowResponse { inner, row, name, is_reverted, is_pin_toggled }

@@ -59,6 +59,49 @@ struct State {
     highlighted: usize,
     /// The list was drawn at least once since it opened. The first pass only measures it, and forgets what gets the focus.
     is_shown: bool,
+    /// When it was drawn last.
+    pass: u64,
+}
+
+/// What tells the list of a [`Select`] from a [`PickList`].
+struct List<'a> {
+    name: &'a str,
+    hint: &'a str,
+    height: f32,
+    /// There are other controls beside it, which keep their keys.
+    is_part: bool,
+}
+
+/// The list of a [`Select`] by itself, for popovers that hold more than a list. It takes the focus when it appears, and the
+/// arrow keys and Enter for as long as its search has it.
+#[must_use]
+pub struct PickList<'a> {
+    id: Id,
+    look: List<'a>,
+}
+
+impl<'a> PickList<'a> {
+    /// `name` is that of the search field.
+    pub fn new(id: Id, name: &'a str) -> Self {
+        Self { id, look: List { name, hint: name, height: LIST, is_part: true } }
+    }
+
+    /// How high it gets before it scrolls.
+    pub fn height(mut self, height: f32) -> Self {
+        self.look.height = height;
+        self
+    }
+
+    pub fn show(self, ui: &mut Ui, items: &[SelectItem], selected: Option<usize>) -> Option<Pick> {
+        let id = self.id.with("state");
+        let pass = ui.ctx().cumulative_pass_nr();
+        let is_new = ui.data(|d| d.get_temp::<State>(id)).is_none_or(|state| pass > state.pass + 3);
+        if is_new {
+            let state = State { highlighted: selected.unwrap_or(0), ..State::default() };
+            ui.data_mut(|d| d.insert_temp(id, state));
+        }
+        list(ui, id, &self.look, items, selected)
+    }
 }
 
 const SEARCH_THRESHOLD: usize = 8;
@@ -210,7 +253,8 @@ impl<'a> Select<'a> {
             .width(width)
             .show(|ui| {
                 ui.set_width(width - 8.0);
-                list(ui, state_id, items, selected)
+                let look = List { name: "Filter list", hint: "Type to filter", height: LIST, is_part: false };
+                list(ui, state_id, &look, items, selected)
             })
             .and_then(|inner| inner.inner);
         if matches!(picked, Some(Pick::Item(_))) {
@@ -221,27 +265,29 @@ impl<'a> Select<'a> {
     }
 }
 
-fn list(ui: &mut Ui, state_id: Id, items: &[SelectItem], selected: Option<usize>) -> Option<Pick> {
+fn list(
+    ui: &mut Ui,
+    state_id: Id,
+    look: &List,
+    items: &[SelectItem],
+    selected: Option<usize>,
+) -> Option<Pick> {
     let c = colors(ui);
     ui.spacing_mut().item_spacing.y = 0.0;
     let mut state: State = ui.data(|d| d.get_temp(state_id)).unwrap_or_default();
     let opening = !state.is_shown;
     state.is_shown = !ui.is_sizing_pass();
+    state.pass = ui.ctx().cumulative_pass_nr();
+    let query_id = state_id.with("query");
+    let has_keys = !look.is_part || ui.memory(|m| m.has_focus(query_id));
     let (up, down, enter) = ui.input_mut(|i| {
-        let mut take = |key| i.consume_key(egui::Modifiers::NONE, key);
+        let mut take = |key| has_keys && i.consume_key(egui::Modifiers::NONE, key);
         (take(Key::ArrowUp), take(Key::ArrowDown), take(Key::Enter))
     });
-    let searchable = items.len() > SEARCH_THRESHOLD;
+    let searchable = look.is_part || items.len() > SEARCH_THRESHOLD;
     if searchable {
         let width = ui.available_width();
-        let field = search_field(
-            ui,
-            state_id.with("query"),
-            "Filter list",
-            &mut state.query,
-            "Type to filter",
-            width,
-        );
+        let field = search_field(ui, query_id, look.name, &mut state.query, look.hint, width);
         if opening {
             field.request_focus();
         }
@@ -291,7 +337,9 @@ fn list(ui: &mut Ui, state_id: Id, items: &[SelectItem], selected: Option<usize>
         ui.add_space(8.0);
     }
     // The popup is as high as it was when last measured, which is too low for a list that got longer or found its width.
-    let area = ScrollArea::vertical().max_height(LIST).min_scrolled_height(LIST);
+    let area = ScrollArea::vertical().max_height(look.height).min_scrolled_height(look.height);
+    // Where Tab leads on to other controls, the rows are for the arrow keys.
+    let sense = if look.is_part { Sense::click() - Sense::FOCUSABLE } else { Sense::click() };
     area.auto_shrink([false, true]).show(ui, |ui| {
         let mut group = "";
         for (row, &index) in visible.iter().enumerate() {
@@ -305,7 +353,7 @@ fn list(ui: &mut Ui, state_id: Id, items: &[SelectItem], selected: Option<usize>
                 });
                 ui.add_space(2.0);
             }
-            let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click());
+            let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), sense);
             response.widget_info(|| {
                 WidgetInfo::selected(
                     Role::ListBoxOption,
@@ -331,7 +379,7 @@ fn list(ui: &mut Ui, state_id: Id, items: &[SelectItem], selected: Option<usize>
             let star = item.star.map(|on| {
                 let place = Rect::from_center_size(rect.right_center() - vec2(16.0, 0.0), vec2(24.0, 24.0));
                 let name = if on { "Take off the favorites" } else { "Add to the favorites" };
-                let star = ui.interact(place, state_id.with(("star", index)), Sense::click());
+                let star = ui.interact(place, state_id.with(("star", index)), sense);
                 let label = format!("{name}: {}", crate::line(item.label));
                 star.widget_info(|| WidgetInfo::labeled(Role::Button, true, &label));
                 if on || response.hovered() || star.hovered() || star.has_focus() {

@@ -623,6 +623,12 @@ impl Gallery {
                     chip.swatch_only(true).loaded((i == 1).then_some("A3")).show(ui);
                 }
             });
+            heading(ui, "List with a search");
+            let items = PATTERNS.map(SelectItem::new);
+            let list = PickList::new(Id::unique("pattern list"), "Find a pattern").height(84.0);
+            if let Some(Pick::Item(picked)) = list.show(ui, &items, Some(self.pattern)) {
+                self.pattern = picked;
+            }
             heading(ui, "Code");
             let width = ui.available_width();
             code_area(ui, Id::unique("code"), "Start G-code", &mut self.code, width, 3);
