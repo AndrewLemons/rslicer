@@ -3,7 +3,7 @@ use rayon::prelude::*;
 
 use crate::Aabb;
 
-/// A half-line. `direction` need not be normalised; hit distances are in its units.
+/// A half-line. `direction` need not be normalized; hit distances are in its units.
 #[derive(Clone, Copy, Debug)]
 pub struct Ray {
     pub origin: Vec3,
@@ -61,7 +61,7 @@ const LARGE: usize = 1 << 20;
 /// Parts with fewer triangles are not split in parallel.
 const SERIAL: usize = 1 << 14;
 
-/// A triangle while the tree is built. Its centre is on a grid over the mesh, which is precise enough to split by.
+/// A triangle while the tree is built. Its center is on a grid over the mesh, which is precise enough to split by.
 #[derive(Clone, Copy, Default)]
 struct Entry {
     triangle: u32,
@@ -143,7 +143,7 @@ struct Builder<'a> {
     vertices: &'a [Vec3],
     triangles: &'a [[u32; 3]],
     leaf: usize,
-    /// Of the grid of centres, up to a factor.
+    /// Of the grid of centers, up to a factor.
     step: [f32; 3],
 }
 

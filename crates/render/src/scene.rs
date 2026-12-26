@@ -228,7 +228,7 @@ impl PartialEq for Bed {
     }
 }
 
-/// What is printed on a build plate, in the colour of its grid.
+/// What is printed on a build plate, in the color of its grid.
 pub struct BedPrint {
     pub(crate) view: wgpu::TextureView,
     /// Corners relative to the origin of the bed.
@@ -299,9 +299,9 @@ pub struct ToolpathView {
     /// Moves shown in the top layer; the rest of that layer is hidden.
     pub moves: usize,
     pub visibility: Visibility,
-    /// Colours: one per category, or an even ramp.
+    /// Colors: one per category, or an even ramp.
     pub palette: Arc<Vec<[u8; 3]>>,
-    /// Greys out layers below the top one.
+    /// Grays out layers below the top one.
     pub focus_top: bool,
     /// Fades towards the backdrop, for results that are out of date.
     pub fade: f32,
@@ -327,7 +327,7 @@ pub struct SectionPlane {
     pub normal: Vec3,
 }
 
-/// Colours of the surroundings.
+/// Colors of the surroundings.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Backdrop {
     pub top: [u8; 3],
@@ -475,7 +475,7 @@ mod tests {
         assert!(GpuMesh::new(&device, &points, &triangles).is_ok());
     }
 
-    /// Two cubes on a plate, one behind the other from the front, and a neighbouring plate.
+    /// Two cubes on a plate, one behind the other from the front, and a neighboring plate.
     fn studio(device: &wgpu::Device) -> (Scene, Camera) {
         let corners = Aabb::new(Vec3::ZERO, Vec3::splat(20.0)).corners();
         let faces = [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]];

@@ -1,12 +1,12 @@
 use crate::Feature;
 
-/// Colours for the *Feature* mode.
+/// Colors for the *Feature* mode.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum FeaturePalette {
-    /// Hue pairs that stay apart under the common colour deficiencies; related features share a hue and differ in lightness.
+    /// Hue pairs that stay apart under the common color deficiencies; related features share a hue and differ in lightness.
     #[default]
     ColorBlindSafe,
-    /// OrcaSlicer's colours.
+    /// OrcaSlicer's colors.
     Classic,
 }
 
@@ -63,12 +63,12 @@ impl FeaturePalette {
     }
 }
 
-/// Perceptually even colour scales for numeric modes.
+/// Perceptually even color scales for numeric modes.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum Ramp {
     #[default]
     Viridis,
-    /// Tuned for colour-blind readers.
+    /// Tuned for color-blind readers.
     Cividis,
     /// Orca's blue to red scale.
     Classic,
@@ -91,7 +91,7 @@ impl Ramp {
         }
     }
 
-    /// The colour at `t` in 0..=1.
+    /// The color at `t` in 0..=1.
     pub fn color(self, t: f32) -> [u8; 3] {
         let stops = self.stops();
         let at = t.clamp(0.0, 1.0) * (Self::STOPS - 1) as f32;
@@ -122,7 +122,7 @@ mod tests {
 
     /// Simulates deuteranopia and protanopia (Viénot 1999, linear RGB) and checks that features that touch in a print stay apart.
     #[test]
-    fn neighbouring_features_survive_colour_blindness() {
+    fn neighboring_features_survive_color_blindness() {
         use Feature::*;
         let linear = |v: u8| (v as f32 / 255.0).powf(2.2);
         let simulate = |rgb: [u8; 3], deutan: bool| {

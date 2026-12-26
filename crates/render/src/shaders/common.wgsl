@@ -36,7 +36,7 @@ fn cut_away(p: vec3f) -> bool {
     return dot(p, g.section.xyz) > g.section.w && any(g.section.xyz != vec3f(0.0));
 }
 
-// Colours arrive and leave gamma-encoded, as egui expects. Light is computed in linear space.
+// Colors arrive and leave gamma-encoded, as egui expects. Light is computed in linear space.
 fn linear(c: vec3f) -> vec3f { return pow(c, vec3f(2.2)); }
 fn encoded(c: vec3f) -> vec3f { return pow(max(c, vec3f(0.0)), vec3f(1.0 / 2.2)); }
 

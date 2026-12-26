@@ -174,7 +174,7 @@ struct MeshIn {
     @location(1) m0: vec4f,
     @location(2) m1: vec4f,
     @location(3) m2: vec4f,
-    // Colour and opacity.
+    // Color and opacity.
     @location(4) color: vec4f,
     // Normal.z below which a face counts as overhang, 1 for a skin, bottom and top of the marked heights.
     @location(5) extra: vec4f,

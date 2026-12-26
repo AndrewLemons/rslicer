@@ -117,7 +117,7 @@ fn main() {
     println!("upload {:?}, GPU {:.1} MB", start.elapsed(), gpu.memory() as f64 / 1e6);
     let start = Instant::now();
     let speed = Arc::new(gpu.recolored(&device, ColorMode::Speed).expect("upload"));
-    println!("colour mode change {:?}", start.elapsed());
+    println!("color mode change {:?}", start.elapsed());
 
     let start = Instant::now();
     let renderer = Renderer::new(&device);

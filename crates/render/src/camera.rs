@@ -2,7 +2,7 @@ use glam::{Mat4, Vec2, Vec3, vec2, vec3};
 
 use crate::Ray;
 
-/// Axis-aligned bounds in millimetres.
+/// Axis-aligned bounds in millimeters.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Aabb {
     pub min: Vec3,
@@ -180,12 +180,12 @@ impl Camera {
                 vec3(0.0, 0.0, near).extend(0.0),
             )
         };
-        // An off-centre projection rather than a turned camera: what is on the plate looks the same wherever it appears.
+        // An off-center projection rather than a turned camera: what is on the plate looks the same wherever it appears.
         let shift = Mat4::from_translation(self.free.center.extend(0.0));
         shift * projection * self.view_matrix()
     }
 
-    /// Millimetres covered by one point of a viewport `height` points tall, at `at`.
+    /// Millimeters covered by one point of a viewport `height` points tall, at `at`.
     pub fn mm_per_point(&self, at: Vec3, height: f32) -> f32 {
         let half = (FOV * 0.5).to_radians().tan();
         let depth =
@@ -246,7 +246,7 @@ impl Camera {
         (self.yaw, self.pitch) = view.angles();
     }
 
-    /// Centres on `bounds` and backs off until they fit into the free space, with some air. `aspect` is that of the whole
+    /// Centers on `bounds` and backs off until they fit into the free space, with some air. `aspect` is that of the whole
     /// viewport.
     pub fn fit(&mut self, bounds: &Aabb, aspect: f32) {
         if bounds.is_empty() {

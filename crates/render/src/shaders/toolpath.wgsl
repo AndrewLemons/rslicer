@@ -2,7 +2,7 @@
 
 struct PathGlobals {
     offset: vec4f,
-    // Feature mask, kind mask, 1 for categorical colours, number of palette entries.
+    // Feature mask, kind mask, 1 for categorical colors, number of palette entries.
     flags: vec4u,
     // Fade.
     look: vec4f,
@@ -13,7 +13,7 @@ struct PathGlobals {
 struct Chunk {
     // Origin and mm per unit.
     origin: vec4f,
-    // Moves before this instance are drawn greyed.
+    // Moves before this instance are drawn grayed.
     focus_from: u32,
 }
 
@@ -154,7 +154,7 @@ fn safe(v: vec3f, fallback: vec3f) -> vec3f {
     }
     let t = mix(in.across, in.across * in.across * in.across, in.flatness) * in.detail;
     let n = normalize(in.side * t + in.middle * sqrt(max(1.0 - t * t, 0.0)));
-    // Darkened edges separate neighbouring lines at any zoom.
+    // Darkened edges separate neighboring lines at any zoom.
     let edge = 1.0 - mix(0.05, 0.28 * smoothstep(0.55, 1.0, abs(in.across)), in.detail);
     let color = shade(in.color, n, towards_viewer(in.world)) * edge;
     return vec4f(mix(color, mix(g.bottom.rgb, g.top.rgb, 0.5), path.look.x), 1.0);

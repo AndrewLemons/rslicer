@@ -1,8 +1,8 @@
 //! Toolpaths for display: a compact copy of the engine's move stream, and its GPU form.
 //!
 //! Moves are cut into chunks of 2¹⁸. A move takes 12 bytes in memory (position, flags, width, height, speed) and 12 on the
-//! GPU (position, flags, width, height, colour value). Everything that rarely changes along the path, such as temperature
-//! or fan speed, is run-length encoded on the CPU and only reaches the GPU as the colour value of the current mode.
+//! GPU (position, flags, width, height, color value). Everything that rarely changes along the path, such as temperature
+//! or fan speed, is run-length encoded on the CPU and only reaches the GPU as the color value of the current mode.
 
 use std::ops::Range;
 use std::sync::Arc;
@@ -125,7 +125,7 @@ impl Kind {
             Kind::Unretract => "Unretract",
             Kind::Seam => "Seams",
             Kind::ToolChange => "Tool change",
-            Kind::ColorChange => "Colour change",
+            Kind::ColorChange => "Color change",
             Kind::Pause => "Pause",
             Kind::CustomGcode => "Custom G-code",
         }
@@ -179,7 +179,7 @@ pub struct Layer {
     pub seconds: f32,
 }
 
-/// What toolpath colours stand for.
+/// What toolpath colors stand for.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
 pub enum ColorMode {
     #[default]
@@ -242,7 +242,7 @@ impl ColorMode {
     }
 }
 
-/// Bounds of a numeric colour mode.
+/// Bounds of a numeric color mode.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct ValueRange {
     pub min: f32,
@@ -659,7 +659,7 @@ impl Toolpath {
         if range.min > range.max { ValueRange { min: 0.0, max: 0.0 } } else { range }
     }
 
-    /// Writes width, height and the 16-bit colour value of each move.
+    /// Writes width, height and the 16-bit color value of each move.
     fn write_attributes(&self, chunk: usize, mode: ColorMode, range: ValueRange, out: &mut [[u8; 4]]) {
         let sizes = &self.chunks[chunk].sizes;
         let scale = if range.max > range.min { 65535.0 / (range.max - range.min) } else { 0.0 };
@@ -680,7 +680,7 @@ pub(crate) struct GpuChunk {
     pub attributes: wgpu::Buffer,
 }
 
-/// A [`Toolpath`] uploaded with the values of one colour mode.
+/// A [`Toolpath`] uploaded with the values of one color mode.
 pub struct GpuToolpath {
     pub(crate) chunks: Vec<GpuChunk>,
     pub(crate) mode: ColorMode,
@@ -710,7 +710,7 @@ impl GpuToolpath {
         Ok(Self { chunks, mode, range, source })
     }
 
-    /// The same path coloured by another mode. Shares the position buffers.
+    /// The same path colored by another mode. Shares the position buffers.
     pub fn recolored(&self, device: &wgpu::Device, mode: ColorMode) -> Result<Self, UploadError> {
         let range = self.source.range(mode);
         let chunks = self

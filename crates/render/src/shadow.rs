@@ -10,7 +10,7 @@ use crate::{Aabb, Bed, GpuMesh, GpuToolpath, Instance, ToolpathView, Visibility}
 
 /// How far the build plate goes beyond where can be printed, mm.
 pub(crate) const MARGIN: f32 = 8.0;
-/// Where the shadow of a point one millimetre up falls: the light comes from the left.
+/// Where the shadow of a point one millimeter up falls: the light comes from the left.
 const SLANT: Vec2 = vec2(0.34, 0.06);
 /// Higher parts cast weaker shadows. Per mm, for the contact with the plate and for the shadow of the light.
 const FADE: Vec4 = vec4(1.0 / 4.0, 1.0 / 90.0, 0.0, 0.0);
