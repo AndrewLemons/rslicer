@@ -220,6 +220,8 @@ impl Printer for Bambu {
                 edit_slots: true,
                 drying: true,
                 skip_objects: true,
+                calibrate: true,
+                ..Controls::default()
             },
             print_options: PrintSwitches {
                 level_bed: true,

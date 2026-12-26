@@ -3,7 +3,7 @@
 //!
 //! | Command | Preparing | Printing | Paused | Unknown | Otherwise |
 //! |---|---|---|---|---|---|
-//! | Pause, stop, retry filament, dismiss an error | yes | yes | yes | yes | yes |
+//! | Pause, stop, retry filament, dismiss an error, emergency stop | yes | yes | yes | yes | yes |
 //! | Resume | no | no | yes | no | no |
 //! | Skip objects | yes | yes | yes | no | no |
 //! | Fans, light, speed, bed, chamber, describe a slot, stop drying | yes | yes | yes | yes | yes |
@@ -11,6 +11,7 @@
 //! | Home, move an axis | no | no | **no** | no | yes |
 //! | Extrude, load, unload | no | no | yes | no | yes |
 //! | Read a spool's tag, dry with turning spools | no | no | no | no | yes |
+//! | Motors off, calibrate, restart the firmware | no | no | no | no | yes |
 //! | G-code | [`HARMLESS`] | [`HARMLESS`] | [`HARMLESS`] | [`HARMLESS`] | yes |
 //! | Start a file | no | no | no | no | yes |
 //!
@@ -20,7 +21,7 @@
 //! - Homing probes the bed where the paused print stands, and moving an axis drags the nozzle through it. Changing filament
 //!   during a pause needs neither.
 //! - Heat may always be switched off, except under a nozzle that is printing: it would scrape through solid plastic.
-//! - A finished print may still stand on the bed. No printer can tell, so homing then is up to the user.
+//! - A finished print may still stand on the bed. No printer can tell, so homing and calibrating then are up to the user.
 //! - MKS and ESP3D do not say whether they are printing, so they only take harmless G-code. MKS reveals a print from the
 //!   memory card, which is enough to refuse another start.
 //! - Bambu, Klipper, Duet, MKS, Flashforge and Elegoo are asked before a start. For the other hosts a second start is up to
@@ -76,6 +77,9 @@ impl Command {
                 ("changing filament", is_free || activity == Paused)
             }
             Self::ReadSlot(_) => ("reading a spool's tag", is_free),
+            Self::MotorsOff => ("switching the motors off", is_free),
+            Self::Calibrate { .. } => ("calibrating", is_free),
+            Self::RestartFirmware => ("restarting the firmware", is_free),
             Self::StartDrying { rotate: true, .. } => ("turning spools", is_free),
             Self::Gcode(text) => ("this G-code", is_free || is_harmless(text)),
             Self::Pause
@@ -90,7 +94,8 @@ impl Command {
             | Self::EditSlot { .. }
             | Self::StartDrying { rotate: false, .. }
             | Self::StopDrying { .. }
-            | Self::DismissError => return Ok(()),
+            | Self::DismissError
+            | Self::EmergencyStop => return Ok(()),
         };
         if is_safe { Ok(()) } else { Err(Error::NotNow { what, activity }) }
     }
@@ -178,6 +183,10 @@ mod tests {
             (Command::StartDrying { unit: 0, celsius: 50, hours: 8, rotate: true }, free),
             (Command::StartDrying { unit: 0, celsius: 50, hours: 8, rotate: false }, yes),
             (Command::StopDrying { unit: 0 }, yes),
+            (Command::MotorsOff, free),
+            (Command::Calibrate { bed: true, vibration: false }, free),
+            (Command::RestartFirmware, free),
+            (Command::EmergencyStop, yes),
             (Command::Gcode("G28".into()), free),
             (Command::Gcode("M104 S200 ; hot\n\nm106S255".into()), yes),
         ] {

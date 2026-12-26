@@ -131,6 +131,14 @@ pub fn build(command: &Command, state: &State, model: Model) -> Result<Message> 
             "clean_print_error",
             json!({"subtask_id": state.subtask_id, "print_error": state.print_error}),
         ),
+        // Orca: DeviceManager.cpp::command_start_calibration
+        Command::Calibrate { bed, vibration } => match u32::from(*bed) << 1 | u32::from(*vibration) << 2 {
+            0 => return Err(Error::InvalidConfig("nothing was chosen to calibrate".into())),
+            option => print("calibration", json!({"option": option})),
+        },
+        Command::MotorsOff | Command::RestartFirmware | Command::EmergencyStop => {
+            return Err(Error::Unsupported("this command"));
+        }
     })
 }
 
@@ -316,6 +324,18 @@ mod tests {
         let edit = build(Command::EditSlot { slot: SlotId::EXTERNAL, filament });
         assert_eq!((&edit["tray_id"], &edit["tray_color"]), (&json!(254), &json!("FF0001FF")));
         assert!(check(&Command::SkipObjects(vec![1]), &state).is_err());
+    }
+
+    #[test]
+    fn calibrations_are_chosen_by_bits() {
+        let idle = state("C12", json!({"gcode_state": "IDLE"}));
+        let build = |bed, vibration| build(&Command::Calibrate { bed, vibration }, &idle, Model::new("C12"));
+        assert_eq!(build(true, true).unwrap(), ("print", json!({"command": "calibration", "option": 6})));
+        assert_eq!(build(true, false).unwrap().1["option"], 2);
+        assert_eq!(build(false, true).unwrap().1["option"], 4);
+        assert!(build(false, false).is_err());
+        let printing = state("C12", json!({"gcode_state": "RUNNING"}));
+        assert!(check(&Command::Calibrate { bed: true, vibration: false }, &printing).is_err());
     }
 
     #[test]

@@ -235,6 +235,9 @@ impl State {
                 slot.preset_id = filament.preset_id;
                 slot.nozzle_range = Some(filament.nozzle_range);
             }
+            Command::MotorsOff | Command::RestartFirmware => self.status.position = None,
+            Command::Calibrate { .. } => self.status.position = Some([0.0; 3]),
+            Command::EmergencyStop => self.end(Activity::Failed),
             _ => return Err(Error::Unsupported("this command")),
         }
         Ok(())
@@ -270,6 +273,10 @@ impl Printer for Simulated {
                 change_filament: true,
                 edit_slots: true,
                 skip_objects: true,
+                motors_off: true,
+                calibrate: true,
+                restart_firmware: true,
+                emergency_stop: true,
                 ..Controls::default()
             },
             print_options: PrintSwitches { level_bed: true, timelapse: true, ..PrintSwitches::default() },

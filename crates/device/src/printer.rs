@@ -300,6 +300,12 @@ pub struct Controls {
     pub edit_slots: bool,
     pub drying: bool,
     pub skip_objects: bool,
+    /// Lets go of the axes, so that they can be moved by hand.
+    pub motors_off: bool,
+    /// The printer can measure its bed and its vibrations by itself, see [`Command::Calibrate`].
+    pub calibrate: bool,
+    pub restart_firmware: bool,
+    pub emergency_stop: bool,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -496,6 +502,16 @@ pub enum Command {
     },
     SkipObjects(Vec<u32>),
     DismissError,
+    MotorsOff,
+    /// Runs the printer's own calibrations. Takes minutes, during which it counts as printing.
+    Calibrate {
+        bed: bool,
+        vibration: bool,
+    },
+    /// Needed after an emergency stop, and after changes of its configuration.
+    RestartFirmware,
+    /// Cuts motors and heaters off at once. Nothing works after it before the firmware is restarted.
+    EmergencyStop,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

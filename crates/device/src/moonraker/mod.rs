@@ -70,9 +70,27 @@ impl Moonraker {
         self.site.send(request.timeout(SCRIPT_TIMEOUT)).await.map(drop)
     }
 
+    async fn post(&self, path: &str) -> Result<()> {
+        let request = self.site.post(path, Body::json(&json!({})))?;
+        self.site.send(request.timeout(START_TIMEOUT)).await.map(drop)
+    }
+
     /// Runs a command if the printer's state allows it. The state is asked for at that moment, as the live status may be a
     /// second old.
     async fn carry_out(&self, print: Option<&PrintId>, command: Command) -> Result<()> {
+        match command {
+            // Nothing is worth waiting for here, not even the state.
+            Command::EmergencyStop => return self.post("printer/emergency_stop").await,
+            Command::RestartFirmware => {
+                // Klipper that has shut down, or never came up, prints nothing and does not say what it is doing. A restart
+                // is what it needs then.
+                if self.info().await?["klippy_state"] == "ready" {
+                    command.check(self.now(false).await?.activity)?;
+                }
+                return self.post("printer/firmware_restart").await;
+            }
+            _ => {}
+        }
         let script = gcode(&command)?;
         if print.is_some() || command.depends_on_state() {
             let status = self.now(print.is_some()).await?;
@@ -129,6 +147,7 @@ fn gcode(command: &Command) -> Result<String> {
         Command::Resume => "RESUME".into(),
         Command::Stop => "CANCEL_PRINT".into(),
         Command::Home => "G28".into(),
+        Command::MotorsOff => "M84".into(),
         Command::Bed { celsius } => format!("SET_HEATER_TEMPERATURE HEATER=heater_bed TARGET={celsius}"),
         Command::Nozzle { extruder, celsius } => {
             format!("SET_HEATER_TEMPERATURE HEATER={} TARGET={celsius}", extruder_name(*extruder))
@@ -190,6 +209,9 @@ impl Printer for Moonraker {
                 jog: true,
                 gcode: true,
                 speed: SpeedControl::Percent,
+                motors_off: true,
+                restart_firmware: true,
+                emergency_stop: true,
                 ..Controls::default()
             },
             ..Capabilities::default()
@@ -511,6 +533,7 @@ mod tests {
             (Command::Pause, "PAUSE"),
             (Command::Stop, "CANCEL_PRINT"),
             (Command::Home, "G28"),
+            (Command::MotorsOff, "M84"),
             (
                 Command::Nozzle { extruder: 0, celsius: 210 },
                 "SET_HEATER_TEMPERATURE HEATER=extruder TARGET=210",
@@ -559,6 +582,26 @@ mod tests {
             let extrude = Command::Extrude { extruder: 0, mm: 5.0, mm_per_min: 300 };
             assert_eq!(printer.command(extrude).await.is_ok(), now == "paused");
         }
+    }
+
+    #[tokio::test]
+    async fn the_firmware_restarts_unless_it_is_printing() {
+        let http = printing("printing").await;
+        let busy = printer(&http, HostKind::Moonraker);
+        assert!(matches!(busy.command(Command::RestartFirmware).await, Err(Error::NotNow { .. })));
+        assert!(http.requests().iter().all(|request| request.target != "/printer/firmware_restart"));
+        busy.command(Command::EmergencyStop).await.unwrap();
+        assert_eq!(http.requests().pop().unwrap().target, "/printer/emergency_stop");
+
+        // After an emergency stop, Klipper does not answer questions about the print.
+        let http = HttpMock::start(Arc::new(|request| match request.target.as_str() {
+            "/server/info" => Reply::json(json!({"result": {"klippy_state": "shutdown"}})),
+            "/printer/firmware_restart" => Reply::json(json!({"result": "ok"})),
+            _ => Reply::status(503, ""),
+        }))
+        .await;
+        printer(&http, HostKind::Moonraker).command(Command::RestartFirmware).await.unwrap();
+        assert_eq!(http.requests().pop().unwrap().target, "/printer/firmware_restart");
     }
 
     #[tokio::test]
