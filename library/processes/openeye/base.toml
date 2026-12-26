@@ -22,7 +22,7 @@ inset = 0.21
 
 [settings.output]
 arc_fitting = "enabled"
-filename_format = '{if model_name != ""}{model_name}{else}{input_filename_base}{endif}{if plate_name != ""}_{plate_name}{endif}_{filament_type[initial_tool]}_{print_time}.gcode'
+filename_format = '{if model_name != ""}{model_name}{else}{input_filename_base}{endif}{if plate_name != ""}_{plate_name}{endif}_{material.type[initial_tool]}_{print_time}.gcode'
 
 [settings.seam]
 position = "aligned_back"

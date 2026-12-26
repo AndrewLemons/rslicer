@@ -47,14 +47,14 @@ G1 X5 Y5 F8000
 G28 
 G1 X{first_layer_print_min[0]-1.5} Y{min(first_layer_print_min[1] + 100,print_bed_max[0])} F6000 
 G1 Z0 F400
-M104 S[nozzle_temperature_initial_layer] ;heat nozzle temp set by user
+M104 S[temperature.first_layer_nozzle] ;heat nozzle temp set by user
 M106 S100 ;close head_nozzle fan
 G4 P3000
 M106 S255 ;close head_nozzle fan
 G4 P3000
 M106 S100 ;close head_nozzle fan
 ;*************PRINT START*************
-M109 S[nozzle_temperature_initial_layer] ;heat nozzle temp set by user and wait 
+M109 S[temperature.first_layer_nozzle] ;heat nozzle temp set by user and wait 
 M190 S[bed_temperature_initial_layer_single];heat bed temp set by user and wait 
 M106 S0 ;close head_nozzle fan
 BED_MESH_CLEAR                                  

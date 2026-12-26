@@ -22,15 +22,15 @@ before_layer_change = '''
 G92 E0
 _BEFORE_LAYER_CHANGE'''
 end = '''
-END_PRINT T_BED=[bed_temperature] T_CHAMBER=[chamber_temperature] COOLDOWN_TIME=120'''
+END_PRINT T_BED=[bed_temperature] T_CHAMBER=[temperature.chamber] COOLDOWN_TIME=120'''
 filament_change = '''
 G91
-G1 Z{z_hop[0]} F1000
+G1 Z{z_hop.height[0]} F1000
 G90'''
 layer_change = '''
 _AFTER_LAYER_CHANGE Z={layer_z}'''
 start = '''
-START_PRINT TOOL_NR=[initial_tool] T_BED=[bed_temperature_initial_layer] T_EXTRUDER=[first_layer_temperature[initial_tool]] T_CHAMBER=[chamber_temperature] {if is_extruder_used[0]}T0_TEMP={first_layer_temperature[0]}{endif} {if is_extruder_used[1]}T1_TEMP={first_layer_temperature[1]}{endif}'''
+START_PRINT TOOL_NR=[initial_tool] T_BED=[bed_temperature_initial_layer] T_EXTRUDER=[first_layer_temperature[initial_tool]] T_CHAMBER=[temperature.chamber] {if is_extruder_used[0]}T0_TEMP={first_layer_temperature[0]}{endif} {if is_extruder_used[1]}T1_TEMP={first_layer_temperature[1]}{endif}'''
 
 [settings.layer]
 max_height = 0.28

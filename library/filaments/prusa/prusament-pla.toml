@@ -130,7 +130,7 @@ nozzle_flow = "high"
 max_volumetric_speed = 24
 [when.settings.gcode]
 filament_start = '''
-M572 S{if nozzle_diameter[filament_extruder_id]==0.4}0.036{elsif nozzle_diameter[filament_extruder_id]==0.5}0.026{elsif nozzle_diameter[filament_extruder_id]==0.6}0.022{elsif nozzle_diameter[filament_extruder_id]==0.8}0.015{elsif nozzle_diameter[filament_extruder_id]==0.25}0.12{elsif nozzle_diameter[filament_extruder_id]==0.3}0.08{else}0{endif} ; Filament gcode
+M572 S{if nozzle.diameter[filament_extruder_id]==0.4}0.036{elsif nozzle.diameter[filament_extruder_id]==0.5}0.026{elsif nozzle.diameter[filament_extruder_id]==0.6}0.022{elsif nozzle.diameter[filament_extruder_id]==0.8}0.015{elsif nozzle.diameter[filament_extruder_id]==0.25}0.12{elsif nozzle.diameter[filament_extruder_id]==0.3}0.08{else}0{endif} ; Filament gcode
 
 M142 S36 ; set heatbreak target temp'''
 [when.settings.ramming]
@@ -148,7 +148,7 @@ min_layer_time = 11
 max_volumetric_speed = 27
 [when.settings.gcode]
 filament_start = '''
-M572 S{if nozzle_diameter[filament_extruder_id]==0.4}0.036{elsif nozzle_diameter[filament_extruder_id]==0.5}0.026{elsif nozzle_diameter[filament_extruder_id]==0.6}0.022{elsif nozzle_diameter[filament_extruder_id]==0.8}0.015{elsif nozzle_diameter[filament_extruder_id]==0.25}0.12{elsif nozzle_diameter[filament_extruder_id]==0.3}0.08{else}0{endif} ; Filament gcode
+M572 S{if nozzle.diameter[filament_extruder_id]==0.4}0.036{elsif nozzle.diameter[filament_extruder_id]==0.5}0.026{elsif nozzle.diameter[filament_extruder_id]==0.6}0.022{elsif nozzle.diameter[filament_extruder_id]==0.8}0.015{elsif nozzle.diameter[filament_extruder_id]==0.25}0.12{elsif nozzle.diameter[filament_extruder_id]==0.3}0.08{else}0{endif} ; Filament gcode
 
 M142 S36 ; set heatbreak target temp'''
 [when.settings.temperature]
@@ -164,7 +164,7 @@ min_layer_time = 8
 max_volumetric_speed = 27
 [when.settings.gcode]
 filament_start = '''
-M572 S{if nozzle_diameter[filament_extruder_id]==0.4}0.036{elsif nozzle_diameter[filament_extruder_id]==0.5}0.026{elsif nozzle_diameter[filament_extruder_id]==0.6}0.022{elsif nozzle_diameter[filament_extruder_id]==0.8}0.015{elsif nozzle_diameter[filament_extruder_id]==0.25}0.12{elsif nozzle_diameter[filament_extruder_id]==0.3}0.08{else}0{endif} ; Filament gcode
+M572 S{if nozzle.diameter[filament_extruder_id]==0.4}0.036{elsif nozzle.diameter[filament_extruder_id]==0.5}0.026{elsif nozzle.diameter[filament_extruder_id]==0.6}0.022{elsif nozzle.diameter[filament_extruder_id]==0.8}0.015{elsif nozzle.diameter[filament_extruder_id]==0.25}0.12{elsif nozzle.diameter[filament_extruder_id]==0.3}0.08{else}0{endif} ; Filament gcode
 
 M142 S36 ; set heatbreak target temp'''
 [when.settings.temperature]
@@ -178,7 +178,7 @@ nozzle_flow = "high"
 min_speed = 15
 [when.settings.gcode]
 filament_start = '''
-M572 S{if nozzle_diameter[filament_extruder_id]==0.4}0.036{elsif nozzle_diameter[filament_extruder_id]==0.5}0.026{elsif nozzle_diameter[filament_extruder_id]==0.6}0.022{elsif nozzle_diameter[filament_extruder_id]==0.8}0.015{elsif nozzle_diameter[filament_extruder_id]==0.25}0.12{elsif nozzle_diameter[filament_extruder_id]==0.3}0.08{else}0{endif} ; Filament gcode
+M572 S{if nozzle.diameter[filament_extruder_id]==0.4}0.036{elsif nozzle.diameter[filament_extruder_id]==0.5}0.026{elsif nozzle.diameter[filament_extruder_id]==0.6}0.022{elsif nozzle.diameter[filament_extruder_id]==0.8}0.015{elsif nozzle.diameter[filament_extruder_id]==0.25}0.12{elsif nozzle.diameter[filament_extruder_id]==0.3}0.08{else}0{endif} ; Filament gcode
 
 M142 S36 ; set heatbreak target temp'''
 [when.settings.temperature]

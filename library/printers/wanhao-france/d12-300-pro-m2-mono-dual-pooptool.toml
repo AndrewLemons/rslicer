@@ -65,8 +65,8 @@ G4 P5000                         ; Pause de sécurité
 
 ;G90				; Positionnement absolu
 
-{if layer_z <= (initial_layer_print_height + 0.001)}
-;M201 X[default_acceleration] Y[default_acceleration] Z500
+{if layer_z <= (layer.first_layer_height + 0.001)}
+;M201 X[acceleration.default] Y[acceleration.default] Z500
 {endif}
 
 G1 X{print_bed_max[0] + 15} F6000
@@ -83,10 +83,10 @@ G1 X{print_bed_max[0] + 25} F6000
 G1 X{print_bed_max[0] + 15} F6000
 
 
-;{if layer_z <= (initial_layer_print_height + 0.001)}
-M201 X[initial_layer_acceleration] 
+;{if layer_z <= (layer.first_layer_height + 0.001)}
+M201 X[acceleration.first_layer] 
 ;{else}
-M201 X[default_acceleration]
+M201 X[acceleration.default]
 ;{endif}
 
 G1 E1 F1800                    ; Amorce douce

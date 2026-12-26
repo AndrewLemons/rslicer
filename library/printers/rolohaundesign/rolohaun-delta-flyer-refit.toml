@@ -29,7 +29,7 @@ multiple_bed_types = true
 end = '''
 PRINT_END'''
 start = '''
-PRINT_START EXTRUDER=[nozzle_temperature_initial_layer] BED=[bed_temperature_initial_layer_single]
+PRINT_START EXTRUDER=[temperature.first_layer_nozzle] BED=[bed_temperature_initial_layer_single]
 '''
 
 [settings.layer]

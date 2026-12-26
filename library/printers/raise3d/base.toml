@@ -37,10 +37,10 @@ M2000'''
 start = '''
 ;Bounding Box: {digits(first_layer_print_min[0],0,2)} {if(first_layer_print_max[0]>300)}{300}{else}{digits(first_layer_print_max[0],0,2)}{endif} {digits(first_layer_print_min[1],0,2)} {if(first_layer_print_max[1]>300)}{300}{else}{digits(first_layer_print_max[1],0,2)}{endif}
 
-M104 T0 S{nozzle_temperature_initial_layer[0] - 30} ; raise extruder one temp
-M104 T1 S{nozzle_temperature_initial_layer[1] - 30} ; raise extruder two temp
+M104 T0 S{temperature.first_layer_nozzle[0] - 30} ; raise extruder one temp
+M104 T1 S{temperature.first_layer_nozzle[1] - 30} ; raise extruder two temp
 M190 S{max(bed_temperature_initial_layer_single, bed_temperature_initial_layer_single)} ; wait for bed temp
-M109 T1 S{nozzle_temperature_initial_layer[1]} ; wait for extruder two temp
+M109 T1 S{temperature.first_layer_nozzle[1]} ; wait for extruder two temp
 T1
 G21
 G90
@@ -56,8 +56,8 @@ G1 Z0.3 E15 F200
 G92 E0
 G1 Z10 F2000 ; move up from purge line
 G1 X170 F2000 ; move away from purge line
-M104 T1 S{nozzle_temperature_initial_layer[1] - 30} ; lower extruder two temp
-M109 T0 S{nozzle_temperature_initial_layer[0]} ; wait for extruder one temp
+M104 T1 S{temperature.first_layer_nozzle[1] - 30} ; lower extruder two temp
+M109 T0 S{temperature.first_layer_nozzle[0]} ; wait for extruder one temp
 T0
 G1 Z0.3 F400
 G1 X220 Y{random(2,8)} F1000
@@ -66,9 +66,9 @@ G1 Z5 E15 F200
 G92 E0
 G1 Z10 F2000 ; move up from purge line
 G1 Y30 F2000 ; move away from purge line
-M104 T0 S{nozzle_temperature_initial_layer[1] - 30} ; lower extruder one temp
+M104 T0 S{temperature.first_layer_nozzle[1] - 30} ; lower extruder one temp
 G92 E0
-G1 X{(first_layer_print_max[0] + first_layer_print_min[0])/2} Y{(first_layer_print_max[1] + first_layer_print_min[1])/2} Z{initial_layer_print_height} ; move to center of print
+G1 X{(first_layer_print_max[0] + first_layer_print_min[0])/2} Y{(first_layer_print_max[1] + first_layer_print_min[1])/2} Z{layer.first_layer_height} ; move to center of print
 M117 Printing...'''
 
 [settings.layer]

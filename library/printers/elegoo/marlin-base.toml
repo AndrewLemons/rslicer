@@ -26,10 +26,10 @@ parking_position = 90
 
 [settings.gcode]
 end = '''
-{if max_layer_z < printable_height}G1 Z{z_offset+min(max_layer_z+2, printable_height)} F600 ; Move print head up{endif}
-G1 X5 Y{print_bed_max[1]*0.8} F{travel_speed*60} ; present print
-{if max_layer_z < printable_height-10}G1 Z{z_offset+min(max_layer_z+70, printable_height-10)} F600 ; Move print head further up{endif}
-{if max_layer_z < printable_height*0.6}G1 Z{printable_height*0.6} F600 ; Move print head further up{endif}
+{if max_layer_z < bed.printable_height}G1 Z{bed.z_offset+min(max_layer_z+2, bed.printable_height)} F600 ; Move print head up{endif}
+G1 X5 Y{print_bed_max[1]*0.8} F{speed.travel*60} ; present print
+{if max_layer_z < bed.printable_height-10}G1 Z{bed.z_offset+min(max_layer_z+70, bed.printable_height-10)} F600 ; Move print head further up{endif}
+{if max_layer_z < bed.printable_height*0.6}G1 Z{bed.printable_height*0.6} F600 ; Move print head further up{endif}
 M140 S0 ; turn off heatbed
 M104 S0 ; turn off temperature
 M107 ; turn off fan
@@ -43,7 +43,7 @@ start = '''
 ;;===== date: 20240520 =====================
 ;M413 S0 ; disable Power Loss Recovery
 ;[printer_model]
-;initial_filament:{filament_type[initial_extruder]}
+;initial_filament:{material.type[initial_extruder]}
 ;curr_bed_type={curr_bed_type}
 M220 S100 ;Set the feed speed to 100%
 M221 S100 ;Set the flow rate to 100%
@@ -57,7 +57,7 @@ M420 S1 ; load mesh
 G1 Z10 F300
 G1 X{print_bed_max[0]*0.5-50} Y0.5 F6000
 G1 Z0.4 F300
-M109 S[nozzle_temperature_initial_layer]
+M109 S[temperature.first_layer_nozzle]
 G92 E0 ;Reset Extruder
 G1 X{print_bed_max[0]*0.5+50} E30 F400 ;Draw the first line
 G1 Z0.6 F120.0 ;Move to side a little

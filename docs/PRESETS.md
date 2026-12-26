@@ -140,6 +140,22 @@ settings that belong to a process (ironing), it is `"process"`. No other setting
 Inheritance: the parent chain is applied from the root down. For each preset, first `[settings]`, then every matching
 `[[when]]`. A setting that is not mentioned keeps what it had; a list value replaces the whole list.
 
+### Templates
+
+G-code and the name of the file are templates: `{temperature.nozzle[0]}` or `[layer.height]` stands for a setting, by the
+name that it has here. Templates that people wrote for OrcaSlicer work as they are, with Orca's names, and always will.
+A template in one of our files only differs in the names; importing presets from Orca replaces them, and writing a project
+or G-code that Orca can open puts them back.
+
+- What a filament says about a setting of the printer is `filament.retraction.length`; `retraction.length` is what counts.
+- A choice is spelled like the setting is: `{if bed.type == "textured_pei"}` or `{if curr_bed_type == "Textured PEI Plate"}`.
+  Templates that print a choice, such as `;TYPE:{curr_bed_type}`, keep Orca's name when they are imported, so that they
+  print the same.
+- What is not a setting, such as `layer_num` or `initial_extruder`, has the name that Orca gave it, and no dots.
+
+Scripts that change the finished G-code (`output.post_processing_scripts`) find each setting twice in their environment:
+as `RSLICER_LAYER_HEIGHT` with our name and spelling (dots become `_`), and as `SLIC3R_LAYER_HEIGHT` as OrcaSlicer passes it.
+
 ### Kind sections
 
 What describes the thing but is not a setting lives in a table named after the kind.

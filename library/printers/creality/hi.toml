@@ -43,9 +43,9 @@ G1 Z{z_after_toolchange} F600'''
 start = '''
 M140 S0
 M104 S0 
-START_PRINT EXTRUDER_TEMP=[nozzle_temperature_initial_layer] BED_TEMP=[bed_temperature_initial_layer_single]
+START_PRINT EXTRUDER_TEMP=[temperature.first_layer_nozzle] BED_TEMP=[bed_temperature_initial_layer_single]
 T[initial_no_support_extruder]
-M104 S[nozzle_temperature_initial_layer]
+M104 S[temperature.first_layer_nozzle]
 M204 S2000
 G1 Z3 F600
 M83
@@ -54,12 +54,12 @@ G1 X0 F12000
 G1 Z0.2 F600
 G1 X0 Y150 F6000
 G1 E0.8 F300
-G1 X0 Y0 E9 F{filament_max_volumetric_speed[initial_extruder]/0.3*60}
-G1 X150 Y0 E9 F{filament_max_volumetric_speed[initial_extruder]/0.3*60}
+G1 X0 Y0 E9 F{flow.max_volumetric_speed[initial_extruder]/0.3*60}
+G1 X150 Y0 E9 F{flow.max_volumetric_speed[initial_extruder]/0.3*60}
 G92 E0
 G1 Z1 F600'''
 timelapse = '''
-{if !spiral_mode && print_sequence != "by object" && layer_num != 0}
+{if !spiral_vase.enabled && sequence.mode != "by_object" && layer_num != 0}
 ;don't support timelapse gcode in spiral_mode and by object sequence for I3 structure printer
 ;time lapse begin
 M5001 G92 E0

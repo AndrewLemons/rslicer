@@ -30,7 +30,7 @@ support = 0.4
 max_region_width = 5
 
 [settings.output]
-filename_format = "{input_filename_base}_{layer_height}mm_{printer_model}_{print_time}.gcode"
+filename_format = "{input_filename_base}_{layer.height}mm_{printer_model}_{print_time}.gcode"
 
 [settings.prime_tower]
 cone_angle = 25

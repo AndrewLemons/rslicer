@@ -10,6 +10,7 @@ use crate::keys;
 use crate::load::{LoadReport, Loader};
 use crate::names::clean_name;
 use crate::option::OptionId;
+use crate::template::value_for_orca;
 use crate::text;
 use crate::value::Value;
 
@@ -103,13 +104,14 @@ impl ConfigFile {
     pub fn to_json(&self) -> String {
         let mut fields = Map::new();
         let mut put = |key: &str, value: Json| fields.insert(key.to_owned(), value);
-        for (name, _, value) in public_settings(&self.config) {
-            let json = match (text::orca_items(value), value) {
+        for (name, id, value) in public_settings(&self.config) {
+            let value = &*value_for_orca(id.def(), value);
+            let json = match (text::typed_items(value), value) {
                 (Some(items), _) => items.into(),
                 // Orca unescapes strings when it reads them but writes them raw, which costs it all backslashes.
                 // Escaping just those keeps line breaks readable and is understood by both.
                 (None, Value::Str(s)) => s.replace('\\', "\\\\").into(),
-                (None, value) => text::format_orca(value).into(),
+                (None, value) => text::format_typed(value).into(),
             };
             put(name, json);
         }
@@ -224,7 +226,7 @@ pub fn from_ini(text: &str) -> (DynamicConfig, LoadReport) {
 /// Writes the format of [`from_ini`], without how to reach a printer.
 pub fn to_ini(config: &DynamicConfig) -> String {
     let settings = public_settings(config).into_iter();
-    settings.map(|(name, _, value)| format!("{name} = {}\n", text::format_orca(value))).collect()
+    settings.map(|(name, id, value)| format!("{name} = {}\n", text::format_orca(id.def(), value))).collect()
 }
 
 /// G-code has the volumes that were flushed, next to the factors that are in them already. Slicing again must not apply
@@ -348,7 +350,7 @@ pub fn write_gcode_block(config: &DynamicConfig, out: &mut impl Write) -> io::Re
         if value.is_nil() || is_hidden || NOT_IN_GCODE.contains(&id) {
             continue;
         }
-        writeln!(out, "; {name} = {}", text::format_orca(value))?;
+        writeln!(out, "; {name} = {}", text::format_orca(id.def(), value))?;
     }
     writeln!(out, "{BLOCK_END}")
 }
@@ -356,6 +358,36 @@ pub fn write_gcode_block(config: &DynamicConfig, out: &mut impl Write) -> io::Re
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Other programs read these files, so they find the settings by the names that they know.
+    #[test]
+    fn templates_travel_with_the_names_of_orca() {
+        let mut file = ConfigFile::default();
+        file.config.set(keys::GCODE_START, "M104 S{nozzle_temperature[0]}\n[wall_loops]".into());
+        file.config
+            .set(keys::GCODE_FILAMENT_START, [r#"{if curr_bed_type == "Cool Plate"}a{endif}"#.into()].into());
+        file.config.set(keys::OUTPUT_FILENAME_FORMAT, "{layer_height}.gcode".into());
+        let old = file.config.clone();
+        let json = file.to_json();
+        let (read, _) = ConfigFile::from_json(&json).unwrap();
+        assert_eq!(
+            &*read.config.get(keys::GCODE_START).unwrap(),
+            "M104 S{temperature.nozzle[0]}\n[wall.loops]"
+        );
+        assert_eq!(&*read.config.get(keys::OUTPUT_FILENAME_FORMAT).unwrap(), "{layer.height}.gcode");
+        let start = read.config.get(keys::GCODE_FILAMENT_START).unwrap();
+        assert_eq!(&*start[0], r#"{if bed.type == "cool"}a{endif}"#);
+
+        assert_eq!(read.to_json(), json);
+        assert_eq!(to_ini(&read.config), to_ini(&old));
+        assert_eq!(from_ini(&to_ini(&read.config)).0, read.config);
+        let block = |config: &DynamicConfig| {
+            let mut out = Vec::new();
+            write_gcode_block(config, &mut out).unwrap();
+            String::from_utf8(out).unwrap()
+        };
+        assert_eq!(block(&read.config), block(&old));
+    }
 
     #[test]
     fn files_have_no_connections() {

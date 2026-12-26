@@ -42,7 +42,7 @@ layer_change = '''
 ;[layer_z]
 '''
 start = '''
-PRINT_START EXTRUDER=[nozzle_temperature_initial_layer] BED=[bed_temperature_initial_layer_single] SPEED_WALL=[initial_layer_speed]
+PRINT_START EXTRUDER=[temperature.first_layer_nozzle] BED=[bed_temperature_initial_layer_single] SPEED_WALL=[speed.first_layer]
 ; You can use following code instead if your PRINT_START macro support Chamber and print area bedmesh
 '''
 

@@ -28,10 +28,10 @@ filament_change = '''
 M600'''
 start = '''
 START_PRINT_PREPARE BED_TEMP=[bed_temperature_initial_layer_single]
-START_PURGE_WIPE TRAVEL_SPEED=[travel_speed]
+START_PURGE_WIPE TRAVEL_SPEED=[speed.travel]
 START_PRINT_COOL_PURGE
-START_PRINT_FINAL_HEAT BED_TEMP=[bed_temperature_initial_layer_single] NOZZLE_TEMP=[nozzle_temperature_initial_layer] TRAVEL_SPEED=[travel_speed]
-START_PRIME_LINES TRAVEL_SPEED=[travel_speed]
+START_PRINT_FINAL_HEAT BED_TEMP=[bed_temperature_initial_layer_single] NOZZLE_TEMP=[temperature.first_layer_nozzle] TRAVEL_SPEED=[speed.travel]
+START_PRIME_LINES TRAVEL_SPEED=[speed.travel]
 ; filament start gcode'''
 
 [settings.layer]

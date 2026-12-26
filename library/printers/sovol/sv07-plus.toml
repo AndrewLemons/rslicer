@@ -40,7 +40,7 @@ pause = '''
 M601'''
 start = '''
 M190 S[bed_temperature_initial_layer_single] ; Setting bed temprature
-M109 S[nozzle_temperature_initial_layer] ; Setting hot-end temprature
+M109 S[temperature.first_layer_nozzle] ; Setting hot-end temprature
 START_PRINT ; Running macro from klipper
 '''
 

@@ -80,7 +80,7 @@ first_layer = 0.65
 sparse_infill = 0.65
 top_surface = 0.58
 [when.settings.output]
-filename_format = "{printer_model}_{input_filename_base}_{filament_type[0]}_{layer_height}_{print_time}.gcode"
+filename_format = "{printer_model}_{input_filename_base}_{material.type[0]}_{layer.height}_{print_time}.gcode"
 [when.settings.skirt]
 distance = 5
 loops = 0
@@ -137,7 +137,7 @@ top_surface = 9
 inner_wall = 0.6
 support = 0.6
 [when.settings.output]
-filename_format = "{input_filename_base}_{filament_type[0]}_{layer_height}_{print_time}.gcode"
+filename_format = "{input_filename_base}_{material.type[0]}_{layer.height}_{print_time}.gcode"
 [when.settings.skirt]
 distance = 0
 [when.settings.speed]
@@ -187,7 +187,7 @@ precise_z = true
 inner_wall = 0.6
 support = 0.6
 [when.settings.output]
-filename_format = "{printer_model}_{input_filename_base}_{filament_type[0]}_{layer_height}_{print_time}.gcode"
+filename_format = "{printer_model}_{input_filename_base}_{material.type[0]}_{layer.height}_{print_time}.gcode"
 [when.settings.raft]
 first_layer_density = "100%"
 first_layer_expansion = 10

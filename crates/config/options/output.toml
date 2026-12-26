@@ -213,7 +213,8 @@ most printers. Default is checked."""
 [output.filename_format]
 orca = "filename_format"
 type = "string"
-default = "{input_filename_base}_{filament_type[initial_tool]}_{print_time}.gcode"
+template = true
+default = "{input_filename_base}_{material.type[initial_tool]}_{print_time}.gcode"
 label = "Filename format"
 mode = "advanced"
 presets = ["process"]

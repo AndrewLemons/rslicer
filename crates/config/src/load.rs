@@ -87,7 +87,7 @@ impl Loader {
                     Migrated::Current(_, text) => text.as_ref().into(),
                     Migrated::Dropped | Migrated::Unknown => item.as_ref().into(),
                 });
-                self.insert(id, Value::Strs(items.collect()));
+                self.insert(id, text::parse_orca_items(def, items));
             }
             Some((_, def)) if matches!(def.kind, Kind::Points) => self.add(key, &items.join("#")),
             _ => self.add(key, &items.join(",")),

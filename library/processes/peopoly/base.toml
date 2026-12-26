@@ -12,7 +12,7 @@ inner_wall = 10000
 compensation = 0.15
 
 [settings.output]
-filename_format = "{input_filename_base}_{filament_type[0]}_{print_time}.gcode"
+filename_format = "{input_filename_base}_{material.type[0]}_{print_time}.gcode"
 
 [settings.output.exclude_object]
 enabled = false

@@ -33,7 +33,7 @@ M201 X{interpolate_table(layer_z, (0,7000), (150,7000), (200,4000), (270,2000))}
 {endif}
 '''
 end = '''
-{if layer_z < max_print_height}G1 Z{z_offset+min(max_layer_z+1, max_print_height)} F720 ; move print head up{endif}
+{if layer_z < max_print_height}G1 Z{bed.z_offset+min(max_layer_z+1, max_print_height)} F720 ; move print head up{endif}
 G1 E-1 F2400 ; additional retraction
 M104 S0 ; turn off temperature
 M140 S0 ; turn off heatbed
@@ -54,7 +54,7 @@ start = '''
 ; --- Printer Initialization and Checks ---
 
 M17 ; enable steppers
-M862.1 P[nozzle_diameter] A{(printer_notes=~/.*ABRASIVE_NOZZLE.*/ ? 1 : 0)} F{(printer_notes=~/.*HF_NOZZLE.*/ ? 1 : 0)} ; nozzle check
+M862.1 P[nozzle.diameter] A{(notes.printer=~/.*ABRASIVE_NOZZLE.*/ ? 1 : 0)} F{(notes.printer=~/.*HF_NOZZLE.*/ ? 1 : 0)} ; nozzle check
 M862.3 P "COREONE" ; printer model check
 M862.5 P2 ; g-code level check
 M862.6 P"Input shaper" ; FW feature check
@@ -69,7 +69,7 @@ M83 ; extruder in relative mode
 
 ; --- Preparation ---
 
-{if chamber_temperature[initial_tool] > 35} 
+{if temperature.chamber[initial_tool] > 35} 
 ; we need to preheat the chamber
 M140 S115 ; set bed temp for chamber heating
 {else} 
@@ -77,7 +77,7 @@ M140 S115 ; set bed temp for chamber heating
 M140 S[first_layer_bed_temperature] ; set bed temp
 {endif}
 
-M109 R{((filament_notes[0]=~/.*HT_MBL10.*/) ? (first_layer_temperature[0] - 10) : (filament_type[0] == "PC" or filament_type[0] == "PA") ? (first_layer_temperature[0] - 25) : (filament_type[0] == "FLEX") ? 210 : 170)} ; wait for temp
+M109 R{((notes.filament[0]=~/.*HT_MBL10.*/) ? (first_layer_temperature[0] - 10) : (material.type[0] == "PC" or material.type[0] == "PA") ? (first_layer_temperature[0] - 25) : (material.type[0] == "FLEX") ? 210 : 170)} ; wait for temp
 
 M84 E ; turn off E motor
 
@@ -85,33 +85,33 @@ G28 ; home all axes without mesh bed leveling
 
 
 ; -- Chamber Temperature Control --
-{if chamber_temperature[initial_tool] > 35} ; if we need to heat the chamber
+{if temperature.chamber[initial_tool] > 35} ; if we need to heat the chamber
 ; min chamber temp section
-M104 T{initial_tool} S{if idle_temperature[initial_tool] == 0}100{else}{idle_temperature[initial_tool]}{endif} ; set idle temp
+M104 T{initial_tool} S{if temperature.idle_nozzle[initial_tool] == 0}100{else}{temperature.idle_nozzle[initial_tool]}{endif} ; set idle temp
 G1 Z10 F720 ; set bed position
 G1 X242 Y-9 F4800 ; set print head position
-M191 S{chamber_temperature[initial_tool]} ; wait for minimal chamber temp
+M191 S{temperature.chamber[initial_tool]} ; wait for minimal chamber temp
 M141 S0 ; set nominal chamber temp
 M107
 M140 S[first_layer_bed_temperature] ; set bed temp
 
 {else}
-M141 S{if chamber_temperature[initial_tool] == 0}20{else}{chamber_temperature[initial_tool]}{endif} ; set nominal chamber temp
+M141 S{if temperature.chamber[initial_tool] == 0}20{else}{temperature.chamber[initial_tool]}{endif} ; set nominal chamber temp
 {endif}
 
 {if first_layer_bed_temperature[initial_tool]<=60}M106 S70{endif}
 G0 Z40 F10000
-M104 T{initial_tool} S{if idle_temperature[initial_tool] == 0}100{else}{idle_temperature[initial_tool]}{endif}
+M104 T{initial_tool} S{if temperature.idle_nozzle[initial_tool] == 0}100{else}{temperature.idle_nozzle[initial_tool]}{endif}
 M190 R[first_layer_bed_temperature] ; wait for bed temp
 M107
 
 G29 G ; absorb heat
 
-M109 R{((filament_notes[0]=~/.*HT_MBL10.*/) ? (first_layer_temperature[0] - 10) : (filament_type[0] == "PC" or filament_type[0] == "PA") ? (first_layer_temperature[0] - 25) : (filament_type[0] == "FLEX") ? 210 : 170)} ; wait for MBL temp
+M109 R{((notes.filament[0]=~/.*HT_MBL10.*/) ? (first_layer_temperature[0] - 10) : (material.type[0] == "PC" or material.type[0] == "PA") ? (first_layer_temperature[0] - 25) : (material.type[0] == "FLEX") ? 210 : 170)} ; wait for MBL temp
 
 M302 S160 ; lower cold extrusion limit to 160C
 
-{if filament_type[initial_tool]=="FLEX"}
+{if material.type[initial_tool]=="FLEX"}
 G1 E-4 F2400 ; retraction
 {else}
 G1 E-2 F2400 ; retraction
@@ -142,7 +142,7 @@ M569 S0 E ; set spreadcycle mode for extruder
 ; --- Extrude Purge Line ---
 
 G92 E0 ; reset extruder position
-G1 E{(filament_type[0] == "FLEX" ? 4 : 2)} F2400 ; deretraction after the initial one
+G1 E{(material.type[0] == "FLEX" ? 4 : 2)} F2400 ; deretraction after the initial one
 G0 E5 X235 Z0.2 F500 ; purge
 G0 X225 E4 F500 ; purge
 G0 X215 E4 F650 ; purge

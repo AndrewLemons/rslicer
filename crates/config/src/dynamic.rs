@@ -182,7 +182,8 @@ impl DynamicConfig {
 
     /// As [`text`](Self::text), with choices as Orca spells them.
     pub fn orca_text(&self, id: impl Into<OptionId>) -> Option<String> {
-        self.value(id.into()).map(text::format_orca)
+        let id = id.into();
+        self.value(id).map(|value| text::format_orca(id.def(), value))
     }
 
     /// What Orca knows of these settings, under its names and in the order of those.

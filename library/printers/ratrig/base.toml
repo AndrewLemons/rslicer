@@ -24,7 +24,7 @@ G92 E0'''
 filament_change = '''
 M600'''
 start = '''
-START_PRINT EXTRUDER_TEMP=[nozzle_temperature_initial_layer] EXTRUDER_OTHER_LAYER_TEMP=[nozzle_temperature] BED_TEMP=[bed_temperature_initial_layer_single] TOTAL_LAYER_COUNT={total_layer_count} X0={first_layer_print_min[0]} Y0={first_layer_print_min[1]} X1={first_layer_print_max[0]} Y1={first_layer_print_max[1]}'''
+START_PRINT EXTRUDER_TEMP=[temperature.first_layer_nozzle] EXTRUDER_OTHER_LAYER_TEMP=[temperature.nozzle] BED_TEMP=[bed_temperature_initial_layer_single] TOTAL_LAYER_COUNT={total_layer_count} X0={first_layer_print_min[0]} Y0={first_layer_print_min[1]} X1={first_layer_print_max[0]} Y1={first_layer_print_max[1]}'''
 timelapse = '''
 TIMELAPSE_TAKE_FRAME'''
 

@@ -234,9 +234,10 @@ impl Block {
         let value = match r.int()? {
             0 => text::parse_orca(id.def(), r.str()?),
             1 => Some(id.default_value().select([])),
-            n => Some(Value::Strs(
-                (1..n).map(|_| r.str().map(Into::into)).collect::<Result<Vec<_>, _>>()?.into(),
-            )),
+            n => {
+                let items = (1..n).map(|_| r.str().map(Into::into)).collect::<Result<Vec<_>, _>>()?;
+                Some(text::parse_orca_items(id.def(), items))
+            }
         };
         Ok(value.map(|value| (id, value)))
     }

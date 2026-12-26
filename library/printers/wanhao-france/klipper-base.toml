@@ -22,7 +22,7 @@ TIMELAPSE_TAKE_FRAME
 G92 E0'''
 custom = '''
 ;;;;;;;;;;;;;;;;;;;;;;;;CUSTOM G-CODE;;;;;;;;;;;;;;;;;;;;;;;;
-{if curr_bed_type=="Textured PEI Plate"}
+{if bed.type=="textured_pei"}
  SET_GCODE_OFFSET Z=-0.00
 {else}
 SET_GCODE_OFFSET Z=0.0
@@ -91,8 +91,8 @@ G4 P5000                         ; Pause de sécurité
 
 ;G90				; Positionnement absolu
 
-{if layer_z <= (initial_layer_print_height + 0.001)}
-;M201 X[default_acceleration] Y[default_acceleration] Z500
+{if layer_z <= (layer.first_layer_height + 0.001)}
+;M201 X[acceleration.default] Y[acceleration.default] Z500
 {endif}
 
 G1 X{print_bed_max[0] + 15} F6000
@@ -101,16 +101,16 @@ G1 X{print_bed_max[0] + 15} F6000
 G1 X{print_bed_max[0] + 25} F6000
 G1 X{print_bed_max[0] + 15} F6000
 
-;{if layer_z <= (initial_layer_print_height + 0.001)}
-M201 X[initial_layer_acceleration] 
+;{if layer_z <= (layer.first_layer_height + 0.001)}
+M201 X[acceleration.first_layer] 
 ;{else}
-M201 X[default_acceleration]
+M201 X[acceleration.default]
 ;{endif}
 
 G1 E1.5 F3000
 G92 E0
 ;;;;;;;;;;;;;;;;;;;;;;;;;CHANGE FILAMENT G CODE;;;;;;;;;;;;;;;;;;;;;;;;
-;M104 S[nozzle_temperature_range_high]
+;M104 S[temperature.max_nozzle]
 ;SET_TMC_CURRENT STEPPER=extruder[previous_extruder]  CURRENT=0.5 HOLDCURRENT=0.5
 ;SET_TMC_CURRENT STEPPER=extruder[previous_extruder]  CURRENT=1.0 HOLDCURRENT=0.4
 ;SET_TMC_CURRENT STEPPER=extruder[next_extruder]  CURRENT=1.0 HOLDCURRENT=0.4

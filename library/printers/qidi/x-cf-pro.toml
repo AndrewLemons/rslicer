@@ -23,7 +23,7 @@ start = '''
 G28
 M140 S[bed_temperature_initial_layer_single]
 M190 S[bed_temperature_initial_layer_single]
-M109 S[nozzle_temperature_initial_layer]
+M109 S[temperature.first_layer_nozzle]
 G92 E-19
 G0 Y5 Z0.3 F3600
 G1 X5 E0 F2400

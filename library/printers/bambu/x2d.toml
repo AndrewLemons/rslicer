@@ -164,7 +164,7 @@ filament_change = '''
 
 M620 S[next_filament_id]A B H[next_hotend]
 ;M204 S9000
-{if toolchange_count > 1 && (z_hop_types[current_filament_id] == 0 || z_hop_types[current_filament_id] == 3)}
+{if toolchange_count > 1 && (z_hop.type[current_filament_id] == "auto" || z_hop.type[current_filament_id] == "spiral")}
 G17
 G2 Z{z_after_toolchange + 0.4} I0.86 J0.86 P1 F10000 ; spiral lift a little from second lift
 {endif}
@@ -183,19 +183,19 @@ M106 P1 S0
 ;M620.1 X[travel_point_3_x] Y[travel_point_3_y] F21000 P2
 {endif}
 
-{if ((filament_type[current_filament_id] == "PLA") || (filament_type[current_filament_id] == "PLA-CF") || (filament_type[current_filament_id] == "PETG")) && (nozzle_diameter_at_nozzle_id[current_nozzle_id] == 0.2)}
+{if ((material.type[current_filament_id] == "PLA") || (material.type[current_filament_id] == "PLA-CF") || (material.type[current_filament_id] == "PETG")) && (nozzle_diameter_at_nozzle_id[current_nozzle_id] == 0.2)}
 M620.10 A0 F74.8347 L[flush_length] H{nozzle_diameter_at_nozzle_id[current_nozzle_id]} T{flush_temperatures[current_filament_id]} P[old_filament_temp] S1
 {else}
 M620.10 A0 F{flush_volumetric_speeds[current_filament_id]/2.4053*60} L[flush_length] H{nozzle_diameter_at_nozzle_id[current_nozzle_id]} T{flush_temperatures[current_filament_id]} P[old_filament_temp] S1
 {endif}
 
-{if ((filament_type[next_filament_id] == "PLA") || (filament_type[next_filament_id] == "PLA-CF") || (filament_type[next_filament_id] == "PETG")) && (nozzle_diameter_at_nozzle_id[next_nozzle_id] == 0.2)}
+{if ((material.type[next_filament_id] == "PLA") || (material.type[next_filament_id] == "PLA-CF") || (material.type[next_filament_id] == "PETG")) && (nozzle_diameter_at_nozzle_id[next_nozzle_id] == 0.2)}
 M620.10 A1 F74.8347 L[flush_length] H{nozzle_diameter_at_nozzle_id[next_nozzle_id]} T{flush_temperatures[next_filament_id]} P[new_filament_temp] S1
 {else}
 M620.10 A1 F{flush_volumetric_speeds[next_filament_id]/2.4053*60} L[flush_length] H{nozzle_diameter_at_nozzle_id[next_nozzle_id]} T{flush_temperatures[next_filament_id]} P[new_filament_temp] S1
 {endif}
 
-M620.15 C{new_filament_temp - filament_cooling_before_tower[next_filament_id]}
+M620.15 C{new_filament_temp - prime_tower.temperature_drop[next_filament_id]}
 
 {if long_retraction_when_cut}
 M620.11 P1 L0 I[current_filament_id] B[current_hotend] E-{retraction_distance_when_cut} F{max((flush_volumetric_speeds[current_filament_id]/2.4053*60), 200)}
@@ -214,9 +214,9 @@ M620.22 I[next_filament_id] P1    ; enable remote extruder runout auto purge.
 T[next_filament_id] H[next_hotend]
 
 ;deretract
-{if filament_type[next_filament_id] == "TPU"}
+{if material.type[next_filament_id] == "TPU"}
 {else}
-{if filament_type[next_filament_id] == "PA"}
+{if material.type[next_filament_id] == "PA"}
 ;VG1 E1 F{max(new_filament_e_feedrate, 200)}
 ;VG1 E1 F{max(new_filament_e_feedrate/2, 100)}
 {else}
@@ -235,25 +235,25 @@ T[next_filament_id] H[next_hotend]
 SYNC T{ceil(flush_length / 125) * 5}
 ; VFLUSH_END
 
-M1002 set_filament_type:{filament_type[next_filament_id]}
+M1002 set_filament_type:{material.type[next_filament_id]}
 
 M400
 M83
 {if next_filament_id < 255}
-M620.10 R{retract_length_toolchange[filament_map[next_filament_id]-1]}
+M620.10 R{retraction.tool_change.length[project.filament_to_extruder[next_filament_id]-1]}
 M628 S0
 ;VM109 S[new_filament_temp]
 M629
 M400
 
 ;prime_tower_interface
-{if is_prime_tower_interface && filament_tower_interface_purge_volume !=0}
+{if is_prime_tower_interface && prime_tower.interface.purge_length !=0}
 G150.1
-M620.13 W0 L{filament_tower_interface_purge_volume} T{filament_tower_interface_print_temp} R0.0
+M620.13 W0 L{prime_tower.interface.purge_length} T{prime_tower.interface.temperature} R0.0
 {endif}
 ;prime_tower_interface
 
-M983.3 F{filament_max_volumetric_speed[next_filament_id]/2.4} A0.4 R{retract_length_toolchange[filament_map[next_filament_id]-1]}
+M983.3 F{flow.max_volumetric_speed[next_filament_id]/2.4} A0.4 R{retraction.tool_change.length[project.filament_to_extruder[next_filament_id]-1]}
 
 M400
 
@@ -269,7 +269,7 @@ M621 S[next_filament_id]A B
 M622.1 S0 ;for prev version, default skip
 M1002 judge_flag powerloss_resume_flag
 M622 J1
-M983.3 F{filament_max_volumetric_speed[next_filament_id]/2.4} A0.4 R{retract_length_toolchange[filament_map[next_filament_id]-1]}
+M983.3 F{flow.max_volumetric_speed[next_filament_id]/2.4} A0.4 R{retraction.tool_change.length[project.filament_to_extruder[next_filament_id]-1]}
 M400
 G1 Z{max_layer_z + 3.0} F3000
 M1002 set_flag powerloss_resume_flag=0
@@ -277,35 +277,35 @@ M623
 
 M620.6 I[next_filament_id] H[next_hotend] W1 ;enable ams air printing detect
 
-{if (filament_type[next_filament_id] == "TPU")}
+{if (material.type[next_filament_id] == "TPU")}
 M1015.3 S1 H{nozzle_diameter_at_nozzle_id[next_nozzle_id]};enable tpu clog detect
 {else}
 M1015.3 S0;disable tpu clog detect
 {endif}
 
-{if (filament_type[next_filament_id] == "PLA") ||  (filament_type[next_filament_id] == "PETG")
- ||  (filament_type[next_filament_id] == "PLA-CF")  ||  (filament_type[next_filament_id] == "PETG-CF")}
+{if (material.type[next_filament_id] == "PLA") ||  (material.type[next_filament_id] == "PETG")
+ ||  (material.type[next_filament_id] == "PLA-CF")  ||  (material.type[next_filament_id] == "PETG-CF")}
 M1015.4 S1 K1 H{nozzle_diameter_at_nozzle_id[next_nozzle_id]} ;enable E air printing detect
 {else}
 M1015.4 S0 K0 H{nozzle_diameter_at_nozzle_id[next_nozzle_id]} ;disable E air printing detect
 {endif}
 
-{if layer_z <= (initial_layer_print_height + 0.001)}
-M204 S[initial_layer_acceleration]
+{if layer_z <= (layer.first_layer_height + 0.001)}
+M204 S[acceleration.first_layer]
 {else}
-M204 S[travel_acceleration]
+M204 S[acceleration.travel]
 {endif}
 
 G1 Y256 F18000
 
 
 {if (overall_chamber_temperature < 40)}
-{if (layer_num + 1 <= close_additional_fan_first_x_layers[next_filament_id])}
-    M106 P2 S{first_x_layer_fan_speed[next_filament_id]*255.0/100.0 };set first x_layer fan
-	M106 P10 S{first_x_layer_fan_speed[next_filament_id]*255.0/100.0 };set first x_layer fan
-{elsif (layer_num + 1 < additional_fan_full_speed_layer[next_filament_id] && additional_fan_full_speed_layer[next_filament_id] > close_additional_fan_first_x_layers[next_filament_id])}
-    M106 P2 S{(first_x_layer_fan_speed[next_filament_id] + (additional_cooling_fan_speed[next_filament_id] - first_x_layer_fan_speed[next_filament_id]) * (layer_num + 1 - close_additional_fan_first_x_layers[next_filament_id]) / max(additional_fan_full_speed_layer[next_filament_id] - close_additional_fan_first_x_layers[next_filament_id], 1)) * 255.0/100.0}
-	M106 P10 S{(first_x_layer_fan_speed[next_filament_id] + (additional_cooling_fan_speed[next_filament_id] - first_x_layer_fan_speed[next_filament_id]) * (layer_num + 1 - close_additional_fan_first_x_layers[next_filament_id]) / max(additional_fan_full_speed_layer[next_filament_id] - close_additional_fan_first_x_layers[next_filament_id], 1)) * 255.0/100.0}
+{if (layer_num + 1 <= auxiliary_fan.off_first_layers[next_filament_id])}
+    M106 P2 S{auxiliary_fan.first_layers_speed[next_filament_id]*255.0/100.0 };set first x_layer fan
+	M106 P10 S{auxiliary_fan.first_layers_speed[next_filament_id]*255.0/100.0 };set first x_layer fan
+{elsif (layer_num + 1 < auxiliary_fan.full_speed_layer[next_filament_id] && auxiliary_fan.full_speed_layer[next_filament_id] > auxiliary_fan.off_first_layers[next_filament_id])}
+    M106 P2 S{(auxiliary_fan.first_layers_speed[next_filament_id] + (auxiliary_fan.speed[next_filament_id] - auxiliary_fan.first_layers_speed[next_filament_id]) * (layer_num + 1 - auxiliary_fan.off_first_layers[next_filament_id]) / max(auxiliary_fan.full_speed_layer[next_filament_id] - auxiliary_fan.off_first_layers[next_filament_id], 1)) * 255.0/100.0}
+	M106 P10 S{(auxiliary_fan.first_layers_speed[next_filament_id] + (auxiliary_fan.speed[next_filament_id] - auxiliary_fan.first_layers_speed[next_filament_id]) * (layer_num + 1 - auxiliary_fan.off_first_layers[next_filament_id]) / max(auxiliary_fan.full_speed_layer[next_filament_id] - auxiliary_fan.off_first_layers[next_filament_id], 1)) * 255.0/100.0}
 {else}
     {if (min_vitrification_temperature <= 50)}
         {if (nozzle_diameter_at_nozzle_id[current_nozzle_id] == 0.2)}
@@ -338,19 +338,19 @@ layer_change = '''
 {endif}
 {endif}
 
-{if (layer_num + 1 <= close_additional_fan_first_x_layers[current_filament_id])}
+{if (layer_num + 1 <= auxiliary_fan.off_first_layers[current_filament_id])}
 {if (overall_chamber_temperature < 40)}
-    M106 P2 S{first_x_layer_fan_speed[current_filament_id]*255.0/100.0}
-	M106 P10 S{first_x_layer_fan_speed[current_filament_id]*255.0/100.0}
+    M106 P2 S{auxiliary_fan.first_layers_speed[current_filament_id]*255.0/100.0}
+	M106 P10 S{auxiliary_fan.first_layers_speed[current_filament_id]*255.0/100.0}
 {endif}
 ;not reset fan
-{elsif (layer_num + 1 < additional_fan_full_speed_layer[current_filament_id] && additional_fan_full_speed_layer[current_filament_id] > close_additional_fan_first_x_layers[current_filament_id])}
+{elsif (layer_num + 1 < auxiliary_fan.full_speed_layer[current_filament_id] && auxiliary_fan.full_speed_layer[current_filament_id] > auxiliary_fan.off_first_layers[current_filament_id])}
 {if (overall_chamber_temperature < 40)}
-    M106 P2 S{(first_x_layer_fan_speed[current_filament_id] + (additional_cooling_fan_speed[current_filament_id] - first_x_layer_fan_speed[current_filament_id]) * (layer_num + 1 - close_additional_fan_first_x_layers[current_filament_id]) / max(additional_fan_full_speed_layer[current_filament_id] - close_additional_fan_first_x_layers[current_filament_id], 1)) * 255.0/100.0}
-	M106 P10 S{(first_x_layer_fan_speed[current_filament_id] + (additional_cooling_fan_speed[current_filament_id] - first_x_layer_fan_speed[current_filament_id]) * (layer_num + 1 - close_additional_fan_first_x_layers[current_filament_id]) / max(additional_fan_full_speed_layer[current_filament_id] - close_additional_fan_first_x_layers[current_filament_id], 1)) * 255.0/100.0}
+    M106 P2 S{(auxiliary_fan.first_layers_speed[current_filament_id] + (auxiliary_fan.speed[current_filament_id] - auxiliary_fan.first_layers_speed[current_filament_id]) * (layer_num + 1 - auxiliary_fan.off_first_layers[current_filament_id]) / max(auxiliary_fan.full_speed_layer[current_filament_id] - auxiliary_fan.off_first_layers[current_filament_id], 1)) * 255.0/100.0}
+	M106 P10 S{(auxiliary_fan.first_layers_speed[current_filament_id] + (auxiliary_fan.speed[current_filament_id] - auxiliary_fan.first_layers_speed[current_filament_id]) * (layer_num + 1 - auxiliary_fan.off_first_layers[current_filament_id]) / max(auxiliary_fan.full_speed_layer[current_filament_id] - auxiliary_fan.off_first_layers[current_filament_id], 1)) * 255.0/100.0}
 {endif}
 ;not reset fan
-{elsif (layer_num + 1 == max(close_additional_fan_first_x_layers[current_filament_id] + 1, additional_fan_full_speed_layer[current_filament_id]))}
+{elsif (layer_num + 1 == max(auxiliary_fan.off_first_layers[current_filament_id] + 1, auxiliary_fan.full_speed_layer[current_filament_id]))}
 {if (overall_chamber_temperature < 40)}
     ;updata chamber autocooling in Xth layer
     {if (min_vitrification_temperature <= 50)}
@@ -456,7 +456,7 @@ M142 P6 R30 S40 U0.6 V0.8 ; set PLA/TPU/PETG exhaust chamber autocooling
 
 ;===== start to heat heatbed & hotend==========
   M1002 gcode_claim_action : 2
-  M1002 set_filament_type:{filament_type[initial_no_support_filament_id]}
+  M1002 set_filament_type:{material.type[initial_no_support_filament_id]}
 
   ;===== set chamber temperature ==========
   {if (overall_chamber_temperature >= 40)}
@@ -503,29 +503,29 @@ M142 P6 R30 S40 U0.6 V0.8 ; set PLA/TPU/PETG exhaust chamber autocooling
       M17 D
 
   ;M400
-  M104 S{nozzle_temperature_initial_layer[initial_no_support_filament_id]} T{filament_map[initial_no_support_filament_id] % 2} ; rise temp in advance
+  M104 S{temperature.first_layer_nozzle[initial_no_support_filament_id]} T{project.filament_to_extruder[initial_no_support_filament_id] % 2} ; rise temp in advance
 
   {if max_print_z >= 145}
-    G151 P{filament_map[initial_no_support_filament_id] % 2} M ; plug the heat nozzle
+    G151 P{project.filament_to_extruder[initial_no_support_filament_id] % 2} M ; plug the heat nozzle
     M1002 gcode_claim_action : 75 ;  Detect obstacles at the botton of the heated bed
     G3811 Z{max_print_z}  ; Detect obstacles at the bottom of the heated bed
   {endif}
 ;===== detection end =====
 
 ;===== prepare print temperature and material ==========
-  M104 S{nozzle_temperature_initial_layer[initial_no_support_filament_id]-40} A ; rise temp in advance
+  M104 S{temperature.first_layer_nozzle[initial_no_support_filament_id]-40} A ; rise temp in advance
   M400
   M211 X0 Y0 Z0 ;turn off soft endstop
   M975 S1 ; turn on input shaping
 
   G29.2 S0 ; avoid invalid abl data
   G150.3
-{if ((filament_type[initial_no_support_filament_id] == "PLA") || (filament_type[initial_no_support_filament_id] == "PLA-CF") || (filament_type[initial_no_support_filament_id] == "PETG")) && (nozzle_diameter_at_nozzle_id[initial_nozzle_id] == 0.2)}
-M620.10 A0 F74.8347 H{nozzle_diameter_at_nozzle_id[initial_nozzle_id]} T{flush_temperatures[initial_no_support_filament_id]} P{nozzle_temperature_initial_layer[initial_no_support_filament_id]} S1
-M620.10 A1 F74.8347 H{nozzle_diameter_at_nozzle_id[initial_nozzle_id]} T{flush_temperatures[initial_no_support_filament_id]} P{nozzle_temperature_initial_layer[initial_no_support_filament_id]} S1
+{if ((material.type[initial_no_support_filament_id] == "PLA") || (material.type[initial_no_support_filament_id] == "PLA-CF") || (material.type[initial_no_support_filament_id] == "PETG")) && (nozzle_diameter_at_nozzle_id[initial_nozzle_id] == 0.2)}
+M620.10 A0 F74.8347 H{nozzle_diameter_at_nozzle_id[initial_nozzle_id]} T{flush_temperatures[initial_no_support_filament_id]} P{temperature.first_layer_nozzle[initial_no_support_filament_id]} S1
+M620.10 A1 F74.8347 H{nozzle_diameter_at_nozzle_id[initial_nozzle_id]} T{flush_temperatures[initial_no_support_filament_id]} P{temperature.first_layer_nozzle[initial_no_support_filament_id]} S1
 {else}
-M620.10 A0 F{flush_volumetric_speeds[initial_no_support_filament_id]/2.4053*60} H{nozzle_diameter_at_nozzle_id[initial_nozzle_id]} T{flush_temperatures[initial_no_support_filament_id]} P{nozzle_temperature_initial_layer[initial_no_support_filament_id]} S1
-M620.10 A1 F{flush_volumetric_speeds[initial_no_support_filament_id]/2.4053*60} H{nozzle_diameter_at_nozzle_id[initial_nozzle_id]} T{flush_temperatures[initial_no_support_filament_id]} P{nozzle_temperature_initial_layer[initial_no_support_filament_id]} S1
+M620.10 A0 F{flush_volumetric_speeds[initial_no_support_filament_id]/2.4053*60} H{nozzle_diameter_at_nozzle_id[initial_nozzle_id]} T{flush_temperatures[initial_no_support_filament_id]} P{temperature.first_layer_nozzle[initial_no_support_filament_id]} S1
+M620.10 A1 F{flush_volumetric_speeds[initial_no_support_filament_id]/2.4053*60} H{nozzle_diameter_at_nozzle_id[initial_nozzle_id]} T{flush_temperatures[initial_no_support_filament_id]} P{temperature.first_layer_nozzle[initial_no_support_filament_id]} S1
 {endif}
 
  M620.11 P0 L0 I[initial_no_support_filament_id] B[initial_no_support_hotend] E0
@@ -541,9 +541,9 @@ M620.10 A1 F{flush_volumetric_speeds[initial_no_support_filament_id]/2.4053*60} 
   M628 S0
   M629
   M400
-  M1002 set_filament_type:{filament_type[initial_no_support_filament_id]}
+  M1002 set_filament_type:{material.type[initial_no_support_filament_id]}
   M621 S[initial_no_support_filament_id]A B
-  M104 S{nozzle_temperature_initial_layer[initial_no_support_filament_id]}
+  M104 S{temperature.first_layer_nozzle[initial_no_support_filament_id]}
   M400
   M106 P1 S0
   M400
@@ -554,16 +554,16 @@ M620.10 A1 F{flush_volumetric_speeds[initial_no_support_filament_id]/2.4053*60} 
   M975 S1
   M1002 judge_flag extrude_cali_flag
   M622 J0
-    M983.3 F{filament_max_volumetric_speed[initial_no_support_filament_id]/2.4} A0.4 ; cali dynamic extrusion compensation
+    M983.3 F{flow.max_volumetric_speed[initial_no_support_filament_id]/2.4} A0.4 ; cali dynamic extrusion compensation
   M623
 
   M622 J1
-    M1002 set_filament_type:{filament_type[initial_no_support_filament_id]}
+    M1002 set_filament_type:{material.type[initial_no_support_filament_id]}
     M1002 gcode_claim_action : 8
-    M109 S{nozzle_temperature[initial_no_support_filament_id]}
+    M109 S{temperature.nozzle[initial_no_support_filament_id]}
     G90
     M83
-    M983.3 F{filament_max_volumetric_speed[initial_no_support_filament_id]/2.4} A0.4 ; cali dynamic extrusion compensation
+    M983.3 F{flow.max_volumetric_speed[initial_no_support_filament_id]/2.4} A0.4 ; cali dynamic extrusion compensation
     M400
     M106 P1 S255
     M400 S5
@@ -572,12 +572,12 @@ M620.10 A1 F{flush_volumetric_speeds[initial_no_support_filament_id]/2.4053*60} 
   M623
 
   M622 J2
-    M1002 set_filament_type:{filament_type[initial_no_support_filament_id]}
+    M1002 set_filament_type:{material.type[initial_no_support_filament_id]}
     M1002 gcode_claim_action : 8
-    M109 S{nozzle_temperature[initial_no_support_filament_id]}
+    M109 S{temperature.nozzle[initial_no_support_filament_id]}
     G90
     M83
-    M983.3 F{filament_max_volumetric_speed[initial_no_support_filament_id]/2.4} A0.4 ; cali dynamic extrusion compensation
+    M983.3 F{flow.max_volumetric_speed[initial_no_support_filament_id]/2.4} A0.4 ; cali dynamic extrusion compensation
     M400
     M106 P1 S255
     M400 S5
@@ -605,7 +605,7 @@ M620.10 A1 F{flush_volumetric_speeds[initial_no_support_filament_id]/2.4053*60} 
     M1030 C
   {endif}
 
-  {if filament_type[initial_filament_id] == "TPU" || filament_type[initial_filament_id] == "PVA"}
+  {if material.type[initial_filament_id] == "TPU" || material.type[initial_filament_id] == "PVA"}
   {else}
     M83
     G1 E-3 F1800
@@ -621,15 +621,15 @@ M620.10 A1 F{flush_volumetric_speeds[initial_no_support_filament_id]/2.4053*60} 
   G90
   M400
 
-  M104 S{nozzle_temperature_initial_layer[initial_no_support_filament_id]-80} A
+  M104 S{temperature.first_layer_nozzle[initial_no_support_filament_id]-80} A
 
 ;===== wipe right nozzle start =====
   M1002 gcode_claim_action : 14
-  G150 T{nozzle_temperature_initial_layer[initial_no_support_filament_id]}
+  G150 T{temperature.first_layer_nozzle[initial_no_support_filament_id]}
   M400
 ;===== wipe left nozzle end =====
 
-{if filament_type[initial_filament_id] == "PC"}
+{if material.type[initial_filament_id] == "PC"}
   M109 S170 A
 {else}
   M109 S140 A
@@ -690,7 +690,7 @@ G0 Y200 F18000
 ; cali eddy z pos
 ;G383.13 T1 C1
 
-M104 S{nozzle_temperature_initial_layer[initial_no_support_filament_id]} A
+M104 S{temperature.first_layer_nozzle[initial_no_support_filament_id]} A
 ;===== mech mode sweep start =====
   M1002 gcode_claim_action : 3
   G90
@@ -706,7 +706,7 @@ M104 S{nozzle_temperature_initial_layer[initial_no_support_filament_id]} A
   M400
 ;===== mech mode sweep end =====
 
-M104 S{nozzle_temperature_initial_layer[initial_filament_id]} A
+M104 S{temperature.first_layer_nozzle[initial_filament_id]} A
 G150.3
 
 ;===== xy ofst cali start =====
@@ -719,25 +719,25 @@ M623
 M622 J1
     M1002 gcode_claim_action : 39
     M141 S0
-    M620.17 T0 S{nozzle_temperature_initial_layer[(first_non_support_filaments[0] != -1 ? first_non_support_filaments[0] : (first_filaments[0] != -1 ? first_filaments[0] : 0))]} L{(first_non_support_filaments[0] != -1 ? first_non_support_filaments[0] : (first_filaments[0] != -1 ? first_filaments[0] : 0))}
-    M620.17 T1 S{nozzle_temperature_initial_layer[(first_non_support_filaments[1] != -1 ? first_non_support_filaments[1] : (first_filaments[1] != -1 ? first_filaments[1] : 0))]} L{(first_non_support_filaments[1] != -1 ? first_non_support_filaments[1] : (first_filaments[1] != -1 ? first_filaments[1] : 0))}
+    M620.17 T0 S{temperature.first_layer_nozzle[(first_non_support_filaments[0] != -1 ? first_non_support_filaments[0] : (first_filaments[0] != -1 ? first_filaments[0] : 0))]} L{(first_non_support_filaments[0] != -1 ? first_non_support_filaments[0] : (first_filaments[0] != -1 ? first_filaments[0] : 0))}
+    M620.17 T1 S{temperature.first_layer_nozzle[(first_non_support_filaments[1] != -1 ? first_non_support_filaments[1] : (first_filaments[1] != -1 ? first_filaments[1] : 0))]} L{(first_non_support_filaments[1] != -1 ? first_non_support_filaments[1] : (first_filaments[1] != -1 ? first_filaments[1] : 0))}
     M620 D[initial_no_support_hotend]
-    G383 O1 T{nozzle_temperature_initial_layer[initial_no_support_filament_id]} L{initial_no_support_filament_id}
+    G383 O1 T{temperature.first_layer_nozzle[initial_no_support_filament_id]} L{initial_no_support_filament_id}
     M141 S[overall_chamber_temperature]
 M623
 
 M622 J2
     M1002 gcode_claim_action : 39
     M141 S0
-    M620.17 T0 S{nozzle_temperature_initial_layer[(first_non_support_filaments[0] != -1 ? first_non_support_filaments[0] : (first_filaments[0] != -1 ? first_filaments[0] : 0))]} L{(first_non_support_filaments[0] != -1 ? first_non_support_filaments[0] : (first_filaments[0] != -1 ? first_filaments[0] : 0))}
-    M620.17 T1 S{nozzle_temperature_initial_layer[(first_non_support_filaments[1] != -1 ? first_non_support_filaments[1] : (first_filaments[1] != -1 ? first_filaments[1] : 0))]} L{(first_non_support_filaments[1] != -1 ? first_non_support_filaments[1] : (first_filaments[1] != -1 ? first_filaments[1] : 0))}
+    M620.17 T0 S{temperature.first_layer_nozzle[(first_non_support_filaments[0] != -1 ? first_non_support_filaments[0] : (first_filaments[0] != -1 ? first_filaments[0] : 0))]} L{(first_non_support_filaments[0] != -1 ? first_non_support_filaments[0] : (first_filaments[0] != -1 ? first_filaments[0] : 0))}
+    M620.17 T1 S{temperature.first_layer_nozzle[(first_non_support_filaments[1] != -1 ? first_non_support_filaments[1] : (first_filaments[1] != -1 ? first_filaments[1] : 0))]} L{(first_non_support_filaments[1] != -1 ? first_non_support_filaments[1] : (first_filaments[1] != -1 ? first_filaments[1] : 0))}
     M620 D[initial_no_support_hotend]
-    G383.3 T{nozzle_temperature_initial_layer[initial_no_support_filament_id]} L{initial_no_support_filament_id}
+    G383.3 T{temperature.first_layer_nozzle[initial_no_support_filament_id]} L{initial_no_support_filament_id}
     M141 S[overall_chamber_temperature]
 M623
 ;===== xy ofst cali end =====
 
-  M104 S{nozzle_temperature_initial_layer[initial_filament_id]} A
+  M104 S{temperature.first_layer_nozzle[initial_filament_id]} A
 
  G150.3 ; move to garbage can to wait for temp
 
@@ -762,7 +762,7 @@ M623
   G91
   G1 Z6 F1200
   G90
-  M1002 set_filament_type:{filament_type[initial_no_support_filament_id]}
+  M1002 set_filament_type:{material.type[initial_no_support_filament_id]}
   M620 S[initial_no_support_filament_id]A H[initial_no_support_hotend] B
   M620.22 I[initial_no_support_filament_id] P1    ; enable remote extruder runout auto purge.
   M400
@@ -776,13 +776,13 @@ M623
 
 ;===== for Textured PEI Plate , lower the nozzle as the nozzle was touching topmost of the texture when homing ==
   {if bed_temperature_initial_layer_single > 70}
-    {if curr_bed_type=="Textured PEI Plate"}
+    {if bed.type=="textured_pei"}
       G29.1 Z{-0.003} ; for Textured PEI Plate
     {else}
       G29.1 Z{0.017}
     {endif}
   {else}
-    {if curr_bed_type=="Textured PEI Plate"}
+    {if bed.type=="textured_pei"}
       G29.1 Z{0.002} ; for Textured PEI Plate
     {else}
       G29.1 Z{0.022}
@@ -797,11 +797,11 @@ M1002 gcode_claim_action : 51
   M400 P50
   M500 D1
   M400 S3
-  M109 S{nozzle_temperature_initial_layer[initial_no_support_filament_id]}
+  M109 S{temperature.first_layer_nozzle[initial_no_support_filament_id]}
   G0 X100 Y0 F24000
   M400
-  ;G130 O0 X100 Y-0.4 Z0.6 F{filament_max_volumetric_speed[initial_no_support_filament_id]/2/2.4053} L40 E20 D5
-  G130 O0 X100 Y-0.2 Z0.6 F{filament_max_volumetric_speed[initial_no_support_filament_id]/2/2.4053} L40 E12 D4
+  ;G130 O0 X100 Y-0.4 Z0.6 F{flow.max_volumetric_speed[initial_no_support_filament_id]/2/2.4053} L40 E20 D5
+  G130 O0 X100 Y-0.2 Z0.6 F{flow.max_volumetric_speed[initial_no_support_filament_id]/2/2.4053} L40 E12 D4
 G90
   G90
   M83
@@ -816,14 +816,14 @@ M1002 gcode_claim_action : 0
 M620.6 I[initial_no_support_filament_id] H[initial_no_support_hotend] W1 ;enable ams air printing detect
 
 
-{if (filament_type[initial_no_support_filament_id] == "TPU")}
+{if (material.type[initial_no_support_filament_id] == "TPU")}
 M1015.3 S1 H{nozzle_diameter_at_nozzle_id[initial_nozzle_id]};enable tpu clog detect
 {else}
 M1015.3 S0;disable tpu clog detect
 {endif}
 
-{if (filament_type[initial_no_support_filament_id] == "PLA") ||  (filament_type[initial_no_support_filament_id] == "PETG")
- ||  (filament_type[initial_no_support_filament_id] == "PLA-CF")  ||  (filament_type[initial_no_support_filament_id] == "PETG-CF")}
+{if (material.type[initial_no_support_filament_id] == "PLA") ||  (material.type[initial_no_support_filament_id] == "PETG")
+ ||  (material.type[initial_no_support_filament_id] == "PLA-CF")  ||  (material.type[initial_no_support_filament_id] == "PETG-CF")}
 M1015.4 S1 K1 H{nozzle_diameter_at_nozzle_id[initial_nozzle_id]} ;enable E air printing detect
 {else}
 M1015.4 S0 K0 H{nozzle_diameter_at_nozzle_id[initial_nozzle_id]} ;disable E air printing detect
@@ -840,8 +840,8 @@ M622.1 S1 ; for prev firware, default turned on
 M1002 judge_flag timelapse_record_flag
 
 M622 J1
-    {if !spiral_mode && !(has_timelapse_safe_pos) }
-        {if most_used_physical_extruder_id!= curr_physical_extruder_id || timelapse_type == 1}
+    {if !spiral_vase.enabled && !(has_timelapse_safe_pos) }
+        {if most_used_physical_extruder_id!= curr_physical_extruder_id || timelapse.type == "smooth"}
             M83
             G1 Z{max_layer_z + 0.4} F1200
             M400
@@ -851,10 +851,10 @@ M622 J1
     {if timelapse_inline_photo}
         M971 S11 C10 O0
         M1004 S5 P1  ; external shutter
-    {elsif has_timelapse_safe_pos && !spiral_mode}
+    {elsif has_timelapse_safe_pos && !spiral_vase.enabled}
         M9711 M{timelapse_type} E{most_used_physical_extruder_id} U{timelapse_pos_x} V{timelapse_pos_y} Z{layer_z + (farthest_point_timelapse_enabled ? 0.0 : 0.4)} S11 C10 O0 T3000
     {else}
-        {if spiral_mode}
+        {if spiral_vase.enabled}
             M971 S11 C10 O0
             M1004 S5 P1  ; external shutter
         {else}
@@ -862,8 +862,8 @@ M622 J1
         {endif}
     {endif}
 
-    {if !spiral_mode && !(has_timelapse_safe_pos) }
-        {if most_used_physical_extruder_id!= curr_physical_extruder_id || timelapse_type == 1}
+    {if !spiral_vase.enabled && !(has_timelapse_safe_pos) }
+        {if most_used_physical_extruder_id!= curr_physical_extruder_id || timelapse.type == "smooth"}
             G90
             G1 Z{max_layer_z + 3.0} F1200
             G91

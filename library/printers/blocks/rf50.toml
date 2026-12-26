@@ -53,7 +53,7 @@ nozzle = 0.6
 default = { process = "blocks/standard-0.26" }
 [when.settings.gcode]
 start = '''
-PRINT_START EXTRUDER=[nozzle_temperature_initial_layer] BED=[bed_temperature_initial_layer]
+PRINT_START EXTRUDER=[temperature.first_layer_nozzle] BED=[bed_temperature_initial_layer]
 SET_PRESSURE_ADVANCE ADVANCE=0.046
 '''
 

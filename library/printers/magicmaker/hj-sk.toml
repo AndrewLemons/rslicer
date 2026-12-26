@@ -28,15 +28,15 @@ G90 ;absolute positioning
 ;GZBC
 ;G28 ;Home
 M190 S[bed_temperature_initial_layer_single]
-M104 S[nozzle_temperature_initial_layer]
+M104 S[temperature.first_layer_nozzle]
 ;BED_MESH_CLEAR ;touch
 ;BLTOUCH_DEBUG COMMAND=reset ;touch
 ;BED_MESH_CALIBRATE ;touch
 ;BED_MESH_CALIBRATE METHOD=scan SCAN_MODE=rapid ;eddy
 ;G1 Z5 F300;TB
 ;G1 X0 Y0 ;TB
-M109 S[nozzle_temperature_initial_layer]
-PRINT_START EXTRUDER=[nozzle_temperature_initial_layer] BED=[bed_temperature_initial_layer_single]
+M109 S[temperature.first_layer_nozzle]
+PRINT_START EXTRUDER=[temperature.first_layer_nozzle] BED=[bed_temperature_initial_layer_single]
 G21 ;metric values
 G90 ;absolute positioning
 M82 ;set extruder to absolute mode

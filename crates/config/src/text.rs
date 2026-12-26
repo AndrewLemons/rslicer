@@ -8,6 +8,7 @@ use rslicer_compat::parse_f64_prefix;
 
 use crate::MAX_FILAMENTS;
 use crate::option::{Kind, OptionDef};
+use crate::template;
 use crate::value::{DVec2, EnumValue, FloatOrPercent, List, Percent, Value};
 
 /// How an unset slot of a list is written.
@@ -187,9 +188,14 @@ pub fn parse_value(def: &OptionDef, text: &str) -> Option<Value> {
     parse_own(def.kind, def.is_list, def.nullable, text)
 }
 
-/// As [`parse_value`], with choices as Orca spells them.
+/// As [`parse_value`] for text of Orca, which has other words for choices and, in templates, for settings.
 pub fn parse_orca(def: &OptionDef, text: &str) -> Option<Value> {
-    parse_typed(def.kind, def.is_list, def.nullable, text)
+    parse_typed(def.kind, def.is_list, def.nullable, text).map(|value| template::value_from_orca(def, value))
+}
+
+/// A list of strings from a file of Orca that has them one by one.
+pub fn parse_orca_items(def: &OptionDef, items: impl IntoIterator<Item = Arc<str>>) -> Value {
+    template::value_from_orca(def, Value::Strs(items.into_iter().collect()))
 }
 
 /// As [`parse_typed`], with choices in our spelling.
@@ -288,12 +294,17 @@ fn nullable_items<T: Copy, S: Into<String>>(list: &[Option<T>], text: impl Fn(T)
 pub fn list_items(value: &Value) -> Option<Vec<String>> {
     match value {
         Value::Enums(list) => Some(nullable_items(list, EnumValue::name)),
-        value => orca_items(value),
+        value => typed_items(value),
     }
 }
 
-/// As [`list_items`], with choices as Orca spells them.
-pub fn orca_items(value: &Value) -> Option<Vec<String>> {
+/// As [`list_items`], in the words of Orca.
+pub fn orca_items(def: &OptionDef, value: &Value) -> Option<Vec<String>> {
+    typed_items(&template::value_for_orca(def, value))
+}
+
+/// As [`list_items`], with the choices of Orca, but any templates as they are.
+pub(crate) fn typed_items(value: &Value) -> Option<Vec<String>> {
     Some(match value {
         Value::Bools(v) => nullable_items(v, bool_text),
         Value::Ints(v) => nullable_items(v, |v| v.to_string()),
@@ -321,12 +332,17 @@ pub fn format_value(value: &Value) -> String {
     match value {
         Value::Enum(choice) => choice.name().into(),
         Value::Enums(list) => nullable_items(list, EnumValue::name).join(","),
-        value => format_orca(value),
+        value => format_typed(value),
     }
 }
 
-/// As [`format_value`], with choices as Orca spells them.
-pub fn format_orca(value: &Value) -> String {
+/// As [`format_value`], in the words of Orca.
+pub fn format_orca(def: &OptionDef, value: &Value) -> String {
+    format_typed(&template::value_for_orca(def, value))
+}
+
+/// As [`format_value`], with the choices of Orca, but any templates as they are.
+pub(crate) fn format_typed(value: &Value) -> String {
     match value {
         Value::Bool(v) => bool_text(*v).into(),
         Value::Int(v) => v.to_string(),
@@ -337,8 +353,8 @@ pub fn format_orca(value: &Value) -> String {
         Value::Str(v) => escape(v).into_owned(),
         Value::Enum(v) => v.orca_name().into(),
         Value::Strs(v) => join_strings(v),
-        Value::PointGroups(_) => orca_items(value).unwrap_or_default().join("#"),
-        _ => orca_items(value).unwrap_or_default().join(","),
+        Value::PointGroups(_) => typed_items(value).unwrap_or_default().join("#"),
+        _ => typed_items(value).unwrap_or_default().join(","),
     }
 }
 

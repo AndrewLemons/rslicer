@@ -48,7 +48,7 @@ PRINT_START
 ;*************PRINT START*************
 G1 X{first_layer_print_min[0]-1.5} Y{min(first_layer_print_min[1] + 80,print_bed_max[0])} F6000 ;move head to drawing line position
 G1 Z0 F100
-M109 S[nozzle_temperature_initial_layer] ;heat nozzle temp set by user and wait 
+M109 S[temperature.first_layer_nozzle] ;heat nozzle temp set by user and wait 
 M190 S[bed_temperature_initial_layer_single];heat bed temp set by user and wait 
 M106 S0 ;close head_nozzle fan
 ;BED_MESH_CLEAR                                  

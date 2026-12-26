@@ -14,7 +14,7 @@ use super::{
     Variables, Vars,
 };
 use crate::keys;
-use crate::option::OptionId;
+use crate::option::{Kind, OptionId};
 use crate::text;
 use crate::value::{EnumValue, FloatOrPercent, List, Value};
 
@@ -373,7 +373,7 @@ impl<'a> Machine<'a> {
             Value::Float(v) => Scalar::Float(*v),
             Value::Percent(v) => Scalar::Float(v.0),
             Value::FloatOrPercent(v) => Scalar::Float(self.amount(name, *v, self.env.filament)?),
-            Value::Str(v) => Scalar::str(v.clone()),
+            Value::Str(v) => our_choice(name, v).map_or_else(|| Scalar::str(v.clone()), Scalar::str),
             Value::Enum(v) => Scalar::str(if name.is_ours { v.name() } else { v.orca_name() }),
             Value::Point(_) => Scalar::str(text::format_value(value)),
             _ => return Err(Fault::new(name.span.start, "Unsupported scalar variable type")),
@@ -465,8 +465,9 @@ impl<'a> Machine<'a> {
         match value.list_len() {
             None => out.push_str(&match value {
                 Value::Float(v) => format_number(*v),
+                Value::Str(v) if let Some(choice) = our_choice(name, v) => choice.into(),
                 value if name.is_ours => text::format_value(value),
-                value => text::format_orca(value),
+                value => text::format_typed(value),
             }),
             Some(0) => return Err(fault(EMPTY_LIST)),
             Some(len) => {
@@ -477,7 +478,7 @@ impl<'a> Machine<'a> {
                     }
                     value if value.is_nil_at(i) => return Err(fault(UNSET_ELEMENT)),
                     value => {
-                        let items = if name.is_ours { text::list_items } else { text::orca_items };
+                        let items = if name.is_ours { text::list_items } else { text::typed_items };
                         out.push_str(&items(&value.select([i])).unwrap_or_default().concat());
                     }
                 }
@@ -999,8 +1000,15 @@ fn in_inactive_branch(fault: Fault) -> Fault {
     Fault::new(fault.at, format!("{} (in an inactive branch)", fault.message))
 }
 
+/// Some choices are decided while slicing, and stand among the variables in Orca's words. `None` if this is none, or if the
+/// template uses Orca's name.
+fn our_choice(name: &Name, text: &str) -> Option<&'static str> {
+    let Kind::Enum(info) = name.id.filter(|_| name.is_ours)?.def().kind else { return None };
+    EnumValue::from_orca_name(info, text).map(EnumValue::name)
+}
+
 /// Templates see the elements of enumeration lists as numbers.
-fn enum_number(value: EnumValue) -> i32 {
+pub(super) fn enum_number(value: EnumValue) -> i32 {
     value.get::<crate::enums::NozzleFlow>().map_or(value.index() as i32, |v| v.wire_id())
 }
 

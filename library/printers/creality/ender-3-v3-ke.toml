@@ -64,10 +64,10 @@ M190 S[bed_temperature_initial_layer_single] ;Wait for bed temp to stabilize
 G28 Z ;Home Z axis & load bed mesh
 BED_MESH_CALIBRATE PROBE_COUNT=5,5 ;Auto bed level
 
-M104 S[nozzle_temperature_initial_layer] ;Set nozzle temp
+M104 S[temperature.first_layer_nozzle] ;Set nozzle temp
 G92 E0 ;Reset Extruder
 G1 X-2.0 Y20 Z0.3 F5000.0 ;Move to start position
-M109 S[nozzle_temperature_initial_layer] ;Wait for nozzle temp to stabilize
+M109 S[temperature.first_layer_nozzle] ;Wait for nozzle temp to stabilize
 G1 Z0.2 ;Lower nozzle to printing height
 G1 Y145.0 F1500.0 E15 ;Draw the first line
 G1 X-1.7 F5000.0 ;Move to side a little

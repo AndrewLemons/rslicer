@@ -306,8 +306,8 @@ pub(super) fn put(out: &mut String, indent: usize, key: &str, value: &str) {
 }
 
 fn put_settings(out: &mut String, indent: usize, settings: &DynamicConfig, prefix: &str) {
-    for (name, _, value) in settings.orca_settings() {
-        put(out, indent, &format!("{prefix}{name}"), &text::format_orca(value));
+    for (name, id, value) in settings.orca_settings() {
+        put(out, indent, &format!("{prefix}{name}"), &text::format_orca(id.def(), value));
     }
 }
 

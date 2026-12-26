@@ -34,12 +34,12 @@ end = '''
 ; max_layer_z [max_layer_z]
 ; print_sequence [print_sequence]
 
-{if print_sequence == "by object"}
+{if sequence.mode == "by_object"}
 {
 local move_z = max_print_height;
 
-if max_layer_z < ((max_print_height - z_offset) - 2) then
-    move_z = z_offset + min(((max_layer_z - z_offset) + 2), max_print_height);
+if max_layer_z < ((max_print_height - bed.z_offset) - 2) then
+    move_z = bed.z_offset + min(((max_layer_z - bed.z_offset) + 2), max_print_height);
 endif
 }
 
@@ -53,7 +53,7 @@ PRINT_END
 TIMELAPSE_STOP
 
 ; U1 nozzle flow metadata, in logical filament order
-; filament_volume_type = {(nozzle_volume_type[filament_map[0]-1] == 1 ? "high_flow" : "standard")}{if size(filament_type) > 1},{(nozzle_volume_type[filament_map[1]-1] == 1 ? "high_flow" : "standard")}{endif}{if size(filament_type) > 2},{(nozzle_volume_type[filament_map[2]-1] == 1 ? "high_flow" : "standard")}{endif}{if size(filament_type) > 3},{(nozzle_volume_type[filament_map[3]-1] == 1 ? "high_flow" : "standard")}{endif}
+; filament_volume_type = {(nozzle.flow[project.filament_to_extruder[0]-1] == "high" ? "high_flow" : "standard")}{if size(material.type) > 1},{(nozzle.flow[project.filament_to_extruder[1]-1] == "high" ? "high_flow" : "standard")}{endif}{if size(material.type) > 2},{(nozzle.flow[project.filament_to_extruder[2]-1] == "high" ? "high_flow" : "standard")}{endif}{if size(material.type) > 3},{(nozzle.flow[project.filament_to_extruder[3]-1] == "high" ? "high_flow" : "standard")}{endif}
 '''
 filament_change = '''
 ;===== date: 20260607 =====================
@@ -69,14 +69,14 @@ local wait_for_extruder_temp = true;
 position[2] = position[2] + 2.0;
 local speed_toolchange = max_speed_toolchange;
 
-if travel_speed < max_speed_toolchange then
-      speed_toolchange = travel_speed;
+if speed.travel < max_speed_toolchange then
+      speed_toolchange = speed.travel;
 endif
 
-if print_sequence == "by object" then
+if sequence.mode == "by_object" then
 
-    if max_layer_z < ((max_print_height - z_offset) - 2) then
-        move_z = z_offset + min(((max_layer_z - z_offset) + 2), max_print_height);
+    if max_layer_z < ((max_print_height - bed.z_offset) - 2) then
+        move_z = bed.z_offset + min(((max_layer_z - bed.z_offset) + 2), max_print_height);
     endif
 
 endif
@@ -104,7 +104,7 @@ endif
 ";
 "T" + next_extruder + "
 ";
-if filament_type[next_extruder] == "PVA" then
+if material.type[next_extruder] == "PVA" then
 "SET_VELOCITY_LIMIT ACCEL=3000
 ";
 else
@@ -170,18 +170,18 @@ M104 S0 T2 A0
 M104 S0 T3 A0
 
 ;==== 预挤出耗材 =====
-M104 T{initial_extruder} S{nozzle_temperature[initial_extruder]}
+M104 T{initial_extruder} S{temperature.nozzle[initial_extruder]}
 T{initial_extruder}
-M109 T{initial_extruder} S{nozzle_temperature[initial_extruder]}
+M109 T{initial_extruder} S{temperature.nozzle[initial_extruder]}
 SM_PRINT_PREEXTRUDE_FILAMENT INDEX={initial_extruder}
-M104 T{initial_extruder} S{nozzle_temperature[initial_extruder] - 90}
+M104 T{initial_extruder} S{temperature.nozzle[initial_extruder] - 90}
 
 ;===== 粗回零 =================
 T{initial_extruder}
 M106 S255
 M106 P2 S0
 MOVE_TO_DISCARD_FILAMENT_POSITION
-M109 T{initial_extruder} S{nozzle_temperature[initial_extruder] - 90}
+M109 T{initial_extruder} S{temperature.nozzle[initial_extruder] - 90}
 ROUGHLY_CLEAN_NOZZLE_WITH_DISCARD
 MOVE_TO_XY_IDLE_POSITION_EXTRUDER
 M107
@@ -196,11 +196,11 @@ M106 S255
 G90
 G0 Z5 F10000
 MOVE_TO_DISCARD_FILAMENT_POSITION
-M109 S{nozzle_temperature[initial_extruder] - 50}
+M109 S{temperature.nozzle[initial_extruder] - 50}
 ROUGHLY_CLEAN_NOZZLE
 MOVE_TO_XY_IDLE_POSITION_EXTRUDER
 FINELY_CLEAN_NOZZLE_STAGE_1
-M104 S{nozzle_temperature[initial_extruder] - 90}
+M104 S{temperature.nozzle[initial_extruder] - 90}
 G0 Z5 F10000
 MOVE_TO_DISCARD_FILAMENT_POSITION
 ROUGHLY_CLEAN_NOZZLE
@@ -209,14 +209,14 @@ FINELY_CLEAN_NOZZLE_STAGE_2
 
 ;===== 精回零 =================
 M106 S255
-M109 S{nozzle_temperature[initial_extruder] - 90}
+M109 S{temperature.nozzle[initial_extruder] - 90}
 M190 S{bed_temperature_initial_layer_single}
 M107 P2
 G90
 G0 Z5 F10000
 WAIT_CHAMBER_TEMP TIMEOUT=180
 M107
-{if curr_bed_type=="High Temp Plate"}                                                                                                                                                                                                               
+{if bed.type=="high_temperature"}                                                                                                                                                                                                               
 G28 Z Z_OFFSET -0.07                                                                                                                                                                                                                                    
 {else}                                                                                                                                                                                                               
 G28 Z                                                                                                                                                                                                                                                                                                                                                                                                                                                                          
@@ -225,7 +225,7 @@ G28 Z
 
 ;===== 热床调平 =================
 M107
-{if curr_bed_type=="High Temp Plate"}                                                                                                                                                                                                               
+{if bed.type=="high_temperature"}                                                                                                                                                                                                               
 ; Always pass `ADAPTIVE_MARGIN=0` because Orca has already handled `adaptive_bed_mesh_margin` internally
 ; Make sure to set ADAPTIVE to 0 otherwise Klipper will use its own adaptive bed mesh logic
 BED_MESH_CALIBRATE mesh_min={adaptive_bed_mesh_min[0]},{adaptive_bed_mesh_min[1]} mesh_max={adaptive_bed_mesh_max[0]},{adaptive_bed_mesh_max[1]} ALGORITHM=[bed_mesh_algo] PROBE_COUNT={bed_mesh_probe_count[0]},{bed_mesh_probe_count[1]} ADAPTIVE=0 ADAPTIVE_MARGIN=0 Z_OFFSET=-0.07
@@ -240,7 +240,7 @@ BED_MESH_CALIBRATE mesh_min={adaptive_bed_mesh_min[0]},{adaptive_bed_mesh_min[1]
 G90
 G1 Z1.5
 G0 X85 Y1 Z2 F18000
-M109 S{nozzle_temperature_initial_layer[initial_extruder]}
+M109 S{temperature.first_layer_nozzle[initial_extruder]}
 G1 Z0.2
 M83
 G1 X185 E15 F360

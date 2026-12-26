@@ -7116,7 +7116,7 @@
               "type": "string",
               "title": "Filename format",
               "description": "Users can decide project file names when exporting.",
-              "default": "{input_filename_base}_{filament_type[initial_tool]}_{print_time}.gcode"
+              "default": "{input_filename_base}_{material.type[initial_tool]}_{print_time}.gcode"
             },
             "high_precision": {
               "type": "boolean",

@@ -53,7 +53,7 @@ top_surface = "90%"
 process = "quiet"
 
 [settings.output]
-filename_format = "{input_filename_base}_{filament_type[0]}_{print_time}_{printer_model}.gcode"
+filename_format = "{input_filename_base}_{material.type[0]}_{print_time}_{printer_model}.gcode"
 
 [settings.skirt]
 loops = 5

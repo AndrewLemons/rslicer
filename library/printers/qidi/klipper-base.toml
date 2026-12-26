@@ -28,8 +28,8 @@ BUFFER_MONITORING ENABLE=0
 DISABLE_ALL_SENSOR
 M106 S255
 MOVE_TO_TRASH
-{if long_retractions_when_cut[previous_extruder]}
-G1 E-{retraction_distances_when_cut[previous_extruder]} F{old_filament_e_feedrate}
+{if retraction.cut.enabled[previous_extruder]}
+G1 E-{retraction.cut.length[previous_extruder]} F{old_filament_e_feedrate}
 {else}
 G1 E-10 F{old_filament_e_feedrate}
 {endif}
@@ -39,17 +39,17 @@ MOVE_TO_TRASH
 M106 P2 S0
 UNLOAD_T[current_extruder]
 T[next_extruder]
-{if nozzle_temperature_range_high[current_extruder] >= nozzle_temperature_range_high[next_extruder]}
-M104 S{nozzle_temperature_range_high[current_extruder]}
+{if temperature.max_nozzle[current_extruder] >= temperature.max_nozzle[next_extruder]}
+M104 S{temperature.max_nozzle[current_extruder]}
 {else}
-M104 S{nozzle_temperature_range_high[next_extruder]}
+M104 S{temperature.max_nozzle[next_extruder]}
 {endif}
 ; FLUSH_START
 M106 S25
 G1 E30 F300
 ; FLUSH_END
-{if long_retractions_when_cut[previous_extruder]}
-G1 E{retraction_distances_when_cut[previous_extruder]} F{old_filament_e_feedrate}
+{if retraction.cut.enabled[previous_extruder]}
+G1 E{retraction.cut.length[previous_extruder]} F{old_filament_e_feedrate}
 {endif}
 {if flush_length_1 > 1}
 ; FLUSH_START
@@ -147,21 +147,21 @@ G28 Z
 G29; mesh bed leveling ,comment this code to close it
 G0 X0 Y0 Z50 F6000
 M141 S{overall_chamber_temperature}
-M109 S[nozzle_temperature_initial_layer]
+M109 S[temperature.first_layer_nozzle]
 M106 P3 S255
 M83
 G4 P3000
 G0 X{max((min(print_bed_max[0], first_layer_print_min[0] + 80) - 85),0)} Y{max((min(print_bed_max[1], first_layer_print_min[1] + 80) - 85),0)} Z5 F6000
-G0 Z[initial_layer_print_height] F600
+G0 Z[layer.first_layer_height] F600
 G1 E3 F1800
-G1 X{(min(print_bed_max[0], first_layer_print_min[0] + 80))} E{85 * 0.5 * initial_layer_print_height * nozzle_diameter[0]} F3000
-G1 Y{max((min(print_bed_max[1], first_layer_print_min[1] + 80) - 85),0) + 2} E{2 * 0.5 * initial_layer_print_height * nozzle_diameter[0]} F3000
-G1 X{max((min(print_bed_max[0], first_layer_print_min[0] + 80) - 85),0)} E{85 * 0.5 * initial_layer_print_height * nozzle_diameter[0]} F3000
-G1 Y{max((min(print_bed_max[1], first_layer_print_min[1] + 80) - 85),0) + 85} E{83 * 0.5 * initial_layer_print_height * nozzle_diameter[0]} F3000
-G1 X{max((min(print_bed_max[0], first_layer_print_min[0] + 80) - 85),0) + 2} E{2 * 0.5 * initial_layer_print_height * nozzle_diameter[0]} F3000
-G1 Y{max((min(print_bed_max[1], first_layer_print_min[1] + 80) - 85),0) + 3} E{82 * 0.5 * initial_layer_print_height * nozzle_diameter[0]} F3000
-G1 X{max((min(print_bed_max[0], first_layer_print_min[0] + 80) - 85),0) + 12} E{-10 * 0.5 * initial_layer_print_height * nozzle_diameter[0]} F3000
-G1 E{10 * 0.5 * initial_layer_print_height * nozzle_diameter[0]} F3000
+G1 X{(min(print_bed_max[0], first_layer_print_min[0] + 80))} E{85 * 0.5 * layer.first_layer_height * nozzle.diameter[0]} F3000
+G1 Y{max((min(print_bed_max[1], first_layer_print_min[1] + 80) - 85),0) + 2} E{2 * 0.5 * layer.first_layer_height * nozzle.diameter[0]} F3000
+G1 X{max((min(print_bed_max[0], first_layer_print_min[0] + 80) - 85),0)} E{85 * 0.5 * layer.first_layer_height * nozzle.diameter[0]} F3000
+G1 Y{max((min(print_bed_max[1], first_layer_print_min[1] + 80) - 85),0) + 85} E{83 * 0.5 * layer.first_layer_height * nozzle.diameter[0]} F3000
+G1 X{max((min(print_bed_max[0], first_layer_print_min[0] + 80) - 85),0) + 2} E{2 * 0.5 * layer.first_layer_height * nozzle.diameter[0]} F3000
+G1 Y{max((min(print_bed_max[1], first_layer_print_min[1] + 80) - 85),0) + 3} E{82 * 0.5 * layer.first_layer_height * nozzle.diameter[0]} F3000
+G1 X{max((min(print_bed_max[0], first_layer_print_min[0] + 80) - 85),0) + 12} E{-10 * 0.5 * layer.first_layer_height * nozzle.diameter[0]} F3000
+G1 E{10 * 0.5 * layer.first_layer_height * nozzle.diameter[0]} F3000
 '''
 timelapse = '''
 ;TIMELAPSE_TAKE_FRAME

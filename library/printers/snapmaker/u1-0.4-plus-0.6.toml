@@ -41,13 +41,13 @@ M83
 ;
 ; purge first tool
 ;
-G1 F{travel_speed * 60}
+G1 F{speed.travel * 60}
 M109 T0 S{first_layer_temperature[0]}
 T0; pick the tool
 G92 E0 ; reset extruder position
 
-G0 X{(0 == 0 ? 0 : (0 == 1 ? 120 : (0 == 2 ? 180 : 300)))} Y{(0 < 4 ? 0 : 3)} Z10 F{(travel_speed * 60)} ; move close to the sheet's edge
-G0 E{if filament_multitool_ramming[0]}10{else}30{endif} X40 Z0.2 F{if filament_multitool_ramming[0]}500{else}170{endif} ; purge while moving towards the sheet
+G0 X{(0 == 0 ? 0 : (0 == 1 ? 120 : (0 == 2 ? 180 : 300)))} Y{(0 < 4 ? 0 : 3)} Z10 F{(speed.travel * 60)} ; move close to the sheet's edge
+G0 E{if ramming.multi_tool.enabled[0]}10{else}30{endif} X40 Z0.2 F{if ramming.multi_tool.enabled[0]}500{else}170{endif} ; purge while moving towards the sheet
 G0 X40 E9 F800 ; continue purging and wipe the nozzle
 G0 X{40 + 3} Z{0.05} F{8000} ; wipe, move close to the bed
 G0 X{40 + 3 * 2} Z0.2 F{8000} ; wipe, move quickly away from the bed
@@ -55,19 +55,19 @@ G1 E{- 1.5 * retract_length[0]} F2400 ; retract
 {e_retracted[0] = 1.5 * retract_length[0]} ; update slicer internal retract variable
 G92 E0 ; reset extruder position
 
-M104 S{(idle_temperature[0] == 0 ? (first_layer_temperature[0] + standby_temperature_delta) : (idle_temperature[0]))} T0
+M104 S{(temperature.idle_nozzle[0] == 0 ? (first_layer_temperature[0] + ooze_prevention.temperature_change) : (temperature.idle_nozzle[0]))} T0
 {endif}
 {if (is_extruder_used[1]) and initial_tool != 1}
 ;
 ; purge second tool
 ;
-G1 F{travel_speed * 60}
+G1 F{speed.travel * 60}
 M109 T1 S{first_layer_temperature[1]}
 T1; pick the tool
 G92 E0 ; reset extruder position
 
-G0 X{(1 == 0 ? 0 : (1 == 1 ? 120 : (1 == 2 ? 180 : 300)))} Y{(1 < 4 ? 0 : 3)} Z10 F{(travel_speed * 60)} ; move close to the sheet's edge
-G0 E{if filament_multitool_ramming[1]}10{else}30{endif} X120 Z0.2 F{if filament_multitool_ramming[1]}500{else}170{endif} ; purge while moving towards the sheet
+G0 X{(1 == 0 ? 0 : (1 == 1 ? 120 : (1 == 2 ? 180 : 300)))} Y{(1 < 4 ? 0 : 3)} Z10 F{(speed.travel * 60)} ; move close to the sheet's edge
+G0 E{if ramming.multi_tool.enabled[1]}10{else}30{endif} X120 Z0.2 F{if ramming.multi_tool.enabled[1]}500{else}170{endif} ; purge while moving towards the sheet
 G0 X80 E9 F800 ; continue purging and wipe the nozzle
 G0 X{80 - 3} Z{0.05} F{8000} ; wipe, move close to the bed
 G0 X{80 - 3 * 2} Z0.2 F{8000} ; wipe, move quickly away from the bed
@@ -75,19 +75,19 @@ G1 E{- 1.5 * retract_length[1]} F2400 ; retract
 {e_retracted[1] = 1.5 * retract_length[1]} ; update slicer internal retract variable
 G92 E0 ; reset extruder position
 
-M104 S{(idle_temperature[1] == 0 ? (first_layer_temperature[1] + standby_temperature_delta) : (idle_temperature[1]))} T1
+M104 S{(temperature.idle_nozzle[1] == 0 ? (first_layer_temperature[1] + ooze_prevention.temperature_change) : (temperature.idle_nozzle[1]))} T1
 {endif}
 {if (is_extruder_used[2]) and initial_tool != 2}
 ;
 ; purge third tool
 ;
-G1 F{travel_speed * 60}
+G1 F{speed.travel * 60}
 M109 T2 S{first_layer_temperature[2]}
 T2; pick the tool
 G92 E0 ; reset extruder position
 
-G0 X{(2 == 0 ? 0 : (2 == 1 ? 120 : (2 == 2 ? 180 : 300)))} Y{(2 < 4 ? 0 : 3)} Z10 F{(travel_speed * 60)} ; move close to the sheet's edge
-G0 E{if filament_multitool_ramming[2]}10{else}30{endif} X220 Z0.2 F{if filament_multitool_ramming[2]}500{else}170{endif} ; purge while moving towards the sheet
+G0 X{(2 == 0 ? 0 : (2 == 1 ? 120 : (2 == 2 ? 180 : 300)))} Y{(2 < 4 ? 0 : 3)} Z10 F{(speed.travel * 60)} ; move close to the sheet's edge
+G0 E{if ramming.multi_tool.enabled[2]}10{else}30{endif} X220 Z0.2 F{if ramming.multi_tool.enabled[2]}500{else}170{endif} ; purge while moving towards the sheet
 G0 X220 E9 F800 ; continue purging and wipe the nozzle
 G0 X{220 + 3} Z{0.05} F{8000} ; wipe, move close to the bed
 G0 X{220 + 3 * 2} Z0.2 F{8000} ; wipe, move quickly away from the bed
@@ -95,19 +95,19 @@ G1 E{- 1.5 * retract_length[2]} F2400 ; retract
 {e_retracted[2] = 1.5 * retract_length[2]} ; update slicer internal retract variable
 G92 E0 ; reset extruder position
 
-M104 S{(idle_temperature[2] == 0 ? (first_layer_temperature[2] + standby_temperature_delta) : (idle_temperature[2]))} T2
+M104 S{(temperature.idle_nozzle[2] == 0 ? (first_layer_temperature[2] + ooze_prevention.temperature_change) : (temperature.idle_nozzle[2]))} T2
 {endif}
 {if (is_extruder_used[3]) and initial_tool != 3}
 ;
 ; purge fourth tool
 ;
-G1 F{travel_speed * 60}
+G1 F{speed.travel * 60}
 M109 T3 S{first_layer_temperature[3]}
 T3; pick the tool
 G92 E0 ; reset extruder position
 
-G0 X{(3 == 0 ? 0 : (3 == 1 ? 120 : (3 == 2 ? 180 : 300)))} Y{(3 < 4 ? 0 : 3)} Z10 F{(travel_speed * 60)} ; move close to the sheet's edge
-G0 E{if filament_multitool_ramming[3]}10{else}30{endif} X290 Z0.2 F{if filament_multitool_ramming[3]}500{else}170{endif} ; purge while moving towards the sheet
+G0 X{(3 == 0 ? 0 : (3 == 1 ? 120 : (3 == 2 ? 180 : 300)))} Y{(3 < 4 ? 0 : 3)} Z10 F{(speed.travel * 60)} ; move close to the sheet's edge
+G0 E{if ramming.multi_tool.enabled[3]}10{else}30{endif} X290 Z0.2 F{if ramming.multi_tool.enabled[3]}500{else}170{endif} ; purge while moving towards the sheet
 G0 X260 E9 F800 ; continue purging and wipe the nozzle
 G0 X{260 - 3} Z{0.05} F{8000} ; wipe, move close to the bed
 G0 X{260 - 3 * 2} Z0.2 F{8000} ; wipe, move quickly away from the bed
@@ -115,19 +115,19 @@ G1 E{- 1.5 * retract_length[3]} F2400 ; retract
 {e_retracted[3] = 1.5 * retract_length[3]} ; update slicer internal retract variable
 G92 E0 ; reset extruder position
 
-M104 S{(idle_temperature[3] == 0 ? (first_layer_temperature[3] + standby_temperature_delta) : (idle_temperature[3]))} T3
+M104 S{(temperature.idle_nozzle[3] == 0 ? (first_layer_temperature[3] + ooze_prevention.temperature_change) : (temperature.idle_nozzle[3]))} T3
 {endif}
 {if (is_extruder_used[4]) and initial_tool != 4}
 ;
 ; purge fifth tool
 ;
-G1 F{travel_speed * 60}
+G1 F{speed.travel * 60}
 M109 T4 S{first_layer_temperature[4]}
 T4; pick the tool
 G92 E0 ; reset extruder position
 
-G0 X{(4 == 0 ? 0 : (4 == 1 ? 120 : (4 == 2 ? 180 : 300)))} Y{(4 < 4 ? 0 : 3)} Z10 F{(travel_speed * 60)} ; move close to the sheet's edge
-G0 E{if filament_multitool_ramming[4]}10{else}30{endif} X290 Z0.2 F{if filament_multitool_ramming[4]}500{else}170{endif} ; purge while moving towards the sheet
+G0 X{(4 == 0 ? 0 : (4 == 1 ? 120 : (4 == 2 ? 180 : 300)))} Y{(4 < 4 ? 0 : 3)} Z10 F{(speed.travel * 60)} ; move close to the sheet's edge
+G0 E{if ramming.multi_tool.enabled[4]}10{else}30{endif} X290 Z0.2 F{if ramming.multi_tool.enabled[4]}500{else}170{endif} ; purge while moving towards the sheet
 G0 X260 E9 F800 ; continue purging and wipe the nozzle
 G0 X{260 - 3} Z{0.05} F{8000} ; wipe, move close to the bed
 G0 X{260 - 3 * 2} Z0.2 F{8000} ; wipe, move quickly away from the bed
@@ -135,18 +135,18 @@ G1 E{- 1.5 * retract_length[4]} F2400 ; retract
 {e_retracted[4] = 1.5 * retract_length[4]} ; update slicer internal retract variable
 G92 E0 ; reset extruder position
 
-M104 S{(idle_temperature[4] == 0 ? (first_layer_temperature[4] + standby_temperature_delta) : (idle_temperature[4]))} T4
+M104 S{(temperature.idle_nozzle[4] == 0 ? (first_layer_temperature[4] + ooze_prevention.temperature_change) : (temperature.idle_nozzle[4]))} T4
 {endif}
 ;
 ; purge initial tool
 ;
-G1 F{travel_speed * 60}
+G1 F{speed.travel * 60}
 M109 T{initial_tool} S{first_layer_temperature[initial_tool]}
 T{initial_tool}; pick the tool
 G92 E0 ; reset extruder position
 
-G0 X{(initial_tool == 0 ? 0 : (initial_tool == 1 ? 120 : (initial_tool == 2 ? 180 : 300)))} Y{(initial_tool < 4 ? 0 : 3)} Z10 F{(travel_speed * 60)} ; move close to the sheet's edge
-G0 E{if filament_multitool_ramming[initial_tool]}10{else}30{endif} X{(initial_tool == 0 ? 0 : (initial_tool == 1 ? 120 : (initial_tool == 2 ? 180 : 300))) + ((initial_tool == 0 or initial_tool == 2 ? 1 : -1) * 10)} Z0.2 F{if filament_multitool_ramming[initial_tool]}500{else}170{endif} ; purge while moving towards the sheet
+G0 X{(initial_tool == 0 ? 0 : (initial_tool == 1 ? 120 : (initial_tool == 2 ? 180 : 300)))} Y{(initial_tool < 4 ? 0 : 3)} Z10 F{(speed.travel * 60)} ; move close to the sheet's edge
+G0 E{if ramming.multi_tool.enabled[initial_tool]}10{else}30{endif} X{(initial_tool == 0 ? 0 : (initial_tool == 1 ? 120 : (initial_tool == 2 ? 180 : 300))) + ((initial_tool == 0 or initial_tool == 2 ? 1 : -1) * 10)} Z0.2 F{if ramming.multi_tool.enabled[initial_tool]}500{else}170{endif} ; purge while moving towards the sheet
 G0 X{(initial_tool == 0 ? 0 : (initial_tool == 1 ? 120 : (initial_tool == 2 ? 180 : 300))) + ((initial_tool == 0 or initial_tool == 2 ? 1 : -1) * 40)} E9 F800 ; continue purging and wipe the nozzle
 G0 X{(initial_tool == 0 ? 0 : (initial_tool == 1 ? 120 : (initial_tool == 2 ? 180 : 300))) + ((initial_tool == 0 or initial_tool == 2 ? 1 : -1) * 40) + ((initial_tool == 0 or initial_tool == 2 ? 1 : -1) * 3)} Z{0.05} F{8000} ; wipe, move close to the bed
 G0 X{(initial_tool == 0 ? 0 : (initial_tool == 1 ? 120 : (initial_tool == 2 ? 180 : 300))) + ((initial_tool == 0 or initial_tool == 2 ? 1 : -1) * 40) + ((initial_tool == 0 or initial_tool == 2 ? 1 : -1) * 3 * 2)} Z0.2 F{8000} ; wipe, move quickly away from the bed

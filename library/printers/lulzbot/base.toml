@@ -19,20 +19,20 @@ M107; fans off
 G91 ; relative positioning
 G1 E-1 F300 ; retract the filament a bit before lifting the nozzle, to release some of the pressure
 G1 Z25 E-1 X20 Y20 F2000; move Z up a bit and retract filament even more
-M104 S{nozzle_temperature[0]} T0 ; T0 to print temp
-M104 S{nozzle_temperature[1]} T1 ; T1 to print temp
+M104 S{temperature.nozzle[0]} T0 ; T0 to print temp
+M104 S{temperature.nozzle[1]} T1 ; T1 to print temp
 G90 ; absolute positioning
 G0 X285 Y-30 F3000; move to cooling position
 G91 ; relative positioning
 M117 Purging for next print;progress indicator message
 T0
-M109 S{nozzle_temperature[0]}; wait for temp
+M109 S{temperature.nozzle[0]}; wait for temp
 G92 E0; set extruder position to purge amount
 G1 E15 F75; purge
 M400; wait for purge
 M104 S0 ; T0 hotend off
 T1
-M109 S{nozzle_temperature[1]}; wait for temp
+M109 S{temperature.nozzle[1]}; wait for temp
 G92 E0; set extruder position to purge amount
 G1 E15 F75; purge
 M400; wait for purge

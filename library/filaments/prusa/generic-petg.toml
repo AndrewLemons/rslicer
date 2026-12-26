@@ -88,8 +88,8 @@ ratio = 0.98
 [when.settings.gcode]
 filament_start = '''
 ; filament start gcode
-M900 K{if printer_notes=~/.*PRINTER_MODEL_MINI.*/ and nozzle_diameter[0]==0.6}0.12{elsif printer_notes=~/.*PRINTER_MODEL_MINI.*/ and nozzle_diameter[0]==0.8}0.06{elsif printer_notes=~/.*PRINTER_MODEL_MINI.*/}0.2{elsif nozzle_diameter[0]==0.8}0.02{elsif nozzle_diameter[0]==0.6}0.04{else}0.08{endif} ; Filament gcode LA 1.5
-{if printer_notes=~/.*PRINTER_MODEL_MINI.*/};{elsif printer_notes=~/.*PRINTER_HAS_BOWDEN.*/}M900 K200{elsif nozzle_diameter[0]==0.6}M900 K24{elsif nozzle_diameter[0]==0.8};{else}M900 K45{endif} ; Filament gcode LA 1.0'''
+M900 K{if notes.printer=~/.*PRINTER_MODEL_MINI.*/ and nozzle.diameter[0]==0.6}0.12{elsif notes.printer=~/.*PRINTER_MODEL_MINI.*/ and nozzle.diameter[0]==0.8}0.06{elsif notes.printer=~/.*PRINTER_MODEL_MINI.*/}0.2{elsif nozzle.diameter[0]==0.8}0.02{elsif nozzle.diameter[0]==0.6}0.04{else}0.08{endif} ; Filament gcode LA 1.5
+{if notes.printer=~/.*PRINTER_MODEL_MINI.*/};{elsif notes.printer=~/.*PRINTER_HAS_BOWDEN.*/}M900 K200{elsif nozzle.diameter[0]==0.6}M900 K24{elsif nozzle.diameter[0]==0.8};{else}M900 K45{endif} ; Filament gcode LA 1.0'''
 [when.settings.temperature.bed]
 high_temperature = 85
 textured_pei = 85

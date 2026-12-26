@@ -45,7 +45,7 @@ M107;start with the fan off
 G28;home all
 M190 S[bed_temperature_initial_layer_single] ; set wait for bed temp
 M355 S1;turn on the case light
-M109 S[nozzle_temperature_initial_layer]; wait for extruder temp
+M109 S[temperature.first_layer_nozzle]; wait for extruder temp
 G1 Z15.0 F1000 ;move the nozzle up 15mm
 G92 E0;zero the extruded length
 G1 F100 E60;extrude 60mm of feed stock

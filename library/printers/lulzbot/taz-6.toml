@@ -50,125 +50,125 @@ G92 E0; set extruder position to 0
 M140 S{bed_temperature_initial_layer[0]}; start bed heating up (w)
 G28 XY; home X and Y
 G1 X-19 Y258 F1000; move to safe homing position
-M109 {if filament_type[0] == "PLA"}R180
-{elsif filament_type[0] == "ABS"}R190
-{elsif filament_type[0] == "ABS-GF"}R190
-{elsif filament_type[0] == "ASA"}R190
-{elsif filament_type[0] == "ASA-Aero"}R190
-{elsif filament_type[0] == "BVOH"}R170
-{elsif filament_type[0] == "EVA"}R170
-{elsif filament_type[0] == "PA"}R220
-{elsif filament_type[0] == "PA-CF"}R220
-{elsif filament_type[0] == "PA-GF"}R220
-{elsif filament_type[0] == "PA6-CF"}R220
-{elsif filament_type[0] == "PA11-CF"}R220
-{elsif filament_type[0] == "ASA-Aero"}R170
-{elsif filament_type[0] == "PC"}R220
-{elsif filament_type[0] == "PC-CF"}R220
-{elsif filament_type[0] == "PCTG"}R180
-{elsif filament_type[0] == "PE"}R190
-{elsif filament_type[0] == "PE-CF"}R190
-{elsif filament_type[0] == "PET-CF"}R190
-{elsif filament_type[0] == "PETG"}R190
-{elsif filament_type[0] == "PETG-CF10"}R190
-{elsif filament_type[0] == "PHA"}R180
-{elsif filament_type[0] == "PLA-AERO"}R180
-{elsif filament_type[0] == "PLA-CF"}R180
-{elsif filament_type[0] == "PP"}R180
-{elsif filament_type[0] == "PP-CF"}R180
-{elsif filament_type[0] == "PP-GF"}R180
-{elsif filament_type[0] == "PPS"}R180
-{elsif filament_type[0] == "PPS-CF"}R180
-{elsif filament_type[0] == "PVA"}R180
-{elsif filament_type[0] == "PVB"}R180
-{elsif filament_type[0] == "SBS"}R180
-{elsif filament_type[0] == "TPU"}R180
-{elsif filament_type[0] == "FLEX"}R180
-{elsif filament_type[0] == "PET"}R170
-{elsif filament_type[0] == "HIPS"}R170
-{elsif filament_type[0] == "NYLON"}R220
+M109 {if material.type[0] == "PLA"}R180
+{elsif material.type[0] == "ABS"}R190
+{elsif material.type[0] == "ABS-GF"}R190
+{elsif material.type[0] == "ASA"}R190
+{elsif material.type[0] == "ASA-Aero"}R190
+{elsif material.type[0] == "BVOH"}R170
+{elsif material.type[0] == "EVA"}R170
+{elsif material.type[0] == "PA"}R220
+{elsif material.type[0] == "PA-CF"}R220
+{elsif material.type[0] == "PA-GF"}R220
+{elsif material.type[0] == "PA6-CF"}R220
+{elsif material.type[0] == "PA11-CF"}R220
+{elsif material.type[0] == "ASA-Aero"}R170
+{elsif material.type[0] == "PC"}R220
+{elsif material.type[0] == "PC-CF"}R220
+{elsif material.type[0] == "PCTG"}R180
+{elsif material.type[0] == "PE"}R190
+{elsif material.type[0] == "PE-CF"}R190
+{elsif material.type[0] == "PET-CF"}R190
+{elsif material.type[0] == "PETG"}R190
+{elsif material.type[0] == "PETG-CF10"}R190
+{elsif material.type[0] == "PHA"}R180
+{elsif material.type[0] == "PLA-AERO"}R180
+{elsif material.type[0] == "PLA-CF"}R180
+{elsif material.type[0] == "PP"}R180
+{elsif material.type[0] == "PP-CF"}R180
+{elsif material.type[0] == "PP-GF"}R180
+{elsif material.type[0] == "PPS"}R180
+{elsif material.type[0] == "PPS-CF"}R180
+{elsif material.type[0] == "PVA"}R180
+{elsif material.type[0] == "PVB"}R180
+{elsif material.type[0] == "SBS"}R180
+{elsif material.type[0] == "TPU"}R180
+{elsif material.type[0] == "FLEX"}R180
+{elsif material.type[0] == "PET"}R170
+{elsif material.type[0] == "HIPS"}R170
+{elsif material.type[0] == "NYLON"}R220
 {else}R190; unknown filament type soften temp before homing Z{endif}
 G28 Z; home Z
 G1 E-15 F100; retract filament
-M109 {if filament_type[0] == "PLA"}R180
-{elsif filament_type[0] == "ABS"}R190
-{elsif filament_type[0] == "ABS-GF"}R190
-{elsif filament_type[0] == "ASA"}R190
-{elsif filament_type[0] == "ASA-Aero"}R190
-{elsif filament_type[0] == "BVOH"}R170
-{elsif filament_type[0] == "EVA"}R170
-{elsif filament_type[0] == "PA"}R220
-{elsif filament_type[0] == "PA-CF"}R220
-{elsif filament_type[0] == "PA-GF"}R220
-{elsif filament_type[0] == "PA6-CF"}R220
-{elsif filament_type[0] == "PA11-CF"}R220
-{elsif filament_type[0] == "ASA-Aero"}R170
-{elsif filament_type[0] == "PC"}R220
-{elsif filament_type[0] == "PC-CF"}R220
-{elsif filament_type[0] == "PCTG"}R190
-{elsif filament_type[0] == "PE"}R190
-{elsif filament_type[0] == "PE-CF"}R190
-{elsif filament_type[0] == "PET-CF"}R190
-{elsif filament_type[0] == "PETG"}R190
-{elsif filament_type[0] == "PETG-CF10"}R190
-{elsif filament_type[0] == "PHA"}R180
-{elsif filament_type[0] == "PLA-AERO"}R180
-{elsif filament_type[0] == "PLA-CF"}R180
-{elsif filament_type[0] == "PP"}R180
-{elsif filament_type[0] == "PP-CF"}R180
-{elsif filament_type[0] == "PP-GF"}R180
-{elsif filament_type[0] == "PPS"}R180
-{elsif filament_type[0] == "PPS-CF"}R180
-{elsif filament_type[0] == "PVA"}R180
-{elsif filament_type[0] == "PVB"}R180
-{elsif filament_type[0] == "SBS"}R180
-{elsif filament_type[0] == "TPU"}R180
-{elsif filament_type[0] == "FLEX"}R180
-{elsif filament_type[0] == "PET"}R170
-{elsif filament_type[0] == "HIPS"}R180
-{elsif filament_type[0] == "NYLON"}R220
+M109 {if material.type[0] == "PLA"}R180
+{elsif material.type[0] == "ABS"}R190
+{elsif material.type[0] == "ABS-GF"}R190
+{elsif material.type[0] == "ASA"}R190
+{elsif material.type[0] == "ASA-Aero"}R190
+{elsif material.type[0] == "BVOH"}R170
+{elsif material.type[0] == "EVA"}R170
+{elsif material.type[0] == "PA"}R220
+{elsif material.type[0] == "PA-CF"}R220
+{elsif material.type[0] == "PA-GF"}R220
+{elsif material.type[0] == "PA6-CF"}R220
+{elsif material.type[0] == "PA11-CF"}R220
+{elsif material.type[0] == "ASA-Aero"}R170
+{elsif material.type[0] == "PC"}R220
+{elsif material.type[0] == "PC-CF"}R220
+{elsif material.type[0] == "PCTG"}R190
+{elsif material.type[0] == "PE"}R190
+{elsif material.type[0] == "PE-CF"}R190
+{elsif material.type[0] == "PET-CF"}R190
+{elsif material.type[0] == "PETG"}R190
+{elsif material.type[0] == "PETG-CF10"}R190
+{elsif material.type[0] == "PHA"}R180
+{elsif material.type[0] == "PLA-AERO"}R180
+{elsif material.type[0] == "PLA-CF"}R180
+{elsif material.type[0] == "PP"}R180
+{elsif material.type[0] == "PP-CF"}R180
+{elsif material.type[0] == "PP-GF"}R180
+{elsif material.type[0] == "PPS"}R180
+{elsif material.type[0] == "PPS-CF"}R180
+{elsif material.type[0] == "PVA"}R180
+{elsif material.type[0] == "PVB"}R180
+{elsif material.type[0] == "SBS"}R180
+{elsif material.type[0] == "TPU"}R180
+{elsif material.type[0] == "FLEX"}R180
+{elsif material.type[0] == "PET"}R170
+{elsif material.type[0] == "HIPS"}R180
+{elsif material.type[0] == "NYLON"}R220
 {else}R170; unknown filament type wipe temp{endif}
 ;M206 X0 Y0 Z0; uncomment to adjust wipe position (+X ~ nozzle moves left)(+Y ~ nozzle moves forward)(+Z ~ nozzle moves down)
 G12; wiping sequence
 M206 X0 Y0 Z0; reseting stock nozzle position ### CAUTION: changing this line can affect print quality ###
 G1 Z10 F5000; raise nozzle after wipe
-M109 {if filament_type[0] == "PLA"}R160
-{elsif filament_type[0] == "ABS"}R170
-{elsif filament_type[0] == "ABS-GF"}R170
-{elsif filament_type[0] == "ASA"}R170
-{elsif filament_type[0] == "ASA-Aero"}R170
-{elsif filament_type[0] == "BVOH"}R170
-{elsif filament_type[0] == "EVA"}R170
-{elsif filament_type[0] == "PA"}R200
-{elsif filament_type[0] == "PA-CF"}R200
-{elsif filament_type[0] == "PA-GF"}R170
-{elsif filament_type[0] == "PA6-CF"}R170
-{elsif filament_type[0] == "PA11-CF"}R200
-{elsif filament_type[0] == "ASA-Aero"}R170
-{elsif filament_type[0] == "PC"}R200
-{elsif filament_type[0] == "PC-CF"}R200
-{elsif filament_type[0] == "PCTG"}R180
-{elsif filament_type[0] == "PE"}R180
-{elsif filament_type[0] == "PE-CF"}R180
-{elsif filament_type[0] == "PET-CF"}R170
-{elsif filament_type[0] == "PETG"}R170
-{elsif filament_type[0] == "PETG-CF10"}R170
-{elsif filament_type[0] == "PHA"}R180
-{elsif filament_type[0] == "PLA-AERO"}R180
-{elsif filament_type[0] == "PLA-CF"}R180
-{elsif filament_type[0] == "PP"}R180
-{elsif filament_type[0] == "PP-CF"}R180
-{elsif filament_type[0] == "PP-GF"}R180
-{elsif filament_type[0] == "PPS"}R180
-{elsif filament_type[0] == "PPS-CF"}R180
-{elsif filament_type[0] == "PVA"}R160
-{elsif filament_type[0] == "PVB"}R160
-{elsif filament_type[0] == "SBS"}R180
-{elsif filament_type[0] == "TPU"}R160
-{elsif filament_type[0] == "FLEX"}R160
-{elsif filament_type[0] == "PET"}R170
-{elsif filament_type[0] == "HIPS"}R160
-{elsif filament_type[0] == "NYLON"}R200
+M109 {if material.type[0] == "PLA"}R160
+{elsif material.type[0] == "ABS"}R170
+{elsif material.type[0] == "ABS-GF"}R170
+{elsif material.type[0] == "ASA"}R170
+{elsif material.type[0] == "ASA-Aero"}R170
+{elsif material.type[0] == "BVOH"}R170
+{elsif material.type[0] == "EVA"}R170
+{elsif material.type[0] == "PA"}R200
+{elsif material.type[0] == "PA-CF"}R200
+{elsif material.type[0] == "PA-GF"}R170
+{elsif material.type[0] == "PA6-CF"}R170
+{elsif material.type[0] == "PA11-CF"}R200
+{elsif material.type[0] == "ASA-Aero"}R170
+{elsif material.type[0] == "PC"}R200
+{elsif material.type[0] == "PC-CF"}R200
+{elsif material.type[0] == "PCTG"}R180
+{elsif material.type[0] == "PE"}R180
+{elsif material.type[0] == "PE-CF"}R180
+{elsif material.type[0] == "PET-CF"}R170
+{elsif material.type[0] == "PETG"}R170
+{elsif material.type[0] == "PETG-CF10"}R170
+{elsif material.type[0] == "PHA"}R180
+{elsif material.type[0] == "PLA-AERO"}R180
+{elsif material.type[0] == "PLA-CF"}R180
+{elsif material.type[0] == "PP"}R180
+{elsif material.type[0] == "PP-CF"}R180
+{elsif material.type[0] == "PP-GF"}R180
+{elsif material.type[0] == "PPS"}R180
+{elsif material.type[0] == "PPS-CF"}R180
+{elsif material.type[0] == "PVA"}R160
+{elsif material.type[0] == "PVB"}R160
+{elsif material.type[0] == "SBS"}R180
+{elsif material.type[0] == "TPU"}R160
+{elsif material.type[0] == "FLEX"}R160
+{elsif material.type[0] == "PET"}R170
+{elsif material.type[0] == "HIPS"}R160
+{elsif material.type[0] == "NYLON"}R200
 {else}R170; unknown filament type probe temp{endif}
 G1 X-10 Y293 F4000; move above first probe point
 M204 S100; set probing acceleration
@@ -179,7 +179,7 @@ G1 X0 Y0 Z15 F5000; move up off last probe point
 G4 S1; pause
 M400; wait for moves to finish
 M117 Heating...; progress indicator message on LCD
-M109 R{nozzle_temperature_initial_layer[0]}; wait for extruder to reach printing temp (w)
+M109 R{temperature.first_layer_nozzle[0]}; wait for extruder to reach printing temp (w)
 M190 R{bed_temperature_initial_layer[0]}; wait for bed to reach printing temp
 G1 Z2 E0 F75; prime tiny bit of filament into the nozzle
 M117 TAZ 6 Printing...; progress indicator message on LCD

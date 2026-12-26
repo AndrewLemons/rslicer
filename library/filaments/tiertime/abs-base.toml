@@ -1,0 +1,37 @@
+schema = 1
+kind = "filament"
+id = "tiertime/abs-base"
+name = "Tiertime ABS base"
+extends = "base/abs"
+abstract = true
+
+[settings.cooling]
+min_speed = 20
+
+[settings.exhaust_fan]
+on_completion_speed = 70
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+;M106 P3 S0
+'''
+filament_start = '''
+; Filament gcode
+;{if exhaust_fan.enabled[current_extruder] && capabilities.air_filtration}
+;M106 P3 S{during_print_exhaust_fan_speed_num[current_extruder]} 
+;{endif}'''
+
+[settings.material]
+min_nozzle_hardness = 3
+
+[settings.temperature]
+first_layer_nozzle = 270
+nozzle = 270
+softening = 100
+
+[settings.temperature.bed]
+engineering = 90
+
+[settings.temperature.first_layer_bed]
+engineering = 90

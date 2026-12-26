@@ -31,13 +31,13 @@ start = '''
 {if is_extruder_used[0]};EXTRUDER_TRAIN.0.INITIAL_TEMPERATURE:{first_layer_temperature[0]}
 ;EXTRUDER_TRAIN.0.MATERIAL.VOLUME_USED:{extruded_volume[0]}
 ;EXTRUDER_TRAIN.0.MATERIAL.GUID:506c9f0d-e3aa-4bd4-b2d2-23e2425b1aa9
-;EXTRUDER_TRAIN.0.NOZZLE.DIAMETER:{nozzle_diameter[0]}
-;EXTRUDER_TRAIN.0.NOZZLE.NAME:AA {nozzle_diameter[0]}{endif}
+;EXTRUDER_TRAIN.0.NOZZLE.DIAMETER:{nozzle.diameter[0]}
+;EXTRUDER_TRAIN.0.NOZZLE.NAME:AA {nozzle.diameter[0]}{endif}
 {if is_extruder_used[1]};EXTRUDER_TRAIN.1.INITIAL_TEMPERATURE:{first_layer_temperature[1]}
 ;EXTRUDER_TRAIN.1.MATERIAL.VOLUME_USED:{extruded_volume[1]}
 ;EXTRUDER_TRAIN.1.MATERIAL.GUID:506c9f0d-e3aa-4bd4-b2d2-23e2425b1aa9
-;EXTRUDER_TRAIN.1.NOZZLE.DIAMETER:{nozzle_diameter[1]}
-;EXTRUDER_TRAIN.1.NOZZLE.NAME:AA {nozzle_diameter[1]}{endif}
+;EXTRUDER_TRAIN.1.NOZZLE.DIAMETER:{nozzle.diameter[1]}
+;EXTRUDER_TRAIN.1.NOZZLE.NAME:AA {nozzle.diameter[1]}{endif}
 ;BUILD_PLATE.INITIAL_TEMPERATURE:[bed_temperature_initial_layer_single]
 ;BUILD_VOLUME.TEMPERATURE:28
 ;PRINT.TIME:2
@@ -59,11 +59,11 @@ M109 T[initial_extruder] S[first_layer_temperature[initial_extruder]] ; Wait for
 
 ; Set the settings we removed in the post-processing (orcaslicer generated header).
 M73 P0 R0 ;TODO change the R value into the total minutes of print
-M201 X[machine_max_acceleration_x] Y[machine_max_acceleration_y] Z[machine_max_acceleration_z] E[machine_max_acceleration_e] ; accel
-M203 X[machine_max_speed_x] Y[machine_max_speed_y] Z[machine_max_speed_z] E[machine_max_speed_e] ; max speed
-M204 S[machine_max_acceleration_extruding] ; starting accel
-M204 P[machine_max_acceleration_extruding] R[machine_max_acceleration_retracting] T[machine_max_acceleration_travel]
-M205 X[machine_max_jerk_x] Y[machine_max_jerk_y] Z[machine_max_jerk_z] E[machine_max_jerk_e] ; jerk limits
+M201 X[limits.max_acceleration.x] Y[limits.max_acceleration.y] Z[limits.max_acceleration.z] E[limits.max_acceleration.e] ; accel
+M203 X[limits.max_speed.x] Y[limits.max_speed.y] Z[limits.max_speed.z] E[limits.max_speed.e] ; max speed
+M204 S[limits.max_acceleration.extruding] ; starting accel
+M204 P[limits.max_acceleration.extruding] R[limits.max_acceleration.retracting] T[limits.max_acceleration.travel]
+M205 X[limits.max_jerk.x] Y[limits.max_jerk.y] Z[limits.max_jerk.z] E[limits.max_jerk.e] ; jerk limits
 
 M107; start with the fan off
 

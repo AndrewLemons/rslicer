@@ -32,7 +32,7 @@ speed_up_time = 1
 start = '''
 M140 P0 S{first_layer_bed_temperature[0]} ; set bed temp
 G10 P0 S{first_layer_temperature[0]}
-M568 P0 R{first_layer_temperature[0] + standby_temperature_delta} S{first_layer_temperature[0]} A2
+M568 P0 R{first_layer_temperature[0] + ooze_prevention.temperature_change} S{first_layer_temperature[0]} A2
 
 M83 ; use relative distances for extrusion
 G90 ; use absolute coordinates

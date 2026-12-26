@@ -42,7 +42,7 @@ travel = 12
 first_layer = 0.82
 [when.settings.output]
 arc_fitting = "enabled"
-filename_format = "{input_filename_base}_{filament_type[0]}_{layer_height}_{print_time}.gcode"
+filename_format = "{input_filename_base}_{material.type[0]}_{layer.height}_{print_time}.gcode"
 [when.settings.output.exclude_object]
 enabled = false
 [when.settings.prime_tower]

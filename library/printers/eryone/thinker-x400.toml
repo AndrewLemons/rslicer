@@ -36,7 +36,7 @@ M109 S[first_layer_temperature] ; wait for extruder temp
 PRINT_START 
 G90 ; use absolute coordinates
 M83 ; extruder relative mode
-M204 S[machine_max_acceleration_extruding] T[machine_max_acceleration_retracting]
+M204 S[limits.max_acceleration.extruding] T[limits.max_acceleration.retracting]
 M104 S0
 M140 S[bed_temperature_initial_layer_single] ; set bed temp
 M117 Heating
@@ -108,7 +108,7 @@ M109 S[first_layer_temperature] ; wait for extruder temp
 PRINT_START 
 G90 ; use absolute coordinates
 M83 ; extruder relative mode
-M204 S[machine_max_acceleration_extruding] T[machine_max_acceleration_retracting]
+M204 S[limits.max_acceleration.extruding] T[limits.max_acceleration.retracting]
 M104 S0
 M140 S[bed_temperature_initial_layer_single] ; set bed temp
 M117 Heating

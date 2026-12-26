@@ -150,7 +150,7 @@ from_50_percent = 25
 [[when]]
 printer = "elegoo/centauri"
 [when.settings.output]
-filename_format = "EC_{nozzle_diameter[0]}_{input_filename_base}_{filament_name}_{layer_height}_{print_time}.gcode"
+filename_format = "EC_{nozzle.diameter[0]}_{input_filename_base}_{filament_name}_{layer.height}_{print_time}.gcode"
 [when.settings.prime_tower]
 enabled = true
 [when.settings.sparse_infill]
@@ -170,7 +170,7 @@ thickness = 0.6
 [[when]]
 printer = "elegoo/centauri-2"
 [when.settings.output]
-filename_format = "EC2_{nozzle_diameter[0]}_{input_filename_base}_{filament_name}_{layer_height}_{print_time}.gcode"
+filename_format = "EC2_{nozzle.diameter[0]}_{input_filename_base}_{filament_name}_{layer.height}_{print_time}.gcode"
 [when.settings.prime_tower]
 enabled = true
 [when.settings.retraction]
@@ -206,7 +206,7 @@ tip_diameter = 0.8
 [[when]]
 printer = "elegoo/centauri-carbon"
 [when.settings.output]
-filename_format = "ECC_{nozzle_diameter[0]}_{input_filename_base}_{filament_name}_{layer_height}_{print_time}.gcode"
+filename_format = "ECC_{nozzle.diameter[0]}_{input_filename_base}_{filament_name}_{layer.height}_{print_time}.gcode"
 [when.settings.prime_tower]
 enabled = true
 [when.settings.sparse_infill]
@@ -219,7 +219,7 @@ pattern = "default"
 [[when]]
 printer = "elegoo/centauri-carbon-2"
 [when.settings.output]
-filename_format = "ECC2_{nozzle_diameter[0]}_{input_filename_base}_{filament_name}_{layer_height}_{print_time}.gcode"
+filename_format = "ECC2_{nozzle.diameter[0]}_{input_filename_base}_{filament_name}_{layer.height}_{print_time}.gcode"
 [when.settings.prime_tower]
 enabled = true
 [when.settings.retraction]
@@ -237,7 +237,7 @@ default = 1000
 outer_wall = 500
 top_surface = 1000
 [when.settings.output]
-filename_format = "EN3Plus_{nozzle_diameter[0]}_{input_filename_base}_{filament_name}_{layer_height}_{print_time}.gcode"
+filename_format = "EN3Plus_{nozzle.diameter[0]}_{input_filename_base}_{filament_name}_{layer.height}_{print_time}.gcode"
 [when.settings.speed]
 first_layer = 30
 first_layer_infill = 50
@@ -263,7 +263,7 @@ single_on_top_threshold = "300%"
 printer = ["elegoo/neptune", "elegoo/neptune-2", "elegoo/neptune-2d", "elegoo/neptune-2s", "elegoo/neptune-3", "elegoo/neptune-x"]
 [when.settings.output]
 arc_fitting = "disabled"
-filename_format = "{nozzle_diameter[0]}{input_filename_base}_{filament_name}_{layer_height}_{print_time}.gcode"
+filename_format = "{nozzle.diameter[0]}{input_filename_base}_{filament_name}_{layer.height}_{print_time}.gcode"
 [when.settings.wall]
 loops = 3
 single_on_top = false
@@ -283,21 +283,21 @@ printer = "elegoo/neptune-3-max"
 default = 700
 top_surface = 700
 [when.settings.output]
-filename_format = "EN3Max_{nozzle_diameter[0]}_{input_filename_base}_{filament_name}_{layer_height}_{print_time}.gcode"
+filename_format = "EN3Max_{nozzle.diameter[0]}_{input_filename_base}_{filament_name}_{layer.height}_{print_time}.gcode"
 [when.settings.speed]
 travel = 150
 
 [[when]]
 printer = "elegoo/neptune-3-pro"
 [when.settings.output]
-filename_format = "EN3Pro_{nozzle_diameter[0]}_{input_filename_base}_{filament_name}_{layer_height}_{print_time}.gcode"
+filename_format = "EN3Pro_{nozzle.diameter[0]}_{input_filename_base}_{filament_name}_{layer.height}_{print_time}.gcode"
 
 [[when]]
 printer = "elegoo/neptune-4"
 [when.settings.acceleration]
 default = 6000
 [when.settings.output]
-filename_format = "EN4_{nozzle_diameter[0]}_{input_filename_base}_{filament_name}_{layer_height}_{print_time}.gcode"
+filename_format = "EN4_{nozzle.diameter[0]}_{input_filename_base}_{filament_name}_{layer.height}_{print_time}.gcode"
 [when.settings.speed]
 travel = 500
 [when.settings.support]
@@ -309,7 +309,7 @@ printer = "elegoo/neptune-4-max"
 default = 3000
 outer_wall = 1500
 [when.settings.output]
-filename_format = "EN4Max_{nozzle_diameter[0]}_{input_filename_base}_{filament_name}_{layer_height}_{print_time}.gcode"
+filename_format = "EN4Max_{nozzle.diameter[0]}_{input_filename_base}_{filament_name}_{layer.height}_{print_time}.gcode"
 [when.settings.speed]
 travel = 500
 [when.settings.support]
@@ -321,7 +321,7 @@ printer = "elegoo/neptune-4-plus"
 default = 5000
 outer_wall = 2500
 [when.settings.output]
-filename_format = "EN4Plus_{nozzle_diameter[0]}_{input_filename_base}_{filament_name}_{layer_height}_{print_time}.gcode"
+filename_format = "EN4Plus_{nozzle.diameter[0]}_{input_filename_base}_{filament_name}_{layer.height}_{print_time}.gcode"
 [when.settings.speed]
 travel = 500
 [when.settings.support]
@@ -332,7 +332,7 @@ printer = "elegoo/neptune-4-pro"
 [when.settings.acceleration]
 default = 6000
 [when.settings.output]
-filename_format = "EN4Pro_{nozzle_diameter[0]}_{input_filename_base}_{filament_name}_{layer_height}_{print_time}.gcode"
+filename_format = "EN4Pro_{nozzle.diameter[0]}_{input_filename_base}_{filament_name}_{layer.height}_{print_time}.gcode"
 [when.settings.speed]
 travel = 500
 [when.settings.support]
@@ -347,7 +347,7 @@ overall = 1
 [when.settings.layer]
 first_layer_height = 0.25
 [when.settings.output]
-filename_format = "EOGiga1_{nozzle_diameter[0]}_{input_filename_base}_{filament_name}_{layer_height}_{print_time}.gcode"
+filename_format = "EOGiga1_{nozzle.diameter[0]}_{input_filename_base}_{filament_name}_{layer.height}_{print_time}.gcode"
 [when.settings.speed]
 travel = 500
 [when.settings.support]

@@ -52,7 +52,7 @@ printer = ["bambu/a1", "bambu/p1p", "bambu/p1s", "bambu/x1", "bambu/x1-carbon", 
 [when.settings.gcode]
 filament_start = '''
 ; Filament gcode
-{if activate_air_filtration[current_extruder] && support_air_filtration}
+{if exhaust_fan.enabled[current_extruder] && capabilities.air_filtration}
 M106 P3 S{during_print_exhaust_fan_speed_num[current_extruder]} 
 {endif}'''
 [when.settings.prime_tower]

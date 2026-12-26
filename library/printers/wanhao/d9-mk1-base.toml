@@ -19,9 +19,9 @@ G90
 G28 ; home all axes (this turns bed levelling off)
 M420 S1 ; turn the bed mesh saved from the screen back on
 G1 Z10 F300
-M104 S[nozzle_temperature_initial_layer] ; start the nozzle now, the bed is still heating
+M104 S[temperature.first_layer_nozzle] ; start the nozzle now, the bed is still heating
 M190 S[bed_temperature_initial_layer_single] ; wait for the bed
-M109 S[nozzle_temperature_initial_layer] ; and confirm the nozzle
+M109 S[temperature.first_layer_nozzle] ; and confirm the nozzle
 G92 E0
 G1 X15 Y20 Z0.3 F3000 ; start of the priming line
 G1 Y140 E9.0 F1200 ; draw a line of filament

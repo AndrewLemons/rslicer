@@ -54,10 +54,10 @@ G21 ; millimeters
 G28 ; home all axes
 G1 Y20 F500 ; lift nozzle 20mm from belt
 ; Bed + hotend temps come from the active filament profile. Belt PLA requires 75 C bed — use Generic/eSun PLA @IdeaFormer IR3 V2 filament presets to get it automatically.
-M140 S[hot_plate_temp_initial_layer] ; set bed temp
-M104 S[nozzle_temperature_initial_layer] ; hotend temp
-M109 S[nozzle_temperature_initial_layer] ; wait hotend
-M190 S[hot_plate_temp_initial_layer] ; wait bed
+M140 S[temperature.first_layer_bed.high_temperature] ; set bed temp
+M104 S[temperature.first_layer_nozzle] ; hotend temp
+M109 S[temperature.first_layer_nozzle] ; wait hotend
+M190 S[temperature.first_layer_bed.high_temperature] ; wait bed
 ; --- Purge blob ---
 G92 E0 ; zero extruder
 G1 Y.1 ; nozzle 0.1mm above belt

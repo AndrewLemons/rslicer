@@ -41,21 +41,21 @@ T[next_extruder]
  M107 P[current_extruder] ;fan off T[current_extruder]
 
 {if layer_num == 1 &&
- ((filament_type[current_extruder] == "PLA" || filament_type[current_extruder] == "TPU")
-  || (filament_type[next_extruder] == "PLA" || filament_type[next_extruder] == "TPU"))
+ ((material.type[current_extruder] == "PLA" || material.type[current_extruder] == "TPU")
+  || (material.type[next_extruder] == "PLA" || material.type[next_extruder] == "TPU"))
 }
-; set bed temp: {filament_type[current_extruder]}({bed_temperature[current_extruder]}) -> {filament_type[next_extruder]}({bed_temperature[next_extruder]})
+; set bed temp: {material.type[current_extruder]}({bed_temperature[current_extruder]}) -> {material.type[next_extruder]}({bed_temperature[next_extruder]})
 M140 S{min(bed_temperature[current_extruder], bed_temperature[next_extruder])}
 {endif}
 
-M2000 S200 V[travel_speed] A[travel_acceleration] ;quick switch extruders, S:200 mode/V:speed/A:acceleration
-M109 T[next_extruder] S{if layer_num < 1}[nozzle_temperature_initial_layer]{else}[nozzle_temperature]{endif} C3 W1 ;wait T[next_extruder]
-{if layer_z > first_layer_height && layer_num >= close_fan_the_first_x_layers[next_extruder]}
-  M106 P[next_extruder] S{fan_min_speed[next_extruder] * 255.0 / 100.0} ;restore fan speed for T[next_extruder]
+M2000 S200 V[speed.travel] A[acceleration.travel] ;quick switch extruders, S:200 mode/V:speed/A:acceleration
+M109 T[next_extruder] S{if layer_num < 1}[temperature.first_layer_nozzle]{else}[temperature.nozzle]{endif} C3 W1 ;wait T[next_extruder]
+{if layer_z > first_layer_height && layer_num >= fan.off_first_layers[next_extruder]}
+  M106 P[next_extruder] S{fan.min_speed[next_extruder] * 255.0 / 100.0} ;restore fan speed for T[next_extruder]
 {endif}
 {endif}'''
 start = '''
-; Model: Snapmaker J1 ({nozzle_diameter[0]}/{nozzle_diameter[1]})
+; Model: Snapmaker J1 ({nozzle.diameter[0]}/{nozzle.diameter[1]})
 ; Update: 20240922
 ; Maintained by https://github.com/macdylan/3dp-configs
 ; Printer : [printer_preset]
@@ -69,7 +69,7 @@ start = '''
 
 T[initial_extruder]
 
-M205 V[machine_max_jerk_x] ;Junction Deviation (mm)
+M205 V[limits.max_jerk.x] ;Junction Deviation (mm)
 
 {if plate_name =~/.*IDEXDupl.*/ || plate_name =~/.*IDEXCopy.*/ }
   M605 S2 X162 R0 ;IDEX Duplication
@@ -116,36 +116,36 @@ M190 R{first_layer_bed_temperature[initial_extruder]}
 G28 X Y
 
 M83
-{if 1==1 && max(hot_plate_temp_initial_layer[initial_extruder], hot_plate_temp[initial_extruder]) >= 90}
+{if 1==1 && max(temperature.first_layer_bed.high_temperature[initial_extruder], temperature.bed.high_temperature[initial_extruder]) >= 90}
 G0 Z0.06
 G92 Z0 ;reset z
 {endif}
 
 {if is_extruder_used[(initial_extruder % 2 == 0 ? min(initial_extruder + 0, 63) : max(initial_extruder - (1-0), 0))]}
 ; preheat 0
-M104 T{(initial_extruder % 2 == 0 ? min(initial_extruder + 0, 63) : max(initial_extruder - (1-0), 0))} S{max(250, min(290, nozzle_temperature_initial_layer[(initial_extruder % 2 == 0 ? min(initial_extruder + 0, 63) : max(initial_extruder - (1-0), 0))] + 15))}
+M104 T{(initial_extruder % 2 == 0 ? min(initial_extruder + 0, 63) : max(initial_extruder - (1-0), 0))} S{max(250, min(290, temperature.first_layer_nozzle[(initial_extruder % 2 == 0 ? min(initial_extruder + 0, 63) : max(initial_extruder - (1-0), 0))] + 15))}
   {endif}
 {if is_extruder_used[(initial_extruder % 2 == 0 ? min(initial_extruder + 1, 63) : max(initial_extruder - (1-1), 0))]}
 ; preheat 1
-M104 T{(initial_extruder % 2 == 0 ? min(initial_extruder + 1, 63) : max(initial_extruder - (1-1), 0))} S{max(250, min(290, nozzle_temperature_initial_layer[(initial_extruder % 2 == 0 ? min(initial_extruder + 1, 63) : max(initial_extruder - (1-1), 0))] + 15))}
+M104 T{(initial_extruder % 2 == 0 ? min(initial_extruder + 1, 63) : max(initial_extruder - (1-1), 0))} S{max(250, min(290, temperature.first_layer_nozzle[(initial_extruder % 2 == 0 ? min(initial_extruder + 1, 63) : max(initial_extruder - (1-1), 0))] + 15))}
   {endif}
 
   {if 1==1}
 {if is_extruder_used[(initial_extruder % 2 == 0 ? min(initial_extruder + 0, 63) : max(initial_extruder - (1-0), 0))] and (initial_extruder % 2) != 0}
 ; flush nozzle 0
 T{(initial_extruder % 2 == 0 ? min(initial_extruder + 0, 63) : max(initial_extruder - (1-0), 0))}
-M104 S{max(250, min(290, nozzle_temperature_initial_layer[(initial_extruder % 2 == 0 ? min(initial_extruder + 0, 63) : max(initial_extruder - (1-0), 0))] + 15))}; common flush temp
+M104 S{max(250, min(290, temperature.first_layer_nozzle[(initial_extruder % 2 == 0 ? min(initial_extruder + 0, 63) : max(initial_extruder - (1-0), 0))] + 15))}; common flush temp
 G0 Z1.6 F240.0
 G0 X{( 0 % 2 == 0 ? 147.0 : 177.0 )} F6840.0
 G0 Y0 F6840.0
 
-M109 S{max(250, min(290, nozzle_temperature_initial_layer[(initial_extruder % 2 == 0 ? min(initial_extruder + 0, 63) : max(initial_extruder - (1-0), 0))] + 15))} C2 W1
+M109 S{max(250, min(290, temperature.first_layer_nozzle[(initial_extruder % 2 == 0 ? min(initial_extruder + 0, 63) : max(initial_extruder - (1-0), 0))] + 15))} C2 W1
 G1 E20 F80.0
 G92 E0
 
-M106 S{min(255, (fan_max_speed[(initial_extruder % 2 == 0 ? min(initial_extruder + 0, 63) : max(initial_extruder - (1-0), 0))] + 10) * 2.55)}
+M106 S{min(255, (fan.max_speed[(initial_extruder % 2 == 0 ? min(initial_extruder + 0, 63) : max(initial_extruder - (1-0), 0))] + 10) * 2.55)}
 
-M104 S{nozzle_temperature_initial_layer[(initial_extruder % 2 == 0 ? min(initial_extruder + 0, 63) : max(initial_extruder - (1-0), 0))] + 5}
+M104 S{temperature.first_layer_nozzle[(initial_extruder % 2 == 0 ? min(initial_extruder + 0, 63) : max(initial_extruder - (1-0), 0))] + 5}
 
 G1 E12.0 F200
 G92 E0
@@ -157,35 +157,35 @@ M107
 
 G0 X{( 0 % 2 == 0 ? 137.0 : 187.0 )} F6840.0
 G0 Z0.3 F240.0
-M109 S{nozzle_temperature_initial_layer[(initial_extruder % 2 == 0 ? min(initial_extruder + 0, 63) : max(initial_extruder - (1-0), 0))]} C3 W1
+M109 S{temperature.first_layer_nozzle[(initial_extruder % 2 == 0 ? min(initial_extruder + 0, 63) : max(initial_extruder - (1-0), 0))]} C3 W1
 G1 E3 F200
 G92 E0
 G1 X{( 0 % 2 == 0 ? 0 : 324 )} E8.5437 F6840.0
 G92 E0
 
-G1 E-{retract_length_toolchange[0]} F200
+G1 E-{retraction.tool_change.length[0]} F200
 G92 E0
 G0 Y20 F6840.0
 G28 X F6840.0
 
-M104 S{temperature_vitrification[(initial_extruder % 2 == 0 ? min(initial_extruder + 0, 63) : max(initial_extruder - (1-0), 0))]}
+M104 S{temperature.softening[(initial_extruder % 2 == 0 ? min(initial_extruder + 0, 63) : max(initial_extruder - (1-0), 0))]}
   {endif}
 
 {if is_extruder_used[(initial_extruder % 2 == 0 ? min(initial_extruder + 1, 63) : max(initial_extruder - (1-1), 0))] and (initial_extruder % 2) != 1}
 ; flush nozzle 1
 T{(initial_extruder % 2 == 0 ? min(initial_extruder + 1, 63) : max(initial_extruder - (1-1), 0))}
-M104 S{max(250, min(290, nozzle_temperature_initial_layer[(initial_extruder % 2 == 0 ? min(initial_extruder + 1, 63) : max(initial_extruder - (1-1), 0))] + 15))}; common flush temp
+M104 S{max(250, min(290, temperature.first_layer_nozzle[(initial_extruder % 2 == 0 ? min(initial_extruder + 1, 63) : max(initial_extruder - (1-1), 0))] + 15))}; common flush temp
 G0 Z1.6 F240.0
 G0 X{( 1 % 2 == 0 ? 147.0 : 177.0 )} F6840.0
 G0 Y0 F6840.0
 
-M109 S{max(250, min(290, nozzle_temperature_initial_layer[(initial_extruder % 2 == 0 ? min(initial_extruder + 1, 63) : max(initial_extruder - (1-1), 0))] + 15))} C2 W1
+M109 S{max(250, min(290, temperature.first_layer_nozzle[(initial_extruder % 2 == 0 ? min(initial_extruder + 1, 63) : max(initial_extruder - (1-1), 0))] + 15))} C2 W1
 G1 E20 F80.0
 G92 E0
 
-M106 S{min(255, (fan_max_speed[(initial_extruder % 2 == 0 ? min(initial_extruder + 1, 63) : max(initial_extruder - (1-1), 0))] + 10) * 2.55)}
+M106 S{min(255, (fan.max_speed[(initial_extruder % 2 == 0 ? min(initial_extruder + 1, 63) : max(initial_extruder - (1-1), 0))] + 10) * 2.55)}
 
-M104 S{nozzle_temperature_initial_layer[(initial_extruder % 2 == 0 ? min(initial_extruder + 1, 63) : max(initial_extruder - (1-1), 0))] + 5}
+M104 S{temperature.first_layer_nozzle[(initial_extruder % 2 == 0 ? min(initial_extruder + 1, 63) : max(initial_extruder - (1-1), 0))] + 5}
 
 G1 E12.0 F200
 G92 E0
@@ -197,35 +197,35 @@ M107
 
 G0 X{( 1 % 2 == 0 ? 137.0 : 187.0 )} F6840.0
 G0 Z0.3 F240.0
-M109 S{nozzle_temperature_initial_layer[(initial_extruder % 2 == 0 ? min(initial_extruder + 1, 63) : max(initial_extruder - (1-1), 0))]} C3 W1
+M109 S{temperature.first_layer_nozzle[(initial_extruder % 2 == 0 ? min(initial_extruder + 1, 63) : max(initial_extruder - (1-1), 0))]} C3 W1
 G1 E3 F200
 G92 E0
 G1 X{( 1 % 2 == 0 ? 0 : 324 )} E8.5437 F6840.0
 G92 E0
 
-G1 E-{retract_length_toolchange[1]} F200
+G1 E-{retraction.tool_change.length[1]} F200
 G92 E0
 G0 Y20 F6840.0
 G28 X F6840.0
 
-M104 S{temperature_vitrification[(initial_extruder % 2 == 0 ? min(initial_extruder + 1, 63) : max(initial_extruder - (1-1), 0))]}
+M104 S{temperature.softening[(initial_extruder % 2 == 0 ? min(initial_extruder + 1, 63) : max(initial_extruder - (1-1), 0))]}
   {endif}
 
   {endif}
 ; flush initial nozzle
 T[initial_extruder]
-M104 S{max(250, min(290, nozzle_temperature_initial_layer[(initial_extruder % 2 == 0 ? min(initial_extruder + initial_extruder, 63) : max(initial_extruder - (1-initial_extruder), 0))] + 15))}; common flush temp
+M104 S{max(250, min(290, temperature.first_layer_nozzle[(initial_extruder % 2 == 0 ? min(initial_extruder + initial_extruder, 63) : max(initial_extruder - (1-initial_extruder), 0))] + 15))}; common flush temp
 G0 Z1.6 F240.0
 G0 X{( initial_extruder % 2 == 0 ? 147.0 : 177.0 )} F6840.0
 G0 Y0 F6840.0
 
-M109 S{max(250, min(290, nozzle_temperature_initial_layer[(initial_extruder % 2 == 0 ? min(initial_extruder + initial_extruder, 63) : max(initial_extruder - (1-initial_extruder), 0))] + 15))} C2 W1
+M109 S{max(250, min(290, temperature.first_layer_nozzle[(initial_extruder % 2 == 0 ? min(initial_extruder + initial_extruder, 63) : max(initial_extruder - (1-initial_extruder), 0))] + 15))} C2 W1
 G1 E20 F80.0
 G92 E0
 
-M106 S{min(255, (fan_max_speed[(initial_extruder % 2 == 0 ? min(initial_extruder + initial_extruder, 63) : max(initial_extruder - (1-initial_extruder), 0))] + 10) * 2.55)}
+M106 S{min(255, (fan.max_speed[(initial_extruder % 2 == 0 ? min(initial_extruder + initial_extruder, 63) : max(initial_extruder - (1-initial_extruder), 0))] + 10) * 2.55)}
 
-M104 S{nozzle_temperature_initial_layer[(initial_extruder % 2 == 0 ? min(initial_extruder + initial_extruder, 63) : max(initial_extruder - (1-initial_extruder), 0))] + 5}
+M104 S{temperature.first_layer_nozzle[(initial_extruder % 2 == 0 ? min(initial_extruder + initial_extruder, 63) : max(initial_extruder - (1-initial_extruder), 0))] + 5}
 
 G1 E12.0 F200
 G92 E0
@@ -237,13 +237,13 @@ M107
 
 G0 X{( initial_extruder % 2 == 0 ? 137.0 : 187.0 )} F6840.0
 G0 Z0.3 F240.0
-M109 S{nozzle_temperature_initial_layer[(initial_extruder % 2 == 0 ? min(initial_extruder + initial_extruder, 63) : max(initial_extruder - (1-initial_extruder), 0))]} C3 W1
+M109 S{temperature.first_layer_nozzle[(initial_extruder % 2 == 0 ? min(initial_extruder + initial_extruder, 63) : max(initial_extruder - (1-initial_extruder), 0))]} C3 W1
 G1 E3 F200
 G92 E0
 G1 X{( initial_extruder % 2 == 0 ? 0 : 324 )} E8.5437 F6840.0
 G92 E0
 
-G1 E-{retraction_length[initial_extruder]} F200
+G1 E-{retraction.length[initial_extruder]} F200
 G92 E0
 G0 Y20 F6840.0
 

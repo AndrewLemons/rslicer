@@ -19,7 +19,7 @@ M201 X{interpolate_table(layer_z, (0,7000), (150,7000), (200,4500), (270,2000))}
 {endif}
 '''
 end = '''
-{if layer_z < printable_height}G1 Z{z_offset+min(max_layer_z+1, printable_height)} F720 ; Move print head up{endif}
+{if layer_z < bed.printable_height}G1 Z{bed.z_offset+min(max_layer_z+1, bed.printable_height)} F720 ; Move print head up{endif}
 
 ; turn off extruder heaters
 {if is_extruder_used[0]}M104 T0 S0{endif}
@@ -48,7 +48,7 @@ M77 ; stop print timer
 layer_change = '''
 ;AFTER_LAYER_CHANGE
 ;[layer_z]
-{if ! spiral_mode}M74 W[extruded_weight_total]{endif}
+{if ! spiral_vase.enabled}M74 W[extruded_weight_total]{endif}
 '''
 pause = '''
 M601'''
@@ -70,7 +70,7 @@ global low_temp_types = "PLA|PVA|BVOH|FLEX|TPU|TPE|PVB";
 {if is_extruder_used[6]}{used_tools = used_tools + 1}{endif}
 {if is_extruder_used[7]}{used_tools = used_tools + 1}{endif}
 
-{local probe_temp = "" + ((filament_notes[initial_tool]=~/.*MBL160.*/) ? 160 : (filament_notes[initial_tool]=~/.*HT_MBL10.*/) ? (nozzle_temperature_initial_layer[initial_tool] - 10) : (filament_type[initial_tool] == "PC" or filament_type[initial_tool] == "PA") ? (nozzle_temperature_initial_layer[initial_tool] - 55) : (filament_type[initial_tool] == "TPU") ? 170 : (filament_type[initial_tool]=~/.*PET.*/) ? 170 : 170) + "";}
+{local probe_temp = "" + ((notes.filament[initial_tool]=~/.*MBL160.*/) ? 160 : (notes.filament[initial_tool]=~/.*HT_MBL10.*/) ? (temperature.first_layer_nozzle[initial_tool] - 10) : (material.type[initial_tool] == "PC" or material.type[initial_tool] == "PA") ? (temperature.first_layer_nozzle[initial_tool] - 55) : (material.type[initial_tool] == "TPU") ? 170 : (material.type[initial_tool]=~/.*PET.*/) ? 170 : 170) + "";}
 
 M862.3 P "COREONEINDX" ; printer model check
 M862.5 P2 ; g-code level check
@@ -83,22 +83,22 @@ M591 S0 ; disable stuck detection
 M555 X{(min(print_bed_max[0], first_layer_print_min[0] + 32) - 32)} Y{(max(0, first_layer_print_min[1]) - 4)} W{((min(print_bed_max[0], max(first_layer_print_min[0] + 32, first_layer_print_max[0])))) - ((min(print_bed_max[0], first_layer_print_min[0] + 32) - 32))} H{((first_layer_print_max[1])) - ((max(0, first_layer_print_min[1]) - 4))}
 
 ; inform about nozzle diameter
-{if (is_extruder_used[0])}M862.1 T0 P{nozzle_diameter[0]} A{((required_nozzle_HRC[0] > 0) ? 1 : 0)} F{(true ? 1 : 0)}{endif}
-{if (is_extruder_used[1])}M862.1 T1 P{nozzle_diameter[1]} A{((required_nozzle_HRC[1] > 0) ? 1 : 0)} F{(true ? 1 : 0)}{endif}
-{if (is_extruder_used[2])}M862.1 T2 P{nozzle_diameter[2]} A{((required_nozzle_HRC[2] > 0) ? 1 : 0)} F{(true ? 1 : 0)}{endif}
-{if (is_extruder_used[3])}M862.1 T3 P{nozzle_diameter[3]} A{((required_nozzle_HRC[3] > 0) ? 1 : 0)} F{(true ? 1 : 0)}{endif}
-{if (is_extruder_used[4])}M862.1 T4 P{nozzle_diameter[4]} A{((required_nozzle_HRC[4] > 0) ? 1 : 0)} F{(true ? 1 : 0)}{endif}
-{if (is_extruder_used[5])}M862.1 T5 P{nozzle_diameter[5]} A{((required_nozzle_HRC[5] > 0) ? 1 : 0)} F{(true ? 1 : 0)}{endif}
-{if (is_extruder_used[6])}M862.1 T6 P{nozzle_diameter[6]} A{((required_nozzle_HRC[6] > 0) ? 1 : 0)} F{(true ? 1 : 0)}{endif}
-{if (is_extruder_used[7])}M862.1 T7 P{nozzle_diameter[7]} A{((required_nozzle_HRC[7] > 0) ? 1 : 0)} F{(true ? 1 : 0)}{endif}
+{if (is_extruder_used[0])}M862.1 T0 P{nozzle.diameter[0]} A{((material.min_nozzle_hardness[0] > 0) ? 1 : 0)} F{(true ? 1 : 0)}{endif}
+{if (is_extruder_used[1])}M862.1 T1 P{nozzle.diameter[1]} A{((material.min_nozzle_hardness[1] > 0) ? 1 : 0)} F{(true ? 1 : 0)}{endif}
+{if (is_extruder_used[2])}M862.1 T2 P{nozzle.diameter[2]} A{((material.min_nozzle_hardness[2] > 0) ? 1 : 0)} F{(true ? 1 : 0)}{endif}
+{if (is_extruder_used[3])}M862.1 T3 P{nozzle.diameter[3]} A{((material.min_nozzle_hardness[3] > 0) ? 1 : 0)} F{(true ? 1 : 0)}{endif}
+{if (is_extruder_used[4])}M862.1 T4 P{nozzle.diameter[4]} A{((material.min_nozzle_hardness[4] > 0) ? 1 : 0)} F{(true ? 1 : 0)}{endif}
+{if (is_extruder_used[5])}M862.1 T5 P{nozzle.diameter[5]} A{((material.min_nozzle_hardness[5] > 0) ? 1 : 0)} F{(true ? 1 : 0)}{endif}
+{if (is_extruder_used[6])}M862.1 T6 P{nozzle.diameter[6]} A{((material.min_nozzle_hardness[6] > 0) ? 1 : 0)} F{(true ? 1 : 0)}{endif}
+{if (is_extruder_used[7])}M862.1 T7 P{nozzle.diameter[7]} A{((material.min_nozzle_hardness[7] > 0) ? 1 : 0)} F{(true ? 1 : 0)}{endif}
 
 G90 ; use absolute coordinates
 M83 ; extruder relative mode
 
 M140 S{first_layer_bed_temperature[initial_tool]} ; set bed temp
 
-{if chamber_minimal_temperature[initial_tool] == 0}
-  M141 S{chamber_temperature[initial_tool]} ; set nominal chamber temp
+{if temperature.min_chamber[initial_tool] == 0}
+  M141 S{temperature.chamber[initial_tool]} ; set nominal chamber temp
 {endif}
 
 ; Home XY
@@ -125,35 +125,35 @@ M190 R{first_layer_bed_temperature[initial_tool]} ; wait for bed temp
 ; try picking tools used in print
 G1 F10000
 
-{local perimeter_flow_rate = 1.0 * (outer_wall_speed > 0 ? outer_wall_speed : (inner_wall_speed > 0 ? inner_wall_speed : 100)) * (layer_height * (outer_wall_line_width - layer_height) + 3.14159 * (layer_height/2) * (layer_height/2))}
+{local perimeter_flow_rate = 1.0 * (speed.outer_wall > 0 ? speed.outer_wall : (speed.inner_wall > 0 ? speed.inner_wall : 100)) * (layer.height * (line_width.outer_wall - layer.height) + 3.14159 * (layer.height/2) * (layer.height/2))}
 
-{if (is_extruder_used[0] and filament_type[0] != "TPU")}M574 S0 V35 T{nozzle_temperature[0]} F{ (filament_max_volumetric_speed[0] > 0 ? min(perimeter_flow_rate, filament_max_volumetric_speed[0]) : perimeter_flow_rate ) / (3.14159 / 4 * filament_diameter[0] * filament_diameter[0]) }{endif}
-{if (is_extruder_used[1] and filament_type[1] != "TPU")}M574 S1 V35 T{nozzle_temperature[1]} F{ (filament_max_volumetric_speed[1] > 0 ? min(perimeter_flow_rate, filament_max_volumetric_speed[1]) : perimeter_flow_rate ) / (3.14159 / 4 * filament_diameter[1] * filament_diameter[1]) }{endif}
-{if (is_extruder_used[2] and filament_type[2] != "TPU")}M574 S2 V35 T{nozzle_temperature[2]} F{ (filament_max_volumetric_speed[2] > 0 ? min(perimeter_flow_rate, filament_max_volumetric_speed[2]) : perimeter_flow_rate ) / (3.14159 / 4 * filament_diameter[2] * filament_diameter[2]) }{endif}
-{if (is_extruder_used[3] and filament_type[3] != "TPU")}M574 S3 V35 T{nozzle_temperature[3]} F{ (filament_max_volumetric_speed[3] > 0 ? min(perimeter_flow_rate, filament_max_volumetric_speed[3]) : perimeter_flow_rate ) / (3.14159 / 4 * filament_diameter[3] * filament_diameter[3]) }{endif}
-{if (is_extruder_used[4] and filament_type[4] != "TPU")}M574 S4 V35 T{nozzle_temperature[4]} F{ (filament_max_volumetric_speed[4] > 0 ? min(perimeter_flow_rate, filament_max_volumetric_speed[4]) : perimeter_flow_rate ) / (3.14159 / 4 * filament_diameter[4] * filament_diameter[4]) }{endif}
-{if (is_extruder_used[5] and filament_type[5] != "TPU")}M574 S5 V35 T{nozzle_temperature[5]} F{ (filament_max_volumetric_speed[5] > 0 ? min(perimeter_flow_rate, filament_max_volumetric_speed[5]) : perimeter_flow_rate ) / (3.14159 / 4 * filament_diameter[5] * filament_diameter[5]) }{endif}
-{if (is_extruder_used[6] and filament_type[6] != "TPU")}M574 S6 V35 T{nozzle_temperature[6]} F{ (filament_max_volumetric_speed[6] > 0 ? min(perimeter_flow_rate, filament_max_volumetric_speed[6]) : perimeter_flow_rate ) / (3.14159 / 4 * filament_diameter[6] * filament_diameter[6]) }{endif}
-{if (is_extruder_used[7] and filament_type[7] != "TPU")}M574 S7 V35 T{nozzle_temperature[7]} F{ (filament_max_volumetric_speed[7] > 0 ? min(perimeter_flow_rate, filament_max_volumetric_speed[7]) : perimeter_flow_rate ) / (3.14159 / 4 * filament_diameter[7] * filament_diameter[7]) }{endif}
+{if (is_extruder_used[0] and material.type[0] != "TPU")}M574 S0 V35 T{temperature.nozzle[0]} F{ (flow.max_volumetric_speed[0] > 0 ? min(perimeter_flow_rate, flow.max_volumetric_speed[0]) : perimeter_flow_rate ) / (3.14159 / 4 * material.diameter[0] * material.diameter[0]) }{endif}
+{if (is_extruder_used[1] and material.type[1] != "TPU")}M574 S1 V35 T{temperature.nozzle[1]} F{ (flow.max_volumetric_speed[1] > 0 ? min(perimeter_flow_rate, flow.max_volumetric_speed[1]) : perimeter_flow_rate ) / (3.14159 / 4 * material.diameter[1] * material.diameter[1]) }{endif}
+{if (is_extruder_used[2] and material.type[2] != "TPU")}M574 S2 V35 T{temperature.nozzle[2]} F{ (flow.max_volumetric_speed[2] > 0 ? min(perimeter_flow_rate, flow.max_volumetric_speed[2]) : perimeter_flow_rate ) / (3.14159 / 4 * material.diameter[2] * material.diameter[2]) }{endif}
+{if (is_extruder_used[3] and material.type[3] != "TPU")}M574 S3 V35 T{temperature.nozzle[3]} F{ (flow.max_volumetric_speed[3] > 0 ? min(perimeter_flow_rate, flow.max_volumetric_speed[3]) : perimeter_flow_rate ) / (3.14159 / 4 * material.diameter[3] * material.diameter[3]) }{endif}
+{if (is_extruder_used[4] and material.type[4] != "TPU")}M574 S4 V35 T{temperature.nozzle[4]} F{ (flow.max_volumetric_speed[4] > 0 ? min(perimeter_flow_rate, flow.max_volumetric_speed[4]) : perimeter_flow_rate ) / (3.14159 / 4 * material.diameter[4] * material.diameter[4]) }{endif}
+{if (is_extruder_used[5] and material.type[5] != "TPU")}M574 S5 V35 T{temperature.nozzle[5]} F{ (flow.max_volumetric_speed[5] > 0 ? min(perimeter_flow_rate, flow.max_volumetric_speed[5]) : perimeter_flow_rate ) / (3.14159 / 4 * material.diameter[5] * material.diameter[5]) }{endif}
+{if (is_extruder_used[6] and material.type[6] != "TPU")}M574 S6 V35 T{temperature.nozzle[6]} F{ (flow.max_volumetric_speed[6] > 0 ? min(perimeter_flow_rate, flow.max_volumetric_speed[6]) : perimeter_flow_rate ) / (3.14159 / 4 * material.diameter[6] * material.diameter[6]) }{endif}
+{if (is_extruder_used[7] and material.type[7] != "TPU")}M574 S7 V35 T{temperature.nozzle[7]} F{ (flow.max_volumetric_speed[7] > 0 ? min(perimeter_flow_rate, flow.max_volumetric_speed[7]) : perimeter_flow_rate ) / (3.14159 / 4 * material.diameter[7] * material.diameter[7]) }{endif}
 
 G427 R2 P3 ; Calibrate all used and mapped tools
 
 T{initial_tool} S1 L0 D0
 
-{if chamber_minimal_temperature[initial_tool] != 0}
+{if temperature.min_chamber[initial_tool] != 0}
   ; Min chamber temp section
   M104 S0
   M140 S115 ; set bed temp for chamber heating
   G1 Z10 F720 ; set bed position
   G1 X242 Y0 F4800 ; set print head position
-  M191 S{chamber_minimal_temperature[initial_tool]} ; wait for minimal chamber temp
-  M141 S{chamber_temperature[initial_tool]} ; set nominal chamber temp
+  M191 S{temperature.min_chamber[initial_tool]} ; wait for minimal chamber temp
+  M141 S{temperature.chamber[initial_tool]} ; set nominal chamber temp
   M140 S{first_layer_bed_temperature[initial_tool]} ; set bed temp
 {endif}
 
 {if first_layer_bed_temperature[initial_tool] <= 60}M106 S70{endif}
 G0 Z40 F10000
-M104 S{if (idle_temperature[initial_tool] == 0)}100{else}{idle_temperature[initial_tool]}{endif}
+M104 S{if (temperature.idle_nozzle[initial_tool] == 0)}100{else}{temperature.idle_nozzle[initial_tool]}{endif}
 M190 R{first_layer_bed_temperature[initial_tool]} ; wait for bed temp
 M107
 
@@ -178,23 +178,23 @@ G92 E0 ; reset extruder position
 
 ;-------Clean and prime initial tool------
 {
-local speed_tc = min(travel_speed, 350.0) * 60;
+local speed_tc = min(speed.travel, 350.0) * 60;
 local deretract_length = 1.6;
-local target_temp = nozzle_temperature_initial_layer[initial_tool];
+local target_temp = temperature.first_layer_nozzle[initial_tool];
 local eject_temp = max(160,target_temp - 60);
-local filament_area = 3.14 * filament_diameter[initial_tool] * filament_diameter[initial_tool] / 4.0;
+local filament_area = 3.14 * material.diameter[initial_tool] * material.diameter[initial_tool] / 4.0;
 local purge_mm = 12 / filament_area;
-local purge_speed_fast = 60.0 * min(6,max(1.5,0.6*filament_max_volumetric_speed[initial_tool]/filament_area));
-local purge_speed_slow = 60.0 * min(3,max(1.5,0.3*filament_max_volumetric_speed[initial_tool]/filament_area));
-local tc_deretract_speed = 60.0 * min(20,max(5,deretraction_speed[initial_tool]));
+local purge_speed_fast = 60.0 * min(6,max(1.5,0.6*flow.max_volumetric_speed[initial_tool]/filament_area));
+local purge_speed_slow = 60.0 * min(3,max(1.5,0.3*flow.max_volumetric_speed[initial_tool]/filament_area));
+local tc_deretract_speed = 60.0 * min(20,max(5,retraction.deretraction_speed[initial_tool]));
 }
 
-{if (filament_flush_volumetric_speed[initial_tool] / filament_area) > 0}
-  {purge_speed_fast = 60.0 * min(10,max(1,(filament_flush_volumetric_speed[initial_tool] / filament_area)))}
-  {purge_speed_slow = 60.0 * min(10,max(1,(filament_flush_volumetric_speed[initial_tool] / filament_area) / 2))}
+{if (flush.volumetric_speed[initial_tool] / filament_area) > 0}
+  {purge_speed_fast = 60.0 * min(10,max(1,(flush.volumetric_speed[initial_tool] / filament_area)))}
+  {purge_speed_slow = 60.0 * min(10,max(1,(flush.volumetric_speed[initial_tool] / filament_area) / 2))}
 {endif}
 
-{if filament_type[initial_tool]=="TPU"}
+{if material.type[initial_tool]=="TPU"}
   {tc_deretract_speed = 60*10}
 {endif}
 
@@ -214,7 +214,7 @@ M104 S{target_temp + 5}
 
 G12 S30 ; eject poop
 
-M106 S{255 / 100 * fan_max_speed[initial_tool]}
+M106 S{255 / 100 * fan.max_speed[initial_tool]}
 
 M906 P1 ; Set extruder current
 
@@ -242,8 +242,8 @@ G1 Y0.20 E{0.02 * purge_mm} F{0.20 / (0.02 * purge_mm) * purge_speed_slow}
 M400
 M906 P0 ; Revert extruder current
 
-G1 Y0 E-{retraction_length[initial_tool] + 0.04} F{retraction_speed[initial_tool] * 60}
-{e_retracted[initial_tool] = retraction_length[initial_tool] + retract_restart_extra_toolchange[initial_tool]}
+G1 Y0 E-{retraction.length[initial_tool] + 0.04} F{retraction.speed[initial_tool] * 60}
+{e_retracted[initial_tool] = retraction.length[initial_tool] + retraction.tool_change.extra_restart_length[initial_tool]}
 
 G1 Y5 F{speed_tc}
 

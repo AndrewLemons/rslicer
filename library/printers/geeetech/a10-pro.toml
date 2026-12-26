@@ -20,7 +20,7 @@ host_type = "octoprint"
 end = '''
 G1 E-2.5 F2100 ; Retract filament
 G92 E0.0
-G1{if max_layer_z < printable_height} Z{z_offset+min(max_layer_z+30, printable_height+0.2)}{endif} E-1.5 F720 ; Retract and raise Z
+G1{if max_layer_z < bed.printable_height} Z{bed.z_offset+min(max_layer_z+30, bed.printable_height+0.2)}{endif} E-1.5 F720 ; Retract and raise Z
 G4 ; wait
 M104 S0 ; Cooldown hotend
 M140 S0 ; Cooldown bed

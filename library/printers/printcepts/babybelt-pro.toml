@@ -38,7 +38,7 @@ end = '''
 PRINT_END'''
 start = '''
 ;Start GCode
-PRINT_START ANGLE=[belt_slice_rotation_angle] EXTRUDER=[nozzle_temperature_initial_layer] BED=[hot_plate_temp_initial_layer] MATERIAL=[filament_type]
+PRINT_START ANGLE=[belt.tilt_angle] EXTRUDER=[temperature.first_layer_nozzle] BED=[temperature.first_layer_bed.high_temperature] MATERIAL=[material.type]
 '''
 
 [settings.limits.max_acceleration]

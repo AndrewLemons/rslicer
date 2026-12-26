@@ -16,7 +16,7 @@ compensation = 0.15
 
 [settings.output]
 arc_fitting = "enabled"
-filename_format = "{input_filename_base}_{filament_type[0]}_{print_time}.gcode"
+filename_format = "{input_filename_base}_{material.type[0]}_{print_time}.gcode"
 
 [settings.prime_tower]
 width = 35

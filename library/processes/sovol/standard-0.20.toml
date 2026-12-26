@@ -33,7 +33,7 @@ inner_wall = 0.42
 outer_wall = 0.4
 
 [settings.output]
-filename_format = "{printer_model}_{input_filename_base}_{filament_type[0]}_{layer_height}_{print_time}.gcode"
+filename_format = "{printer_model}_{input_filename_base}_{material.type[0]}_{layer.height}_{print_time}.gcode"
 
 [settings.prime_tower]
 enabled = true
@@ -262,7 +262,7 @@ type = "outer"
 internal_solid_infill = 0.45
 top_surface = 0.42
 [when.settings.output]
-filename_format = "{input_filename_base}_{filament_type[0]}_{layer_height}_{print_time}.gcode"
+filename_format = "{input_filename_base}_{material.type[0]}_{layer.height}_{print_time}.gcode"
 [when.settings.skirt]
 loops = 1
 [when.settings.speed]
@@ -373,7 +373,7 @@ sparse_infill = 0.44
 support = 0.44
 top_surface = 0.44
 [when.settings.output]
-filename_format = "{input_filename_base}_{nozzle_diameter[0]}n_{filament_type[0]}_{layer_height}_{print_time}.gcode"
+filename_format = "{input_filename_base}_{nozzle.diameter[0]}n_{material.type[0]}_{layer.height}_{print_time}.gcode"
 [when.settings.prime_tower]
 enabled = false
 [when.settings.skirt]

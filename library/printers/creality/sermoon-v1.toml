@@ -42,7 +42,7 @@ G1 X10 Y160                            ; Eject print
 M106 S0                                ; Turn off fan
 M104 S0                                ; Turn-off hot end
 M140 S0                                ; Turn-off bed
-{ if max_layer_z < printable_height-10 }G1 Z{min(max_layer_z+70,printable_height-10)}; move print up {endif}; Eject print z (conditional)
+{ if max_layer_z < bed.printable_height-10 }G1 Z{min(max_layer_z+70,bed.printable_height-10)}; move print up {endif}; Eject print z (conditional)
 M84 X Y E                              ; Disable steppers except Z
 G92 E0                                 ; Reset Extruder
 M82;abs extrusion
@@ -77,9 +77,9 @@ M104 S170 ; set temporary nozzle temp to prevent oozing during homing
 G28                                    ; Home
 M105                                   ; Report Temps
 M190 S[bed_temperature_initial_layer]                        ; Wait for bed to reach target
-M104 S[nozzle_temperature_initial_layer]                           ; Set hot end temp
+M104 S[temperature.first_layer_nozzle]                           ; Set hot end temp
 M105                                   ; Report Temps
-M109 S[nozzle_temperature_initial_layer]                           ; Wait for hot end to reach target
+M109 S[temperature.first_layer_nozzle]                           ; Wait for hot end to reach target
 M105                                   ; Report Temps
 M82                                    ; Absolute extrusion mode
 #G28                                    ; Home

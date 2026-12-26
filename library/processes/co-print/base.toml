@@ -35,7 +35,7 @@ outer_wall = 7
 top_surface = 0.4
 
 [settings.output]
-filename_format = "{input_filename_base}{filament_type[0]}{layer_height}_{print_time}.gcode"
+filename_format = "{input_filename_base}{material.type[0]}{layer.height}_{print_time}.gcode"
 
 [settings.prime_tower]
 width = 150

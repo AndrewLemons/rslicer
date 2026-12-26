@@ -34,7 +34,7 @@ filament_end = '''
 filament_start = '''
 ;filament start gcode
 {if (layer_z > first_layer_height) }
-M104 S[nozzle_temperature]
+M104 S[temperature.nozzle]
 {else} 
 M104 S[first_layer_temperature]
 {endif}'''
@@ -103,7 +103,7 @@ filament_end = '''
 filament_start = '''
 ; filament start gcode
 {if (position[2] > first_layer_height) }
-M104 S[nozzle_temperature]
+M104 S[temperature.nozzle]
 {else}
 M104 S[first_layer_temperature]
 {endif}
@@ -132,8 +132,8 @@ printer = "creality/k1-max-cfs-c"
 [when.settings.gcode]
 filament_start = '''
 ;filament start gcode
-{if (layer_z > initial_layer_print_height) }
-M104 S[nozzle_temperature]
+{if (layer_z > layer.first_layer_height) }
+M104 S[temperature.nozzle]
 {else} 
 M104 S[first_layer_temperature]
 {endif}
@@ -145,7 +145,7 @@ printer = ["creality/k1c", "creality/k1c-cfs-c"]
 filament_start = '''
 ;filament start gcode
 {if (layer_z > first_layer_height) }
-M104 S[nozzle_temperature]
+M104 S[temperature.nozzle]
 {else} 
 M104 S[first_layer_temperature]
 {endif}
@@ -182,7 +182,7 @@ filament_end = '''
 filament_start = '''
 ; filament start gcode
 {if (layer_z > first_layer_height) }
-M104 S[nozzle_temperature]
+M104 S[temperature.nozzle]
 {else} 
 M104 S[first_layer_temperature]
 {endif}'''
@@ -207,7 +207,7 @@ printer = "creality/k2-plus"
 filament_start = '''
 ; filament start gcode
 {if (layer_z > first_layer_height) }
-M104 S[nozzle_temperature]
+M104 S[temperature.nozzle]
 {else} 
 M104 S[first_layer_temperature]
 {endif}'''
@@ -235,7 +235,7 @@ filament_end = '''
 filament_start = '''
 ; filament start gcode
 {if (layer_z > first_layer_height) }
-M104 S[nozzle_temperature]
+M104 S[temperature.nozzle]
 {else} 
 M104 S[first_layer_temperature]
 {endif}'''

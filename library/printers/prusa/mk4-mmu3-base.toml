@@ -30,12 +30,12 @@ G92 E0.0
 M201 X{interpolate_table(extruded_weight_total, (0,4000), (1400,2500), (20000,2500))} Y{interpolate_table(extruded_weight_total, (0,4000), (1400,2500), (20000,2500))}
 '''
 end = '''
-{if layer_z < printable_height}G1 Z{z_offset+min(max_layer_z+1, printable_height)} F720 ; Move print head up{endif}
+{if layer_z < bed.printable_height}G1 Z{bed.z_offset+min(max_layer_z+1, bed.printable_height)} F720 ; Move print head up{endif}
 M104 S0 ; turn off temperature
 M140 S0 ; turn off heatbed
 M107 ; turn off fan
 G1 X241 Y170 F3600 ; park
-{if layer_z < printable_height}G1 Z{z_offset+min(max_layer_z+23, printable_height)} F300 ; Move print head up{endif}
+{if layer_z < bed.printable_height}G1 Z{bed.z_offset+min(max_layer_z+23, bed.printable_height)} F300 ; Move print head up{endif}
 M702 ; unload the current filament
 G4 ; wait
 M572 S0 ; reset PA

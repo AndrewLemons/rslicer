@@ -179,7 +179,7 @@ pub fn post_process(
         env.push((format!("RSLICER_{name}").into(), text::format_value(value).into()));
         if let Some(name) = id.orca_name() {
             let name = name.to_ascii_uppercase();
-            env.push((format!("SLIC3R_{name}").into(), text::format_orca(value).into()));
+            env.push((format!("SLIC3R_{name}").into(), text::format_orca(id.def(), value).into()));
         }
     }
     env.extend(destination.env().map(|(key, value)| (key.into(), value)));

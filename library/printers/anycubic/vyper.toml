@@ -26,7 +26,7 @@ before_layer_change = '''
 end = '''
 G4 ; wait
 G92 E0
-G1{if max_layer_z < printable_height} Z{z_offset+min(max_layer_z+30, printable_height)}{endif} ; move print head up
+G1{if max_layer_z < bed.printable_height} Z{bed.z_offset+min(max_layer_z+30, bed.printable_height)}{endif} ; move print head up
 M104 S0 ; turn off temperature
 M140 S0 ; turn off heatbed
 M107 ; turn off fan
@@ -41,7 +41,7 @@ G28 X0 Y0 ;move X/Y to min endstops
 G28 Z0 ;move Z to min endstops
 G0 Z0.2 F1800 ; move nozzle to print position
 G92 E0 ; specify current extruder position as zero
-M109 S[nozzle_temperature_initial_layer] ; wait for nozzle temp to stabilize
+M109 S[temperature.first_layer_nozzle] ; wait for nozzle temp to stabilize
 G1 Y10 X180 E50 F1200 ; extrude a line in front of the printer
 G92 E0 ; specify current extruder position as zero
 G0 Z20 F6000 ; move head up

@@ -37,7 +37,7 @@ pause = '''
 M25'''
 start = '''
 M190 S[bed_temperature_initial_layer_single]
-M109 S[nozzle_temperature_initial_layer]
+M109 S[temperature.first_layer_nozzle]
 G90
 M83
 G1 Z5 F6000
@@ -95,7 +95,7 @@ file_header = ""
 start = '''
 START_GCODE
 M190 S[bed_temperature_initial_layer_single]
-M109 S[nozzle_temperature_initial_layer]
+M109 S[temperature.first_layer_nozzle]
 G90
 M83
 G1 Z2 F6000
@@ -113,7 +113,7 @@ nozzle = 0.4
 [when.settings.gcode]
 start = '''
 M190 S[bed_temperature_initial_layer_single]
-M109 S[nozzle_temperature_initial_layer]
+M109 S[temperature.first_layer_nozzle]
 G90
 M83
 G1 Z5 F6000
@@ -145,7 +145,7 @@ tool = 1
 [when.settings.gcode]
 start = '''
 M190 S[bed_temperature_initial_layer_single]
-M109 S[nozzle_temperature_initial_layer]
+M109 S[temperature.first_layer_nozzle]
 G90
 M83
 G1 Z5 F6000
@@ -176,7 +176,7 @@ tool = 1
 [when.settings.gcode]
 start = '''
 M190 S[bed_temperature_initial_layer_single]
-M109 S[nozzle_temperature_initial_layer]
+M109 S[temperature.first_layer_nozzle]
 G90
 M83
 G1 Z5 F6000
@@ -213,7 +213,7 @@ layer_change = ""
 start = '''
 START_GCODE
 M190 S[bed_temperature_initial_layer_single]
-M109 S[nozzle_temperature_initial_layer]
+M109 S[temperature.first_layer_nozzle]
 G90
 M83
 G1 Z2 F6000

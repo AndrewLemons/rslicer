@@ -23,7 +23,7 @@ printable_height = 1000
 [settings.gcode]
 filament_change = ""
 start = '''
-START_PRINT T_BED=[bed_temperature_initial_layer] T_EXTRUDER=[nozzle_temperature_initial_layer] T_CHAMBER=[chamber_temperature]'''
+START_PRINT T_BED=[bed_temperature_initial_layer] T_EXTRUDER=[temperature.first_layer_nozzle] T_CHAMBER=[temperature.chamber]'''
 
 [settings.limits.max_acceleration]
 e = 1500

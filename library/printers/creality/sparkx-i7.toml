@@ -39,7 +39,7 @@ end = '''
 G1 E-0.8 F2400 ; retract
 G2 Z{position[2]+3} I0.86 J0.86 P1 F10000 ; spiral lift a little from second lift
 G92 E0 ; zero the extruder
-{if print_sequence == "by object"}
+{if sequence.mode == "by_object"}
 G0 Z{max_layer_z + 1} F1800
 {endif}
 G1 X0 Y180 F8000
@@ -53,9 +53,9 @@ G1 X0 F18000\r
 M106 S120\r
 M8200 P S[next_extruder]\r
 M220 S100\r
-{if long_retractions_when_cut[previous_extruder]}\r
-{if retraction_distances_when_cut[previous_extruder] < 28}\r
-M8200 R E-{retraction_distances_when_cut[previous_extruder]}\r
+{if retraction.cut.enabled[previous_extruder]}\r
+{if retraction.cut.length[previous_extruder] < 28}\r
+M8200 R E-{retraction.cut.length[previous_extruder]}\r
 {else}\r
 M8200 R E-28\r
 {endif}\r
@@ -74,11 +74,11 @@ G0 Y130 F18000 \r
 G0 X278 F2400 \r
 M8200 R\r
 M106 S30\r
-M104 S[nozzle_temperature_range_high[previous_extruder]]\r
+M104 S[temperature.max_nozzle[previous_extruder]]\r
 M8200 L I[next_extruder]\r
-{if long_retractions_when_cut[previous_extruder]}\r
-{if retraction_distances_when_cut[previous_extruder] < 28}\r
-G1 E{retraction_distances_when_cut[previous_extruder]} F{old_filament_e_feedrate} \r
+{if retraction.cut.enabled[previous_extruder]}\r
+{if retraction.cut.length[previous_extruder] < 28}\r
+G1 E{retraction.cut.length[previous_extruder]} F{old_filament_e_feedrate} \r
 {else}\r
 G1 E28 F{old_filament_e_feedrate} \r
 {endif}\r
@@ -90,7 +90,7 @@ T[next_extruder]\r
 ; FLUSH_START\r
 M106 S70\r
 {if flush_length_2 > 1}\r
-M104 S[nozzle_temperature_range_high[next_extruder]]\r
+M104 S[temperature.max_nozzle[next_extruder]]\r
 {else}\r
 M104 S[new_filament_temp]\r
 {endif}\r
@@ -242,7 +242,7 @@ layer_change = ""
 start = '''
 M140 S0
 M104 S0 
-START_PRINT EXTRUDER_TEMP=[nozzle_temperature_initial_layer] BED_TEMP=[bed_temperature_initial_layer_single]
+START_PRINT EXTRUDER_TEMP=[temperature.first_layer_nozzle] BED_TEMP=[bed_temperature_initial_layer_single]
 M83 
 M8200 P S[initial_no_support_extruder]
 M220 S100
@@ -250,7 +250,7 @@ M220 S100
 SET_VELOCITY_LIMIT ACCEL=5000 ACCEL_TO_DECEL=5000
 G0 X267 F18000 
 G0 X278 F2400
-M109 S[nozzle_temperature_initial_layer]
+M109 S[temperature.first_layer_nozzle]
 M106 S0
 T[initial_no_support_extruder]
 
@@ -261,7 +261,7 @@ M83
 G1 Y0 F12000
 G1 X150 F30000
 G1 Z0.2 F600
-G1 X120 Y0 E15 F{filament_max_volumetric_speed[initial_extruder]/0.3*60*0.1}
+G1 X120 Y0 E15 F{flow.max_volumetric_speed[initial_extruder]/0.3*60*0.1}
 G1 X115 E.3742  F{outer_wall_volumetric_speed/(0.3*0.5)/4*60}
 G1 X110 E.3742  F{outer_wall_volumetric_speed/(0.3*0.5)*60}
 G1 X105 E.3742  F{outer_wall_volumetric_speed/(0.3*0.5)/4*60}
@@ -272,7 +272,7 @@ G1 X-1 Z-0.3
 G1 X-4
 G92 E0'''
 timelapse = '''
-{if !spiral_mode && print_sequence != "by object" && layer_num != 0}
+{if !spiral_vase.enabled && sequence.mode != "by_object" && layer_num != 0}
 ;don't support timelapse gcode in spiral_mode and by object sequence for I3 structure printer
 ;time lapse begin
 M5001 G92 E0
@@ -349,9 +349,9 @@ G1 X0 F18000\r
 M106 S120\r
 M8200 P S[next_extruder]\r
 M220 S100\r
-{if long_retractions_when_cut[previous_extruder]}\r
-{if retraction_distances_when_cut[previous_extruder] < 28}\r
-M8200 R E-{retraction_distances_when_cut[previous_extruder]}\r
+{if retraction.cut.enabled[previous_extruder]}\r
+{if retraction.cut.length[previous_extruder] < 28}\r
+M8200 R E-{retraction.cut.length[previous_extruder]}\r
 {else}\r
 M8200 R E-28\r
 {endif}\r
@@ -370,13 +370,13 @@ G0 Y130 F18000 \r
 G0 X278 F2400 \r
 M8200 R\r
 M106 S30\r
-M104 S[nozzle_temperature_range_high[previous_extruder]]\r
+M104 S[temperature.max_nozzle[previous_extruder]]\r
 M8200 L I[next_extruder]\r
-{if long_retractions_when_cut[previous_extruder]}\r
-{if retraction_distances_when_cut[previous_extruder] < 28}\r
-G1 E{retraction_distances_when_cut[previous_extruder]} F{filament_max_volumetric_speed[initial_no_support_extruder]*100} \r
+{if retraction.cut.enabled[previous_extruder]}\r
+{if retraction.cut.length[previous_extruder] < 28}\r
+G1 E{retraction.cut.length[previous_extruder]} F{flow.max_volumetric_speed[initial_no_support_extruder]*100} \r
 {else}\r
-G1 E28 F{filament_max_volumetric_speed[initial_no_support_extruder]*100}\r
+G1 E28 F{flow.max_volumetric_speed[initial_no_support_extruder]*100}\r
 {endif}\r
 {endif}\r
 T[next_extruder]\r
@@ -386,48 +386,48 @@ T[next_extruder]\r
 ; FLUSH_START\r
 M106 S70\r
 {if flush_length_2 > 1}\r
-M104 S[nozzle_temperature_range_high[next_extruder]]\r
+M104 S[temperature.max_nozzle[next_extruder]]\r
 {else}\r
 M104 S[new_filament_temp]\r
 {endif}\r
 {if flush_length_1 > 32}\r
 G1 F60\r
 M400\r
-G1 E32 F{filament_max_volumetric_speed[initial_no_support_extruder]*100}\r
+G1 E32 F{flow.max_volumetric_speed[initial_no_support_extruder]*100}\r
 G1 E{(flush_length_1 - 32) * 0.02} F60\r
 M400\r
 M106 S180\r
 G4 P2500\r
 M106 S30\r
-G1 E-[retraction_length] F1800\r
+G1 E-[retraction.length] F1800\r
 G0 X267 F24000  \r
 G0 X278 F2400  \r
 G0 X267 F24000\r
 G0 X278 F2400\r
 M400\r
 M106 S70\r
-G1 E[retraction_length] F60\r
-G1 E{(flush_length_1 - 32) * 0.23} F{filament_max_volumetric_speed[initial_no_support_extruder]*100}\r
+G1 E[retraction.length] F60\r
+G1 E{(flush_length_1 - 32) * 0.23} F{flow.max_volumetric_speed[initial_no_support_extruder]*100}\r
 G1 E{(flush_length_1 - 32) * 0.02} F60\r
-G1 E{(flush_length_1 - 32) * 0.23} F{filament_max_volumetric_speed[initial_no_support_extruder]*100}\r
+G1 E{(flush_length_1 - 32) * 0.23} F{flow.max_volumetric_speed[initial_no_support_extruder]*100}\r
 G1 E{(flush_length_1 - 32) * 0.02} F60\r
 M400\r
 M106 S180\r
 G4 P2500\r
 M106 S30\r
-G1 E-[retraction_length] F1800\r
+G1 E-[retraction.length] F1800\r
 G0 X267 F24000  \r
 G0 X278 F2400  \r
 G0 X267 F24000\r
 G0 X278 F2400\r
 M400\r
 M106 S70\r
-G1 E[retraction_length] F60\r
-G1 E{(flush_length_1 - 32) * 0.23} F{filament_max_volumetric_speed[initial_no_support_extruder]*100}\r
+G1 E[retraction.length] F60\r
+G1 E{(flush_length_1 - 32) * 0.23} F{flow.max_volumetric_speed[initial_no_support_extruder]*100}\r
 G1 E{(flush_length_1 - 32) * 0.02} F60\r
-G1 E{(flush_length_1 - 32) * 0.23} F{filament_max_volumetric_speed[initial_no_support_extruder]*100}\r
+G1 E{(flush_length_1 - 32) * 0.23} F{flow.max_volumetric_speed[initial_no_support_extruder]*100}\r
 {else}\r
-G1 E{flush_length_1} F{filament_max_volumetric_speed[initial_no_support_extruder]*100}\r
+G1 E{flush_length_1} F{flow.max_volumetric_speed[initial_no_support_extruder]*100}\r
 {endif}\r
 {else}\r
 M104 S[new_filament_temp]\r
@@ -457,27 +457,27 @@ SET_VELOCITY_LIMIT ACCEL=5000 ACCEL_TO_DECEL=5000\r
 M400\r
 M106 S70\r
 G1 F60\r
-G1 E{flush_length_2 * 0.18 + old_retract_length_toolchange} F{filament_max_volumetric_speed[initial_no_support_extruder]*100}\r
+G1 E{flush_length_2 * 0.18 + old_retract_length_toolchange} F{flow.max_volumetric_speed[initial_no_support_extruder]*100}\r
 G1 E{flush_length_2 * 0.02} F60\r
-G1 E{flush_length_2 * 0.18} F{filament_max_volumetric_speed[initial_no_support_extruder]*100}\r
+G1 E{flush_length_2 * 0.18} F{flow.max_volumetric_speed[initial_no_support_extruder]*100}\r
 G1 E{flush_length_2 * 0.02} F60\r
-G1 E{flush_length_2 * 0.18} F{filament_max_volumetric_speed[initial_no_support_extruder]*100}\r
+G1 E{flush_length_2 * 0.18} F{flow.max_volumetric_speed[initial_no_support_extruder]*100}\r
 M400\r
 M106 S180\r
 G4 P2500\r
 M106 S30\r
-G1 E-[retraction_length] F1800\r
+G1 E-[retraction.length] F1800\r
 G0 X267 F24000  \r
 G0 X278 F2400  \r
 G0 X267 F24000\r
 G0 X278 F2400\r
 M400\r
 M106 S70\r
-G1 E[retraction_length] F60\r
+G1 E[retraction.length] F60\r
 G1 E{flush_length_2 * 0.02} F60\r
-G1 E{flush_length_2 * 0.18} F{filament_max_volumetric_speed[initial_no_support_extruder]*100}\r
+G1 E{flush_length_2 * 0.18} F{flow.max_volumetric_speed[initial_no_support_extruder]*100}\r
 G1 E{flush_length_2 * 0.02} F60\r
-G1 E{flush_length_2 * 0.18} F{filament_max_volumetric_speed[initial_no_support_extruder]*100}\r
+G1 E{flush_length_2 * 0.18} F{flow.max_volumetric_speed[initial_no_support_extruder]*100}\r
 G1 E{flush_length_2 * 0.02} F60\r
 \r
 M400\r
@@ -505,27 +505,27 @@ SET_VELOCITY_LIMIT ACCEL=5000 ACCEL_TO_DECEL=5000\r
 M400\r
 M106 S70\r
 G1 F60\r
-G1 E{flush_length_3 * 0.18 + new_retract_length_toolchange} F{filament_max_volumetric_speed[initial_no_support_extruder]*100}\r
+G1 E{flush_length_3 * 0.18 + new_retract_length_toolchange} F{flow.max_volumetric_speed[initial_no_support_extruder]*100}\r
 G1 E{flush_length_3 * 0.02} F60\r
-G1 E{flush_length_3 * 0.18} F{filament_max_volumetric_speed[initial_no_support_extruder]*100}\r
+G1 E{flush_length_3 * 0.18} F{flow.max_volumetric_speed[initial_no_support_extruder]*100}\r
 G1 E{flush_length_3 * 0.02} F60\r
-G1 E{flush_length_3 * 0.18} F{filament_max_volumetric_speed[initial_no_support_extruder]*100}\r
+G1 E{flush_length_3 * 0.18} F{flow.max_volumetric_speed[initial_no_support_extruder]*100}\r
 M400\r
 M106 S180\r
 G4 P2500\r
 M106 S30\r
-G1 E-[retraction_length] F1800\r
+G1 E-[retraction.length] F1800\r
 G0 X267 F24000  \r
 G0 X278 F2400  \r
 G0 X267 F24000\r
 G0 X278 F2400\r
 M400\r
 M106 S70\r
-G1 E[retraction_length] F60\r
+G1 E[retraction.length] F60\r
 G1 E{flush_length_3 * 0.02} F60\r
-G1 E{flush_length_3 * 0.18} F{filament_max_volumetric_speed[initial_no_support_extruder]*100}\r
+G1 E{flush_length_3 * 0.18} F{flow.max_volumetric_speed[initial_no_support_extruder]*100}\r
 G1 E{flush_length_3 * 0.02} F60\r
-G1 E{flush_length_3 * 0.18} F{filament_max_volumetric_speed[initial_no_support_extruder]*100}\r
+G1 E{flush_length_3 * 0.18} F{flow.max_volumetric_speed[initial_no_support_extruder]*100}\r
 G1 E{flush_length_3 * 0.02} F60\r
 \r
 M400\r
@@ -550,27 +550,27 @@ SET_VELOCITY_LIMIT ACCEL=5000 ACCEL_TO_DECEL=5000\r
 M400\r
 M106 S70\r
 G1 F60\r
-G1 E{flush_length_4 * 0.18 + new_retract_length_toolchange} F{filament_max_volumetric_speed[initial_no_support_extruder]*100}\r
+G1 E{flush_length_4 * 0.18 + new_retract_length_toolchange} F{flow.max_volumetric_speed[initial_no_support_extruder]*100}\r
 G1 E{flush_length_4 * 0.02} F60\r
-G1 E{flush_length_4 * 0.18} F{filament_max_volumetric_speed[initial_no_support_extruder]*100}\r
+G1 E{flush_length_4 * 0.18} F{flow.max_volumetric_speed[initial_no_support_extruder]*100}\r
 G1 E{flush_length_4 * 0.02} F60\r
-G1 E{flush_length_4 * 0.18} F{filament_max_volumetric_speed[initial_no_support_extruder]*100}\r
+G1 E{flush_length_4 * 0.18} F{flow.max_volumetric_speed[initial_no_support_extruder]*100}\r
 M400\r
 M106 S180\r
 G4 P2500\r
 M106 S30\r
-G1 E-[retraction_length] F1800\r
+G1 E-[retraction.length] F1800\r
 G0 X267 F24000  \r
 G0 X278 F2400  \r
 G0 X267 F24000\r
 G0 X278 F2400\r
 M400\r
 M106 S70\r
-G1 E[retraction_length] F60\r
+G1 E[retraction.length] F60\r
 G1 E{flush_length_4 * 0.02} F60\r
-G1 E{flush_length_4 * 0.18} F{filament_max_volumetric_speed[initial_no_support_extruder]*100} \r
+G1 E{flush_length_4 * 0.18} F{flow.max_volumetric_speed[initial_no_support_extruder]*100} \r
 G1 E{flush_length_4 * 0.02} F60\r
-G1 E{flush_length_4 * 0.18} F{filament_max_volumetric_speed[initial_no_support_extruder]*100}\r
+G1 E{flush_length_4 * 0.18} F{flow.max_volumetric_speed[initial_no_support_extruder]*100}\r
 G1 E{flush_length_4 * 0.02} F60\r
 \r
 M400\r
@@ -608,9 +608,9 @@ G1 X0 F18000\r
 M106 S120\r
 M8200 P S[next_extruder]\r
 M220 S100\r
-{if long_retractions_when_cut[previous_extruder]}\r
-{if retraction_distances_when_cut[previous_extruder] < 28}\r
-M8200 R E-{retraction_distances_when_cut[previous_extruder]}\r
+{if retraction.cut.enabled[previous_extruder]}\r
+{if retraction.cut.length[previous_extruder] < 28}\r
+M8200 R E-{retraction.cut.length[previous_extruder]}\r
 {else}\r
 M8200 R E-28\r
 {endif}\r
@@ -629,11 +629,11 @@ G0 Y130 F18000 \r
 G0 X278 F2400 \r
 M8200 R\r
 M106 S30\r
-M104 S[nozzle_temperature_range_high[previous_extruder]]\r
+M104 S[temperature.max_nozzle[previous_extruder]]\r
 M8200 L I[next_extruder]\r
-{if long_retractions_when_cut[previous_extruder]}\r
-{if retraction_distances_when_cut[previous_extruder] < 28}\r
-G1 E{retraction_distances_when_cut[previous_extruder]} F{old_filament_e_feedrate} \r
+{if retraction.cut.enabled[previous_extruder]}\r
+{if retraction.cut.length[previous_extruder] < 28}\r
+G1 E{retraction.cut.length[previous_extruder]} F{old_filament_e_feedrate} \r
 {else}\r
 G1 E28 F{old_filament_e_feedrate} \r
 {endif}\r
@@ -645,7 +645,7 @@ T[next_extruder]\r
 ; FLUSH_START\r
 M106 S70\r
 {if flush_length_2 > 1}\r
-M104 S[nozzle_temperature_range_high[next_extruder]]\r
+M104 S[temperature.max_nozzle[next_extruder]]\r
 {else}\r
 M104 S[new_filament_temp]\r
 {endif}\r

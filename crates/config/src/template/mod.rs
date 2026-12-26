@@ -14,8 +14,11 @@
 //! [Orca's](crate::OptionDef::orca), which will always work. Both mean the same value, but a choice is spelled the way the
 //! setting is: `{if bed.type == "textured_pei"}` or `{if curr_bed_type == "Textured PEI Plate"}`. Lists of choices, which
 //! give the number of the choice under Orca's name, give its spelling as well under ours. A setting of the printer that
-//! filaments can override has the value for the current filament under either name; what the filament itself says is only
-//! known as `filament_retraction_length`. Variables that templates make for themselves have no dots.
+//! filaments can override has the value for the current filament under either name; what the filament itself says is
+//! `filament.retraction.length` or `filament_retraction_length`. Variables that templates make for themselves have no dots.
+//!
+//! Templates that come from Orca's files are changed to our names with [`to_our_names`], and those that go into such files back
+//! with [`to_orca_names`].
 //!
 //! Names are looked up in the [`Vars`] of an [`Env`], where configs stand next to [`Variables`] that only exist while
 //! slicing, such as `layer_z`.
@@ -25,6 +28,7 @@
 mod eval;
 mod parse;
 mod placeholders;
+mod rename;
 mod vars;
 
 use std::collections::HashMap;
@@ -33,10 +37,12 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use fancy_regex::Regex;
 
-use crate::option::OptionId;
+use crate::option::{Kind, OptionId};
 
 pub use eval::{Env, Session};
 pub use placeholders::{Placeholder, PlaceholderGroup};
+pub use rename::{to_orca_names, to_our_names};
+pub(crate) use rename::{value_for_orca, value_from_orca};
 pub use vars::{Variables, Vars};
 
 /// A template or condition is malformed, or fails for the values it was given.
@@ -125,10 +131,17 @@ impl TemplateCache {
 }
 
 /// A range of bytes in the source.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
 struct Span {
     start: usize,
     end: usize,
+}
+
+impl fmt::Debug for Span {
+    /// Syntax trees say what a template means, wherever that is.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("_")
+    }
 }
 
 impl Span {
@@ -162,7 +175,7 @@ impl Fault {
 }
 
 /// An identifier. If it names an option, its id saves looking up the text.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 struct Name {
     /// For options that Orca has its name, whichever the template uses, because that is what [`Vars`] know.
     text: Arc<str>,
@@ -172,9 +185,17 @@ struct Name {
     span: Span,
 }
 
+impl fmt::Debug for Name {
+    /// The two names of a setting mean the same unless it is a choice.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let is_choice = self.id.is_some_and(|id| matches!(id.def().kind, Kind::Enum(_)));
+        write!(f, "{}{}", self.text, if self.is_ours && is_choice { " in our words" } else { "" })
+    }
+}
+
 impl Name {
     fn new(text: &str, span: Span) -> Self {
-        let ours = OptionId::from_name(text);
+        let ours = OptionId::from_name(text).or_else(|| OptionId::from_path(text));
         let id = ours.or_else(|| OptionId::from_orca_name(text));
         Self {
             text: id.and_then(OptionId::orca_name).unwrap_or(text).into(),

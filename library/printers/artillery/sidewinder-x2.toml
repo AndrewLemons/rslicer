@@ -35,14 +35,14 @@ start = '''
 G90 ; use absolute coordinates
 M83 ; extruder relative mode
 M900 K0.12 ; K factor
-M900 W[line_width] H[layer_height] D[filament_diameter]
+M900 W[line_width.default] H[layer.height] D[material.diameter]
 M200 D0 ; disable volumetric e
 M220 S100 ; reset speed factor to 100%
 M221 S100 ; reset extrusion rate to 100%
 
 ; Set the heating
 M190 S[bed_temperature_initial_layer_single] ; wait for bed to heat up
-M104 S[nozzle_temperature_initial_layer] ; start nozzle heating but don't wait
+M104 S[temperature.first_layer_nozzle] ; start nozzle heating but don't wait
 
 ; Home
 G1 Z3 F3000 ; move z up little to prevent scratching of surface
@@ -50,7 +50,7 @@ G28 ; home all axes
 G1 X3 Y3 F5000 ; move to corner of the bed to avoid ooze over centre
 
 ; Wait for final heating
-M109 S[nozzle_temperature_initial_layer] ; wait for the nozzle to heat up
+M109 S[temperature.first_layer_nozzle] ; wait for the nozzle to heat up
 M190 S[bed_temperature_initial_layer_single] ; wait for the bed to heat up
 
 ;Auto bed Leveling
@@ -66,7 +66,7 @@ G1 X100 Y.5 Z0.25 F1500.0 E15 ; Draw the first line
 G1 X100 Y.2 Z0.25 F5000.0 ; Move to side a little
 G1 X10 Y.2 Z0.25 F1500.0 E30 ; Draw the second line
 G92 E0 ; Reset Extruder
-M221 S{if layer_height<0.075}100{else}95{endif}'''
+M221 S{if layer.height<0.075}100{else}95{endif}'''
 
 [settings.limits.max_acceleration]
 extruding = 1250

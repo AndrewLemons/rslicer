@@ -21,13 +21,13 @@ filament_end = '''
 filament_start = '''
 ;filament start gcode
 {if (layer_z > first_layer_height) }
-M104 S[nozzle_temperature]
+M104 S[temperature.nozzle]
 {else} 
 M104 S[first_layer_temperature]
 {endif}
 
 {if(initial_extruder != current_extruder || layer_z > first_layer_height)}
-{if (layer_z +0.4  < printable_height) }
+{if (layer_z +0.4  < bed.printable_height) }
 G2 Z{layer_z  + 0.4} I0.86 J0.86 P1 F10000 ; spiral lift a little from second lift
 G1 X205 Y345 F20000
 G1 Z{layer_z } F1200
@@ -59,7 +59,7 @@ printer = "creality/k2-plus"
 filament_start = '''
 ; filament start gcode
 {if (layer_z > first_layer_height) }
-M104 S[nozzle_temperature]
+M104 S[temperature.nozzle]
 {else} 
 M104 S[first_layer_temperature]
 {endif}'''

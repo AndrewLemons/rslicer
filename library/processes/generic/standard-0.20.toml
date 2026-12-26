@@ -46,7 +46,7 @@ top_surface = 0.4
 enabled = false
 temperature_change = -5
 [when.settings.output]
-filename_format = "{input_filename_base}_{filament_type[initial_tool]}_{print_time}.gcode"
+filename_format = "{input_filename_base}_{material.type[initial_tool]}_{print_time}.gcode"
 [when.settings.output.exclude_object]
 enabled = false
 [when.settings.prime_tower]

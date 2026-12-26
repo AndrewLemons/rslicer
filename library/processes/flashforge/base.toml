@@ -72,7 +72,7 @@ compensation = 0.1
 [when.settings.layer]
 first_layer_height = 0.25
 [when.settings.output]
-filename_format = "{input_filename_base}_{filament_type[0]}_{print_time}.gcode"
+filename_format = "{input_filename_base}_{material.type[0]}_{print_time}.gcode"
 [when.settings.speed]
 first_layer = 50
 first_layer_infill = 80
@@ -171,7 +171,7 @@ compensation = 0.15
 first_layer_height = 0.3
 [when.settings.output]
 arc_fitting = "enabled"
-filename_format = "{input_filename_base}_{filament_type[initial_tool]}_{print_time}.gcode"
+filename_format = "{input_filename_base}_{material.type[initial_tool]}_{print_time}.gcode"
 [when.settings.prime_tower]
 brim_width = 5
 width = 28
@@ -214,7 +214,7 @@ type = "none"
 min_length = 0.5
 surfaces = "nowhere"
 [when.settings.output]
-filename_format = "{input_filename_base}_{filament_type[initial_tool]}_{print_time}.gcode"
+filename_format = "{input_filename_base}_{material.type[initial_tool]}_{print_time}.gcode"
 [when.settings.prime_volume]
 default = 45
 [when.settings.sparse_infill]
@@ -244,7 +244,7 @@ min_length = 0.5
 surfaces = "nowhere"
 [when.settings.output]
 arc_fitting = "enabled"
-filename_format = "{input_filename_base}_{filament_type[initial_tool]}_{print_time}.gcode"
+filename_format = "{input_filename_base}_{material.type[initial_tool]}_{print_time}.gcode"
 [when.settings.prime_volume]
 default = 45
 [when.settings.seam.scarf]
@@ -277,7 +277,7 @@ enabled = true
 preheat_time = 20
 temperature_change = -100
 [when.settings.output]
-filename_format = "{input_filename_base}_{filament_type[initial_tool]}_{print_time}.gcode"
+filename_format = "{input_filename_base}_{material.type[initial_tool]}_{print_time}.gcode"
 [when.settings.output.exclude_object]
 enabled = true
 [when.settings.prime_tower]
@@ -351,7 +351,7 @@ bridge = "10%"
 compensation = 0.1
 [when.settings.output]
 arc_fitting = "enabled"
-filename_format = "{input_filename_base}_{filament_type[initial_tool]}_{print_time}.gcode"
+filename_format = "{input_filename_base}_{material.type[initial_tool]}_{print_time}.gcode"
 [when.settings.prime_tower]
 brim_width = 5
 cone_angle = 10
@@ -377,7 +377,7 @@ type = "none"
 [when.settings.elephant_foot]
 compensation = 0.1
 [when.settings.output]
-filename_format = "{input_filename_base}_{filament_type[initial_tool]}_{print_time}.gcode"
+filename_format = "{input_filename_base}_{material.type[initial_tool]}_{print_time}.gcode"
 [when.settings.prime_volume]
 default = 45
 [when.settings.seam]
@@ -1167,7 +1167,7 @@ type = "auto"
 [when.settings.layer]
 first_layer_height = 0.25
 [when.settings.output]
-filename_format = "{input_filename_base}_{filament_type[0]}_{print_time}.gcode"
+filename_format = "{input_filename_base}_{material.type[0]}_{print_time}.gcode"
 [when.settings.prime_tower]
 brim_width = 5
 cone_angle = 10
@@ -1220,7 +1220,7 @@ walls = "disabled"
 [when.settings.multi_material]
 prime_all_extruders = false
 [when.settings.output]
-filename_format = "{input_filename_base}_{filament_type[0]}_{print_time}.gcode"
+filename_format = "{input_filename_base}_{material.type[0]}_{print_time}.gcode"
 [when.settings.output.exclude_object]
 tolerance = 0.2
 [when.settings.sparse_infill]

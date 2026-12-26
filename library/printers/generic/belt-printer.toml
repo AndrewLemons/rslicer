@@ -31,8 +31,8 @@ end = '''
 PRINT_END'''
 start = '''
 M190 S[bed_temperature_initial_layer_single]
-M109 S[nozzle_temperature_initial_layer]
-PRINT_START EXTRUDER=[nozzle_temperature_initial_layer] BED=[bed_temperature_initial_layer_single]
+M109 S[temperature.first_layer_nozzle]
+PRINT_START EXTRUDER=[temperature.first_layer_nozzle] BED=[bed_temperature_initial_layer_single]
 '''
 
 [settings.limits.max_jerk]

@@ -101,7 +101,7 @@ thick = false
 [when.settings.layer]
 precise_z = true
 [when.settings.output]
-filename_format = "{printer_model}_{input_filename_base}_{filament_type[0]}_{layer_height}_{print_time}.gcode"
+filename_format = "{printer_model}_{input_filename_base}_{material.type[0]}_{layer.height}_{print_time}.gcode"
 [when.settings.prime_tower]
 enabled = true
 [when.settings.raft]

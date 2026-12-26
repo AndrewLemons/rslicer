@@ -24,7 +24,7 @@ layer_change = '''
 ;[layer_z]
 '''
 start = '''
-PRINT_START EXTRUDER=[nozzle_temperature_initial_layer] BED=[bed_temperature_initial_layer]'''
+PRINT_START EXTRUDER=[temperature.first_layer_nozzle] BED=[bed_temperature_initial_layer]'''
 
 [settings.layer]
 max_height = 0.4

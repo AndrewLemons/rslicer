@@ -38,7 +38,7 @@ sparse_infill = "110%"
 support = "96%"
 top_surface = "93.75%"
 [when.settings.output]
-filename_format = "{input_filename_base}_{layer_height}mm_{filament_type[initial_tool]}_{printer_model}_{print_time}.gcode"
+filename_format = "{input_filename_base}_{layer.height}mm_{material.type[initial_tool]}_{printer_model}_{print_time}.gcode"
 [when.settings.output.exclude_object]
 enabled = true
 [when.settings.prime_tower]

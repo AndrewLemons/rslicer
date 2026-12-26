@@ -41,7 +41,7 @@ G1 X0 Y0 F6000
 '''
 start = '''
 M190 S[bed_temperature_initial_layer_single]
-M109 S[nozzle_temperature_initial_layer]
+M109 S[temperature.first_layer_nozzle]
 G28
 G92 E0
 '''

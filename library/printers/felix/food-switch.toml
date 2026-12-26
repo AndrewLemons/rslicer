@@ -22,7 +22,7 @@ host_type = "octoprint"
 end = '''
 ; FELIX Food Switch - OrcaSlicer End G-code - V1.00
 G92 E0
-G1 E-{retraction_length[0]} F{retraction_speed[0]*60} S0
+G1 E-{retraction.length[0]} F{retraction.speed[0]*60} S0
 G92 E0
 G91
 G1 Z10 F1200
@@ -36,12 +36,12 @@ filament_change = '''
 ; FELIX Food Switch - Tool change G-code - V1.00
 {if previous_extruder>=0}; Tool [previous_extruder] deactivation
 G92 E0
-G1 E-{retract_length_toolchange[previous_extruder]} F{retraction_speed[previous_extruder]*60}
+G1 E-{retraction.tool_change.length[previous_extruder]} F{retraction.speed[previous_extruder]*60}
 G92 E0
 {endif}T[next_extruder]
 ; Tool [next_extruder] activation
 G92 E0
-G1 E{retract_length_toolchange[next_extruder]+retract_restart_extra_toolchange[next_extruder]} F{retraction_speed[next_extruder]*60}
+G1 E{retraction.tool_change.length[next_extruder]+retraction.tool_change.extra_restart_length[next_extruder]} F{retraction.speed[next_extruder]*60}
 G92 E0
 '''
 layer_change = '''
@@ -50,35 +50,35 @@ start = '''
 ; FELIX Food Switch - OrcaSlicer Start G-code - V1.00
 {if bed_temperature_initial_layer_single>0}M190 S[bed_temperature_initial_layer_single]
 {endif}T0
-{if nozzle_temperature[1]>0}M104 T1 S{nozzle_temperature[1]}
-{endif}{if nozzle_temperature[0]>0}M104 T0 S{nozzle_temperature[0]}
+{if temperature.nozzle[1]>0}M104 T1 S{temperature.nozzle[1]}
+{endif}{if temperature.nozzle[0]>0}M104 T0 S{temperature.nozzle[0]}
 {endif}G28
 G90
 M82
 M107
 ; ============== Prime second nozzle =============
 {if is_extruder_used[1]}T1{else}T0{endif}
-G1 X70 Y10 Z10 F{travel_speed*60} S1
+G1 X70 Y10 Z10 F{speed.travel*60} S1
 M400
 G92 E0
-G1 E{2*retraction_length[1]+retract_restart_extra[1]+0.5} F15
+G1 E{2*retraction.length[1]+retraction.extra_restart_length[1]+0.5} F15
 G92 E0
-G1 X{80+nozzle_diameter[1]*2} Y10 Z{nozzle_diameter[1]*0.5} F{travel_speed*60}
-G1 X{100+nozzle_diameter[1]*2} Y10 E{nozzle_diameter[1]*initial_layer_print_height*20/((filament_diameter[1]/2)*(filament_diameter[1]/2)*3.14159)} F{initial_layer_speed*60}
+G1 X{80+nozzle.diameter[1]*2} Y10 Z{nozzle.diameter[1]*0.5} F{speed.travel*60}
+G1 X{100+nozzle.diameter[1]*2} Y10 E{nozzle.diameter[1]*layer.first_layer_height*20/((material.diameter[1]/2)*(material.diameter[1]/2)*3.14159)} F{speed.first_layer*60}
 G92 E0
-G1 E-{retract_length_toolchange[1]} F{retraction_speed[1]*60}
+G1 E-{retraction.tool_change.length[1]} F{retraction.speed[1]*60}
 G92 E0
 ; ============== Prime first nozzle ==============
 T0
-G1 X70 Y20 Z10 F{travel_speed*60}
+G1 X70 Y20 Z10 F{speed.travel*60}
 M400
 G92 E0
-G1 E{2*retraction_length[0]+retract_restart_extra[0]+0.5} F15
+G1 E{2*retraction.length[0]+retraction.extra_restart_length[0]+0.5} F15
 G92 E0
-G1 X{80+nozzle_diameter[0]*2} Y10 Z{nozzle_diameter[0]*0.5} F{travel_speed*60}
-G1 X{100+nozzle_diameter[0]*2} Y10 E{nozzle_diameter[0]*initial_layer_print_height*20/((filament_diameter[0]/2)*(filament_diameter[0]/2)*3.14159)} F{initial_layer_speed*60}
+G1 X{80+nozzle.diameter[0]*2} Y10 Z{nozzle.diameter[0]*0.5} F{speed.travel*60}
+G1 X{100+nozzle.diameter[0]*2} Y10 E{nozzle.diameter[0]*layer.first_layer_height*20/((material.diameter[0]/2)*(material.diameter[0]/2)*3.14159)} F{speed.first_layer*60}
 G92 E0
-G1 E-{retract_length_toolchange[0]} F{retraction_speed[0]*60}
+G1 E-{retraction.tool_change.length[0]} F{retraction.speed[0]*60}
 G92 E0
 '''
 

@@ -38,7 +38,7 @@ filament_end = '''
 filament_start = '''
 ; filament start gcode
 {if (layer_z > first_layer_height) }
-M104 S[nozzle_temperature]
+M104 S[temperature.nozzle]
 {else} 
 M104 S[first_layer_temperature]
 {endif}'''

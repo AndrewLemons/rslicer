@@ -35,7 +35,7 @@ M84 X Y E ;Disable all steppers but Z'''
 start = '''
 M104 S140
 M190 S[first_layer_bed_temperature]
-M109 S{temperature_vitrification[0]}
+M109 S{temperature.softening[0]}
 G28;
 G1 X180 Y247 Z10 F5000
 SET_KINEMATIC_POSITION Y=0

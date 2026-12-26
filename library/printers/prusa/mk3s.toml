@@ -31,9 +31,9 @@ color = "#018001"
 
 [settings.gcode]
 end = '''
-{if max_layer_z < max_print_height}G1 Z{z_offset+min(max_layer_z+1, max_print_height)} F720 ; Move print head up{endif}
+{if max_layer_z < max_print_height}G1 Z{bed.z_offset+min(max_layer_z+1, max_print_height)} F720 ; Move print head up{endif}
 G1 X0 Y200 F3600 ; park
-{if max_layer_z < max_print_height}G1 Z{z_offset+min(max_layer_z+49, max_print_height)} F720 ; Move print head further up{endif}
+{if max_layer_z < max_print_height}G1 Z{bed.z_offset+min(max_layer_z+49, max_print_height)} F720 ; Move print head further up{endif}
 G4 ; wait
 M221 S100 ; reset flow
 M900 K0 ; reset LA
@@ -50,7 +50,7 @@ pause = '''
 M601'''
 start = '''
 M862.3 P "MK3S" ; printer model check
-M862.1 P[nozzle_diameter] ; nozzle diameter check
+M862.1 P[nozzle.diameter] ; nozzle diameter check
 M115 U3.13.0 ; tell printer latest fw version
 G90 ; use absolute coordinates
 M83 ; extruder relative mode
@@ -74,7 +74,7 @@ G1 X60 E9 F1000 ; intro line
 G1 X100 E12.5 F1000 ; intro line
 {endif}
 G92 E0
-M221 S{if layer_height<0.075}100{else}95{endif}'''
+M221 S{if layer.height<0.075}100{else}95{endif}'''
 
 [settings.layer]
 max_height = 0.3

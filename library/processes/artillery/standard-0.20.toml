@@ -111,7 +111,7 @@ top_surface = 0.42
 [when.settings.multi_material]
 prime_all_extruders = true
 [when.settings.output]
-filename_format = "{input_filename_base}_{filament_type[initial_tool]}_X3Plus.gcode"
+filename_format = "{input_filename_base}_{material.type[initial_tool]}_X3Plus.gcode"
 [when.settings.speed]
 first_layer_infill = 30
 inner_wall = 100
@@ -142,7 +142,7 @@ top_surface = 0.42
 [when.settings.multi_material]
 prime_all_extruders = true
 [when.settings.output]
-filename_format = "{input_filename_base}_{filament_type[initial_tool]}_X3Pro.gcode"
+filename_format = "{input_filename_base}_{material.type[initial_tool]}_X3Pro.gcode"
 [when.settings.speed]
 bridge = 50
 first_layer_infill = 30

@@ -5,8 +5,9 @@ use std::collections::BTreeMap;
 use std::fmt::Write;
 
 use rslicer_config::names::clean_name;
+use rslicer_config::template::{to_orca_names, to_our_names};
 use rslicer_config::{
-    CustomGcode, CustomGcodeItem, CustomGcodeKind, LoadReport, Loader, Lookup, ToolMode, keys, text,
+    CustomGcode, CustomGcodeItem, CustomGcodeKind, LoadReport, Loader, Lookup, OptionId, ToolMode, keys, text,
 };
 use rslicer_geometry::glam::DVec3;
 use rslicer_mesh::ConnectorKind;
@@ -152,8 +153,8 @@ pub(super) fn write_ranges(objects: &[&Object]) -> String {
         let _ = writeln!(out, " <object id=\"{}\">", index + 1);
         for range in &object.height_ranges {
             let _ = writeln!(out, "  <range min_z=\"{}\" max_z=\"{}\">", range.from, range.to);
-            for (name, _, value) in range.settings.orca_settings() {
-                let value = text::format_orca(value);
+            for (name, id, value) in range.settings.orca_settings() {
+                let value = text::format_orca(id.def(), value);
                 let _ = writeln!(out, "   <option opt_key=\"{name}\">{}</option>", escape(&value));
             }
             out.push_str("  </range>\n");
@@ -255,7 +256,7 @@ pub(super) fn read_custom_gcode(data: &[u8], notes: &mut Notes) -> Result<BTreeM
             };
             // Nobody sees what others have there.
             let extra = match kind {
-                CustomGcodeKind::Custom => extra.to_owned(),
+                CustomGcodeKind::Custom => to_our_names(extra).into_owned(),
                 CustomGcodeKind::Pause => clean_name(extra),
                 _ => String::new(),
             };
@@ -291,7 +292,9 @@ pub(super) fn write_custom_gcode<'a>(
     config: &impl Lookup,
 ) -> String {
     let mut out = String::new();
-    let setting = |id| config.value(id).map(text::format_orca).unwrap_or_default();
+    let setting = |id: OptionId| {
+        config.value(id).map(|value| text::format_orca(id.def(), value)).unwrap_or_default()
+    };
     for (index, plate) in plates.enumerate().filter(|(_, plate)| !plate.custom_gcode.items.is_empty()) {
         if out.is_empty() {
             let _ = writeln!(out, "{HEADER}<custom_gcodes_per_layer>");
@@ -299,11 +302,15 @@ pub(super) fn write_custom_gcode<'a>(
         let _ = writeln!(out, "<plate>\n<plate_info id=\"{}\"/>", index + 1);
         for item in &plate.custom_gcode.items {
             let Some(kind) = KINDS.iter().position(|kind| *kind == item.kind) else { continue };
+            let extra = match item.kind {
+                CustomGcodeKind::Custom => to_orca_names(&item.extra),
+                _ => item.extra.as_str().into(),
+            };
             let gcode = match item.kind {
                 CustomGcodeKind::Pause => setting(keys::GCODE_PAUSE.id),
                 CustomGcodeKind::Template => setting(keys::GCODE_CUSTOM.id),
                 CustomGcodeKind::ToolChange => "tool_change".into(),
-                _ => item.extra.clone(),
+                _ => extra.clone().into_owned(),
             };
             let _ = writeln!(
                 out,
@@ -311,7 +318,7 @@ pub(super) fn write_custom_gcode<'a>(
                 item.print_z,
                 item.extruder,
                 escape(&item.color),
-                escape(&item.extra),
+                escape(&extra),
                 escape(&gcode)
             );
         }

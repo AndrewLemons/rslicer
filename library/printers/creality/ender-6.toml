@@ -21,9 +21,9 @@ printable_area = [[0, 0], [250, 0], [250, 250], [0, 250]]
 
 [settings.gcode]
 end = '''
-{if max_layer_z < printable_height}G1 Z{z_offset+min(max_layer_z+2, printable_height)} F600{endif} ; Move print bed down
-G1 X50 Y50 F{travel_speed*60} ; move print head out of the way
-{if max_layer_z < printable_height-10}G1 Z{z_offset+ printable_height-10} F600{endif} ; Move print bed close to the bottom
+{if max_layer_z < bed.printable_height}G1 Z{bed.z_offset+min(max_layer_z+2, bed.printable_height)} F600{endif} ; Move print bed down
+G1 X50 Y50 F{speed.travel*60} ; move print head out of the way
+{if max_layer_z < bed.printable_height-10}G1 Z{bed.z_offset+ bed.printable_height-10} F600{endif} ; Move print bed close to the bottom
 M140 S0 ; turn off heatbed
 M104 S0 ; turn off temperature
 M107 ; turn off fan

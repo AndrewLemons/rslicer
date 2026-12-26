@@ -31,9 +31,9 @@ _SP_PRINT_END'''
 filament_change = '''
  _SP_SET_PURGE PURGE=[first_flush_volume] '''
 start = '''
- _SP_PRINT_START LANE=[initial_tool] TEMP=[nozzle_temperature_initial_layer]
+ _SP_PRINT_START LANE=[initial_tool] TEMP=[temperature.first_layer_nozzle]
 
-PRINT_START_LHS BED=[bed_temperature_initial_layer_single] HOTEND=[nozzle_temperature_initial_layer] AUTOMESH=1 AUTOPURGE=1 QUIETMODE={if print_preset =~ /.*Quiet.*/ }1{else}0{endif}
+PRINT_START_LHS BED=[bed_temperature_initial_layer_single] HOTEND=[temperature.first_layer_nozzle] AUTOMESH=1 AUTOPURGE=1 QUIETMODE={if print_preset =~ /.*Quiet.*/ }1{else}0{endif}
 
 '''
 

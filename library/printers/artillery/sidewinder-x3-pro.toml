@@ -40,7 +40,7 @@ start = '''
 M140 S60
 M104 S140
 M190 S[first_layer_bed_temperature]
-M109 S{temperature_vitrification[0]}
+M109 S{temperature.softening[0]}
 G28;
 NOZZLE_WIPE
 M140 S[first_layer_bed_temperature];

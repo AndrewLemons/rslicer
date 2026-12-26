@@ -20,13 +20,13 @@ color = "#FCE94F"
 before_layer_change = '''
 ;BEFORE_LAYER_CHANGE
 ;[layer_z]
-{if layer_num == 1}M104 S[nozzle_temperature] ; Step down from first layer temp to print temp{endif}
+{if layer_num == 1}M104 S[temperature.nozzle] ; Step down from first layer temp to print temp{endif}
 G92 E0
 '''
 end = '''
-{if max_layer_z < max_print_height}G1 Z{z_offset+min(max_layer_z+1, max_print_height)} F720 ; Move print head up{endif}
+{if max_layer_z < max_print_height}G1 Z{bed.z_offset+min(max_layer_z+1, max_print_height)} F720 ; Move print head up{endif}
 G1 X0 Y200 F3600 ; park
-{if max_layer_z < max_print_height}G1 Z{z_offset+min(max_layer_z+49, max_print_height)} F720 ; Move print head further up{endif}
+{if max_layer_z < max_print_height}G1 Z{bed.z_offset+min(max_layer_z+49, max_print_height)} F720 ; Move print head further up{endif}
 M221 S100 ; reset flow
 M900 K0 ; reset LA
 M104 S0 ; turn off temperature
@@ -42,7 +42,7 @@ T[next_extruder]
 {if layer_num == 0}
 M109 S[first_layer_temperature]
 {else}
-M109 S[nozzle_temperature]
+M109 S[temperature.nozzle]
 {endif}
 G1 E160 F5000
 G92 E0
@@ -55,7 +55,7 @@ pause = '''
 M601'''
 start = '''
 M140 P0 S{first_layer_bed_temperature[0]} ; set bed temp
-G10 P0 R{first_layer_temperature[0] + standby_temperature_delta} S{first_layer_temperature[0]}
+G10 P0 R{first_layer_temperature[0] + ooze_prevention.temperature_change} S{first_layer_temperature[0]}
 
 M83 ; use relative distances for extrusion
 G90 ; use absolute coordinates

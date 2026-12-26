@@ -36,7 +36,7 @@ sparse_infill = 0.6
 support = 0.5
 
 [settings.output]
-filename_format = "{input_filename_base}_{layer_height}mm_{filament_type[initial_tool]}_{printer_model}_{print_time}.gcode"
+filename_format = "{input_filename_base}_{layer.height}mm_{material.type[initial_tool]}_{printer_model}_{print_time}.gcode"
 
 [settings.prime_tower]
 enabled = false

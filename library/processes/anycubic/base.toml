@@ -33,7 +33,7 @@ travel = 9
 first_layer = 0.5
 
 [settings.output]
-filename_format = '{timestamp}-{if plate_name=="" then input_filename_base+"_plate" else plate_name endif}{"("+plate_number+")"}_{filament_type[initial_tool]}_{layer_height}_{print_time}.gcode'
+filename_format = '{timestamp}-{if plate_name=="" then input_filename_base+"_plate" else plate_name endif}{"("+plate_number+")"}_{material.type[initial_tool]}_{layer.height}_{print_time}.gcode'
 
 [settings.overhang]
 extra_walls = true
@@ -110,7 +110,7 @@ travel = 12
 [when.settings.line_width]
 first_layer = 0.65
 [when.settings.output]
-filename_format = "{input_filename_base}_{filament_type[initial_tool]}_{print_time}.gcode"
+filename_format = "{input_filename_base}_{material.type[initial_tool]}_{print_time}.gcode"
 [when.settings.output.exclude_object]
 enabled = false
 [when.settings.overhang]
@@ -199,7 +199,7 @@ travel = 12
 [when.settings.line_width]
 first_layer = 0.4
 [when.settings.output]
-filename_format = "{input_filename_base}_{filament_type[initial_tool]}_{print_time}.gcode"
+filename_format = "{input_filename_base}_{material.type[initial_tool]}_{print_time}.gcode"
 [when.settings.output.exclude_object]
 enabled = false
 [when.settings.overhang]
@@ -262,7 +262,7 @@ bridge = 0.85
 [when.settings.line_width]
 first_layer = 0.8
 [when.settings.output]
-filename_format = "{input_filename_base}_{filament_type[0]}_{layer_height}_{print_time}.gcode"
+filename_format = "{input_filename_base}_{material.type[0]}_{layer.height}_{print_time}.gcode"
 [when.settings.skirt]
 distance = 2
 loops = 0
@@ -321,7 +321,7 @@ outer_wall = 10
 travel = 10
 [when.settings.output]
 arc_fitting = "enabled"
-filename_format = "{input_filename_base}_{filament_type[0]}_{layer_height}_{print_time}.gcode"
+filename_format = "{input_filename_base}_{material.type[0]}_{layer.height}_{print_time}.gcode"
 [when.settings.output.exclude_object]
 enabled = false
 [when.settings.prime_tower]
@@ -379,7 +379,7 @@ default = 0
 travel = 12
 [when.settings.output]
 arc_fitting = "enabled"
-filename_format = "{input_filename_base}_{filament_type[0]}_{layer_height}_{print_time}.gcode"
+filename_format = "{input_filename_base}_{material.type[0]}_{layer.height}_{print_time}.gcode"
 [when.settings.output.exclude_object]
 enabled = false
 [when.settings.overhang]
@@ -438,7 +438,7 @@ speed = 30
 [when.settings.ooze_prevention]
 temperature_change = 0
 [when.settings.output]
-filename_format = "{input_filename_base}_{filament_type[initial_tool]}_{layer_height}_{print_time}.gcode"
+filename_format = "{input_filename_base}_{material.type[initial_tool]}_{layer.height}_{print_time}.gcode"
 [when.settings.overhang]
 extra_walls = false
 [when.settings.prime_tower]
@@ -493,7 +493,7 @@ first_layer = 0.82
 [when.settings.ooze_prevention]
 temperature_change = 0
 [when.settings.output]
-filename_format = '{if plate_name=="" then input_filename_base+"_plate" else plate_name endif}{"("+plate_number+")"}_{filament_type[initial_tool]}_{layer_height}_{print_time}.gcode'
+filename_format = '{if plate_name=="" then input_filename_base+"_plate" else plate_name endif}{"("+plate_number+")"}_{material.type[initial_tool]}_{layer.height}_{print_time}.gcode'
 [when.settings.prime_tower]
 purge_line_spacing = "120%"
 [when.settings.prime_volume]
@@ -636,7 +636,7 @@ speed = 30
 preheat_time = 0
 temperature_change = 0
 [when.settings.output]
-filename_format = '{if plate_name=="" then input_filename_base+"_plate" else plate_name endif}{"("+plate_number+")"}_{filament_type[initial_tool]}_{layer_height}_{print_time}.gcode'
+filename_format = '{if plate_name=="" then input_filename_base+"_plate" else plate_name endif}{"("+plate_number+")"}_{material.type[initial_tool]}_{layer.height}_{print_time}.gcode'
 [when.settings.prime_tower]
 purge_line_spacing = "120%"
 [when.settings.prime_volume]
@@ -690,7 +690,7 @@ top_surface = 1
 [when.settings.line_width]
 first_layer = 0.3
 [when.settings.output]
-filename_format = '{timestamp}-{if plate_name=="" then input_filename_base+"_plate" else plate_name endif}{"("+plate_number+")"}_{filament_type[initial_tool]}_{layer_height}_{print_time}.gcode'
+filename_format = '{timestamp}-{if plate_name=="" then input_filename_base+"_plate" else plate_name endif}{"("+plate_number+")"}_{material.type[initial_tool]}_{layer.height}_{print_time}.gcode'
 [when.settings.overhang]
 extra_walls = false
 [when.settings.prime_tower]
@@ -780,7 +780,7 @@ outer_wall = 15
 travel = 12
 [when.settings.output]
 arc_fitting = "enabled"
-filename_format = "{input_filename_base}_{filament_type[0]}_{layer_height}_{print_time}.gcode"
+filename_format = "{input_filename_base}_{material.type[0]}_{layer.height}_{print_time}.gcode"
 [when.settings.output.exclude_object]
 enabled = false
 [when.settings.prime_tower]
@@ -1011,7 +1011,7 @@ nozzle = 0.6
 [when.settings.flow_ratio]
 top_surface = 1
 [when.settings.output]
-filename_format = '{if plate_name=="" then input_filename_base+"_plate" else plate_name endif}{"("+plate_number+")"}_{filament_type[initial_tool]}_{layer_height}_{print_time}.gcode'
+filename_format = '{if plate_name=="" then input_filename_base+"_plate" else plate_name endif}{"("+plate_number+")"}_{material.type[initial_tool]}_{layer.height}_{print_time}.gcode'
 [when.settings.seam.scarf]
 inner_walls = false
 [when.settings.sparse_infill]

@@ -30,7 +30,7 @@ support = "100%"
 top_surface = "110%"
 
 [settings.output]
-filename_format = "{input_filename_base}_L{layer_height}mm_N{nozzle_diameter[0]}_{filament_type[initial_tool]}_{printer_model}_{print_time}.gcode"
+filename_format = "{input_filename_base}_L{layer.height}mm_N{nozzle.diameter[0]}_{material.type[initial_tool]}_{printer_model}_{print_time}.gcode"
 
 [settings.output.exclude_object]
 enabled = false

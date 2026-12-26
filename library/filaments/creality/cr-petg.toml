@@ -355,7 +355,7 @@ speed = 90
 filament_start = '''
 ; filament start gcode
 {if (layer_z > first_layer_height) }
-M104 S[nozzle_temperature]
+M104 S[temperature.nozzle]
 {else} 
 M104 S[first_layer_temperature]
 {endif}
@@ -413,7 +413,7 @@ min_layer_time = 12
 filament_start = '''
 ; filament start gcode
 {if (layer_z > first_layer_height) }
-M104 S[nozzle_temperature]
+M104 S[temperature.nozzle]
 {else} 
 M104 S[first_layer_temperature]
 {endif}'''
@@ -445,7 +445,7 @@ filament_end = '''
 filament_start = '''
 ;filament start gcode
 {if (layer_z > first_layer_height) }
-M104 S[nozzle_temperature]
+M104 S[temperature.nozzle]
 {else} 
 M104 S[first_layer_temperature]
 {endif}'''
@@ -472,8 +472,8 @@ filament_end = '''
 '''
 filament_start = '''
 ;filament start gcode
-{if (layer_z > initial_layer_print_height) }
-M104 S[nozzle_temperature]
+{if (layer_z > layer.first_layer_height) }
+M104 S[temperature.nozzle]
 {else} 
 M104 S[first_layer_temperature]
 {endif}'''
@@ -501,7 +501,7 @@ max_volumetric_speed = 9
 filament_start = '''
 ; filament start gcode
 {if (layer_z > first_layer_height) }
-M104 S[nozzle_temperature]
+M104 S[temperature.nozzle]
 {else} 
 M104 S[first_layer_temperature]
 {endif}'''
@@ -531,7 +531,7 @@ filament_end = '''
 filament_start = '''
 ;filament start gcode
 {if (layer_z > first_layer_height) }
-M104 S[nozzle_temperature]
+M104 S[temperature.nozzle]
 {else} 
 M104 S[first_layer_temperature]
 {endif}'''
@@ -568,7 +568,7 @@ max_volumetric_speed = 18
 filament_start = '''
 ; filament start gcode
 {if (layer_z > first_layer_height) }
-M104 S[nozzle_temperature]
+M104 S[temperature.nozzle]
 {else} 
 M104 S[first_layer_temperature]
 {endif}'''
@@ -595,7 +595,7 @@ max_volumetric_speed = 18
 filament_start = '''
 ; filament start gcode
 {if (layer_z > first_layer_height) }
-M104 S[nozzle_temperature]
+M104 S[temperature.nozzle]
 {else} 
 M104 S[first_layer_temperature]
 {endif}'''
@@ -621,7 +621,7 @@ threshold = "10%"
 filament_start = '''
 ; filament start gcode
 {if (layer_z > first_layer_height) }
-M104 S[nozzle_temperature]
+M104 S[temperature.nozzle]
 {else} 
 M104 S[first_layer_temperature]
 {endif}'''

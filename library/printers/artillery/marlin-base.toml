@@ -27,7 +27,7 @@ G91 ; use relative coordinates
 G1 X1 Y1 F1200
 
 ; Raise nozzle and present bed
-{if layer_z < printable_height}G1 Z{z_offset+min(layer_z+120, printable_height)}{endif} ; Move print head up
+{if layer_z < bed.printable_height}G1 Z{bed.z_offset+min(layer_z+120, bed.printable_height)}{endif} ; Move print head up
 G90 ; use absolute coordinates
 
 ; Reset print setting overrides

@@ -32,7 +32,7 @@ G91; relative positioning
  M106 S0 ; turn off fan'''
 start = '''
 M190 S[bed_temperature_initial_layer_single]
-M109 S[nozzle_temperature_initial_layer]
+M109 S[temperature.first_layer_nozzle]
 G28 ; h1ome all axes
  M117 ;Purge extruder
  G92 E0 ; reset extruder

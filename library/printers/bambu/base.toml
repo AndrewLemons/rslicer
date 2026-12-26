@@ -99,8 +99,8 @@ M106 P2 S0
 {if old_filament_temp > 142 && next_extruder < 255}
 M104 S[old_filament_temp]
 {endif}
-{if long_retractions_when_cut[previous_extruder]}
-M620.11 S1 I[previous_extruder] E-{retraction_distances_when_cut[previous_extruder]} F{flush_volumetric_speeds[previous_extruder]/2.4053*60}
+{if retraction.cut.enabled[previous_extruder]}
+M620.11 S1 I[previous_extruder] E-{retraction.cut.length[previous_extruder]} F{flush_volumetric_speeds[previous_extruder]/2.4053*60}
 {else}
 M620.11 S0
 {endif}
@@ -122,11 +122,11 @@ T[next_extruder]
 M620.1 E F{flush_volumetric_speeds[next_extruder]/2.4053*60} T{flush_temperatures[next_extruder]}
 
 {if next_extruder < 255}
-{if long_retractions_when_cut[previous_extruder]}
-M620.11 S1 I[previous_extruder] E{retraction_distances_when_cut[previous_extruder]} F{flush_volumetric_speeds[previous_extruder]/2.4053*60}
+{if retraction.cut.enabled[previous_extruder]}
+M620.11 S1 I[previous_extruder] E{retraction.cut.length[previous_extruder]} F{flush_volumetric_speeds[previous_extruder]/2.4053*60}
 M628 S1
 G92 E0
-G1 E{retraction_distances_when_cut[previous_extruder]} F{flush_volumetric_speeds[previous_extruder]/2.4053*60}
+G1 E{retraction.cut.length[previous_extruder]} F{flush_volumetric_speeds[previous_extruder]/2.4053*60}
 M400
 M629 S1
 {else}
@@ -138,9 +138,9 @@ M83
 ; FLUSH_START
 ; always use highest temperature to flush
 M400
-{if filament_type[next_extruder] == "PETG"}
+{if material.type[next_extruder] == "PETG"}
 M109 S260
-{elsif filament_type[next_extruder] == "PVA"}
+{elsif material.type[next_extruder] == "PVA"}
 M109 S210
 {else}
 M109 S{flush_temperatures[next_extruder]}
@@ -261,10 +261,10 @@ G1 X165 F15000; wipe and shake
 G1 Y256 ; move Y to aside, prevent collision
 M400
 G1 Z{max_layer_z + 3.0} F3000
-{if layer_z <= (initial_layer_print_height + 0.001)}
-M204 S[initial_layer_acceleration]
+{if layer_z <= (layer.first_layer_height + 0.001)}
+M204 S[acceleration.first_layer]
 {else}
-M204 S[default_acceleration]
+M204 S[acceleration.default]
 {endif}
 {else}
 G1 X[x_after_toolchange] Y[y_after_toolchange] Z[z_after_toolchange] F12000
@@ -329,13 +329,13 @@ M1002 gcode_claim_action:54
 M140 S[bed_temperature_initial_layer_single] ;set bed temp
 M190 S[bed_temperature_initial_layer_single] ;wait for bed temp
 
-{if scan_first_layer}
+{if output.scan_first_layer}
 ;=========register first layer scan=====
 M977 S1 P60
 {endif}
 
 ;=============turn on fans to prevent PLA jamming=================
-{if filament_type[initial_no_support_extruder]=="PLA"}
+{if material.type[initial_no_support_extruder]=="PLA"}
     {if (bed_temperature[initial_no_support_extruder] >45)||(bed_temperature_initial_layer[initial_no_support_extruder] >45)}
     M106 P3 S180
     {endif};Prevent PLA from jamming
@@ -344,7 +344,7 @@ M977 S1 P60
 M106 P2 S100 ; turn on big fan ,to cool down toolhead
 
 ;===== prepare print temperature and material ==========
-M104 S[nozzle_temperature_initial_layer] ;set extruder temp
+M104 S[temperature.first_layer_nozzle] ;set extruder temp
 G91
 G0 Z10 F1200
 G90
@@ -355,7 +355,7 @@ G1 Y245
 G1 Y265 F3000
 M620 M
 M620 S[initial_no_support_extruder]A   ; switch material if AMS exist
-    M109 S[nozzle_temperature_initial_layer]
+    M109 S[temperature.first_layer_nozzle]
     G1 X120 F12000
 
     G1 X20 Y50 F12000
@@ -375,14 +375,14 @@ M106 P1 S0
 G92 E0
 G1 E50 F200
 M400
-M104 S[nozzle_temperature_initial_layer]
+M104 S[temperature.first_layer_nozzle]
 G92 E0
 G1 E50 F200
 M400
 M106 P1 S255
 G92 E0
 G1 E5 F300
-M109 S{nozzle_temperature_initial_layer[initial_no_support_extruder]-20} ; drop nozzle temp, make filament shink a bit
+M109 S{temperature.first_layer_nozzle[initial_no_support_extruder]-20} ; drop nozzle temp, make filament shink a bit
 G92 E0
 G1 E-0.5 F300
 
@@ -406,7 +406,7 @@ M975 S1
 M106 S255
 G1 X65 Y230 F18000
 G1 Y264 F6000
-M109 S{nozzle_temperature_initial_layer[initial_no_support_extruder]-20}
+M109 S{temperature.first_layer_nozzle[initial_no_support_extruder]-20}
 G1 X100 F18000 ; first wipe mouth
 
 G0 X135 Y253 F20000  ; move to exposed steel surface edge
@@ -521,7 +521,7 @@ M623
 M975 S1 ; turn on vibration supression
 
 ;=============turn on fans to prevent PLA jamming=================
-{if filament_type[initial_no_support_extruder]=="PLA"}
+{if material.type[initial_no_support_extruder]=="PLA"}
     {if (bed_temperature[initial_no_support_extruder] >45)||(bed_temperature_initial_layer[initial_no_support_extruder] >45)}
     M106 P3 S180
     {endif};Prevent PLA from jamming
@@ -529,7 +529,7 @@ M975 S1 ; turn on vibration supression
 {endif}
 M106 P2 S100 ; turn on big fan ,to cool down toolhead
 
-M104 S{nozzle_temperature_initial_layer[initial_no_support_extruder]} ; set extrude temp earlier, to reduce wait time
+M104 S{temperature.first_layer_nozzle[initial_no_support_extruder]} ; set extrude temp earlier, to reduce wait time
 
 ;===== mech mode fast check============================
 G1 X128 Y128 Z10 F20000
@@ -548,7 +548,7 @@ G1 X230 Y15
 G28 X ; re-home XY
 ;===== mech mode fast check============================
 
-{if scan_first_layer}
+{if output.scan_first_layer}
 ;start heatbed  scan====================================
 M976 S2 P1
 G90
@@ -562,7 +562,7 @@ G90
 M83
 T1000
 G1 X18.0 Y1.0 Z0.8 F18000;Move to start position
-M109 S{nozzle_temperature[initial_no_support_extruder]}
+M109 S{temperature.nozzle[initial_no_support_extruder]}
 G1 Z0.2
 G0 E2 F300
 G0 X240 E15 F{outer_wall_volumetric_speed/(0.3*0.5)     * 60}
@@ -575,7 +575,7 @@ M400
 
 ;===== for Textured PEI Plate , lower the nozzle as the nozzle was touching topmost of the texture when homing ==
 ;curr_bed_type={curr_bed_type}
-{if curr_bed_type=="Textured PEI Plate"}
+{if bed.type=="textured_pei"}
 G29.1 Z{-0.04} ; for Textured PEI Plate
 {endif}
 
@@ -603,11 +603,11 @@ M622 J1
     ;=========== extruder cali extrusion ==================
     T1000
     M83
-	{if default_acceleration > 0}
-        {if outer_wall_acceleration > 0}
-            M204 S[outer_wall_acceleration]
+	{if acceleration.default > 0}
+        {if acceleration.outer_wall > 0}
+            M204 S[acceleration.outer_wall]
         {else}
-            M204 S[default_acceleration]
+            M204 S[acceleration.default]
         {endif}
     {endif}
     G0 X35.000 Y6.000 Z0.300 F30000 E0
@@ -813,7 +813,7 @@ M622 J1
     M400
     M500 ; save cali data
 
-    M104 S{nozzle_temperature[initial_no_support_extruder]} ; rise nozzle temp now ,to reduce temp waiting time.
+    M104 S{temperature.nozzle[initial_no_support_extruder]} ; rise nozzle temp now ,to reduce temp waiting time.
 
     T1100
     M400 P400
@@ -838,7 +838,7 @@ M622 J1
     G1 Z2 F20000
     T1000
     G0 X45.000 Y4.000 F30000 E0
-    M109 S{nozzle_temperature[initial_no_support_extruder]}
+    M109 S{temperature.nozzle[initial_no_support_extruder]}
     G0 Z0.3
     G1 F1500.000 E3.600
     G1 X65.000 E1.24726 F{outer_wall_volumetric_speed/(0.3*0.5)/ 4 * 60}
@@ -891,7 +891,7 @@ M1002 gcode_claim_action : 0
 M973 S4 ; turn off scanner
 M400 ; wait all motion done before implement the emprical L parameters
 ;M900 L500.0 ; Empirical parameters
-M109 S[nozzle_temperature_initial_layer]
+M109 S[temperature.first_layer_nozzle]
 M960 S1 P0 ; turn off laser
 M960 S2 P0 ; turn off laser
 M106 S0 ; turn off fan
@@ -903,10 +903,10 @@ G90
 M83
 T1000
 ;===== purge line to wipe the nozzle ============================
-G1 E{-retraction_length[initial_no_support_extruder]} F1800
+G1 E{-retraction.length[initial_no_support_extruder]} F1800
 G1 X18.0 Y2.5 Z0.8 F18000.0;Move to start position
-G1 E{retraction_length[initial_no_support_extruder]} F1800
-M109 S{nozzle_temperature_initial_layer[initial_no_support_extruder]}
+G1 E{retraction.length[initial_no_support_extruder]} F1800
+M109 S{temperature.first_layer_nozzle[initial_no_support_extruder]}
 G1 Z0.2
 G0 X239 E15 F{outer_wall_volumetric_speed/(0.3*0.5)    * 60}
 G0 Y12 E0.7 F{outer_wall_volumetric_speed/(0.3*0.5)/4* 60}
@@ -918,10 +918,10 @@ timelapse = '''
 M622.1 S1 ; for prev firmware, default turned on
 M1002 judge_flag timelapse_record_flag
 M622 J1
-{if timelapse_type == 0} ; timelapse without wipe tower
+{if timelapse.type == "traditional"} ; timelapse without wipe tower
 M971 S11 C10 O0
 M1004 S5 P1  ; external shutter
-{elsif timelapse_type == 1} ; timelapse with wipe tower
+{elsif timelapse.type == "smooth"} ; timelapse with wipe tower
 G92 E0
 G1 X65 Y245 F20000 ; move to safe pos
 G17
@@ -1045,13 +1045,13 @@ M1002 gcode_claim_action:54
 M140 S[bed_temperature_initial_layer_single] ;set bed temp
 M190 S[bed_temperature_initial_layer_single] ;wait for bed temp
 
-{if scan_first_layer}
+{if output.scan_first_layer}
 ;=========register first layer scan=====
 M977 S1 P60
 {endif}
 
 ;=============turn on fans to prevent PLA jamming=================
-{if filament_type[initial_no_support_extruder]=="PLA"}
+{if material.type[initial_no_support_extruder]=="PLA"}
     {if (bed_temperature[initial_no_support_extruder] >45)||(bed_temperature_initial_layer[initial_no_support_extruder] >45)}
     M106 P3 S180
     {endif};Prevent PLA from jamming
@@ -1060,7 +1060,7 @@ M977 S1 P60
 M106 P2 S100 ; turn on big fan ,to cool down toolhead
 
 ;===== prepare print temperature and material ==========
-M104 S[nozzle_temperature_initial_layer] ;set extruder temp
+M104 S[temperature.first_layer_nozzle] ;set extruder temp
 G91
 G0 Z10 F1200
 G90
@@ -1071,7 +1071,7 @@ G1 Y245
 G1 Y265 F3000
 M620 M
 M620 S[initial_no_support_extruder]A   ; switch material if AMS exist
-    M109 S[nozzle_temperature_initial_layer]
+    M109 S[temperature.first_layer_nozzle]
     G1 X120 F12000
 
     G1 X20 Y50 F12000
@@ -1091,14 +1091,14 @@ M106 P1 S0
 G92 E0
 G1 E50 F200
 M400
-M104 S[nozzle_temperature_initial_layer]
+M104 S[temperature.first_layer_nozzle]
 G92 E0
 G1 E50 F200
 M400
 M106 P1 S255
 G92 E0
 G1 E5 F300
-M109 S{nozzle_temperature_initial_layer[initial_no_support_extruder]-20} ; drop nozzle temp, make filament shink a bit
+M109 S{temperature.first_layer_nozzle[initial_no_support_extruder]-20} ; drop nozzle temp, make filament shink a bit
 G92 E0
 G1 E-0.5 F300
 
@@ -1122,7 +1122,7 @@ M975 S1
 M106 S255
 G1 X65 Y230 F18000
 G1 Y264 F6000
-M109 S{nozzle_temperature_initial_layer[initial_no_support_extruder]-20}
+M109 S{temperature.first_layer_nozzle[initial_no_support_extruder]-20}
 G1 X100 F18000 ; first wipe mouth
 
 G0 X135 Y253 F20000  ; move to exposed steel surface edge
@@ -1237,7 +1237,7 @@ M623
 M975 S1 ; turn on vibration supression
 
 ;=============turn on fans to prevent PLA jamming=================
-{if filament_type[initial_no_support_extruder]=="PLA"}
+{if material.type[initial_no_support_extruder]=="PLA"}
     {if (bed_temperature[initial_no_support_extruder] >45)||(bed_temperature_initial_layer[initial_no_support_extruder] >45)}
     M106 P3 S180
     {endif};Prevent PLA from jamming
@@ -1245,7 +1245,7 @@ M975 S1 ; turn on vibration supression
 {endif}
 M106 P2 S100 ; turn on big fan ,to cool down toolhead
 
-M104 S{nozzle_temperature_initial_layer[initial_no_support_extruder]} ; set extrude temp earlier, to reduce wait time
+M104 S{temperature.first_layer_nozzle[initial_no_support_extruder]} ; set extrude temp earlier, to reduce wait time
 
 ;===== mech mode fast check============================
 G1 X128 Y128 Z10 F20000
@@ -1264,7 +1264,7 @@ G1 X230 Y15
 G28 X ; re-home XY
 ;===== mech mode fast check============================
 
-{if scan_first_layer}
+{if output.scan_first_layer}
 ;start heatbed  scan====================================
 M976 S2 P1
 G90
@@ -1278,7 +1278,7 @@ G90
 M83
 T1000
 G1 X18.0 Y0.5 Z0.8 F18000;Move to start position
-M109 S{nozzle_temperature[initial_no_support_extruder]}
+M109 S{temperature.nozzle[initial_no_support_extruder]}
 G1 Z0.2
 G0 E2 F300
 G0 X129 E15 F{outer_wall_volumetric_speed/(0.3*1.0)     * 60}
@@ -1292,7 +1292,7 @@ M400
 
 ;===== for Textured PEI Plate , lower the nozzle as the nozzle was touching topmost of the texture when homing ==
 ;curr_bed_type={curr_bed_type}
-{if curr_bed_type=="Textured PEI Plate"}
+{if bed.type=="textured_pei"}
 G29.1 Z{-0.04} ; for Textured PEI Plate
 {endif}
 
@@ -1318,11 +1318,11 @@ M622 J1
     ;=========== extruder cali extrusion ==================
     T1000
     M83
-    {if default_acceleration > 0}
-        {if outer_wall_acceleration > 0}
-            M204 S[outer_wall_acceleration]
+    {if acceleration.default > 0}
+        {if acceleration.outer_wall > 0}
+            M204 S[acceleration.outer_wall]
         {else}
-            M204 S[default_acceleration]
+            M204 S[acceleration.default]
         {endif}
     {endif}
     G0 X35.000 Y6.000 Z0.300 F30000 E0
@@ -1530,7 +1530,7 @@ M622 J1
     M400
     M500 ; save cali data
 
-    M104 S{nozzle_temperature_initial_layer[initial_no_support_extruder]} ; rise nozzle temp now ,to reduce temp waiting time.
+    M104 S{temperature.first_layer_nozzle[initial_no_support_extruder]} ; rise nozzle temp now ,to reduce temp waiting time.
 
     T1100
     M400 P400
@@ -1555,7 +1555,7 @@ M622 J1
     G1 Z2 F20000
     T1000
     G0 X45.000 Y4.000 F30000 E0
-    M109 S{nozzle_temperature_initial_layer[initial_no_support_extruder]}
+    M109 S{temperature.first_layer_nozzle[initial_no_support_extruder]}
     G0 Z0.3
     G1 F1500.000 E3.600
     G1 X65.000  E2.4945 F{outer_wall_volumetric_speed/(0.3*1.0) / 4 * 60}
@@ -1608,7 +1608,7 @@ M1002 gcode_claim_action : 0
 M973 S4 ; turn off scanner
 M400 ; wait all motion done before implement the emprical L parameters
 ;M900 L500.0 ; Empirical parameters
-M109 S[nozzle_temperature_initial_layer]
+M109 S[temperature.first_layer_nozzle]
 M960 S1 P0 ; turn off laser
 M960 S2 P0 ; turn off laser
 M106 S0 ; turn off fan
@@ -1620,10 +1620,10 @@ G90
 M83
 T1000
 ;===== purge line to wipe the nozzle ============================
-G1 E{-retraction_length[initial_no_support_extruder]} F1800
+G1 E{-retraction.length[initial_no_support_extruder]} F1800
 G1 X18.0 Y2.5 Z0.8 F18000.0;Move to start position
-G1 E{retraction_length[initial_no_support_extruder]} F1800
-M109 S{nozzle_temperature_initial_layer[initial_no_support_extruder]}
+G1 E{retraction.length[initial_no_support_extruder]} F1800
+M109 S{temperature.first_layer_nozzle[initial_no_support_extruder]}
 G1 Z0.2
 G0 X239 E15 F{outer_wall_volumetric_speed/(0.3*0.5)    * 60}
 G0 Y12 E0.7 F{outer_wall_volumetric_speed/(0.3*0.5)/4* 60}
@@ -1685,13 +1685,13 @@ M1002 gcode_claim_action:54
 M140 S[bed_temperature_initial_layer_single] ;set bed temp
 M190 S[bed_temperature_initial_layer_single] ;wait for bed temp
 
-{if scan_first_layer}
+{if output.scan_first_layer}
 ;=========register first layer scan=====
 M977 S1 P60
 {endif}
 
 ;=============turn on fans to prevent PLA jamming=================
-{if filament_type[initial_no_support_extruder]=="PLA"}
+{if material.type[initial_no_support_extruder]=="PLA"}
     {if (bed_temperature[initial_no_support_extruder] >45)||(bed_temperature_initial_layer[initial_no_support_extruder] >45)}
     M106 P3 S180
     {endif};Prevent PLA from jamming
@@ -1700,7 +1700,7 @@ M977 S1 P60
 M106 P2 S100 ; turn on big fan ,to cool down toolhead
 
 ;===== prepare print temperature and material ==========
-M104 S[nozzle_temperature_initial_layer] ;set extruder temp
+M104 S[temperature.first_layer_nozzle] ;set extruder temp
 G91
 G0 Z10 F1200
 G90
@@ -1711,7 +1711,7 @@ G1 Y245
 G1 Y265 F3000
 M620 M
 M620 S[initial_no_support_extruder]A   ; switch material if AMS exist
-    M109 S[nozzle_temperature_initial_layer]
+    M109 S[temperature.first_layer_nozzle]
     G1 X120 F12000
 
     G1 X20 Y50 F12000
@@ -1730,14 +1730,14 @@ M106 P1 S0
 G92 E0
 G1 E50 F200
 M400
-M104 S[nozzle_temperature_initial_layer]
+M104 S[temperature.first_layer_nozzle]
 G92 E0
 G1 E50 F200
 M400
 M106 P1 S255
 G92 E0
 G1 E5 F300
-M109 S{nozzle_temperature_initial_layer[initial_no_support_extruder]-20} ; drop nozzle temp, make filament shink a bit
+M109 S{temperature.first_layer_nozzle[initial_no_support_extruder]-20} ; drop nozzle temp, make filament shink a bit
 G92 E0
 G1 E-0.5 F300
 
@@ -1761,7 +1761,7 @@ M975 S1
 M106 S255
 G1 X65 Y230 F18000
 G1 Y264 F6000
-M109 S{nozzle_temperature_initial_layer[initial_no_support_extruder]-20}
+M109 S{temperature.first_layer_nozzle[initial_no_support_extruder]-20}
 G1 X100 F18000 ; first wipe mouth
 
 G0 X135 Y253 F20000  ; move to exposed steel surface edge
@@ -1876,7 +1876,7 @@ M623
 M975 S1 ; turn on vibration supression
 
 ;=============turn on fans to prevent PLA jamming=================
-{if filament_type[initial_no_support_extruder]=="PLA"}
+{if material.type[initial_no_support_extruder]=="PLA"}
     {if (bed_temperature[initial_no_support_extruder] >45)||(bed_temperature_initial_layer[initial_no_support_extruder] >45)}
     M106 P3 S180
     {endif};Prevent PLA from jamming
@@ -1884,7 +1884,7 @@ M975 S1 ; turn on vibration supression
 {endif}
 M106 P2 S100 ; turn on big fan ,to cool down toolhead
 
-M104 S{nozzle_temperature_initial_layer[initial_no_support_extruder]} ; set extrude temp earlier, to reduce wait time
+M104 S{temperature.first_layer_nozzle[initial_no_support_extruder]} ; set extrude temp earlier, to reduce wait time
 
 ;===== mech mode fast check============================
 G1 X128 Y128 Z10 F20000
@@ -1903,7 +1903,7 @@ G1 X230 Y15
 G28 X ; re-home XY
 ;===== mech mode fast check============================
 
-{if scan_first_layer}
+{if output.scan_first_layer}
 ;start heatbed  scan====================================
 M976 S2 P1
 G90
@@ -1917,7 +1917,7 @@ G90
 M83
 T1000
 G1 X18.0 Y1.0 Z0.8 F18000;Move to start position
-M109 S{nozzle_temperature[initial_no_support_extruder]}
+M109 S{temperature.nozzle[initial_no_support_extruder]}
 G1 Z0.2
 G0 E2 F300
 G0 X240 E15 F{outer_wall_volumetric_speed/(0.3*0.5)     * 60}
@@ -1930,7 +1930,7 @@ M400
 
 ;===== for Textured PEI Plate , lower the nozzle as the nozzle was touching topmost of the texture when homing ==
 ;curr_bed_type={curr_bed_type}
-{if curr_bed_type=="Textured PEI Plate"}
+{if bed.type=="textured_pei"}
 G29.1 Z{-0.04} ; for Textured PEI Plate
 {endif}
 
@@ -1958,11 +1958,11 @@ M622 J1
     ;=========== extruder cali extrusion ==================
     T1000
     M83
-    {if default_acceleration > 0}
-        {if outer_wall_acceleration > 0}
-            M204 S[outer_wall_acceleration]
+    {if acceleration.default > 0}
+        {if acceleration.outer_wall > 0}
+            M204 S[acceleration.outer_wall]
         {else}
-            M204 S[default_acceleration]
+            M204 S[acceleration.default]
         {endif}
     {endif}
     G0 X35.000 Y6.000 Z0.300 F30000 E0
@@ -2169,7 +2169,7 @@ M622 J1
     M400
     M500 ; save cali data
 
-    M104 S{nozzle_temperature[initial_no_support_extruder]} ; rise nozzle temp now ,to reduce temp waiting time.
+    M104 S{temperature.nozzle[initial_no_support_extruder]} ; rise nozzle temp now ,to reduce temp waiting time.
 
     T1100
     M400 P400
@@ -2194,7 +2194,7 @@ M622 J1
     G1 Z2 F20000
     T1000
     G0 X45.000 Y4.000 F30000 E0
-    M109 S{nozzle_temperature[initial_no_support_extruder]}
+    M109 S{temperature.nozzle[initial_no_support_extruder]}
     G0 Z0.3
     G1 F1500.000 E3.600
     G1 X65.000 E1.24726 F{outer_wall_volumetric_speed/(0.3*0.5)/ 4 * 60}
@@ -2247,7 +2247,7 @@ M1002 gcode_claim_action : 0
 M973 S4 ; turn off scanner
 M400 ; wait all motion done before implement the emprical L parameters
 ;M900 L500.0 ; Empirical parameters
-M109 S[nozzle_temperature_initial_layer]
+M109 S[temperature.first_layer_nozzle]
 M960 S1 P0 ; turn off laser
 M960 S2 P0 ; turn off laser
 M106 S0 ; turn off fan
@@ -2259,10 +2259,10 @@ G90
 M83
 T1000
 ;===== purge line to wipe the nozzle ============================
-G1 E{-retraction_length[initial_no_support_extruder]} F1800
+G1 E{-retraction.length[initial_no_support_extruder]} F1800
 G1 X18.0 Y2.5 Z0.8 F18000.0;Move to start position
-G1 E{retraction_length[initial_no_support_extruder]} F1800
-M109 S{nozzle_temperature_initial_layer[initial_no_support_extruder]}
+G1 E{retraction.length[initial_no_support_extruder]} F1800
+M109 S{temperature.first_layer_nozzle[initial_no_support_extruder]}
 G1 Z0.2
 G0 X239 E15 F{outer_wall_volumetric_speed/(0.3*0.5)    * 60}
 G0 Y12 E0.7 F{outer_wall_volumetric_speed/(0.3*0.5)/4* 60}
@@ -2324,13 +2324,13 @@ M1002 gcode_claim_action:54
 M140 S[bed_temperature_initial_layer_single] ;set bed temp
 M190 S[bed_temperature_initial_layer_single] ;wait for bed temp
 
-{if scan_first_layer}
+{if output.scan_first_layer}
 ;=========register first layer scan=====
 M977 S1 P60
 {endif}
 
 ;=============turn on fans to prevent PLA jamming=================
-{if filament_type[initial_no_support_extruder]=="PLA"}
+{if material.type[initial_no_support_extruder]=="PLA"}
     {if (bed_temperature[initial_no_support_extruder] >45)||(bed_temperature_initial_layer[initial_no_support_extruder] >45)}
     M106 P3 S180
     {endif};Prevent PLA from jamming
@@ -2339,7 +2339,7 @@ M977 S1 P60
 M106 P2 S100 ; turn on big fan ,to cool down toolhead
 
 ;===== prepare print temperature and material ==========
-M104 S[nozzle_temperature_initial_layer] ;set extruder temp
+M104 S[temperature.first_layer_nozzle] ;set extruder temp
 G91
 G0 Z10 F1200
 G90
@@ -2350,7 +2350,7 @@ G1 Y245
 G1 Y265 F3000
 M620 M
 M620 S[initial_no_support_extruder]A   ; switch material if AMS exist
-    M109 S[nozzle_temperature_initial_layer]
+    M109 S[temperature.first_layer_nozzle]
     G1 X120 F12000
 
     G1 X20 Y50 F12000
@@ -2370,14 +2370,14 @@ M106 P1 S0
 G92 E0
 G1 E50 F200
 M400
-M104 S[nozzle_temperature_initial_layer]
+M104 S[temperature.first_layer_nozzle]
 G92 E0
 G1 E50 F200
 M400
 M106 P1 S255
 G92 E0
 G1 E5 F300
-M109 S{nozzle_temperature_initial_layer[initial_no_support_extruder]-20} ; drop nozzle temp, make filament shink a bit
+M109 S{temperature.first_layer_nozzle[initial_no_support_extruder]-20} ; drop nozzle temp, make filament shink a bit
 G92 E0
 G1 E-0.5 F300
 
@@ -2401,7 +2401,7 @@ M975 S1
 M106 S255
 G1 X65 Y230 F18000
 G1 Y264 F6000
-M109 S{nozzle_temperature_initial_layer[initial_no_support_extruder]-20}
+M109 S{temperature.first_layer_nozzle[initial_no_support_extruder]-20}
 G1 X100 F18000 ; first wipe mouth
 
 G0 X135 Y253 F20000  ; move to exposed steel surface edge
@@ -2516,7 +2516,7 @@ M623
 M975 S1 ; turn on vibration supression
 
 ;=============turn on fans to prevent PLA jamming=================
-{if filament_type[initial_no_support_extruder]=="PLA"}
+{if material.type[initial_no_support_extruder]=="PLA"}
     {if (bed_temperature[initial_no_support_extruder] >45)||(bed_temperature_initial_layer[initial_no_support_extruder] >45)}
     M106 P3 S180
     {endif};Prevent PLA from jamming
@@ -2524,7 +2524,7 @@ M975 S1 ; turn on vibration supression
 {endif}
 M106 P2 S100 ; turn on big fan ,to cool down toolhead
 
-M104 S{nozzle_temperature_initial_layer[initial_no_support_extruder]} ; set extrude temp earlier, to reduce wait time
+M104 S{temperature.first_layer_nozzle[initial_no_support_extruder]} ; set extrude temp earlier, to reduce wait time
 
 ;===== mech mode fast check============================
 G1 X128 Y128 Z10 F20000
@@ -2543,7 +2543,7 @@ G1 X230 Y15
 G28 X ; re-home XY
 ;===== mech mode fast check============================
 
-{if scan_first_layer}
+{if output.scan_first_layer}
 ;start heatbed  scan====================================
 M976 S2 P1
 G90
@@ -2557,7 +2557,7 @@ G90
 M83
 T1000
 G1 X18.0 Y1.0 Z0.8 F18000;Move to start position
-M109 S{nozzle_temperature[initial_no_support_extruder]}
+M109 S{temperature.nozzle[initial_no_support_extruder]}
 G1 Z0.2
 G0 E2 F300
 G0 X240 E25 F{outer_wall_volumetric_speed/(0.3*0.5)     * 60}
@@ -2570,7 +2570,7 @@ M400
 
 ;===== for Textured PEI Plate , lower the nozzle as the nozzle was touching topmost of the texture when homing ==
 ;curr_bed_type={curr_bed_type}
-{if curr_bed_type=="Textured PEI Plate"}
+{if bed.type=="textured_pei"}
 G29.1 Z{-0.04} ; for Textured PEI Plate
 {endif}
 
@@ -2596,11 +2596,11 @@ M622 J1
     ;=========== extruder cali extrusion ==================
     T1000
     M83
-    {if default_acceleration > 0}
-        {if outer_wall_acceleration > 0}
-            M204 S[outer_wall_acceleration]
+    {if acceleration.default > 0}
+        {if acceleration.outer_wall > 0}
+            M204 S[acceleration.outer_wall]
         {else}
-            M204 S[default_acceleration]
+            M204 S[acceleration.default]
         {endif}
     {endif}
     G0 X35.000 Y6.000 Z0.300 F30000 E0
@@ -2805,7 +2805,7 @@ M622 J1
     M400
     M500 ; save cali data
 
-    M104 S{nozzle_temperature[initial_no_support_extruder]} ; rise nozzle temp now ,to reduce temp waiting time.
+    M104 S{temperature.nozzle[initial_no_support_extruder]} ; rise nozzle temp now ,to reduce temp waiting time.
 
     T1100
     M400 P400
@@ -2830,7 +2830,7 @@ M622 J1
     G1 Z2 F20000
     T1000
     G0 X45.000 Y4.000 F30000 E0
-    M109 S{nozzle_temperature[initial_no_support_extruder]}
+    M109 S{temperature.nozzle[initial_no_support_extruder]}
     G0 Z0.3
     G1 F1500.000 E3.600
     G1 X65.000  E2.25000 F{outer_wall_volumetric_speed/(0.3*0.5)/ 4 * 60}
@@ -2883,7 +2883,7 @@ M1002 gcode_claim_action : 0
 M973 S4 ; turn off scanner
 M400 ; wait all motion done before implement the emprical L parameters
 ;M900 L500.0 ; Empirical parameters
-M109 S[nozzle_temperature_initial_layer]
+M109 S[temperature.first_layer_nozzle]
 M960 S1 P0 ; turn off laser
 M960 S2 P0 ; turn off laser
 M106 S0 ; turn off fan
@@ -2895,10 +2895,10 @@ G90
 M83
 T1000
 ;===== purge line to wipe the nozzle ============================
-G1 E{-retraction_length[initial_no_support_extruder]} F1800
+G1 E{-retraction.length[initial_no_support_extruder]} F1800
 G1 X18.0 Y2.5 Z0.8 F18000.0;Move to start position
-G1 E{retraction_length[initial_no_support_extruder]} F1800
-M109 S{nozzle_temperature_initial_layer[initial_no_support_extruder]}
+G1 E{retraction.length[initial_no_support_extruder]} F1800
+M109 S{temperature.first_layer_nozzle[initial_no_support_extruder]}
 G1 Z0.2
 G0 X239 E15 F{outer_wall_volumetric_speed/(0.3*0.5)    * 60}
 G0 Y12 E0.7 F{outer_wall_volumetric_speed/(0.3*0.5)/4* 60}

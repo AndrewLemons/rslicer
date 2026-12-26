@@ -35,7 +35,7 @@ M84'''
 start = '''
 G90 ; use absolute coordinates
 M83 ; extruder relative mode
-M204 S[machine_max_acceleration_extruding] T[machine_max_acceleration_retracting]
+M204 S[limits.max_acceleration.extruding] T[limits.max_acceleration.retracting]
 M104 S[first_layer_temperature] ; set extruder temp
 M140 S[first_layer_bed_temperature] ; set bed temp
 G28 ; home all

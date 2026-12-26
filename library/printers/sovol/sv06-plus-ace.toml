@@ -31,8 +31,8 @@ G1 X0 F6000
 G1 Y-4
 G1 Z0.200 F600
 M400
-M104 S[nozzle_temperature_initial_layer] ;set extruder temp
-M109 S[nozzle_temperature_initial_layer];wait for extruder temp
+M104 S[temperature.first_layer_nozzle] ;set extruder temp
+M109 S[temperature.first_layer_nozzle];wait for extruder temp
 G91
 M83
 G1 E-0.200 Z5 F600

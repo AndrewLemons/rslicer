@@ -50,7 +50,7 @@ preheat_time = 80
 temperature_change = -70
 
 [settings.output]
-filename_format = "{input_filename_base}_{layer_height}mm_{print_time}.gcode"
+filename_format = "{input_filename_base}_{layer.height}mm_{print_time}.gcode"
 
 [settings.output.exclude_object]
 enabled = false
@@ -260,7 +260,7 @@ travel = 10
 [when.settings.ooze_prevention]
 preheat_time = 90
 [when.settings.output]
-filename_format = "{input_filename_base}_{layer_height}mm_{print_time}_J1.gcode"
+filename_format = "{input_filename_base}_{layer.height}mm_{print_time}_J1.gcode"
 [when.settings.speed]
 first_layer = 50
 first_layer_infill = 80
@@ -348,7 +348,7 @@ travel = 12
 preheat_time = 30
 temperature_change = -150
 [when.settings.output]
-filename_format = "{input_filename_base}_{filament_type[initial_no_support_extruder]}_{int(total_weight*10) / 10.0}g_{print_time}.gcode"
+filename_format = "{input_filename_base}_{material.type[initial_no_support_extruder]}_{int(total_weight*10) / 10.0}g_{print_time}.gcode"
 [when.settings.output.exclude_object]
 enabled = true
 [when.settings.prime_tower]

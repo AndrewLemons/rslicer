@@ -201,6 +201,11 @@ impl EnumValue {
         info.index_of(name).map(|index| Self { info, index })
     }
 
+    /// `None` if there are not that many choices.
+    pub fn from_index(info: &'static EnumInfo, index: usize) -> Option<Self> {
+        (index < info.names.len()).then_some(Self { info, index: index as u8 })
+    }
+
     pub fn info(self) -> &'static EnumInfo {
         self.info
     }

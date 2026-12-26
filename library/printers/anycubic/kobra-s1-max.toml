@@ -165,7 +165,7 @@ M117
 ; first_layer_print_min = {first_layer_print_min[0]},{first_layer_print_min[1]}
 ; first_layer_print_max = {first_layer_print_max[0]},{first_layer_print_max[1]}
 ; first_layer_print_size = {first_layer_print_size[0]},{first_layer_print_size[1]}
-; first_layer_fan_speed = 2, {int(additional_cooling_fan_speed[initial_tool] * 255 / 100)}'''
+; first_layer_fan_speed = 2, {int(auxiliary_fan.speed[initial_tool] * 255 / 100)}'''
 
 [settings.limits]
 min_extruding_speed = [0, 0, 0]

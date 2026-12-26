@@ -27,8 +27,8 @@ max_volumetric_speed = 8
 [settings.gcode]
 filament_start = '''
 ; filament start gcode
-M900 K{if printer_notes=~/.*PRINTER_MODEL_MINI.*/ and nozzle_diameter[0]==0.6}0.12{elsif printer_notes=~/.*PRINTER_MODEL_MINI.*/ and nozzle_diameter[0]==0.8}0.06{elsif printer_notes=~/.*PRINTER_MODEL_MINI.*/}0.2{elsif nozzle_diameter[0]==0.8}0.01{elsif nozzle_diameter[0]==0.6}0.04{else}0.05{endif} ; Filament gcode LA 1.5
-{if printer_notes=~/.*PRINTER_MODEL_MINI.*/};{elsif printer_notes=~/.*PRINTER_HAS_BOWDEN.*/}M900 K200{elsif nozzle_diameter[0]==0.6}M900 K18{elsif nozzle_diameter[0]==0.8};{else}M900 K30{endif} ; Filament gcode LA 1.0'''
+M900 K{if notes.printer=~/.*PRINTER_MODEL_MINI.*/ and nozzle.diameter[0]==0.6}0.12{elsif notes.printer=~/.*PRINTER_MODEL_MINI.*/ and nozzle.diameter[0]==0.8}0.06{elsif notes.printer=~/.*PRINTER_MODEL_MINI.*/}0.2{elsif nozzle.diameter[0]==0.8}0.01{elsif nozzle.diameter[0]==0.6}0.04{else}0.05{endif} ; Filament gcode LA 1.5
+{if notes.printer=~/.*PRINTER_MODEL_MINI.*/};{elsif notes.printer=~/.*PRINTER_HAS_BOWDEN.*/}M900 K200{elsif nozzle.diameter[0]==0.6}M900 K18{elsif nozzle.diameter[0]==0.8};{else}M900 K30{endif} ; Filament gcode LA 1.0'''
 
 [settings.material]
 density = 1.09
@@ -94,10 +94,10 @@ unloading_start_speed = 60
 filament_end = '''
 ; Filament-specific end gcode'''
 filament_start = '''
-M900 K{if nozzle_diameter[filament_extruder_id]==0.4}0.05{elsif nozzle_diameter[filament_extruder_id]==0.25}0.14{elsif nozzle_diameter[filament_extruder_id]==0.3}0.07{elsif nozzle_diameter[filament_extruder_id]==0.35}0.06{elsif nozzle_diameter[filament_extruder_id]==0.6}0.03{elsif nozzle_diameter[filament_extruder_id]==0.5}0.035{elsif nozzle_diameter[filament_extruder_id]==0.8}0.015{else}0{endif} ; Filament gcode
+M900 K{if nozzle.diameter[filament_extruder_id]==0.4}0.05{elsif nozzle.diameter[filament_extruder_id]==0.25}0.14{elsif nozzle.diameter[filament_extruder_id]==0.3}0.07{elsif nozzle.diameter[filament_extruder_id]==0.35}0.06{elsif nozzle.diameter[filament_extruder_id]==0.6}0.03{elsif nozzle.diameter[filament_extruder_id]==0.5}0.035{elsif nozzle.diameter[filament_extruder_id]==0.8}0.015{else}0{endif} ; Filament gcode
 
-{if printer_notes=~/.*(MK4IS|XLIS|MK4S|MK3.9S|COREONE).*/}
-M572 S{if nozzle_diameter[filament_extruder_id]==0.4}0.036{elsif nozzle_diameter[filament_extruder_id]==0.5}0.025{elsif nozzle_diameter[filament_extruder_id]==0.6}0.022{elsif nozzle_diameter[filament_extruder_id]==0.8}0.014{elsif nozzle_diameter[filament_extruder_id]==0.25}0.12{elsif nozzle_diameter[filament_extruder_id]==0.3}0.08{else}0{endif} ; Filament gcode
+{if notes.printer=~/.*(MK4IS|XLIS|MK4S|MK3.9S|COREONE).*/}
+M572 S{if nozzle.diameter[filament_extruder_id]==0.4}0.036{elsif nozzle.diameter[filament_extruder_id]==0.5}0.025{elsif nozzle.diameter[filament_extruder_id]==0.6}0.022{elsif nozzle.diameter[filament_extruder_id]==0.8}0.014{elsif nozzle.diameter[filament_extruder_id]==0.25}0.12{elsif nozzle.diameter[filament_extruder_id]==0.3}0.08{else}0{endif} ; Filament gcode
 {endif}
 
 M142 S36 ; set heatbreak target temp'''
@@ -115,10 +115,10 @@ printer = "prusa/mk4"
 [when.settings.gcode]
 filament_start = '''
 ; filament start gcode
-M900 K{if nozzle_diameter[0]==0.4}0.026{elsif nozzle_diameter[0]==0.25}0.14{elsif nozzle_diameter[0]==0.3}0.07{elsif nozzle_diameter[0]==0.35}0.06{elsif nozzle_diameter[0]==0.6}0.03{elsif nozzle_diameter[0]==0.5}0.035{elsif nozzle_diameter[0]==0.8}0.015{else}0{endif} ; Filament gcode
+M900 K{if nozzle.diameter[0]==0.4}0.026{elsif nozzle.diameter[0]==0.25}0.14{elsif nozzle.diameter[0]==0.3}0.07{elsif nozzle.diameter[0]==0.35}0.06{elsif nozzle.diameter[0]==0.6}0.03{elsif nozzle.diameter[0]==0.5}0.035{elsif nozzle.diameter[0]==0.8}0.015{else}0{endif} ; Filament gcode
 
-{if printer_notes=~/.*PRINTER_MODEL_MK4IS.*/}
-M572 S{if nozzle_diameter[0]==0.4}0.026{elsif nozzle_diameter[0]==0.5}0.025{elsif nozzle_diameter[0]==0.6}0.02{elsif nozzle_diameter[0]==0.8}0.014{elsif nozzle_diameter[0]==0.25}0.12{elsif nozzle_diameter[0]==0.3}0.08{else}0{endif} ; Filament gcode
+{if notes.printer=~/.*PRINTER_MODEL_MK4IS.*/}
+M572 S{if nozzle.diameter[0]==0.4}0.026{elsif nozzle.diameter[0]==0.5}0.025{elsif nozzle.diameter[0]==0.6}0.02{elsif nozzle.diameter[0]==0.8}0.014{elsif nozzle.diameter[0]==0.25}0.12{elsif nozzle.diameter[0]==0.3}0.08{else}0{endif} ; Filament gcode
 {endif}
 
 M142 S36 ; set heatbreak target temp'''
@@ -138,10 +138,10 @@ min_speed = 70
 filament_end = '''
 ; Filament-specific end gcode'''
 filament_start = '''
-{if printer_notes!~/.*(MK4IS|XLIS|MK4S|MK3.9S|COREONE).*/}
-M900 K{if nozzle_diameter[filament_extruder_id]==0.4}0.05{elsif nozzle_diameter[filament_extruder_id]==0.25}0.14{elsif nozzle_diameter[filament_extruder_id]==0.3}0.07{elsif nozzle_diameter[filament_extruder_id]==0.35}0.06{elsif nozzle_diameter[filament_extruder_id]==0.6}0.03{elsif nozzle_diameter[filament_extruder_id]==0.5}0.035{elsif nozzle_diameter[filament_extruder_id]==0.8}0.015{else}0{endif} ; Legacy LA
+{if notes.printer!~/.*(MK4IS|XLIS|MK4S|MK3.9S|COREONE).*/}
+M900 K{if nozzle.diameter[filament_extruder_id]==0.4}0.05{elsif nozzle.diameter[filament_extruder_id]==0.25}0.14{elsif nozzle.diameter[filament_extruder_id]==0.3}0.07{elsif nozzle.diameter[filament_extruder_id]==0.35}0.06{elsif nozzle.diameter[filament_extruder_id]==0.6}0.03{elsif nozzle.diameter[filament_extruder_id]==0.5}0.035{elsif nozzle.diameter[filament_extruder_id]==0.8}0.015{else}0{endif} ; Legacy LA
 {else}
-M572 S{if nozzle_diameter[filament_extruder_id]==0.4}0.036{elsif nozzle_diameter[filament_extruder_id]==0.5}0.025{elsif nozzle_diameter[filament_extruder_id]==0.6}0.022{elsif nozzle_diameter[filament_extruder_id]==0.8}0.014{elsif nozzle_diameter[filament_extruder_id]==0.25}0.12{elsif nozzle_diameter[filament_extruder_id]==0.3}0.08{else}0{endif} ; Pressure advance
+M572 S{if nozzle.diameter[filament_extruder_id]==0.4}0.036{elsif nozzle.diameter[filament_extruder_id]==0.5}0.025{elsif nozzle.diameter[filament_extruder_id]==0.6}0.022{elsif nozzle.diameter[filament_extruder_id]==0.8}0.014{elsif nozzle.diameter[filament_extruder_id]==0.25}0.12{elsif nozzle.diameter[filament_extruder_id]==0.3}0.08{else}0{endif} ; Pressure advance
 {endif}
 
 M142 S36 ; set heatbreak target temp'''
@@ -198,10 +198,10 @@ unloading_speed = 100
 [when.settings.gcode]
 filament_start = '''
 ; filament start gcode
-M900 K{if nozzle_diameter[0]==0.4}0.05{elsif nozzle_diameter[0]==0.25}0.14{elsif nozzle_diameter[0]==0.3}0.07{elsif nozzle_diameter[0]==0.35}0.06{elsif nozzle_diameter[0]==0.6}0.03{elsif nozzle_diameter[0]==0.5}0.035{elsif nozzle_diameter[0]==0.8}0.015{else}0{endif} ; Filament gcode
+M900 K{if nozzle.diameter[0]==0.4}0.05{elsif nozzle.diameter[0]==0.25}0.14{elsif nozzle.diameter[0]==0.3}0.07{elsif nozzle.diameter[0]==0.35}0.06{elsif nozzle.diameter[0]==0.6}0.03{elsif nozzle.diameter[0]==0.5}0.035{elsif nozzle.diameter[0]==0.8}0.015{else}0{endif} ; Filament gcode
 
-{if printer_notes=~/.*PRINTER_MODEL_XLIS.*/}
-M572 S{if nozzle_diameter[0]==0.4}0.036{elsif nozzle_diameter[0]==0.5}0.025{elsif nozzle_diameter[0]==0.6}0.02{elsif nozzle_diameter[0]==0.8}0.014{elsif nozzle_diameter[0]==0.25}0.12{elsif nozzle_diameter[0]==0.3}0.08{else}0{endif} ; Filament gcode
+{if notes.printer=~/.*PRINTER_MODEL_XLIS.*/}
+M572 S{if nozzle.diameter[0]==0.4}0.036{elsif nozzle.diameter[0]==0.5}0.025{elsif nozzle.diameter[0]==0.6}0.02{elsif nozzle.diameter[0]==0.8}0.014{elsif nozzle.diameter[0]==0.25}0.12{elsif nozzle.diameter[0]==0.3}0.08{else}0{endif} ; Filament gcode
 {endif}
 
 M142 S36 ; set heatbreak target temp'''

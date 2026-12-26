@@ -42,22 +42,22 @@ filament_change = '''
 {if total_toolchanges == 0 and current_extruder == 1}
 M104 S0 T0
 {elsif total_toolchanges > 0 and current_extruder == 0}
-M104 S{nozzle_temperature[0]}
-{if layer_z == initial_layer_print_height}
+M104 S{temperature.nozzle[0]}
+{if layer_z == layer.first_layer_height}
 T1
-M109 S{nozzle_temperature_initial_layer[1]} T1
+M109 S{temperature.first_layer_nozzle[1]} T1
 {else}
 T1
-M109 S{nozzle_temperature[1]} T1
+M109 S{temperature.nozzle[1]} T1
 {endif}
 {elsif total_toolchanges > 0 and current_extruder == 1}
-M104 S{nozzle_temperature[1]}
-{if layer_z == initial_layer_print_height}
+M104 S{temperature.nozzle[1]}
+{if layer_z == layer.first_layer_height}
 T0
-M109 S{nozzle_temperature_initial_layer[0]} T0
+M109 S{temperature.first_layer_nozzle[0]} T0
 {else}
 T0
-M109 S{nozzle_temperature[0]} T0
+M109 S{temperature.nozzle[0]} T0
 {endif}
 {endif}
 '''
@@ -65,7 +65,7 @@ file_header = ""
 start = '''
 M190 S[bed_temperature_initial_layer_single]
 {if total_toolchanges < 1}
-M109 S[nozzle_temperature_initial_layer] T[initial_extruder]
+M109 S[temperature.first_layer_nozzle] T[initial_extruder]
 T[initial_extruder]
 G21
 G90
@@ -77,10 +77,10 @@ G92 E0
 G1 Z10 F2000 ; move up from purge line
 G1 X-80 F4800 ; move away from purge line
 {else}
-M109 S{nozzle_temperature_initial_layer[0] - 30} T0
-M109 S{nozzle_temperature_initial_layer[1] - 30} T1
+M109 S{temperature.first_layer_nozzle[0] - 30} T0
+M109 S{temperature.first_layer_nozzle[1] - 30} T1
 {if initial_extruder==0}
-M109 S{nozzle_temperature_initial_layer[1]} T1
+M109 S{temperature.first_layer_nozzle[1]} T1
 T1
 G21
 G90
@@ -92,8 +92,8 @@ G1 E-15 F1800
 G92 E0
 G1 Z10 F2000 ; move up from purge line
 G1 X-80 F4800 ; move away from purge line
-M104 S{nozzle_temperature_initial_layer[1]-30} T1
-M109 S{nozzle_temperature_initial_layer[0]} T0
+M104 S{temperature.first_layer_nozzle[1]-30} T1
+M109 S{temperature.first_layer_nozzle[0]} T0
 T0
 G1 Z0.3 F400
 G1 X145 Y{random(-160,-152)} F4800
@@ -104,7 +104,7 @@ G1 Z10 F2000 ; move up from purge line
 G1 X80 F4800 ; move away from purge line
 G92 E0
 {elsif current_extruder == 1}
-M109 S{nozzle_temperature_initial_layer[0]} T0
+M109 S{temperature.first_layer_nozzle[0]} T0
 T0
 G21
 G90
@@ -116,8 +116,8 @@ G1 E-15 F1800
 G92 E0
 G1 Z10 F2000 ; move up from purge line
 G1 X-80 F4800 ; move away from purge line
-M104 S{nozzle_temperature_initial_layer[0]-30} T0
-M109 S{nozzle_temperature_initial_layer[1]} T1
+M104 S{temperature.first_layer_nozzle[0]-30} T0
+M109 S{temperature.first_layer_nozzle[1]} T1
 T1
 G1 Z0.3 F400
 G1 X145 Y{random(-160,-152)} F4800

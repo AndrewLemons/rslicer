@@ -58,7 +58,7 @@ filament_change = '''
 ;;; M400 P1569
 
 {local minimal_extrude_ = 5.0}
-{if one_of(filament_type[current_extruder], "TPU", "PVA")}
+{if one_of(material.type[current_extruder], "TPU", "PVA")}
 {local minimal_extrude_ = 8.0}
 {endif}
 ;;; G1 E{minimal_extrude_} F300

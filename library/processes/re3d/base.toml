@@ -48,7 +48,7 @@ temperature_change = -75
 
 [settings.output]
 arc_fitting = "enabled"
-filename_format = '{input_filename_base}_{"E"}{initial_tool}_{filament_type[initial_tool]}_{print_time}.gcode'
+filename_format = '{input_filename_base}_{"E"}{initial_tool}_{material.type[initial_tool]}_{print_time}.gcode'
 
 [settings.prime_tower]
 enabled = false

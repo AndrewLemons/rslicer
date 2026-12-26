@@ -23,7 +23,7 @@ before_layer_change = '''
 '''
 end = '''
 G90
-G1 Z{min(max_layer_z + 5, printable_height)} F600
+G1 Z{min(max_layer_z + 5, bed.printable_height)} F600
 M98 P"0:/sys/meltingplot/print_end"'''
 filament_change = ""
 pause = '''

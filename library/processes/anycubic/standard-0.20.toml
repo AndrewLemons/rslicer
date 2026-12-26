@@ -47,7 +47,7 @@ outer_wall = 0.4
 support = 0.4
 top_surface = 0.4
 [when.settings.output]
-filename_format = "{input_filename_base}_{filament_type[initial_tool]}_{print_time}.gcode"
+filename_format = "{input_filename_base}_{material.type[initial_tool]}_{print_time}.gcode"
 [when.settings.output.exclude_object]
 enabled = false
 [when.settings.overhang]
@@ -200,7 +200,7 @@ first_layer_height = 0.24
 [when.settings.line_width]
 support = 0.4
 [when.settings.output]
-filename_format = "{input_filename_base}_{filament_type[0]}_{layer_height}_{print_time}.gcode"
+filename_format = "{input_filename_base}_{material.type[0]}_{layer.height}_{print_time}.gcode"
 [when.settings.output.exclude_object]
 enabled = false
 [when.settings.overhang]
@@ -416,7 +416,7 @@ top_surface = 0.97
 [when.settings.ironing]
 speed = 30
 [when.settings.output]
-filename_format = "{input_filename_base}_{filament_type[0]}_{layer_height}_{print_time}.gcode"
+filename_format = "{input_filename_base}_{material.type[0]}_{layer.height}_{print_time}.gcode"
 [when.settings.prime_tower]
 purge_line_spacing = "120%"
 width = 35

@@ -34,11 +34,11 @@ M84 ; disable motor
 filament_change = '''
 G1 Z{layer_z+2} F900 ; safe distance while tool change
 G1 X32 Y3 F3000
-M109 S{nozzle_temperature[next_extruder]} T[next_extruder] ; set new tool temperature so it can start heating while changing
+M109 S{temperature.nozzle[next_extruder]} T[next_extruder] ; set new tool temperature so it can start heating while changing
 '''
 start = '''
 T[initial_extruder]
-M109 S{nozzle_temperature_initial_layer[current_extruder]}
+M109 S{temperature.first_layer_nozzle[current_extruder]}
 G1 Z15 F900
 G1 X-19 Y1 F9000
 G1 X-19 Y45 F9000

@@ -17,7 +17,7 @@ before_layer_change = '''
 G92 E0'''
 custom = '''
 ;;;;;;;;;;;;;;;;;;;;;;;;CUSTOM G-CODE;;;;;;;;;;;;;;;;;;;;;;;;
-{if curr_bed_type=="Textured PEI Plate"}
+{if bed.type=="textured_pei"}
  SET_GCODE_OFFSET Z=-0.00
 {else}
 SET_GCODE_OFFSET Z=0.0

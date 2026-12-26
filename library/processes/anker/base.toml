@@ -35,7 +35,7 @@ travel = 9
 first_layer_height = 0.15
 
 [settings.output]
-filename_format = "{input_filename_base}_{layer_height}mm_{filament_type[0]}_{printer_model}.gcode"
+filename_format = "{input_filename_base}_{layer.height}mm_{material.type[0]}_{printer_model}.gcode"
 
 [settings.output.exclude_object]
 enabled = false

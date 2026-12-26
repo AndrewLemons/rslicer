@@ -45,6 +45,9 @@ struct Def {
     form: Option<String>,
     #[serde(default)]
     gcode: bool,
+    /// Whether the text is a template. All G-code is.
+    #[serde(default)]
+    template: bool,
     /// All slots of the list belong to one preset, although they are for a filament.
     #[serde(default)]
     whole_list: bool,
@@ -376,7 +379,7 @@ fn def_code(e: &Entry, entries: &[Entry]) -> String {
     };
     format!(
         "OptionDef {{ orca: {:?}, name: {:?}, path: {:?}, group: {:?}, role: Role::{}, overrides: {}, overridden_by: {}, \
-         zero_is: {}, form: Form::{}, is_gcode: {}, is_whole_list: {}, is_name: {}, kind: {}, is_list: {}, nullable: {}, \
+         zero_is: {}, form: Form::{}, is_gcode: {}, is_template: {}, is_whole_list: {}, is_name: {}, kind: {}, is_list: {}, nullable: {}, \
          default: &{:?}, min: {}, max: {}, own_limits: {:?}, percent_above: {:?}, ratio_over: {}, label: {:?}, \
          full_label: {:?}, tooltip: {:?}, unit: {:?}, mode: Mode::{}, choices: {}, editor: Editor::{}, multiline: {}, \
          full_width: {}, readonly: {}, height: {}, presets: Presets({}), scope: Scope::{:?}, per: {}, \
@@ -391,6 +394,7 @@ fn def_code(e: &Entry, entries: &[Entry]) -> String {
         id(d.zero_is.as_deref()),
         pascal(d.form.as_deref().unwrap_or("plain")),
         d.gcode,
+        d.gcode || d.template,
         d.whole_list,
         d.is_name,
         kind_code(ty.base),

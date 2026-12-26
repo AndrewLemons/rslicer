@@ -70,7 +70,7 @@ enabled = false
 preheat_time = 30
 temperature_change = -5
 [when.settings.output]
-filename_format = "{input_filename_base}_{filament_type[initial_tool]}_{print_time}.gcode"
+filename_format = "{input_filename_base}_{material.type[initial_tool]}_{print_time}.gcode"
 [when.settings.prime_tower]
 brim_width = 3
 cone_angle = 30

@@ -378,6 +378,8 @@ pub struct OptionDef {
     pub form: Form,
     /// Whether the text is a G-code template.
     pub is_gcode: bool,
+    /// Whether the text is a [`template`](crate::template), for G-code or something else.
+    pub is_template: bool,
     /// See [`Holds::List`](crate::file_value::Holds::List).
     pub(crate) is_whole_list: bool,
     /// Whether this holds names, or words as short as names.

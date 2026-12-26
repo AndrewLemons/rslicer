@@ -43,7 +43,7 @@ G92 E0 ; zero the extruder
 G1 E-0.8 F1800
 G2 I1 J0 Z{max_layer_z+0.5} F3000 ; lower z a little
 G90
-{if max_layer_z > 100}G1 Z{min(max_layer_z+50, printable_height+0.5)} F20000{else}G1 Z100 F20000 {endif}; Move print head up 
+{if max_layer_z > 100}G1 Z{min(max_layer_z+50, bed.printable_height+0.5)} F20000{else}G1 Z100 F20000 {endif}; Move print head up 
 M204 S5000
 M749
 M204 S5000
@@ -67,8 +67,8 @@ filament_change = '''
 ;===== date: 2025-12-04-001 =====================
 M106 S0
 M106 P2 S0
-G1 Z{min(max_layer_z+3, printable_height+0.5)} F1200
-M6211 T[next_extruder] L[flush_length] M{old_filament_e_feedrate} N{new_filament_e_feedrate} Q[old_filament_temp] R[nozzle_temperature_range_high] S[new_filament_temp]
+G1 Z{min(max_layer_z+3, bed.printable_height+0.5)} F1200
+M6211 T[next_extruder] L[flush_length] M{old_filament_e_feedrate} N{new_filament_e_feedrate} Q[old_filament_temp] R[temperature.max_nozzle] S[new_filament_temp]
 T[next_extruder]
 ;==========CC_CHANGE_FILAMENT_GCODE_CCE=========='''
 layer_change = '''
@@ -77,7 +77,7 @@ start = '''
 ;===== CC_START_GCODE ================
 ;===== date: 2026-04-28-001 =====================
 ;printer_model:[printer_model]
-;initial_filament:{filament_type[initial_extruder]}
+;initial_filament:{material.type[initial_extruder]}
 ;curr_bed_type:{curr_bed_type}
 ;bed_level_temp:[bed_temperature_initial_layer_single]
 M400 ; wait for buffer to clear
@@ -91,12 +91,12 @@ G28 ;home
 M729 ;Clean Nozzle
 M190 S[bed_temperature_initial_layer_single]
 
-M109 S[nozzle_temperature_initial_layer]
-M6211 A1 L200 T[initial_no_support_extruder] Q[nozzle_temperature_initial_layer] R[nozzle_temperature_initial_layer] S[nozzle_temperature_initial_layer]
+M109 S[temperature.first_layer_nozzle]
+M6211 A1 L200 T[initial_no_support_extruder] Q[temperature.first_layer_nozzle] R[temperature.first_layer_nozzle] S[temperature.first_layer_nozzle]
 T[initial_no_support_extruder]
 
 ;=============turn on fans to prevent PLA jamming=================
-{if filament_type[initial_no_support_extruder]=="PLA"}
+{if material.type[initial_no_support_extruder]=="PLA"}
     {if (bed_temperature[initial_no_support_extruder] >50)||(bed_temperature_initial_layer[initial_no_support_extruder] >50)}
     M106 P3 S255
     {elsif (bed_temperature[initial_no_support_extruder] >45)||(bed_temperature_initial_layer[initial_no_support_extruder] >45)}
@@ -104,13 +104,13 @@ T[initial_no_support_extruder]
     {endif};Prevent PLA from jamming
 {endif}
 
-;enable_pressure_advance:{enable_pressure_advance[initial_extruder]}
+;enable_pressure_advance:{pressure_advance.enabled[initial_extruder]}
 ;This value is called if pressure advance is enabled
-{if enable_pressure_advance[initial_extruder] == "true"}
-SET_PRESSURE_ADVANCE ADVANCE=[pressure_advance] ;
+{if pressure_advance.enabled[initial_extruder] == "true"}
+SET_PRESSURE_ADVANCE ADVANCE=[pressure_advance.value] ;
 M400
 {endif}
-M204 S{min(20000,max(1000,outer_wall_acceleration))} ;Call exterior wall print acceleration
+M204 S{min(20000,max(1000,acceleration.outer_wall))} ;Call exterior wall print acceleration
 
 
 G1 X{print_bed_max[0]*0.5} Y-1.2 F20000
@@ -120,21 +120,21 @@ G1 Z0.3 F900
 G90
 M83
 G92 E0 ;Reset Extruder
-G1 F{min(6000, max(900, filament_max_volumetric_speed[initial_no_support_extruder]/0.5/0.3*60))} 
+G1 F{min(6000, max(900, flow.max_volumetric_speed[initial_no_support_extruder]/0.5/0.3*60))} 
 G1 X0 E10.156 ;Draw the first line
 G1 Y98.8 E7.934
 G1 X0.9 Y100 E0.1
 G1 Y-0.3 E7.934
 G1 X{print_bed_max[0]*0.5-50} E6.284
-G1 F{0.2*min(12000, max(1200, filament_max_volumetric_speed[initial_no_support_extruder]/0.5/0.3*60))} 
+G1 F{0.2*min(12000, max(1200, flow.max_volumetric_speed[initial_no_support_extruder]/0.5/0.3*60))} 
 G1 X{print_bed_max[0]*0.5-30} E2
-G1 F{min(12000, max(1200, filament_max_volumetric_speed[initial_no_support_extruder]/0.5/0.3*60))} 
+G1 F{min(12000, max(1200, flow.max_volumetric_speed[initial_no_support_extruder]/0.5/0.3*60))} 
 G1 X{print_bed_max[0]*0.5-10} E2
-G1 F{0.2*min(12000, max(1200, filament_max_volumetric_speed[initial_no_support_extruder]/0.5/0.3*60))} 
+G1 F{0.2*min(12000, max(1200, flow.max_volumetric_speed[initial_no_support_extruder]/0.5/0.3*60))} 
 G1 X{print_bed_max[0]*0.5+10} E2
-G1 F{min(12000, max(1200, filament_max_volumetric_speed[initial_no_support_extruder]/0.5/0.3*60))} 
+G1 F{min(12000, max(1200, flow.max_volumetric_speed[initial_no_support_extruder]/0.5/0.3*60))} 
 G1 X{print_bed_max[0]*0.5+30} E2
-G1 F{min(12000, max(1200, filament_max_volumetric_speed[initial_no_support_extruder]/0.5/0.3*60))} 
+G1 F{min(12000, max(1200, flow.max_volumetric_speed[initial_no_support_extruder]/0.5/0.3*60))} 
 G1 X{print_bed_max[0]*0.5+50} E2
 ;End PA test.
 

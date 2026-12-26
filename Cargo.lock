@@ -4676,6 +4676,7 @@ version = "0.1.0"
 dependencies = [
  "brotli",
  "brotli-decompressor",
+ "rslicer-config",
  "rslicer-presets",
 ]
 

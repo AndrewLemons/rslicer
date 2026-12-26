@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use rslicer_config::template::{Placeholder, PlaceholderGroup};
+use rslicer_config::template::{Placeholder, PlaceholderGroup, to_orca_names, to_our_names};
 use rslicer_config::{
     Condition, ConfigFile, DynamicConfig, Env, Kind, LoadReport, Lookup, Session, TemplateCache, Value,
     Variables, keys,
@@ -147,10 +147,11 @@ fn all_profile_templates_render() {
     let defaults = DynamicConfig::defaults();
     let templates = TemplateCache::default();
     let mut count = 0;
+    let mut renamed = 0;
     let mut failures = BTreeSet::new();
     for (path, file, _) in load_all() {
         for (id, value) in file.config.iter() {
-            if !(id.def().is_gcode || id == keys::OUTPUT_FILENAME_FORMAT.id) {
+            if !(id.def().is_template) {
                 continue;
             }
             let texts = match value {
@@ -160,13 +161,27 @@ fn all_profile_templates_render() {
             };
             for text in texts {
                 count += 1;
-                let env = Env {
-                    vars: &[&vars, &file.config, &defaults],
-                    outputs: Some(&mut outputs.clone()),
-                    session: Some(&mut Session::new(1)),
-                    ..Env::default()
+                let render = |text: &str| {
+                    let env = Env {
+                        vars: &[&vars, &file.config, &defaults],
+                        outputs: Some(&mut outputs.clone()),
+                        session: Some(&mut Session::new(1)),
+                        ..Env::default()
+                    };
+                    templates.get(text).and_then(|t| t.render(env))
                 };
-                if let Err(e) = templates.get(&text).and_then(|t| t.render(env)) {
+                let result = render(&text);
+                // Files are read with our names in templates.
+                let original = to_orca_names(&text);
+                assert_eq!(to_our_names(&original), *text);
+                if original != *text {
+                    renamed += 1;
+                    match (&result, render(&original)) {
+                        (Ok(ours), Ok(orca)) => assert_eq!(*ours, orca, "{original}"),
+                        (ours, orca) => assert!(ours.is_err() && orca.is_err(), "{ours:?} {orca:?}"),
+                    }
+                }
+                if let Err(e) = result {
                     let name = path.file_stem().unwrap().to_str().unwrap();
                     failures.insert(format!("{name}: {id}: {e}"));
                 }
@@ -182,7 +197,7 @@ fn all_profile_templates_render() {
             }
         }
     }
-    println!("{count} templates");
+    println!("{count} templates, {renamed} of them with names of settings");
     for failure in &failures {
         println!("{failure}");
     }
@@ -210,7 +225,7 @@ fn all_values_round_trip_through_our_files() {
             let values =
                 slots.map_or_else(|| vec![value.clone()], |n| (0..n).map(|i| value.select([i])).collect());
             for value in values.into_iter().filter(|value| !value.has_nil()) {
-                if !seen.insert((id, text::format_orca(&value))) {
+                if !seen.insert((id, text::format_value(&value))) {
                     continue;
                 }
                 let toml = encode(id, &value).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
@@ -222,7 +237,7 @@ fn all_values_round_trip_through_our_files() {
                     Ok(back) if id.def().form != Form::Plain => {
                         assert_eq!(encode(id, &back).unwrap().to_string(), toml.to_string().trim());
                     }
-                    Ok(back) if text::format_orca(&back) == text::format_value(&value) => {}
+                    Ok(back) if text::format_value(&back) == text::format_value(&value) => {}
                     Ok(back) => *failures.entry(format!("{id}: {value:?} became {back:?}")).or_default() += 1,
                     Err(e) => *failures.entry(e.to_string()).or_default() += 1,
                 }

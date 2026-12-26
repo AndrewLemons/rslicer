@@ -30,10 +30,10 @@ max_volumetric_speed = 7
 
 [settings.gcode]
 filament_start = '''
-M900 K{if nozzle_diameter[0]==0.4}0.05{elsif nozzle_diameter[0]==0.25}0.14{elsif nozzle_diameter[0]==0.3}0.07{elsif nozzle_diameter[0]==0.35}0.06{elsif nozzle_diameter[0]==0.6}0.03{elsif nozzle_diameter[0]==0.5}0.035{elsif nozzle_diameter[0]==0.8}0.015{else}0{endif} ; Filament gcode
+M900 K{if nozzle.diameter[0]==0.4}0.05{elsif nozzle.diameter[0]==0.25}0.14{elsif nozzle.diameter[0]==0.3}0.07{elsif nozzle.diameter[0]==0.35}0.06{elsif nozzle.diameter[0]==0.6}0.03{elsif nozzle.diameter[0]==0.5}0.035{elsif nozzle.diameter[0]==0.8}0.015{else}0{endif} ; Filament gcode
 
-{if printer_notes=~/.*(MK4IS|XLIS|MK4S|MK3.9S|COREONE).*/}
-M572 S{if nozzle_diameter[0]==0.4}0.03{elsif nozzle_diameter[0]==0.5}0.022{elsif nozzle_diameter[0]==0.6}0.018{elsif nozzle_diameter[0]==0.8}0.012{elsif nozzle_diameter[0]==0.25}0.12{elsif nozzle_diameter[0]==0.3}0.075{else}0{endif} ; Filament gcode
+{if notes.printer=~/.*(MK4IS|XLIS|MK4S|MK3.9S|COREONE).*/}
+M572 S{if nozzle.diameter[0]==0.4}0.03{elsif nozzle.diameter[0]==0.5}0.022{elsif nozzle.diameter[0]==0.6}0.018{elsif nozzle.diameter[0]==0.8}0.012{elsif nozzle.diameter[0]==0.25}0.12{elsif nozzle.diameter[0]==0.3}0.075{else}0{endif} ; Filament gcode
 {endif}
 
 M142 S36 ; set heatbreak target temp'''
@@ -90,7 +90,7 @@ filament_end = '''
 ; filament end gcode
 '''
 filament_start = '''
-M572 S{pressure_advance[filament_extruder_id]} ; Pressure advance
+M572 S{pressure_advance.value[filament_extruder_id]} ; Pressure advance
 M573 R'''
 [when.settings.pressure_advance]
 value = 0.025
@@ -117,10 +117,10 @@ printer = ["prusa/mk4s", "prusa/mk4s-mmu3"]
 cooling_end_speed = 3.5
 [when.settings.gcode]
 filament_start = '''
-{if printer_notes!~/.*(MK4IS|XLIS|MK4S|MK3.9S|COREONE).*/}
-M900 K{if nozzle_diameter[0]==0.4}0.05{elsif nozzle_diameter[0]==0.25}0.14{elsif nozzle_diameter[0]==0.3}0.07{elsif nozzle_diameter[0]==0.35}0.06{elsif nozzle_diameter[0]==0.6}0.03{elsif nozzle_diameter[0]==0.5}0.035{elsif nozzle_diameter[0]==0.8}0.015{else}0{endif} ; Legacy LA
+{if notes.printer!~/.*(MK4IS|XLIS|MK4S|MK3.9S|COREONE).*/}
+M900 K{if nozzle.diameter[0]==0.4}0.05{elsif nozzle.diameter[0]==0.25}0.14{elsif nozzle.diameter[0]==0.3}0.07{elsif nozzle.diameter[0]==0.35}0.06{elsif nozzle.diameter[0]==0.6}0.03{elsif nozzle.diameter[0]==0.5}0.035{elsif nozzle.diameter[0]==0.8}0.015{else}0{endif} ; Legacy LA
 {else}
-M572 S{if nozzle_diameter[0]==0.4}0.03{elsif nozzle_diameter[0]==0.5}0.022{elsif nozzle_diameter[0]==0.6}0.018{elsif nozzle_diameter[0]==0.8}0.012{elsif nozzle_diameter[0]==0.25}0.12{elsif nozzle_diameter[0]==0.3}0.075{else}0{endif} ; Pressure advance
+M572 S{if nozzle.diameter[0]==0.4}0.03{elsif nozzle.diameter[0]==0.5}0.022{elsif nozzle.diameter[0]==0.6}0.018{elsif nozzle.diameter[0]==0.8}0.012{elsif nozzle.diameter[0]==0.25}0.12{elsif nozzle.diameter[0]==0.3}0.075{else}0{endif} ; Pressure advance
 {endif}
 
 M142 S36 ; set heatbreak target temp'''

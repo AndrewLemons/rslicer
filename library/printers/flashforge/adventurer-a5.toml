@@ -25,7 +25,7 @@ pause = '''
 PAUSE'''
 start = '''
 M190 S[bed_temperature_initial_layer_single]
-M104 S[nozzle_temperature_initial_layer]
+M104 S[temperature.first_layer_nozzle]
 G90
 M83
 G1 Z5 F6000
@@ -57,7 +57,7 @@ default = { process = "flashforge/standard-0.12", filaments = ["flashforge/gener
 [when.settings.gcode]
 start = '''
 M190 S[bed_temperature_initial_layer_single]
-M104 S[nozzle_temperature_initial_layer]
+M104 S[temperature.first_layer_nozzle]
 G1 Z5 F6000
 G90 E0
 M83
@@ -77,7 +77,7 @@ default = { process = "flashforge/standard-0.40", filaments = ["generic/pla"] }
 [when.settings.gcode]
 start = '''
 M190 S[bed_temperature_initial_layer_single]
-M104 S[nozzle_temperature_initial_layer]
+M104 S[temperature.first_layer_nozzle]
 G1 Z5 F6000
 G1 E-1.5 F600
 G1 E12 F800

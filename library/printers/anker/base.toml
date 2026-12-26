@@ -46,7 +46,7 @@ file_header = '''
 ;TIME:{print_time_total_sec}
 ;Filament weight: {total_weight}g
 ;Filament used: {used_filament}m
-;Layer height: {layer_height}
+;Layer height: {layer.height}
 ;material_print_temperature_layer_0: {first_layer_temperature[0]}'''
 pause = '''
 M601'''

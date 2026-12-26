@@ -24,7 +24,7 @@ FILAMENT_CHANGE LAYER_NUM=[layer_num] NEXT_EXTRUDER=[next_extruder]'''
 layer_change = ""
 pause = ""
 start = '''
-start_print  EXTRUDER=[initial_extruder] EXTRUDER_TEMP=[nozzle_temperature_initial_layer] BED_TEMP=[bed_temperature_initial_layer_single]'''
+start_print  EXTRUDER=[initial_extruder] EXTRUDER_TEMP=[temperature.first_layer_nozzle] BED_TEMP=[bed_temperature_initial_layer_single]'''
 
 [settings.limits]
 min_extruding_speed = [0]

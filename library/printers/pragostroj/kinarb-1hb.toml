@@ -22,7 +22,7 @@ printable_area = [[0, 0], [600, 0], [600, 460], [0, 460]]
 [settings.gcode]
 filament_change = ""
 start = '''
-M109 S[nozzle_temperature_initial_layer]
+M109 S[temperature.first_layer_nozzle]
 G1 Z10 F6000 ;Move the platform down 10mm
 G1 X60 Y10 F10000
 G1 Z0.25 F6000 ;Move the platform down 0,25mm

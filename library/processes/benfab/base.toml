@@ -30,7 +30,7 @@ surfaces = "everywhere"
 
 [settings.output]
 arc_fitting = "enabled"
-filename_format = "BenFab450_{nozzle_diameter[0]}_{input_filename_base}_{filament_name}_{layer_height}_{print_time}.gcode"
+filename_format = "BenFab450_{nozzle.diameter[0]}_{input_filename_base}_{filament_name}_{layer.height}_{print_time}.gcode"
 label_objects = false
 
 [settings.prime_tower]

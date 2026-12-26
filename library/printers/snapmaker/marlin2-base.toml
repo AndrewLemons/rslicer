@@ -30,20 +30,20 @@ filament_change = '''
 T{next_extruder}
 
 {if layer_num == 1 &&
- ((filament_type[current_extruder] == "PLA" || filament_type[current_extruder] == "TPU")
-  || (filament_type[next_extruder] == "PLA" || filament_type[next_extruder] == "TPU"))
+ ((material.type[current_extruder] == "PLA" || material.type[current_extruder] == "TPU")
+  || (material.type[next_extruder] == "PLA" || material.type[next_extruder] == "TPU"))
 }
-  ; set bed temp: {filament_type[current_extruder]}({bed_temperature[current_extruder]}) -> {filament_type[next_extruder]}({bed_temperature[next_extruder]})
+  ; set bed temp: {material.type[current_extruder]}({bed_temperature[current_extruder]}) -> {material.type[next_extruder]}({bed_temperature[next_extruder]})
   M140 S{min(bed_temperature[current_extruder], bed_temperature[next_extruder])}
 {endif}
 
-M109 T[next_extruder] S{if layer_num < 1}[nozzle_temperature_initial_layer]{else}[nozzle_temperature]{endif} C3 W1 ;wait T[next_extruder]
+M109 T[next_extruder] S{if layer_num < 1}[temperature.first_layer_nozzle]{else}[temperature.nozzle]{endif} C3 W1 ;wait T[next_extruder]
 {if layer_num == 1}
-  G1 E{retraction_length[next_extruder]} F200;deretract
+  G1 E{retraction.length[next_extruder]} F200;deretract
 {endif}
 
-{if layer_z > first_layer_height && layer_num >= close_fan_the_first_x_layers[next_extruder]}
-;  M106 P[next_extruder] S{fan_min_speed[next_extruder] * 255.0 / 100.0} ;restore fan speed for T[next_extruder]
+{if layer_z > first_layer_height && layer_num >= fan.off_first_layers[next_extruder]}
+;  M106 P[next_extruder] S{fan.min_speed[next_extruder] * 255.0 / 100.0} ;restore fan speed for T[next_extruder]
 {endif}
 ; End Toolchange
 {endif}'''
@@ -82,25 +82,25 @@ G28
 {endif}
 
 M83
-{if 1==1 && max(hot_plate_temp_initial_layer[initial_extruder], hot_plate_temp[initial_extruder]) >= 90}
+{if 1==1 && max(temperature.first_layer_bed.high_temperature[initial_extruder], temperature.bed.high_temperature[initial_extruder]) >= 90}
 G0 Z0.06
 G92 Z0 ;reset z
 {endif}
 
 ; flush initial nozzle
 T[initial_extruder]
-M104 S{max(250, min(290, nozzle_temperature_initial_layer[(initial_extruder % 2 == 0 ? min(initial_extruder + initial_extruder, 63) : max(initial_extruder - (1-initial_extruder), 0))] + 15))}; common flush temp
+M104 S{max(250, min(290, temperature.first_layer_nozzle[(initial_extruder % 2 == 0 ? min(initial_extruder + initial_extruder, 63) : max(initial_extruder - (1-initial_extruder), 0))] + 15))}; common flush temp
 G0 Z1.6 F960.0
 G0 X{( initial_extruder % 2 == 0 ? 100.0 : 130.0 )} F3420.0
 G0 Y0 F3420.0
 
-M109 S{max(250, min(290, nozzle_temperature_initial_layer[(initial_extruder % 2 == 0 ? min(initial_extruder + initial_extruder, 63) : max(initial_extruder - (1-initial_extruder), 0))] + 15))} C2 W1
+M109 S{max(250, min(290, temperature.first_layer_nozzle[(initial_extruder % 2 == 0 ? min(initial_extruder + initial_extruder, 63) : max(initial_extruder - (1-initial_extruder), 0))] + 15))} C2 W1
 G1 E15 F80.0
 G92 E0
 
-M106 S{min(255, (fan_max_speed[(initial_extruder % 2 == 0 ? min(initial_extruder + initial_extruder, 63) : max(initial_extruder - (1-initial_extruder), 0))] + 10) * 2.55)}
+M106 S{min(255, (fan.max_speed[(initial_extruder % 2 == 0 ? min(initial_extruder + initial_extruder, 63) : max(initial_extruder - (1-initial_extruder), 0))] + 10) * 2.55)}
 
-M104 S{nozzle_temperature_initial_layer[(initial_extruder % 2 == 0 ? min(initial_extruder + initial_extruder, 63) : max(initial_extruder - (1-initial_extruder), 0))] + 5}
+M104 S{temperature.first_layer_nozzle[(initial_extruder % 2 == 0 ? min(initial_extruder + initial_extruder, 63) : max(initial_extruder - (1-initial_extruder), 0))] + 5}
 
 G1 E9.0 F200
 G92 E0
@@ -112,13 +112,13 @@ M107
 
 G0 X{( initial_extruder % 2 == 0 ? 55.0 : 175.0 )} F3420.0
 G0 Z0.3 F960.0
-M109 S{nozzle_temperature_initial_layer[(initial_extruder % 2 == 0 ? min(initial_extruder + initial_extruder, 63) : max(initial_extruder - (1-initial_extruder), 0))]} C3 W1
+M109 S{temperature.first_layer_nozzle[(initial_extruder % 2 == 0 ? min(initial_extruder + initial_extruder, 63) : max(initial_extruder - (1-initial_extruder), 0))]} C3 W1
 G1 E3 F200
 G92 E0
 G1 X{( initial_extruder % 2 == 0 ? 0 : 230 )} E3.42995 F3420.0
 G92 E0
 
-G1 E-{retraction_length[initial_extruder]} F200
+G1 E-{retraction.length[initial_extruder]} F200
 G92 E0
 G0 Y20 F3420.0
 

@@ -40,7 +40,7 @@ G91; relative positioning
 start = '''
 M104 S{first_layer_temperature[0]} ; set final nozzle temp
 M190 S[bed_temperature_initial_layer_single]
-M109 S[nozzle_temperature_initial_layer]
+M109 S[temperature.first_layer_nozzle]
 M83
 G28 ; h1ome all axes
 G1 Z0.2                                   ; lift nozzle a bit 

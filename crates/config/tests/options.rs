@@ -39,14 +39,14 @@ fn table_matches_reference() {
         let expected = match &default {
             serde_json::Value::Array(items) => {
                 let items: Vec<_> = items.iter().map(|v| v.as_str().unwrap().to_owned()).collect();
-                assert_eq!(text::orca_items(id.default_value()).unwrap(), items, "{key}");
+                assert_eq!(text::orca_items(id.def(), id.default_value()).unwrap(), items, "{key}");
                 continue;
             }
             v => v.as_str().unwrap(),
         };
         match id.default_value() {
-            Value::Str(s) => assert_eq!(&**s, expected, "{key}"),
-            v => assert_eq!(text::format_orca(v), expected, "{key}"),
+            Value::Str(s) => assert_eq!(template::to_orca_names(s), expected, "{key}"),
+            v => assert_eq!(text::format_orca(id.def(), v), expected, "{key}"),
         }
         // Limits that presets of printers break, and that only the command line of the reference checks.
         let (min, max) = match key {

@@ -25,10 +25,10 @@ G92 E0
 end = '''
 ; FELIX [printer_model] - OrcaSlicer End G-code - V1.00
 G92 E0
-G1 E-8 F{retraction_speed[0]*60}
+G1 E-8 F{retraction.speed[0]*60}
 G92 E0
 G91
-G1 Z10 F{travel_speed*60}
+G1 Z10 F{speed.travel*60}
 G90
 G1 X5 Y5 F6000
 M104 S0 T0
@@ -45,10 +45,10 @@ start = '''
 ; FELIX [printer_model] - OrcaSlicer Start G-code - V1.00
 M107
 M190 S[bed_temperature_initial_layer_single]
-{if is_extruder_used[0]}M104 T0 S{nozzle_temperature_initial_layer[0]}
-{endif}{if is_extruder_used[1]}M104 T1 S{nozzle_temperature_initial_layer[1]}
-{endif}{if is_extruder_used[0]}M109 T0 S{nozzle_temperature_initial_layer[0]}
-{endif}{if is_extruder_used[1]}M109 T1 S{nozzle_temperature_initial_layer[1]}
+{if is_extruder_used[0]}M104 T0 S{temperature.first_layer_nozzle[0]}
+{endif}{if is_extruder_used[1]}M104 T1 S{temperature.first_layer_nozzle[1]}
+{endif}{if is_extruder_used[0]}M109 T0 S{temperature.first_layer_nozzle[0]}
+{endif}{if is_extruder_used[1]}M109 T1 S{temperature.first_layer_nozzle[1]}
 {endif}G28
 G90
 T[initial_tool]

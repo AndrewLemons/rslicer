@@ -39,7 +39,7 @@ support = 0.45
 top_surface = 0.38
 
 [settings.output]
-filename_format = "{printer_model}_{input_filename_base}_{filament_type[0]}_{layer_height}_{print_time}.gcode"
+filename_format = "{printer_model}_{input_filename_base}_{material.type[0]}_{layer.height}_{print_time}.gcode"
 
 [settings.skirt]
 distance = 3
@@ -106,7 +106,7 @@ inner_wall = 5
 outer_wall = 5
 top_surface = 5
 [when.settings.output]
-filename_format = "{input_filename_base}_{nozzle_diameter[0]}n_{filament_type[0]}_{layer_height}_{print_time}.gcode"
+filename_format = "{input_filename_base}_{nozzle.diameter[0]}n_{material.type[0]}_{layer.height}_{print_time}.gcode"
 [when.settings.prime_tower]
 enabled = false
 [when.settings.sparse_infill]
@@ -128,7 +128,7 @@ inner_wall = 5
 outer_wall = 5
 top_surface = 5
 [when.settings.output]
-filename_format = "{input_filename_base}_{nozzle_diameter[0]}n_{filament_type[0]}_{layer_height}_{print_time}.gcode"
+filename_format = "{input_filename_base}_{nozzle.diameter[0]}n_{material.type[0]}_{layer.height}_{print_time}.gcode"
 [when.settings.prime_tower]
 enabled = false
 [when.settings.sparse_infill]
@@ -149,7 +149,7 @@ inner_wall = 5
 outer_wall = 5
 top_surface = 5
 [when.settings.output]
-filename_format = "{input_filename_base}_{nozzle_diameter[0]}n_{filament_type[0]}_{layer_height}_{print_time}.gcode"
+filename_format = "{input_filename_base}_{nozzle.diameter[0]}n_{material.type[0]}_{layer.height}_{print_time}.gcode"
 [when.settings.prime_tower]
 enabled = false
 [when.settings.sparse_infill]
@@ -216,7 +216,7 @@ bridge = "100%"
 [when.settings.acceleration.to_deceleration]
 factor = "50%"
 [when.settings.output]
-filename_format = "{input_filename_base}_{filament_type[0]}_{layer_height}_{print_time}.gcode"
+filename_format = "{input_filename_base}_{material.type[0]}_{layer.height}_{print_time}.gcode"
 [when.settings.seam]
 gap = "5%"
 [when.settings.skirt]
@@ -261,7 +261,7 @@ outer_wall = 5
 top_surface = 5
 travel = 5
 [when.settings.output]
-filename_format = "{input_filename_base}_{nozzle_diameter[0]}n_{filament_type[0]}_{layer_height}_{print_time}.gcode"
+filename_format = "{input_filename_base}_{nozzle.diameter[0]}n_{material.type[0]}_{layer.height}_{print_time}.gcode"
 [when.settings.prime_tower]
 enabled = false
 [when.settings.seam]

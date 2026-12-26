@@ -49,7 +49,7 @@ support = 0.4
 top_surface = 0.4
 
 [settings.output]
-filename_format = "{printer_model}_{input_filename_base}_{filament_type[0]}_{layer_height}_{print_time}.gcode"
+filename_format = "{printer_model}_{input_filename_base}_{material.type[0]}_{layer.height}_{print_time}.gcode"
 label_objects = false
 
 [settings.output.exclude_object]

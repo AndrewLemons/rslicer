@@ -45,7 +45,7 @@ end = '''
 ;PRINT_END
 G90 ;Absolute positionning
 M83 ; extruder relative mode
-G1 X30 Y30 Z{min(max_layer_z+200, printable_height)} E-5 F{travel_speed*60} ; Move print head up
+G1 X30 Y30 Z{min(max_layer_z+200, bed.printable_height)} E-5 F{speed.travel*60} ; Move print head up
 M106 S0 ;Turn-off fan
 M104 S0 ;Turn-off hotend
 M140 S0 ;Turn-off bed
@@ -58,7 +58,7 @@ layer_change = '''
 ;Giga zoned hot bed control
 M140 S0
 
-{if parallel_printheads_count == 1}
+{if parallel_printheads.count == 1}
 ;Case 1
 {if (min(print_bed_max[0], first_layer_print_min[0] + 32) - 32) < 405 && (max(0, first_layer_print_min[1])) < 402.5}
 M140 T0 S[bed_temperature_initial_layer_single]
@@ -95,7 +95,7 @@ M140 T2 S[bed_temperature_initial_layer_single]
 {endif}
 {endif}
 
-{if parallel_printheads_count > 1}
+{if parallel_printheads.count > 1}
 ;Heat all 4 bed zones for multi-printhead
 M140 T0 S[bed_temperature_initial_layer_single]
 M140 T1 S[bed_temperature_initial_layer_single]
@@ -107,10 +107,10 @@ M140 T3 S[bed_temperature_initial_layer_single]
 start = '''
 ;===== START GCODE BEGIN =====
 ;===== date: 20260528 =====================
-;Machine_use_extruders:{parallel_printheads_count}
+;Machine_use_extruders:{parallel_printheads.count}
 M400 ; wait for buffer to clear
 ;[printer_model]
-;initial_filament:{filament_type[initial_extruder]}
+;initial_filament:{material.type[initial_extruder]}
 ;curr_bed_type={curr_bed_type}
 M220 S100 ;Set the feed speed to 100%
 M221 S100 ;Set the flow rate to 100%
@@ -118,7 +118,7 @@ M104 S140
 ;Giga zoned hot bed control
 M140 S0
 
-{if parallel_printheads_count == 1}
+{if parallel_printheads.count == 1}
 ;Case 1
 {if (min(print_bed_max[0], first_layer_print_min[0] + 32) - 32) < 405 && (max(0, first_layer_print_min[1])) < 402.5}
 M140 T0 S[bed_temperature_initial_layer_single]
@@ -155,7 +155,7 @@ M140 T2 S[bed_temperature_initial_layer_single]
 {endif}
 {endif}
 
-{if parallel_printheads_count > 1}
+{if parallel_printheads.count > 1}
 ;Heat all 4 bed zones for multi-printhead
 M140 T0 S[bed_temperature_initial_layer_single]
 M140 T1 S[bed_temperature_initial_layer_single]
@@ -167,21 +167,21 @@ G90
 G28 ;home
 G1 Z10 F300
 
-{if parallel_printheads_count == 1}
+{if parallel_printheads.count == 1}
 G1 X{print_bed_max[0]*0.75-50} Y0.5 F6000
 {endif}
 
-{if parallel_printheads_count == 2}
+{if parallel_printheads.count == 2}
 G1 X{print_bed_max[0]*0.25-50} Y0.5 F6000
 {endif}
 
-{if parallel_printheads_count > 2}
+{if parallel_printheads.count > 2}
 G1 X{print_bed_max[0]*0.125-50} Y0.5 F6000
 {endif}
 
 ;
 ;Giga zoned hot bed control
-{if parallel_printheads_count == 1}
+{if parallel_printheads.count == 1}
 ;Case 1
 {if (min(print_bed_max[0], first_layer_print_min[0] + 32) - 32) < 405 && (max(0, first_layer_print_min[1])) < 402.5}
 M190 T0 S[bed_temperature_initial_layer_single]
@@ -218,7 +218,7 @@ M190 T2 S[bed_temperature_initial_layer_single]
 {endif}
 {endif}
 
-{if parallel_printheads_count > 1}
+{if parallel_printheads.count > 1}
 ;Wait for all 4 bed zones to reach temperature
 M190 T0 S[bed_temperature_initial_layer_single]
 M190 T1 S[bed_temperature_initial_layer_single]
@@ -226,22 +226,22 @@ M190 T2 S[bed_temperature_initial_layer_single]
 M190 T3 S[bed_temperature_initial_layer_single]
 {endif}
 G1 Z0.4 F300
-M109 S[nozzle_temperature_initial_layer]
+M109 S[temperature.first_layer_nozzle]
 G92 E0 ;Reset Extruder
 
-{if parallel_printheads_count == 1}
+{if parallel_printheads.count == 1}
 G1 X{print_bed_max[0]*0.75+50} E30 F400 ;Draw the first line
 G1 Z0.6 F120.0 ;Move to side a little
 G1 X{print_bed_max[0]*0.75+47} F3000
 {endif}
 
-{if parallel_printheads_count == 2}
+{if parallel_printheads.count == 2}
 G1 X{print_bed_max[0]*0.25+50} E30 F400 ;Draw the first line
 G1 Z0.6 F120.0 ;Move to side a little
 G1 X{print_bed_max[0]*0.25+47} F3000
 {endif}
 
-{if parallel_printheads_count > 2}
+{if parallel_printheads.count > 2}
 G1 X{print_bed_max[0]*0.125+50} E30 F400 ;Draw the first line
 G1 Z0.6 F120.0 ;Move to side a little
 G1 X{print_bed_max[0]*0.125+47} F3000

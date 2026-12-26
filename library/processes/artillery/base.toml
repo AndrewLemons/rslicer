@@ -21,7 +21,7 @@ line_spacing = 0.1
 speed = 15
 
 [settings.output]
-filename_format = "{input_filename_base}_{filament_type[initial_tool]}_X4Plus.gcode"
+filename_format = "{input_filename_base}_{material.type[initial_tool]}_X4Plus.gcode"
 
 [settings.output.exclude_object]
 enabled = false
@@ -66,7 +66,7 @@ outer_wall = 0.4
 support = 0.4
 top_surface = 0.4
 [when.settings.output]
-filename_format = "{input_filename_base}_{filament_type[initial_tool]}_{print_time}.gcode"
+filename_format = "{input_filename_base}_{material.type[initial_tool]}_{print_time}.gcode"
 [when.settings.skirt]
 loops = 3
 [when.settings.speed]
@@ -126,7 +126,7 @@ default = 10000
 first_layer = 500
 top_surface = 2000
 [when.settings.output]
-filename_format = "{input_filename_base}_{filament_type[initial_tool]}_M1Pro.gcode"
+filename_format = "{input_filename_base}_{material.type[initial_tool]}_M1Pro.gcode"
 [when.settings.solid_infill]
 rotation_template = "0,90"
 [when.settings.sparse_infill]
@@ -184,7 +184,7 @@ top_surface = 0.4
 [when.settings.multi_material]
 prime_all_extruders = false
 [when.settings.output]
-filename_format = "{input_filename_base}_{filament_type[initial_tool]}_{print_time}.gcode"
+filename_format = "{input_filename_base}_{material.type[initial_tool]}_{print_time}.gcode"
 [when.settings.speed]
 bridge = 70
 first_layer_infill = 35
@@ -205,7 +205,7 @@ detect_thin = true
 [[when]]
 printer = "artillery/sidewinder-x4-pro"
 [when.settings.output]
-filename_format = "{input_filename_base}_{filament_type[initial_tool]}_X4Pro.gcode"
+filename_format = "{input_filename_base}_{material.type[initial_tool]}_X4Pro.gcode"
 [when.settings.speed]
 outer_wall = 100
 

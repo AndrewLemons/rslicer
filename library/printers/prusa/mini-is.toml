@@ -31,9 +31,9 @@ G92 E0.0
 ;[layer_z]
 M201 X{interpolate_table(extruded_weight_total, (0,4000), (1000,1700), (10000,1700))} Y{interpolate_table(extruded_weight_total, (0,4000), (1000,1700), (10000,1700))}'''
 end = '''
-{if max_layer_z < max_print_height}G1 Z{z_offset+min(max_layer_z+2, max_print_height)} F720 ; Move print head up{endif}
+{if max_layer_z < max_print_height}G1 Z{bed.z_offset+min(max_layer_z+2, max_print_height)} F720 ; Move print head up{endif}
 G1 X170 Y170 F4200 ; park print head
-{if max_layer_z < max_print_height}G1 Z{z_offset+min(max_layer_z+50, max_print_height)} F720 ; Move print head further up{endif}
+{if max_layer_z < max_print_height}G1 Z{bed.z_offset+min(max_layer_z+50, max_print_height)} F720 ; Move print head further up{endif}
 G4 ; wait
 M104 S0 ; turn off temperature
 M140 S0 ; turn off heatbed
@@ -47,7 +47,7 @@ filament_change = '''
 M600'''
 start = '''
 M862.3 P "MINI" ; printer model check
-M862.1 P[nozzle_diameter] ; nozzle diameter check
+M862.1 P[nozzle.diameter] ; nozzle diameter check
 M862.5 P2 ; g-code level check
 M862.6 P"Input shaper" ; FW feature check
 M115 U6.4.0+11974
@@ -75,7 +75,7 @@ G1 X140 E10 F700
 G92 E0
 
 M569 S0 X Y ; set spreadcycle for X Y
-M204 T[machine_max_acceleration_travel] ; restore travel acceleration
+M204 T[limits.max_acceleration.travel] ; restore travel acceleration
 M572 W0.06 ; set smooth time
 M221 S95 ; set flow'''
 

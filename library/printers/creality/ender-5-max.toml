@@ -57,10 +57,10 @@ G28 ;Home
  
 G92 E0 ;Reset Extruder 
 G1 Z2.0 F3000 ;Move Z Axis up 
-M104 S[nozzle_temperature_initial_layer] ;Set final nozzle temp  
+M104 S[temperature.first_layer_nozzle] ;Set final nozzle temp  
 G1 X-1.0 Y120 Z0.28 F5000.0 ;Move to start position 
 M190 S[bed_temperature_initial_layer_single] ;Wait for bed temp to stabilize  
-M109 S[nozzle_temperature_initial_layer] ;Wait for nozzle temp to stabilize  
+M109 S[temperature.first_layer_nozzle] ;Wait for nozzle temp to stabilize  
 G1 X-1.0 Y245.0 Z0.28 F1500.0 E7 ;Draw the first line 
 G1 X-0.6 Y245.0 Z0.28 F5000.0 ;Move to side a little 
 G1 X-0.6 Y120 Z0.28 F1500.0 E15 ;Draw the second line 

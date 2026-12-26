@@ -29,9 +29,9 @@ G92 E0
 '''
 end = '''
 G1 E-1 F2100 ; retract
-{if max_layer_z < max_print_height}G1 Z{z_offset+min(max_layer_z+2, max_print_height)} F720 ; Move print head up{endif}
+{if max_layer_z < max_print_height}G1 Z{bed.z_offset+min(max_layer_z+2, max_print_height)} F720 ; Move print head up{endif}
 G1 X178 Y178 F4200 ; park print head
-{if max_layer_z < max_print_height}G1 Z{z_offset+min(max_layer_z+30, max_print_height)} F720 ; Move print head further up{endif}
+{if max_layer_z < max_print_height}G1 Z{bed.z_offset+min(max_layer_z+30, max_print_height)} F720 ; Move print head further up{endif}
 G4 ; wait
 M104 S0 ; turn off temperature
 M140 S0 ; turn off heatbed
@@ -54,7 +54,7 @@ M190 S[first_layer_bed_temperature] ; wait for bed temp
 M204 T1250 ; set travel acceleration
 G28 ; home all without mesh bed level
 G29 ; mesh bed leveling 
-M204 T[machine_max_acceleration_travel] ; restore travel acceleration
+M204 T[limits.max_acceleration.travel] ; restore travel acceleration
 M104 S[first_layer_temperature] ; set extruder temp
 G92 E0
 G1 Y-2 X179 F2400

@@ -59,7 +59,7 @@ start = '''
 SET_PRINT_STATS_INFO TOTAL_LAYER=[total_layer_count]
 MMU_START_SETUP INITIAL_TOOL={initial_tool} TOTAL_TOOLCHANGES=!total_toolchanges! REFERENCED_TOOLS=!referenced_tools! TOOL_COLORS=!colors! TOOL_TEMPS=!temperatures! TOOL_MATERIALS=!materials! FILAMENT_NAMES=!filament_names! PURGE_VOLUMES=!purge_volumes!
 MMU_START_CHECK
-START_PRINT BED_TEMP=[bed_temperature_initial_layer] EXTRUDER_TEMP=[nozzle_temperature_initial_layer] BED_TYPE="{curr_bed_type}" MESH_MIN={adaptive_bed_mesh_min[0]},{adaptive_bed_mesh_min[1]} MESH_MAX={adaptive_bed_mesh_max[0]},{adaptive_bed_mesh_max[1]} ALGORITHM=[bed_mesh_algo] PROBE_COUNT={bed_mesh_probe_count[0]},{bed_mesh_probe_count[1]} ADAPTIVE_MARGIN={adaptive_bed_mesh_margin}
+START_PRINT BED_TEMP=[bed_temperature_initial_layer] EXTRUDER_TEMP=[temperature.first_layer_nozzle] BED_TYPE="{curr_bed_type}" MESH_MIN={adaptive_bed_mesh_min[0]},{adaptive_bed_mesh_min[1]} MESH_MAX={adaptive_bed_mesh_max[0]},{adaptive_bed_mesh_max[1]} ALGORITHM=[bed_mesh_algo] PROBE_COUNT={bed_mesh_probe_count[0]},{bed_mesh_probe_count[1]} ADAPTIVE_MARGIN={bed_mesh.adaptive_margin}
 ; Enter YOUR exist start_print macro call here (minus purging logic because tool may not be loaded yet)
 MMU_START_LOAD_INITIAL_TOOL
 ; Optionally add YOUR additional start logic (like purging) here to run just prior to start

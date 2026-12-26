@@ -411,7 +411,7 @@ fn vendor_block(vendor: usize, vendor_id: &str, entries: &[Entry], directory: &D
         let config = &entry.file.file.config;
         let stated =
             config.iter().filter(move |(id, _)| kind.has(*id) && *id != keys::BOOKKEEPING_INHERITS.id);
-        stated.map(|(id, value)| (id, encode_value(value))).collect::<Vec<_>>()
+        stated.map(|(id, value)| (id, encode_value(id, value))).collect::<Vec<_>>()
     };
     // Sorted, so that similar values lie together.
     let mut settings = BTreeMap::new();
@@ -457,17 +457,18 @@ fn vendor_block(vendor: usize, vendor_id: &str, entries: &[Entry], directory: &D
 }
 
 /// See `Block::setting`.
-fn encode_value(value: &Value) -> Vec<u8> {
+fn encode_value(id: OptionId, value: &Value) -> Vec<u8> {
     let mut out = Writer::default();
     match value {
-        Value::Strs(items) => {
+        Value::Strs(_) => {
+            let items = text::orca_items(id.def(), value).unwrap_or_default();
             out.int(items.len() + 1);
             items.iter().for_each(|item| out.str(item));
         }
         value if value.list_len() == Some(0) => out.int(1),
         value => {
             out.int(0);
-            out.str(&text::format_orca(value));
+            out.str(&text::format_orca(id.def(), value));
         }
     }
     out.0

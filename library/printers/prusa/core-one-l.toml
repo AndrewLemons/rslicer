@@ -34,7 +34,7 @@ M201 X{interpolate_table(layer_z, (0,6000), (150,6000), (200,4000), (331,2000))}
 {endif}
 '''
 end = '''
-{if layer_z < max_print_height}G1 Z{z_offset+min(max_layer_z+1, max_print_height)} F720 ; Move print head up{endif}
+{if layer_z < max_print_height}G1 Z{bed.z_offset+min(max_layer_z+1, max_print_height)} F720 ; Move print head up{endif}
 M104 S0 ; turn off temperature
 M140 S0 ; turn off heatbed
 M141 S0 ; disable chamber control
@@ -54,7 +54,7 @@ layer_change = '''
 ;[layer_z]'''
 start = '''
 M17 ; enable steppers
-M862.1 P[nozzle_diameter] A{(printer_notes=~/.*ABRASIVE_NOZZLE.*/ ? 1 : 0)} F{(printer_notes=~/.*HF_NOZZLE.*/ ? 1 : 0)} ; nozzle check
+M862.1 P[nozzle.diameter] A{(notes.printer=~/.*ABRASIVE_NOZZLE.*/ ? 1 : 0)} F{(notes.printer=~/.*HF_NOZZLE.*/ ? 1 : 0)} ; nozzle check
 M862.3 P "COREONEL" ; printer model check
 M862.5 P2 ; g-code level check
 M862.6 P"Input shaper" ; FW feature check
@@ -66,13 +66,13 @@ G90 ; use absolute coordinates
 M83 ; extruder relative mode
 
 M140 S[first_layer_bed_temperature] ; set bed temp
-{if chamber_temperature[initial_tool] > 35}
+{if temperature.chamber[initial_tool] > 35}
 M106 P5 R A125 B10 C5 ;turn on bed fans with fade for chamber or bed
 {else}
 M106 P5 R A125 B10 ;turn on bed fans with fade for bed
 {endif}
 
-M109 R{((filament_notes[0]=~/.*MBL160.*/) ? 160 : (filament_notes[0]=~/.*HT_MBL10.*/) ? (first_layer_temperature[0] - 10) : (filament_type[0] == "PC" or filament_type[0] == "PA") ? (first_layer_temperature[0] - 25) : (filament_type[0] == "FLEX") ? 210 : 170)} ; wait for temp
+M109 R{((notes.filament[0]=~/.*MBL160.*/) ? 160 : (notes.filament[0]=~/.*HT_MBL10.*/) ? (first_layer_temperature[0] - 10) : (material.type[0] == "PC" or material.type[0] == "PA") ? (first_layer_temperature[0] - 25) : (material.type[0] == "FLEX") ? 210 : 170)} ; wait for temp
 
 M84 E ; turn off E motor
 
@@ -80,17 +80,17 @@ G28 ;home all without mesh bed level
 
 G1 Z20 F720 ;lift bed to optimal bed fan height
 
-{if chamber_temperature[initial_tool] > 35}
+{if temperature.chamber[initial_tool] > 35}
 ; Min chamber temp section
 M104 S170 ; set idle temp
 G1 X292 Y-5 F4800 ; set print head position
-M191 S{chamber_temperature[initial_tool]}
-M141 S{chamber_temperature[initial_tool]} ; set nominal chamber temp
-M104 S{((filament_notes[0]=~/.*MBL160.*/) ? 160 : (filament_notes[0]=~/.*HT_MBL10.*/) ? (first_layer_temperature[0] - 10) : (filament_type[0] == "PC" or filament_type[0] == "PA") ? (first_layer_temperature[0] - 25) : (filament_type[0] == "FLEX") ? 210 : 170)} ; set MBL temp
+M191 S{temperature.chamber[initial_tool]}
+M141 S{temperature.chamber[initial_tool]} ; set nominal chamber temp
+M104 S{((notes.filament[0]=~/.*MBL160.*/) ? 160 : (notes.filament[0]=~/.*HT_MBL10.*/) ? (first_layer_temperature[0] - 10) : (material.type[0] == "PC" or material.type[0] == "PA") ? (first_layer_temperature[0] - 25) : (material.type[0] == "FLEX") ? 210 : 170)} ; set MBL temp
 M106 P3 N25 G5
 {else}
-M141 S{chamber_temperature[initial_tool]} ; set nominal chamber temp
-{if chamber_temperature[initial_tool]<30}
+M141 S{temperature.chamber[initial_tool]} ; set nominal chamber temp
+{if temperature.chamber[initial_tool]<30}
 M106 P3 N76 G3
 {else}
 M106 P3 N51 G1
@@ -100,15 +100,15 @@ M106 P3 N51 G1
 {if first_layer_bed_temperature[initial_tool]<=60}M106 S70{endif}
 M190 R[first_layer_bed_temperature] ; wait for bed temp
 M107
-{if chamber_temperature[initial_tool]<50} 
+{if temperature.chamber[initial_tool]<50} 
 ; turn off bed fans for chamber temps < 50C
 M107 P5
 {endif}
-M109 R{((filament_notes[0]=~/.*MBL160.*/) ? 160 : (filament_notes[0]=~/.*HT_MBL10.*/) ? (first_layer_temperature[0] - 10) : (filament_type[0] == "PC" or filament_type[0] == "PA") ? (first_layer_temperature[0] - 25) : (filament_type[0] == "FLEX") ? 210 : 170)} ; wait for MBL temp
+M109 R{((notes.filament[0]=~/.*MBL160.*/) ? 160 : (notes.filament[0]=~/.*HT_MBL10.*/) ? (first_layer_temperature[0] - 10) : (material.type[0] == "PC" or material.type[0] == "PA") ? (first_layer_temperature[0] - 25) : (material.type[0] == "FLEX") ? 210 : 170)} ; wait for MBL temp
 
 M302 S155 ; lower cold extrusion limit to 155C
 
-{if filament_type[initial_tool]=="FLEX"}
+{if material.type[initial_tool]=="FLEX"}
 G1 E-4 F2400 ; retraction
 {else}
 G1 E-2 F2400 ; retraction
@@ -143,7 +143,7 @@ M591 S0 ; disable stuck detection
 ; Extrude purge line
 ;
 G92 E0 ; reset extruder position
-G1 E{(filament_type[0] == "FLEX" ? 4 : 2)} F2400 ; deretraction after the initial one
+G1 E{(material.type[0] == "FLEX" ? 4 : 2)} F2400 ; deretraction after the initial one
 G0 E5 X235 Z0.2 F500 ; purge
 G0 X225 E4 F500 ; purge
 G0 X215 E4 F650 ; purge

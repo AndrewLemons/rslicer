@@ -98,7 +98,7 @@ paint_penetration_layers = 0
 [when.settings.gap_fill]
 min_length = 2
 [when.settings.output]
-filename_format = "{input_filename_base}_{filament_type[initial_tool]}_{print_time}.gcode"
+filename_format = "{input_filename_base}_{material.type[initial_tool]}_{print_time}.gcode"
 [when.settings.seam]
 gap = "15%"
 [when.settings.seam.scarf]
@@ -194,7 +194,7 @@ first_layer = 0.42
 internal_solid_infill = 0
 outer_wall = 0.4
 [when.settings.output]
-filename_format = "{input_filename_base}_{filament_type[initial_tool]}_{print_time}.gcode"
+filename_format = "{input_filename_base}_{material.type[initial_tool]}_{print_time}.gcode"
 label_objects = true
 [when.settings.output.exclude_object]
 enabled = false

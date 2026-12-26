@@ -18,4 +18,5 @@ rslicer-presets = { workspace = true, features = ["pack"] }
 brotli = { version = "9", default-features = false, features = ["std"] }
 
 [dev-dependencies]
+rslicer-config.workspace = true
 rslicer-presets.workspace = true

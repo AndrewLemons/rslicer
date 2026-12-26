@@ -18,7 +18,7 @@ speed = 30
 height = 0.08
 
 [settings.output]
-filename_format = "{input_filename_base}_{filament_type[0]}_{print_time}.gcode"
+filename_format = "{input_filename_base}_{material.type[0]}_{print_time}.gcode"
 
 [settings.prime_tower]
 width = 35
@@ -95,7 +95,7 @@ printer = "creality/ender-2-pro"
 flow = "15%"
 speed = 20
 [when.settings.output]
-filename_format = "{input_filename_base}_{filament_type[initial_tool]}_{print_time}.gcode"
+filename_format = "{input_filename_base}_{material.type[initial_tool]}_{print_time}.gcode"
 [when.settings.prime_tower]
 width = 60
 [when.settings.speed]
@@ -132,7 +132,7 @@ printer = "creality/sermoon-d3"
 [when.settings.bottom_shell]
 layers = 8
 [when.settings.output]
-filename_format = "{input_filename_base}_{filament_type[initial_tool]}_{print_time}.gcode"
+filename_format = "{input_filename_base}_{material.type[initial_tool]}_{print_time}.gcode"
 [when.settings.speed]
 gap_fill = 50
 inner_wall = 50
@@ -149,7 +149,7 @@ printer = "creality/sermoon-v1-pro"
 [when.settings.bottom_shell]
 layers = 8
 [when.settings.output]
-filename_format = "{input_filename_base}_{filament_type[initial_tool]}_{print_time}.gcode"
+filename_format = "{input_filename_base}_{material.type[initial_tool]}_{print_time}.gcode"
 [when.settings.speed]
 gap_fill = 70
 internal_solid_infill = 80

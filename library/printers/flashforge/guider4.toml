@@ -28,7 +28,7 @@ radius = 75
 start = '''
 START_GCODE
 M190 S[bed_temperature_initial_layer_single]
-M109 S[nozzle_temperature_initial_layer]
+M109 S[temperature.first_layer_nozzle]
 G90
 M83
 G1 Z2 F6000
@@ -82,7 +82,7 @@ file_header = ""
 start = '''
 START_GCODE
 M190 S[bed_temperature_initial_layer_single]
-M109 S[nozzle_temperature_initial_layer]
+M109 S[temperature.first_layer_nozzle]
 G90
 M83
 G1 Z2 F6000
@@ -136,7 +136,7 @@ multiple_bed_types = true
 start = '''
 START_GCODE
 M190 S[bed_temperature_initial_layer_single]
-M109 S[nozzle_temperature_initial_layer]
+M109 S[temperature.first_layer_nozzle]
 G90
 M83
 G1 Z2 F6000
