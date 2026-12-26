@@ -8,7 +8,7 @@ use std::time::Instant;
 
 use anyhow::{Context, Result, anyhow, bail};
 use chrono::{Datelike, Timelike};
-use rslicer_config::{DynamicConfig, Lookup, Step, keys};
+use rslicer_config::{Lookup, Step, keys};
 use rslicer_engine::package::{PackedPlate, save_package};
 use rslicer_engine::{
     Failure, Keep, Moment, Print, Problem, Reason, Session, Slicing, Snapshot, gcode_pictures,
@@ -23,8 +23,8 @@ use serde_json::{Value, json};
 use crate::colors::{self, Filaments};
 use crate::models::{self, Model, Models, Reading};
 use crate::progress::{self, Bar};
-use crate::settings;
-use crate::{Hinted, foreign, guard, hinted, place, print_json, styled, visible, warn};
+use crate::settings::{self, Chosen, Given};
+use crate::{Hinted, guard, hinted, place, print_json, styled, visible, warn};
 
 /// Between the prime tower and objects, in mm: room for brims.
 const TOWER_GAP: f64 = 5.0;
@@ -39,7 +39,7 @@ pub struct Input {
     #[command(flatten)]
     reading: Reading,
     #[command(flatten)]
-    settings: settings::Args,
+    pub settings: settings::Args,
     /// Print models with colors like others, instead of finding the filament that looks most like each color.
     #[arg(long)]
     ignore_colors: bool,
@@ -87,12 +87,14 @@ fn step(text: &str) -> Result<Step, String> {
 }
 
 pub fn run(args: Args, as_json: bool) -> Result<()> {
+    let mut started = Instant::now();
+    let given = args.input.settings.read()?;
     let (mut room, mut tries) = (0.0, 0);
     loop {
-        let started = Instant::now();
-        let loaded = load(&args.input, room)?;
+        let mut loaded = load(&args.input, &given, room)?;
+        loaded.chosen.limit(&given);
         tries += 1;
-        match slice(&args, &loaded, started, as_json) {
+        match slice(&args, &given, &loaded, started, as_json) {
             // Only slicing tells how wide some brims get and where support stands.
             Err(error)
                 if loaded.is_arranged
@@ -100,6 +102,7 @@ pub fn run(args: Args, as_json: bool) -> Result<()> {
                     && let Some(missing) = missing_room(&error) =>
             {
                 room += missing + 0.5;
+                started = Instant::now();
             }
             result => return result,
         }
@@ -117,12 +120,12 @@ fn missing_room(error: &anyhow::Error) -> Option<f64> {
     missing.collect::<Option<Vec<_>>>()?.into_iter().reduce(f64::max)
 }
 
-fn slice(args: &Args, loaded: &Loaded, started: Instant, as_json: bool) -> Result<()> {
-    let Loaded { document, config, colors, is_project, .. } = loaded;
-    let is_project = *is_project;
+fn slice(args: &Args, given: &Given, loaded: &Loaded, started: Instant, as_json: bool) -> Result<()> {
+    let Loaded { document, chosen, colors, is_project, .. } = loaded;
+    let (config, is_project) = (&chosen.config, *is_project);
     let loaded = started.elapsed();
     let scripts = Scripts::of(config);
-    let approval = if args.allow_scripts { scripts.approve() } else { args.input.settings.approval()? };
+    let approval = if args.allow_scripts { scripts.approve() } else { given.approval(&scripts) };
     if !approval.covers(&scripts) {
         let error = anyhow!("the settings want to run commands on this computer:{scripts}");
         return Err(hinted(
@@ -177,7 +180,7 @@ fn slice(args: &Args, loaded: &Loaded, started: Instant, as_json: bool) -> Resul
                 let is_outside = problems.iter().any(|p| p.reason == Reason::OutsideBed);
                 let error = anyhow!(Failure::Problems(problems));
                 if is_outside && is_project {
-                    let hint = "the project is arranged for its own printer: leave out --machine, or arrange it again \
+                    let hint = "the project is arranged for its own printer: leave out --printer, or arrange it again \
                                 in the app";
                     return Err(error.context(Hinted { error: anyhow!(text), hint: hint.into() }));
                 }
@@ -216,7 +219,13 @@ fn slice(args: &Args, loaded: &Loaded, started: Instant, as_json: bool) -> Resul
     let colors: Vec<Value> = colors.collect();
     let times = json!({ "load": loaded.as_secs_f64(), "total": started.elapsed().as_secs_f64() });
     if as_json {
-        return print_json(&json!({ "plates": plates, "colors": colors, "seconds": times }));
+        let presets = json!({
+            "printer": chosen.setup.printer.preset.to_string(),
+            "process": chosen.setup.process.preset.to_string(),
+            "filaments": chosen.setup.filaments.iter().map(|one| one.preset.to_string()).collect::<Vec<_>>(),
+        });
+        let result = json!({ "presets": presets, "plates": plates, "colors": colors, "seconds": times });
+        return print_json(&result);
     }
     eprintln!("done in {:.1} s", started.elapsed().as_secs_f64());
     Ok(())
@@ -284,7 +293,7 @@ fn now() -> Moment {
 /// What to slice.
 pub struct Loaded {
     pub document: Document,
-    pub config: DynamicConfig,
+    pub chosen: Chosen,
     /// The colours of the models with the filament for each, counted from zero.
     pub colors: Vec<(Color, usize)>,
     /// The objects are where [`place`] thought best.
@@ -294,7 +303,7 @@ pub struct Loaded {
 }
 
 /// Reads models and settings, and puts models on plates, `room` mm further apart than seems necessary.
-pub fn load(args: &Input, room: f64) -> Result<Loaded> {
+pub fn load(args: &Input, given: &Given, room: f64) -> Result<Loaded> {
     // Nothing is told again when objects only get more room.
     let is_first = room == 0.0;
     let mut files: Vec<Models> = Vec::new();
@@ -307,14 +316,16 @@ pub fn load(args: &Input, room: f64) -> Result<Loaded> {
                 files.push(read);
             }
             // Somebody took the settings out to share just the models, so that they do not belong to a certain bed.
-            Model::Project(project) if project.document.profiles.project.is_empty() => {
+            Model::Project(project)
+                if project.presets.is_none() && project.document.profiles.project.is_empty() =>
+            {
                 if is_first {
                     settings::warn_about(&project.report, &path.display().to_string());
                     models::tell(path, &project.problems);
                 }
                 files.push((*project).into());
             }
-            Model::Project(project) => {
+            Model::Project(mut project) => {
                 if args.models.len() > 1 {
                     let error = anyhow!(
                         "{} is a project, which cannot be sliced together with other models",
@@ -327,12 +338,11 @@ pub fn load(args: &Input, room: f64) -> Result<Loaded> {
                 }
                 settings::warn_about(&project.report, &path.display().to_string());
                 models::tell(path, &project.problems);
-                let config = args.settings.resolve(Some(&project.document.profiles.project))?;
-                foreign::warnings(&project.document, &args.settings)?.iter().for_each(|text| warn(text));
+                let chosen = given.for_project(&mut project)?;
                 let colors = Vec::new();
                 return Ok(Loaded {
                     document: project.document,
-                    config,
+                    chosen,
                     colors,
                     is_arranged: false,
                     is_project: true,
@@ -340,23 +350,23 @@ pub fn load(args: &Input, room: f64) -> Result<Loaded> {
             }
         }
     }
-    let mut config = args.settings.resolve(None)?;
-    let filaments = config.get(keys::FILAMENT_TYPE).map_or(1, |list| list.len());
+    let mut chosen = given.for_models(is_first)?;
+    let filaments = chosen.setup.filaments.len();
     let (mut objects, colors) = if args.ignore_colors || !args.filament_ids.is_empty() {
         (colors::ignore(files), Vec::new())
     } else {
-        let known: Vec<Color> = config
+        let known: Vec<Color> = chosen
+            .config
             .get_or_default(keys::FILAMENT_COLOUR)
             .iter()
             .map(|color| Color::parse(color).unwrap_or(Color::rgb(255, 255, 255)))
             .collect();
         // Presets do not say which colour is loaded. If nobody does, filaments get the colours of the models.
-        let is_chosen =
-            args.settings.sets(keys::FILAMENT_COLOUR) || known.windows(2).any(|pair| pair[0] != pair[1]);
+        let is_chosen = given.sets(keys::FILAMENT_COLOUR) || known.windows(2).any(|pair| pair[0] != pair[1]);
         let filaments = if is_chosen { Filaments::Colored(&known) } else { Filaments::Any(filaments) };
         let found = colors::assign(files, filaments)?;
-        if let Some(chosen) = &found.chosen {
-            config = args.settings.resolve_colored(chosen)?;
+        if let Some(colors) = &found.chosen {
+            chosen.recolor(colors)?;
         }
         if is_first {
             colors::tell(&found);
@@ -382,8 +392,9 @@ pub fn load(args: &Input, room: f64) -> Result<Loaded> {
         ));
     }
     let mut document = Document::default();
-    place::place(&mut document, objects, &config, &args.position, room)?;
-    Ok(Loaded { document, config, colors, is_arranged: args.position.is_empty(), is_project: false })
+    place::place(&mut document, objects, &chosen.config, &args.position, room)?;
+    document.set_setup(chosen.setup.clone());
+    Ok(Loaded { document, chosen, colors, is_arranged: args.position.is_empty(), is_project: false })
 }
 
 /// The slots of all filaments that an object asks for.
@@ -456,11 +467,12 @@ mod tests {
 
     use clap::Parser;
     use rslicer_config::{DynamicConfig, OptionId};
+    use rslicer_formats::presets::Carried;
     use rslicer_formats::threemf::Export;
     use rslicer_geometry::glam::{DAffine3, DVec3};
     use rslicer_mesh::shapes;
     use rslicer_model::{Instance, Part};
-    use rslicer_orca::{Catalog, Library, Preset};
+    use rslicer_presets::{Installed, Kind, Libraries, PresetKey, PrinterInUse, Setup};
 
     use super::*;
 
@@ -470,8 +482,18 @@ mod tests {
         input: Input,
     }
 
-    /// Loads a project with settings, or with an empty list of them.
-    fn load_project(name: &str, settings: &DynamicConfig, more: &[&str]) -> Result<Loaded> {
+    fn official() -> Libraries {
+        let mut libraries = Libraries::new();
+        libraries.insert(rslicer_library::official());
+        libraries
+    }
+
+    fn key(id: &str) -> PresetKey {
+        PresetKey { library: "rslicer".parse().unwrap(), id: id.parse().unwrap() }
+    }
+
+    /// Two copies of a cube off the bed, one of them twice as large.
+    fn cubes() -> Document {
         let mut document = Document::default();
         let mut object = Object::new("Cube", [Part::new("Cube", shapes::cuboid(10.0, 10.0, 10.0))]);
         object.set_filament(2);
@@ -482,26 +504,27 @@ mod tests {
         object.instances.push(at(20.0, 1.0));
         object.instances.push(at(60.0, 2.0));
         document.append(object);
-        let path = std::env::temp_dir().join(format!("rslicer-{}-{name}.3mf", std::process::id()));
-        Export::new(&document, Some(settings)).save(&path).unwrap();
-        let args = ["test", path.to_str().unwrap()].into_iter().chain(more.iter().copied());
-        let loaded = load(&Command::parse_from(args).input, 0.0);
-        std::fs::remove_file(&path).unwrap();
-        loaded
+        document
     }
 
-    const PRESETS: [&str; 6] = [
-        "--machine",
-        "Bambu Lab P1S 0.4 nozzle",
-        "--process",
-        "0.20mm Standard @BBL X1C",
-        "--filament",
-        "Bambu PLA Basic @BBL X1C",
-    ];
+    fn save_and_load(document: &Document, settings: &DynamicConfig, args: &[&str]) -> Result<Loaded> {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("project.3mf");
+        let presets = Carried::of(document, &official(), &Default::default());
+        let mut export = Export::new(document, Some(settings));
+        export.presets = presets.as_ref();
+        export.save(&path).unwrap();
+        let args = ["test", path.to_str().unwrap()].into_iter().chain(args.iter().copied());
+        let input = Command::parse_from(args).input;
+        load(&input, &input.settings.read()?, 0.0)
+    }
+
+    const PRESETS: [&str; 6] =
+        ["--printer", "bambu/p1s", "--process", "bambu/standard-0.20", "--filament", "bambu/pla-basic"];
 
     #[test]
     fn projects_without_settings_are_models() {
-        let loaded = load_project("empty", &DynamicConfig::new(), &PRESETS).unwrap();
+        let loaded = save_and_load(&cubes(), &DynamicConfig::new(), &PRESETS).unwrap();
         assert!(loaded.is_arranged && !loaded.is_project);
         // Both copies are there in their size, on the bed.
         let object = &loaded.document.objects[0];
@@ -516,38 +539,71 @@ mod tests {
             .collect();
         sizes.sort_by(f64::total_cmp);
         assert_eq!(sizes, [10.0, 20.0]);
-        assert!(load_project("bare", &DynamicConfig::new(), &[]).is_err());
+        assert!(save_and_load(&cubes(), &DynamicConfig::new(), &[]).is_err());
     }
 
+    /// A project of ours keeps its presets and changes, apart from what the arguments replace.
     #[test]
-    fn projects_with_some_settings_need_the_rest() {
-        let config: DynamicConfig = [(keys::LAYER_HEIGHT.id, 0.1.into())].into_iter().collect();
-        let error = load_project("partial", &config, &PRESETS[4..]).err().unwrap();
-        assert_eq!(error.downcast_ref::<Hinted>().unwrap().hint, "add --machine");
-        let loaded = load_project("whole", &config, &[&PRESETS[..2], &PRESETS[4..]].concat()).unwrap();
-        assert!(loaded.is_project);
-        assert_eq!(loaded.config.get_or_default(keys::LAYER_HEIGHT), 0.1);
-        assert_eq!(&*loaded.config.get_or_default(keys::PRINTER_MODEL), "Bambu Lab P1S");
+    fn projects_have_their_own_presets() {
+        let mut setup = Setup::new(key("bambu/p1s"), key("bambu/standard-0.20"), [key("bambu/pla-basic")]);
+        setup.process.edits.set(keys::WALL_LOOPS, 5);
+        setup.project.set(keys::SPARSE_INFILL_DENSITY, rslicer_config::Percent(33.0));
+        let config = official().compose(&setup).unwrap().config;
+        let mut document = cubes();
+        document.set_setup(setup);
+        let load = |args: &[&str]| save_and_load(&document, &config, args).unwrap();
+        let walls = |loaded: &Loaded| {
+            let config = &loaded.chosen.config;
+            (config.get_or_default(keys::WALL_LOOPS), config.get_or_default(keys::SPARSE_INFILL_DENSITY).0)
+        };
+
+        let plain = load(&[]);
+        assert!(plain.is_project);
+        assert_eq!(walls(&plain), (5, 33.0));
+        assert_eq!(walls(&load(&["--set", "wall.loops=7"])), (7, 33.0));
+        let process = load(&["--process", "bambu/fine-0.12"]);
+        assert_eq!((walls(&process).0 != 5, walls(&process).1 != 33.0), (true, true));
+        let filaments = load(&["--filament", "bambu/pla-basic", "--filament", "bambu/petg-hf"]);
+        assert_eq!((filaments.chosen.setup.filaments.len(), walls(&filaments)), (2, (5, 33.0)));
+
+        // What another printer does not know is replaced, but not what is named.
+        let voron = load(&["--printer", "voron/2.4-350", "--nozzle", "0.6"]);
+        let setup = &voron.chosen.setup;
+        assert_eq!(voron.chosen.config.get_or_default(keys::NOZZLE_DIAMETER).first(), Some(&0.6));
+        assert!(!setup.process.preset.id.as_str().starts_with("bambu/"), "{:?}", setup.process.preset);
+        let named = load(&["--printer", "voron/2.4-350", "--process", "bambu/standard-0.20"]);
+        assert_eq!(named.chosen.setup.process.preset, key("bambu/standard-0.20"));
     }
 
-    /// Every printer that we ship prints a small model in the middle of its bed, with one filament and with two. Belt printers
+    /// Every printer that we ship prints a small model in the middle of its bed, with one filament or with two. Belt printers
     /// are not supported, and have to say so.
-    #[test]
-    #[ignore = "slices for every printer, which takes a minute"]
-    fn shipped_printers_can_print() {
-        use rslicer_orca::{Catalog, Kind, Library, Preset};
-        let catalog = Catalog::new(Library::embedded());
+    fn can_print(is_all: bool) {
+        let libraries = official();
         let session = Session::new(Keep::Nothing);
         let (mut count, mut belts) = (0, 0);
         let mut failed = std::collections::BTreeMap::<String, Vec<String>>::new();
-        for printer in Library::embedded().presets(Kind::Printer) {
-            let mut selection = catalog.start(Preset::from_system(printer).unwrap()).unwrap();
-            for colors in 1..=2 {
-                if colors == 2 {
-                    let same = selection.filaments[0].clone();
-                    selection.add_filament(same);
+        let printers = libraries.all(Kind::Printer).filter(|one| !one.entry().is_abstract);
+        for (number, found) in printers.enumerate() {
+            let section = libraries.printer(found, &libraries.facts(&found.key(), None).unwrap()).unwrap();
+            // The nozzle that a printer comes with, or all of them.
+            let others = section.nozzles.iter().map(|nozzle| vec![*nozzle]).filter(|_| is_all);
+            for (index, nozzle) in [Vec::new()].into_iter().filter(|_| !is_all).chain(others).enumerate() {
+                // One and two filaments by turns.
+                let colors = (number + index) % 2 + 1;
+                let mut printer = PrinterInUse::from(found.key());
+                printer.installed = Installed { nozzle: nozzle.clone(), ..Installed::default() };
+                let what = format!("{} {nozzle:?}", found.key().id);
+                let mut setup = match libraries.start(printer) {
+                    Ok(setup) => setup,
+                    Err(error) => {
+                        failed.entry(error.to_string()).or_default().push(what);
+                        continue;
+                    }
+                };
+                while setup.filaments.len() < colors {
+                    setup.filaments.push(setup.filaments[0].clone());
                 }
-                let config = selection.full_config();
+                let config = Chosen::new(setup.clone(), libraries.clone()).unwrap().config;
                 let is_belt = config.get_or_default(keys::BELT_PRINTER);
                 let middle = rslicer_model::BuildVolume::of(&config).outline.bounds().center();
                 let mut document = Document::default();
@@ -568,15 +624,31 @@ mod tests {
                         belts += 1;
                     }
                     Ok(_) if !is_belt => {}
+                    // Beads of 5 mm and more need a wider tower than the process of Ginger has, and we say how wide.
+                    Err(failure)
+                        if nozzle.first().is_some_and(|d| *d >= 5.0)
+                            && failure.to_string().contains("mm wide is too narrow") => {}
                     result => {
                         let failure = result.err().map_or("is a belt printer".into(), |f| f.to_string());
-                        failed.entry(failure).or_default().push(format!("{} ({colors})", printer.name()));
+                        failed.entry(failure).or_default().push(format!("{what} ({colors})"));
                     }
                 }
             }
         }
         println!("{count} prints, {belts} for belt printers");
-        assert!(count > 1000 && failed.is_empty(), "{failed:#?}");
+        assert!(count > 300 && failed.is_empty(), "{failed:#?}");
+    }
+
+    /// With the nozzle that each comes with, and one or two filaments by turns.
+    #[test]
+    fn shipped_printers_can_print() {
+        can_print(false);
+    }
+
+    #[test]
+    #[ignore = "slices for every printer with every nozzle, which takes 45 s"]
+    fn shipped_printers_can_print_with_every_nozzle() {
+        can_print(true);
     }
 
     /// Slices something small again and again with other settings. That may fail with a reason, but must neither crash nor
@@ -596,12 +668,10 @@ mod tests {
         const BIG: usize = 1_000_000;
 
         fn new(extra: &[(&str, &str)]) -> Self {
-            let catalog = Catalog::new(Library::embedded());
-            let printer = Library::embedded().get(rslicer_orca::Kind::Printer, PRESETS[1]).unwrap();
-            let mut selection = catalog.start(Preset::from_system(printer).unwrap()).unwrap();
-            let same = selection.filaments[0].clone();
-            selection.add_filament(same);
-            let mut config = selection.full_config();
+            let libraries = official();
+            let mut setup = libraries.start(key(PRESETS[1]).into()).unwrap();
+            setup.filaments.push(setup.filaments[0].clone());
+            let mut config = libraries.compose(&setup).unwrap().config;
             for (key, value) in extra {
                 config.set_text(OptionId::from_key(key).unwrap(), value).unwrap();
             }

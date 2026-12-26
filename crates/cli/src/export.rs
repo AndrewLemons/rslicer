@@ -5,6 +5,7 @@ use std::io::BufWriter;
 use std::path::PathBuf;
 
 use anyhow::{Context, Result, anyhow, bail};
+use rslicer_formats::presets::Carried;
 use rslicer_formats::threemf::Export;
 use rslicer_formats::write_stl;
 use rslicer_geometry::glam::DAffine3;
@@ -42,8 +43,11 @@ pub struct StlArgs {
 
 /// Puts models on plates and saves them with all settings.
 pub fn project(args: &ProjectArgs, as_json: bool) -> Result<()> {
-    let slice::Loaded { document, config, .. } = slice::load(&args.input, 0.0)?;
-    let export = Export::new(&document, Some(&config));
+    let given = args.input.settings.read()?;
+    let slice::Loaded { document, chosen, .. } = slice::load(&args.input, &given, 0.0)?;
+    let presets = Carried::of(&document, &chosen.libraries, given.addresses());
+    let mut export = Export::new(&document, Some(&chosen.config));
+    (export.presets, export.foreign) = (presets.as_ref(), chosen.foreign);
     export.save(&args.output).with_context(|| format!("cannot write {}", args.output.display()))?;
     if as_json {
         let file = args.output.display().to_string();

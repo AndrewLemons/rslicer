@@ -3,15 +3,16 @@
 mod colors;
 mod data;
 mod export;
+mod find;
 mod foreign;
 mod gcode;
 mod guard;
+mod import;
 mod info;
 mod library;
 mod models;
 mod place;
 mod preset;
-mod presets;
 mod progress;
 mod risks;
 mod settings;
@@ -57,10 +58,7 @@ enum Command {
     ExportProject(export::ProjectArgs),
     /// Join models, or a plate of a project, to one STL file.
     ExportStl(export::StlArgs),
-    /// Look up the presets that come with rslicer.
-    #[command(subcommand)]
-    Presets(presets::Command),
-    /// Look up, explain, check and make presets.
+    /// Look up, explain, check, make and import presets.
     Preset(preset::Args),
     /// Add, update and publish libraries of presets.
     Library(library::Args),
@@ -132,7 +130,6 @@ fn main() -> ExitCode {
         Command::Info { models, reading } => info::run(&models, &reading, cli.json),
         Command::ExportProject(args) => export::project(&args, cli.json),
         Command::ExportStl(args) => export::stl(&args, cli.json),
-        Command::Presets(command) => presets::run(command, cli.json),
         Command::Preset(args) => preset::run(args, cli.json),
         Command::Library(args) => library::run(args, cli.json),
         Command::Gcode(command) => gcode::run(command, cli.json),

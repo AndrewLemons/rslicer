@@ -19,11 +19,18 @@ pub fn run(paths: &[PathBuf], reading: &Reading, as_json: bool) -> Result<()> {
                 let document = &project.document;
                 let objects = document.objects.iter().map(|o| (**o).clone()).collect();
                 let setup = &document.profiles;
-                let names = json!({
-                    "machine": &*setup.printer.name,
-                    "process": &*setup.process.name,
-                    "filaments": setup.filaments.iter().map(|f| &*f.name).collect::<Vec<_>>(),
-                });
+                let names = match project.presets.as_ref().map(|presets| &presets.setup) {
+                    Some(setup) => json!({
+                        "printer": setup.printer.preset.to_string(),
+                        "process": setup.process.preset.to_string(),
+                        "filaments": setup.filaments.iter().map(|one| one.preset.to_string()).collect::<Vec<_>>(),
+                    }),
+                    None => json!({
+                        "printer": &*setup.printer.name,
+                        "process": &*setup.process.name,
+                        "filaments": setup.filaments.iter().map(|one| &*one.name).collect::<Vec<_>>(),
+                    }),
+                };
                 (objects, Some(document.plates.len()), Some(names), project.problems)
             }
         };

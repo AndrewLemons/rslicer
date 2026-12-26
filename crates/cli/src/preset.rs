@@ -10,13 +10,15 @@ use rslicer_config::names::visible;
 use rslicer_config::{DynamicConfig, OptionId, file_value};
 use rslicer_presets::check::check_file;
 use rslicer_presets::{
-    Conditions, CopyAs, Facts, Found, Kind, Libraries, Library, LibraryId, MANIFEST, OwnLibrary, PresetFile,
-    PresetKey, Reference, Scope, Traced,
+    Conditions, CopyAs, Facts, Kind, Libraries, Library, MANIFEST, OwnLibrary, PresetFile, PresetKey, Scope,
+    Traced,
 };
 use serde_json::{Value, json};
 
+use crate::find::{find, short};
 use crate::library::{table, tell_findings};
-use crate::{data, hinted, print_json};
+use crate::settings::parse_value;
+use crate::{data, hinted, import, print_json};
 
 #[derive(clap::Args)]
 pub struct Args {
@@ -34,7 +36,7 @@ enum Command {
         kind: Option<KindArg>,
         /// Only those that are offered for this printer.
         #[arg(long = "for", value_name = "PRINTER")]
-        printer: Option<Reference>,
+        printer: Option<String>,
         /// For another nozzle than the one that is installed, in mm.
         #[arg(long, value_name = "MM", requires = "printer")]
         nozzle: Option<f64>,
@@ -45,14 +47,14 @@ enum Command {
     /// Show the file of a preset.
     Show {
         /// Such as bambu/p1s, or my:garage to name the library too.
-        id: Reference,
+        id: String,
         /// If several kinds have the id.
         #[arg(long)]
         kind: Option<KindArg>,
     },
     /// Tell which value each setting has, and which file says so.
     Explain {
-        id: Reference,
+        id: String,
         /// One setting, such as retraction.length, or a group, such as retraction. All of them if absent.
         setting: Option<String>,
         #[arg(long)]
@@ -64,12 +66,15 @@ enum Command {
     Validate { file: PathBuf },
     /// Rewrite a preset file for this version of rslicer, and keep a copy of the old one beside it.
     Upgrade { file: PathBuf },
+    /// Take over presets of OrcaSlicer or Bambu Studio: a preset or a bundle that was exported, or the data folder of the
+    /// program.
+    Import(import::Args),
     /// Make a preset of your own that builds on another one.
     New {
         name: String,
         /// The preset to build on.
         #[arg(long, value_name = "ID")]
-        extends: Reference,
+        extends: String,
         #[arg(long)]
         kind: Option<KindArg>,
         /// Change a setting, with the value as in a preset file: --set temperature.nozzle=215. Can be repeated.
@@ -82,7 +87,7 @@ enum Command {
 struct FactArgs {
     /// The printer that the values are for.
     #[arg(long)]
-    printer: Option<Reference>,
+    printer: Option<String>,
     /// Diameter of the nozzle in mm, if not the one that is installed.
     #[arg(long, value_name = "MM")]
     nozzle: Option<f64>,
@@ -115,7 +120,7 @@ pub fn run(args: Args, as_json: bool) -> Result<()> {
     match args.command {
         Command::List { kind, printer, nozzle, search } => {
             let search = search.unwrap_or_default();
-            list(&args.data.libraries()?, kind.map(Kind::from), printer.as_ref(), nozzle, &search, as_json)
+            list(&args.data.libraries()?, kind.map(Kind::from), printer.as_deref(), nozzle, &search, as_json)
         }
         Command::Show { id, kind } => show(&args.data.libraries()?, &id, kind.map(Kind::from), as_json),
         Command::Explain { id, setting, kind, facts } => {
@@ -124,49 +129,14 @@ pub fn run(args: Args, as_json: bool) -> Result<()> {
         }
         Command::Validate { file } => validate(&file, args.data.libraries()?, as_json),
         Command::Upgrade { file } => upgrade(&file, as_json),
+        Command::Import(import) => import::run(&import, &args.data, as_json),
         Command::New { name, extends, kind, set } => {
             new(&args.data, &name, &extends, kind.map(Kind::from), &set, as_json)
         }
     }
 }
 
-/// Finds a preset. Without a library, your own go first, then those that come with the program.
-fn find<'a>(libraries: &'a Libraries, id: &Reference, kind: Option<Kind>) -> Result<(Kind, Found<'a>)> {
-    let kinds = Kind::ALL.into_iter().filter(|one| kind.is_none_or(|kind| kind == *one));
-    let mut found: Vec<(Kind, Found)> = Vec::new();
-    for kind in kinds {
-        let homes = libraries.iter().map(|library| library.id());
-        let homes = homes.filter(|home| id.library.as_ref().is_none_or(|library| library == *home));
-        let of_kind = homes.filter_map(|home| libraries.find(kind, &id.within(home)));
-        let rank = |found: &Found| match found.library.id().as_str() {
-            LibraryId::OWN => 0,
-            LibraryId::OFFICIAL => 1,
-            _ => 2,
-        };
-        found.extend(of_kind.min_by_key(rank).map(|found| (kind, found)));
-    }
-    match found.len() {
-        1 => Ok(found.remove(0)),
-        0 => {
-            let what = kind.map_or("preset", Kind::name);
-            Err(hinted(
-                anyhow!("there is no {what} `{id}`"),
-                "`rslicer preset list --search <WORDS>` finds presets",
-            ))
-        }
-        _ => {
-            let kinds: Vec<_> = found.iter().map(|(kind, _)| kind.name()).collect();
-            Err(hinted(anyhow!("`{id}` is a {}", kinds.join(" and a ")), "choose one with --kind"))
-        }
-    }
-}
-
-fn facts_of(
-    libraries: &Libraries,
-    printer: &Reference,
-    tool: Option<u32>,
-    nozzle: Option<f64>,
-) -> Result<Facts> {
+fn facts_of(libraries: &Libraries, printer: &str, tool: Option<u32>, nozzle: Option<f64>) -> Result<Facts> {
     let (_, found) = find(libraries, printer, Some(Kind::Printer))?;
     let facts = libraries.facts(&found.key(), tool)?;
     Ok(match nozzle {
@@ -178,7 +148,7 @@ fn facts_of(
 fn list(
     libraries: &Libraries,
     kind: Option<Kind>,
-    printer: Option<&Reference>,
+    printer: Option<&str>,
     nozzle: Option<f64>,
     search: &str,
     as_json: bool,
@@ -207,12 +177,7 @@ fn list(
     if as_json { print_json(&all.into()) } else { table(&rows) }
 }
 
-/// The id as people can give it: presets that come with the program need no library.
-fn short(key: &PresetKey) -> String {
-    if key.library.as_str() == LibraryId::OFFICIAL { key.id.to_string() } else { key.to_string() }
-}
-
-fn show(libraries: &Libraries, id: &Reference, kind: Option<Kind>, as_json: bool) -> Result<()> {
+fn show(libraries: &Libraries, id: &str, kind: Option<Kind>, as_json: bool) -> Result<()> {
     let (kind, found) = find(libraries, id, kind)?;
     let (library, entry) = (found.library, found.entry());
     let text = library.text(kind, &entry.id).context("the preset is gone")??;
@@ -249,7 +214,7 @@ fn for_people(text: &str) -> Cow<'_, str> {
 
 fn explain(
     libraries: &Libraries,
-    id: &Reference,
+    id: &str,
     setting: Option<&str>,
     kind: Option<Kind>,
     given: &FactArgs,
@@ -259,7 +224,7 @@ fn explain(
     let printer = match (&given.printer, kind) {
         (Some(printer), _) => Some(printer.clone()),
         // Printers are their own.
-        (None, Kind::Printer) => Some(found.key().into()),
+        (None, Kind::Printer) => Some(found.key().to_string()),
         _ => None,
     };
     let mut facts = match &printer {
@@ -428,7 +393,7 @@ fn settings(kind: Kind, name: &str) -> Result<Vec<OptionId>> {
 }
 
 /// The library folder that a file is in.
-fn home_of(file: &Path) -> Option<PathBuf> {
+pub fn home_of(file: &Path) -> Option<PathBuf> {
     let file = std::path::absolute(file).ok()?;
     file.ancestors().skip(1).find(|folder| folder.join(MANIFEST).is_file()).map(Path::to_owned)
 }
@@ -497,7 +462,7 @@ fn tell(as_json: bool, value: Value, lines: &[String]) -> Result<()> {
 fn new(
     data: &data::Args,
     name: &str,
-    extends: &Reference,
+    extends: &str,
     kind: Option<Kind>,
     set: &[String],
     as_json: bool,
@@ -524,9 +489,7 @@ fn edits(kind: Kind, set: &[String]) -> Result<DynamicConfig> {
         let [id] = settings(kind, name)?[..] else {
             bail!("`{name}` is a group of settings; name one of them");
         };
-        // Words need no quotes here.
-        let value = value.trim().parse().unwrap_or_else(|_| toml_edit::Value::from(value.trim()));
-        edits.set_value(id, file_value::decode_value(id, &value)?)?;
+        edits.set_value(id, parse_value(id, value)?)?;
     }
     Ok(edits)
 }

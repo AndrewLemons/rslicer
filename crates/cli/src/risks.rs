@@ -30,7 +30,7 @@ pub fn to_json(risk: &Risk) -> Value {
     json!({ "kind": kind, "preset": preset, "line": line, "setting": setting, "message": danger(&risk.danger) })
 }
 
-fn danger(danger: &Danger) -> String {
+pub fn danger(danger: &Danger) -> String {
     match danger {
         Danger::Setting { id, harm: Harm::Gcode, .. } => format!("brings G-code of its own: {}", id.name()),
         Danger::Setting { id, harm, value, usual, .. } => {
