@@ -43,9 +43,6 @@ pub struct Colors {
     pub accent: Color32,
     pub accent_soft: Color32,
     pub on_accent: Color32,
-    /// The accent under its older name.
-    pub changed: Color32,
-    pub changed_soft: Color32,
     pub warning: Color32,
     pub warning_soft: Color32,
     pub on_warning: Color32,
@@ -188,8 +185,6 @@ impl Colors {
             accent,
             accent_soft,
             on_accent: readable_on(accent),
-            changed: accent,
-            changed_soft: accent_soft,
             warning,
             warning_soft,
             on_warning: readable_on(warning),

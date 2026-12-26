@@ -288,7 +288,6 @@ impl Prefs {
         let Salvaged { value: mut prefs, lost } = salvage::<Self>(&String::from_utf8_lossy(&text));
         prefs.version = prefs.version.max(VERSION);
         prefs.mend();
-        prefs.forget_old();
         if lost.is_empty() {
             return Loaded { prefs, damage: None };
         }
@@ -302,28 +301,20 @@ impl Prefs {
         Loaded { prefs, damage: Some(Damage { lost, backup }) }
     }
 
-    /// Brings what is out of range back into it.
+    /// Brings what is out of range back into it, and drops what names no preset.
     pub fn mend(&mut self) {
         self.scale = self.scale.clamp(*SCALES.start(), *SCALES.end());
         self.layout.mend();
-    }
-
-    pub fn save(&self, path: &Path) -> Result<(), DiskError> {
-        let text = serde_json::to_vec_pretty(self).map_err(std::io::Error::from);
-        write_atomically(path, &text.map_err(DiskError::at(path))?)
-    }
-
-    /// Versions before the libraries of presets kept names of presets here, which mean nothing any more.
-    fn forget_old(&mut self) {
         if parse_key(&self.printer).is_none() {
             self.printer.clear();
         }
         self.last_used
             .retain(|printer, used| parse_key(printer).is_some() && parse_key(&used.process).is_some());
-        let sizes = ["left_open", "right_open", "left_width", "right_width", "plates_height", "scroll_zooms"];
-        for gone in ["printers", "filaments", "approved_scripts"].into_iter().chain(sizes) {
-            self.others.remove(gone);
-        }
+    }
+
+    pub fn save(&self, path: &Path) -> Result<(), DiskError> {
+        let text = serde_json::to_vec_pretty(self).map_err(std::io::Error::from);
+        write_atomically(path, &text.map_err(DiskError::at(path))?)
     }
 
     /// A number that tells a print from those before it. It starts over at some point, so that the files of one project do not
@@ -412,30 +403,20 @@ mod tests {
         std::fs::read_dir(folder.path().join("deep")).unwrap().count()
     }
 
-    /// As a version wrote it that had presets by name.
-    const OLD: &str = r##"{
-        "theme": "Dark", "scale": 1.25, "scroll_zooms": true, "left_width": 260.0,
-        "window": {"position": [10.0, 20.0], "size": [1400.0, 900.0], "maximized": false},
-        "printer": "Bambu Lab P1S 0.4 nozzle",
-        "printers": [{"vendor": "BBL", "model": "Bambu Lab P1S", "nozzle": "0.4"}],
-        "last_used": {"Bambu Lab P1S 0.4 nozzle": {
-            "process": "0.20mm Standard @BBL X1C", "filaments": [["Bambu PLA Basic @BBL X1C", "#FFFFFF"]]
-        }},
-        "filaments": ["Generic PLA"], "approved_scripts": ["a"],
-        "recent": ["/a.stl"], "shortcuts": {"arrange": "B"}
-    }"##;
-
     #[test]
-    fn names_of_presets_from_older_versions_are_forgotten() {
+    fn what_names_no_preset_is_dropped() {
         let folder = tempfile::tempdir().unwrap();
         let path = folder.path().join("preferences.json");
-        std::fs::write(&path, OLD).unwrap();
+        let text = r##"{"printer": "Some printer", "theme": "Dark", "last_used": {
+            "Some printer": {"process": "rslicer:bambu/standard-0.20", "filaments": []},
+            "rslicer:bambu/p1s": {"process": "Fast", "filaments": []}
+        }}"##;
+        std::fs::write(&path, text).unwrap();
         let Loaded { prefs, damage } = Prefs::load(&path);
         assert!(damage.is_none(), "{damage:?}");
-        assert_eq!(std::fs::read_to_string(&path).unwrap(), OLD, "reading writes nothing");
-        assert!(prefs.printer.is_empty() && prefs.last_used.is_empty() && prefs.others.is_empty());
-        assert_eq!((prefs.theme, prefs.scale), (ThemeChoice::Dark, 1.25));
-        assert_eq!(prefs.shortcuts["arrange"], "B");
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), text, "reading writes nothing");
+        assert!(prefs.printer.is_empty() && prefs.last_used.is_empty());
+        assert_eq!(prefs.theme, ThemeChoice::Dark);
     }
 
     #[test]

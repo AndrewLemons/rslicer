@@ -203,8 +203,8 @@ impl Shell {
         let painter = ui.painter_at(rect);
         let faces = self.viewport.probe.rest.iter().flat_map(|(_, faces)| faces);
         for face in faces {
-            let centre = place.transform_point3(face.centre.as_vec3());
-            let Some(at) = self.project(centre) else { continue };
+            let center = place.transform_point3(face.centre.as_vec3());
+            let Some(at) = self.project(center) else { continue };
             let towards = self.viewport.view.ray(rect, at).direction;
             if turn.transform_vector3(face.normal.as_vec3()).dot(towards) >= 0.0 {
                 continue;

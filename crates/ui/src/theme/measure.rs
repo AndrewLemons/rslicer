@@ -57,8 +57,6 @@ pub mod size {
     pub const DOT: f32 = 6.0;
 }
 
-pub const RADIUS: u8 = radius::CONTROL;
-
 /// The height of rows and controls at the density in use.
 pub fn row_height(ui: &Ui) -> f32 {
     match current(ui.ctx()).density {
@@ -80,7 +78,6 @@ pub mod motion {
     pub const QUICK: f32 = 0.10;
     /// Panels, pages, disclosure, sliding segments.
     pub const PANEL: f32 = 0.17;
-    pub const CAMERA: f32 = 0.25;
 
     pub fn ease_out_cubic(t: f32) -> f32 {
         1.0 - (1.0 - t.clamp(0.0, 1.0)).powi(3)

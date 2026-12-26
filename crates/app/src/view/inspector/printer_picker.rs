@@ -14,7 +14,7 @@ use crate::state::nozzles::NozzleCard;
 use crate::state::workspace::{NozzleChange, PrinterEntry, plate_label};
 use crate::view::{Shell, tone_look};
 
-const ROW: f32 = 48.0;
+const ROW: f32 = size::TALL_ROW;
 /// More of them scroll.
 const ROWS: f32 = 4.5;
 
@@ -90,7 +90,7 @@ impl Shell {
             Some(texture) => {
                 egui::Image::new(texture).fit_to_exact_size(picture.size()).paint_at(ui, picture)
             }
-            None => Icon::Printer.paint(ui.painter(), picture.center(), 24.0, c.ink_3),
+            None => Icon::Printer.paint(ui.painter(), picture.center(), size::TARGET, c.ink_3),
         }
         let mut end = inside.right();
         if entry.is_in_use {
@@ -113,7 +113,7 @@ impl Shell {
             ui.spacing_mut().item_spacing.x = space::S;
             if has_state {
                 let ink = tone_look(c, entry.mood.tone()).1;
-                let (dot, _) = ui.allocate_exact_size(vec2(size::DOT, 16.0), Sense::hover());
+                let (dot, _) = ui.allocate_exact_size(vec2(size::DOT, size::ICON), Sense::hover());
                 ui.painter().circle_filled(dot.center(), size::DOT / 2.0, ink);
                 truncated(ui, &entry.text, Type::Small, c.ink_2);
             } else {

@@ -56,7 +56,7 @@ impl Shell {
         match model.and_then(|model| images.of(ui.ctx(), &shelf.libraries, model)) {
             Some(texture) => fit(ui, texture, rect),
             None => {
-                let side = (rect.height() * 0.5).clamp(size::ICON, 48.0);
+                let side = (rect.height() * 0.5).clamp(size::ICON, size::TALL_ROW);
                 Icon::Printer.paint(ui.painter(), rect.center(), side, colors(ui).ink_3);
             }
         }
@@ -249,7 +249,7 @@ fn remark(ui: &mut Ui, tone: Tone, text: &str) {
     let (icon, ink, _) = tone_look(colors(ui), tone);
     ui.with_layout(Layout::left_to_right(Align::Min), |ui| {
         ui.spacing_mut().item_spacing.x = space::XS;
-        let (rect, _) = ui.allocate_exact_size(vec2(size::ICON_SMALL, 16.0), Sense::hover());
+        let (rect, _) = ui.allocate_exact_size(vec2(size::ICON_SMALL, size::ICON), Sense::hover());
         icon.paint(ui.painter(), rect.center(), size::ICON_SMALL, ink);
         ui.vertical(|ui| label_color(ui, text, Type::Small, ink));
     });
