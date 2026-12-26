@@ -22,6 +22,41 @@ pub struct RuleResponse {
     pub context: Response,
 }
 
+/// The scale of [`layer_rule`] for a print that grows by itself: `begun` of its layers are there. It is only looked at.
+pub fn growing_rule(ui: &mut Ui, id: Id, rect: Rect, tops: &[f32], begun: usize) -> Response {
+    let c = colors(ui);
+    let (places, starts) = stacked(tops);
+    let total = places.last().copied().unwrap_or(1.0).max(0.01);
+    let scale = scale_in(ui, rect);
+    let y_of = |z: f32| scale.bottom() - z / total * scale.height();
+    let reached = begun.checked_sub(1).and_then(|last| places.get(last)).copied().unwrap_or(0.0);
+    let ends = [y_of(0.0), y_of(reached)];
+    graduations(ui, scale, &starts, total, &y_of, (&[], Some(ends[1])), ends);
+    let x = rect.left() + TRACK;
+    groove(ui, x, [scale.bottom(), scale.top()], c.press);
+    groove(ui, x, ends, c.solid);
+    ui.painter().hline(x - HANDLE.x / 2.0..=rect.right() - EDGE, ends[1], Stroke::new(1.5, c.accent));
+    let response = ui.interact(rect, id, Sense::hover());
+    let value = format!("{begun} of {} layers", tops.len());
+    response.widget_info(|| WidgetInfo::labeled(Role::ProgressIndicator, true, "How far the print is"));
+    ui.ctx().accesskit_node_builder(response.id, |node| node.set_value(&*value));
+    response.on_hover_text(value)
+}
+
+/// Where the graduations go, with the unit above them.
+fn scale_in(ui: &Ui, rect: Rect) -> Rect {
+    let unit = paint::text(ui, "mm", Type::Caption);
+    paint::put_right(ui.painter(), unit, pos2(rect.right() - EDGE, rect.top() + 14.0), colors(ui).ink_3);
+    let mut scale = rect.shrink2(vec2(0.0, 14.0));
+    scale.min.y += 14.0;
+    scale
+}
+
+fn groove(ui: &Ui, x: f32, [from, to]: [f32; 2], color: Color32) {
+    let place = Rect::from_x_y_ranges(x - GROOVE / 2.0..=x + GROOVE / 2.0, to..=from);
+    ui.painter().rect_filled(place, GROOVE / 2.0, color);
+}
+
 /// Vertical layer range slider, on a surface that is there already. `tops` holds the top height of every layer in mm; `range` holds inclusive layer indices.
 ///
 /// The scale is linear in height, so its graduations are true millimeters even with variable layer heights. The handles sit
@@ -40,10 +75,7 @@ pub fn layer_rule(
     let last = tops.len().saturating_sub(1);
     let (places, starts) = stacked(tops);
     let total = places.last().copied().unwrap_or(1.0).max(0.01);
-    let mut scale = rect.shrink2(vec2(0.0, 14.0));
-    scale.min.y += 14.0;
-    let unit = paint::text(ui, "mm", Type::Caption);
-    paint::put_right(ui.painter(), unit, pos2(rect.right() - EDGE, rect.top() + 14.0), c.ink_3);
+    let scale = scale_in(ui, rect);
     let y_of = |z: f32| scale.bottom() - z / total * scale.height();
     let layer_at = |y: f32| {
         let z = (scale.bottom() - y) / scale.height() * total;
@@ -131,12 +163,8 @@ pub fn layer_rule(
     let taken: Vec<f32> = marks.iter().filter_map(|m| places.get(m.layer)).map(|z| y_of(*z)).collect();
     graduations(ui, scale, &starts, total, &y_of, (&taken, told.map(|handle| ends[handle])), ends);
     let x = rect.left() + TRACK;
-    let groove = |from: f32, to: f32, color| {
-        let place = Rect::from_x_y_ranges(x - GROOVE / 2.0..=x + GROOVE / 2.0, to..=from);
-        ui.painter().rect_filled(place, GROOVE / 2.0, color);
-    };
-    groove(scale.bottom(), scale.top(), c.press);
-    groove(ends[0], ends[1], c.solid);
+    groove(ui, x, [scale.bottom(), scale.top()], c.press);
+    groove(ui, x, ends, c.solid);
     for mark in marks {
         let y = y_of(places.get(mark.layer).copied().unwrap_or(0.0));
         let at = pos2(rect.left() + 30.0, y);
@@ -418,14 +446,8 @@ pub fn move_scrubber(
     let painter = ui.painter();
     let t = if count == 0 { 1.0 } else { (*position as f32 / count as f32).min(1.0) };
     let x = egui::lerp(line.x_range().min..=line.x_range().max, t);
-    for i in 0..=50 {
-        let tick = egui::lerp(line.left()..=line.right(), i as f32 / 50.0);
-        let length = if i % 10 == 0 { 5.0 } else { 3.0 };
-        let color = if tick <= x { c.ink_2 } else { c.outline };
-        painter.vline(tick, rect.bottom() - 1.0 - length..=rect.bottom() - 1.0, Stroke::new(1.0, color));
-    }
     let focused = response.has_focus() && focus_visible(ui.ctx());
-    let y = rect.top() + 7.0;
+    let y = rect.center().y;
     let groove = |to: f32, color| {
         let place = Rect::from_x_y_ranges(line.left()..=to, y - GROOVE / 2.0..=y + GROOVE / 2.0);
         painter.rect_filled(place, GROOVE / 2.0, color);
