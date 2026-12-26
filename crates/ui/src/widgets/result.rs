@@ -95,11 +95,13 @@ pub fn stacked_bar(ui: &mut Ui, id: Id, name: &str, shares: &[Share]) {
 #[derive(Clone, Copy)]
 enum LegendMark {
     Color(Color32),
-    None,
+    /// Its color says something else at the moment.
+    Colorless,
     Branch(bool),
 }
 
-/// A row of a legend: color, name, time and share. A click hides or shows what it stands for.
+/// A row of a legend: color, name, time and share, with a thin bar for the share below. A click hides or shows what it
+/// stands for.
 #[must_use]
 pub struct LegendRow<'a> {
     id: Id,
@@ -107,22 +109,29 @@ pub struct LegendRow<'a> {
     name: &'a str,
     time: &'a str,
     share: &'a str,
+    bar: f32,
     is_hidden: bool,
+    is_plain: bool,
 }
 
 impl<'a> LegendRow<'a> {
-    pub fn new(id: Id, color: Color32, name: &'a str) -> Self {
-        Self { id, mark: LegendMark::Color(color), name, time: "", share: "", is_hidden: false }
+    fn marked(id: Id, mark: LegendMark, name: &'a str) -> Self {
+        Self { id, mark, name, time: "", share: "", bar: 0.0, is_hidden: false, is_plain: false }
+    }
+
+    /// `None` while colors tell something else apart.
+    pub fn new(id: Id, color: Option<Color32>, name: &'a str) -> Self {
+        Self::marked(id, color.map_or(LegendMark::Colorless, LegendMark::Color), name)
     }
 
     /// For time in which there is nothing to see. It cannot be clicked.
-    pub fn plain(id: Id, name: &'a str) -> Self {
-        Self { mark: LegendMark::None, ..Self::new(id, Color32::TRANSPARENT, name) }
+    pub fn plain(id: Id, color: Color32, name: &'a str) -> Self {
+        Self { is_plain: true, ..Self::marked(id, LegendMark::Color(color), name) }
     }
 
-    /// Stands for the rows that a click unfolds below it.
+    /// Stands for more rows, which a click unfolds.
     pub fn branch(id: Id, name: &'a str, is_open: bool) -> Self {
-        Self { mark: LegendMark::Branch(is_open), ..Self::new(id, Color32::TRANSPARENT, name) }
+        Self::marked(id, LegendMark::Branch(is_open), name)
     }
 
     pub fn time(mut self, time: &'a str) -> Self {
@@ -136,23 +145,31 @@ impl<'a> LegendRow<'a> {
         self
     }
 
+    /// The same as a bar, from 0 to 1.
+    pub fn bar(mut self, share: f32) -> Self {
+        self.bar = share;
+        self
+    }
+
     pub fn hidden(mut self, hidden: bool) -> Self {
         self.is_hidden = hidden;
         self
     }
 
+    /// Where the names of rows begin, from the left edge.
+    pub const NAMES: f32 = space::S + size::ICON_SMALL + space::S;
+
     pub fn show(self, ui: &mut Ui) -> Response {
-        const SHARE: f32 = 40.0;
+        const BAR: f32 = 2.0;
         let c = colors(ui);
         let (_, rect) = ui.allocate_space(vec2(ui.available_width(), row_height(ui) - 4.0));
-        let is_plain = matches!(self.mark, LegendMark::None);
-        let sense = if is_plain { Sense::hover() } else { Sense::click() };
+        let sense = if self.is_plain { Sense::hover() } else { Sense::click() };
         let response = ui.interact(rect, self.id, sense);
         let enabled = ui.is_enabled();
         response.widget_info(|| match self.mark {
-            LegendMark::Color(_) => WidgetInfo::selected(Role::CheckBox, enabled, !self.is_hidden, self.name),
-            LegendMark::None => WidgetInfo::labeled(Role::Label, enabled, self.name),
+            _ if self.is_plain => WidgetInfo::labeled(Role::Label, enabled, self.name),
             LegendMark::Branch(_) => WidgetInfo::labeled(Role::Button, enabled, self.name),
+            _ => WidgetInfo::selected(Role::CheckBox, enabled, !self.is_hidden, self.name),
         });
         let told = [self.time, self.share].join(" ");
         ui.ctx().accesskit_node_builder(self.id, |node| {
@@ -161,46 +178,54 @@ impl<'a> LegendRow<'a> {
                 node.set_expanded(is_open);
             }
         });
-        let fill = if is_plain {
+        let fill = if self.is_plain {
             Color32::TRANSPARENT
         } else {
             paint::fill(ui, &response, Color32::TRANSPARENT, c.hover, c.press)
         };
         let painter = ui.painter();
         painter.rect_filled(rect, radius::CONTROL, fill);
-        let y = rect.center().y;
-        let mark = Rect::from_center_size(pos2(rect.left() + 11.0, y), vec2(10.0, 10.0));
+        let left = rect.left() + Self::NAMES;
+        let right = rect.right() - space::S;
+        // The bar takes its room from below the text.
+        let y = rect.center().y - if self.bar > 0.0 { BAR } else { 0.0 };
+        let mark = pos2(rect.left() + space::S + size::ICON_SMALL / 2.0, y);
+        let color = match self.mark {
+            LegendMark::Color(color) => color,
+            _ => c.ink_3,
+        };
+        let is_seen = !self.is_plain && response.hovered();
         match self.mark {
-            LegendMark::Color(color) if self.is_hidden => {
-                painter.rect_stroke(mark, 3, Stroke::new(1.5, color), StrokeKind::Inside);
-            }
-            LegendMark::Color(color) => {
+            LegendMark::Branch(is_open) => disclosure(ui, self.id, mark.x, y, is_open),
+            _ if self.is_hidden => Icon::EyeOff.paint(painter, mark, size::ICON_SMALL, c.ink_3),
+            LegendMark::Color(_) if !is_seen => {
+                let mark = Rect::from_center_size(mark, vec2(10.0, 10.0));
                 painter.rect(mark, 3, color, Stroke::new(1.0, c.edge), StrokeKind::Inside);
             }
-            LegendMark::None => {}
-            LegendMark::Branch(is_open) => disclosure(ui, self.id, mark.center().x, y, is_open),
+            _ => Icon::Eye.paint(painter, mark, size::ICON_SMALL, c.ink_2),
         }
         let ink = if self.is_hidden { c.ink_3 } else { c.ink };
-        let right = rect.right() - space::M;
-        let share = paint::text(ui, self.share, Type::ValueStrong);
-        let column = if self.share.is_empty() { 0.0 } else { SHARE.max(share.size().x + 10.0) };
-        paint::put_right(painter, share, pos2(right, y), ink);
+        let quiet = if self.is_hidden { c.ink_3 } else { c.ink_2 };
+        let share = paint::text(ui, self.share, Type::Value);
+        let column = if self.share.is_empty() { 0.0 } else { SHARE.max(share.size().x + space::M) };
+        paint::put_right(painter, share, pos2(right, y), quiet);
         let time = paint::text(ui, self.time, Type::Value);
-        let faded = if self.is_hidden { c.ink_3 } else { c.ink_2 };
-        let end = paint::put_right(painter, time, pos2(right - column, y), faded) - space::M;
-        let left = mark.right() + space::M;
-        let has_eye = matches!(self.mark, LegendMark::Color(_)) && (self.is_hidden || response.hovered());
-        let eye = if has_eye { size::ICON + space::S } else { 0.0 };
-        let name = elided(ui, self.name, Type::Body, ink, end - left - eye);
-        let after = paint::put(painter, name, pos2(left, y), ink);
-        if has_eye {
-            let icon = if self.is_hidden { Icon::EyeOff } else { Icon::Eye };
-            icon.paint(painter, pos2(after + space::S + 7.0, y), size::ICON_SMALL, c.ink_3);
+        let end = paint::put_right(painter, time, pos2(right - column, y), ink) - space::M;
+        let name = elided(ui, self.name, Type::Body, ink, end - left);
+        paint::put(painter, name, pos2(left, y), ink);
+        if self.bar > 0.0 {
+            let width = ((right - left) * self.bar.min(1.0)).max(BAR);
+            let bar = Rect::from_min_size(pos2(left, rect.bottom() - BAR), vec2(width, BAR));
+            let color = if self.is_hidden { color.gamma_multiply(0.45) } else { color };
+            painter.rect_filled(bar, 1, color);
         }
         focus_ring(ui, &response, rect.shrink(1.0));
         response
     }
 }
+
+/// The least width of the column of shares.
+const SHARE: f32 = 40.0;
 
 /// A bar of the colors that stand for values, with marks below it: how far along, from 0 to 1, and what is there. `spoken`
 /// says it to those who do not see it.

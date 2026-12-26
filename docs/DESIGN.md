@@ -141,12 +141,14 @@ Reference size 1440 × 900 pt. All numbers are points at 100% scale.
 
 - Same scene and camera; the models are replaced by toolpaths. Not sliced yet: Preview slices. Out of date: the old
   toolpaths stay, dimmed and labeled *out of date*, until the new ones arrive.
-- **Inspector** starts with the **result**: time, filament, cost; *Where the time goes* as one bar and four lines;
+- **Inspector** starts with the **result**: time, filament, cost; what takes most of the time in one sentence;
   at most two suggestions with a button (*Printing one object at a time saves about 58 min · Apply*); problems with
   their fixes; which spool each filament will come from when a printer is connected. Then *Changed* settings with
   *Reset all* and *Save as preset…*, then the ordinary settings, so that tweak → slice → look is one place.
-- **Legend** (left panel): *Color by* (feature, speed, flow, layer time, …), rows sorted by time with time and share,
-  a click hides or shows a feature, rows under 1% fold into *n more*.
+- **Legend** (left panel): *Color by* (feature, speed, flow, layer time, …), and the one list of where the time goes:
+  *Filament changes* first if there are any, then *Printing*, then *In between*, each with its total. The rows make up
+  the whole time, sorted, each with a thin bar in its color of the scene; shares have a column where the panel is wide
+  enough. A click hides or shows a row's lines, rows under 1% fold into *n more*.
 - **Layer rule**: the steel rule with real millimeter graduations and two handles. **Move scrubber**: play, step,
   position within the layer, with the feature and speed of the move under the nozzle.
 - Right-click on the rule: pause, change filament, insert G-code at that layer.

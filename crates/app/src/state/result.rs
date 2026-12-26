@@ -139,16 +139,25 @@ impl Summary {
         let features = Feature::ALL.into_iter().filter(is_there);
         let features =
             features.map(|one| row(Subject::Feature(one), one.label().to_owned(), path.usage(one).seconds));
-        let kinds = Kind::ALL.into_iter().skip(1).filter(|kind| path.has_kind(*kind));
+        let elsewhere = |kind: Kind| path.kind_seconds(kind) - sliced.changing_moves[kind as usize];
+        let is_done = |kind: &Kind| path.has_kind(*kind) && (*kind != Kind::ToolChange || sliced.changes > 0);
+        let kinds = Kind::ALL.into_iter().skip(1).filter(is_done);
         let kinds = kinds.map(|kind| {
             let label = match (kind, sliced.changes) {
                 (Kind::ToolChange, 1) => "1 change".into(),
                 (Kind::ToolChange, changes @ 2..) => format!("{changes} changes"),
                 _ => kind.label().to_owned(),
             };
-            row(Subject::Kind(kind), label, path.kind_seconds(kind))
+            // What is done for a change counts there and nowhere else, so that the rows make up the whole.
+            let seconds = match kind {
+                Kind::ToolChange => sliced.changing - path.usage(Feature::PrimeTower).seconds,
+                _ => elsewhere(kind),
+            };
+            row(Subject::Kind(kind), label, seconds.max(0.0))
         });
-        let waiting = row(Subject::Waiting, "Waiting".into(), sliced.waiting());
+        // Loading the first filament is no change.
+        let waiting = sliced.waiting() + elsewhere(Kind::ToolChange).max(0.0);
+        let waiting = row(Subject::Waiting, "Heating and waiting".into(), waiting);
         let mut rows: Vec<LegendRow> =
             features.chain(kinds).chain((waiting.seconds >= 0.5).then_some(waiting)).collect();
         rows.sort_by(|a, b| b.seconds.total_cmp(&a.seconds));

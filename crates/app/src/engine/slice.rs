@@ -89,10 +89,11 @@ pub(super) fn slice(engine: &Engine, job: &SliceRequest, ctx: &JobCtx) -> Result
         // What is kept would leave less for the next time.
         session.clear();
     }
-    let Built { toolpath, parts, changing, infill } = shown?;
+    let Built { toolpath, parts, changing, changing_moves, infill } = shown?;
     Ok(Sliced {
         toolpath: Arc::new(toolpath),
         changing,
+        changing_moves,
         infill,
         seconds: print.estimate.normal.time as f32,
         changes: print.estimate.changes.filament_changes + print.estimate.changes.extruder_changes,
@@ -104,13 +105,15 @@ pub(super) fn slice(engine: &Engine, job: &SliceRequest, ctx: &JobCtx) -> Result
 
 /// Shows a file as if it had just been sliced.
 pub(super) fn view(file: Viewed, ctx: &JobCtx) -> Result<Sliced, EngineError> {
-    let Built { toolpath, parts, changing, infill } = toolpath::build(&file.file.layers, &file.times, ctx)?;
+    let Built { toolpath, parts, changing, changing_moves, infill } =
+        toolpath::build(&file.file.layers, &file.times, ctx)?;
     if toolpath.is_empty() {
         return Err(EngineError::Other("There are no moves in this file.".into()));
     }
     Ok(Sliced {
         toolpath: Arc::new(toolpath),
         changing,
+        changing_moves,
         infill,
         seconds: file.estimate.normal.time as f32,
         changes: file.estimate.changes.filament_changes + file.estimate.changes.extruder_changes,

@@ -19,6 +19,8 @@ pub struct Built {
     pub parts: Parts,
     /// Seconds for changing filaments: the change itself, all moves until the print goes on, and the prime tower.
     pub changing: f32,
+    /// The part of `changing` that is not lines, by what the moves do.
+    pub changing_moves: [f32; Kind::ALL.len()],
     /// Seconds of the sparse infill of each layer.
     pub infill: Vec<f32>,
 }
@@ -28,6 +30,7 @@ pub fn build(layers: &[Layer], times: &[LayerTimes], ctx: &JobCtx) -> Result<Bui
     let mut builder = ToolpathBuilder::default();
     let (mut seconds, mut infill) = (Vec::with_capacity(parts.len()), Vec::with_capacity(parts.len()));
     let (mut changing, mut is_changing) = (0.0_f32, false);
+    let mut changing_moves = [0.0; Kind::ALL.len()];
     let unknown = LayerTimes::default();
     let detail = Detail::of(layers);
     for part in &parts {
@@ -61,10 +64,14 @@ pub fn build(layers: &[Layer], times: &[LayerTimes], ctx: &JobCtx) -> Result<Bui
                 if is_line && matches!(m.feature, F::SparseInfill) {
                     sparse += m.seconds;
                 }
+                let shape = shape(&m);
                 if is_changing || is_line && is_tower {
                     changing += m.seconds;
+                    if !is_line {
+                        changing_moves[shape.kind as usize] += m.seconds;
+                    }
                 }
-                builder.push_timed(shape(&m), m.seconds);
+                builder.push_timed(shape, m.seconds);
             });
         }
         seconds.push(total as f32);
@@ -72,7 +79,7 @@ pub fn build(layers: &[Layer], times: &[LayerTimes], ctx: &JobCtx) -> Result<Bui
     }
     let mut toolpath = builder.finish();
     toolpath.set_layer_seconds(&seconds);
-    Ok(Built { toolpath, parts, changing, infill })
+    Ok(Built { toolpath, parts, changing, changing_moves, infill })
 }
 
 fn parts(layers: &[Layer]) -> Parts {

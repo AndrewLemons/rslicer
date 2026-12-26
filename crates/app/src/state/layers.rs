@@ -172,14 +172,10 @@ impl Subject {
         match self {
             Self::Feature(_) => "Click to show or hide. Alt-click shows only this.",
             Self::Kind(Kind::ToolChange) => {
-                "Changes of filament, with loading and unloading. Click to show or hide where it happens."
-            }
-            // Flushing consists of moves of the filament alone.
-            Self::Kind(Kind::Unretract) => {
-                "Includes pushing out the previous filament. Click to show or hide."
+                "With loading, unloading, flushing and the moves for it. Click to show or hide where it happens."
             }
             Self::Kind(_) => "Click to show or hide.",
-            Self::Waiting => "Heating, probing and other times without moves.",
+            Self::Waiting => "Heating, probing, loading the first filament and other times without moves.",
         }
     }
 }

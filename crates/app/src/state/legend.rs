@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use rslicer_model::PlateId;
-use rslicer_render::ColorMode;
+use rslicer_render::{ColorMode, Feature, Kind};
 
 use super::result::{LegendRow, Subject, Summary, duration};
 use super::workspace::{Workspace, counted};
@@ -50,12 +50,28 @@ pub fn columns(seconds: f32, share: f32) -> [String; 2] {
     [duration(seconds), share]
 }
 
+/// Rows that belong together.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Group {
+    pub name: &'static str,
+    pub seconds: f32,
+    pub share: f32,
+    pub rows: Block,
+}
+
+impl Group {
+    fn of(name: &'static str, rows: Vec<&LegendRow>) -> Option<Self> {
+        let sum = |of: fn(&LegendRow) -> f32| rows.iter().map(|row| of(row)).sum::<f32>();
+        let (seconds, share) = (sum(|row| row.seconds), sum(|row| row.share));
+        (!rows.is_empty()).then(|| Self { name, seconds, share, rows: Block::of(rows.into_iter()) })
+    }
+}
+
+/// Where the time goes. All rows together make up the whole.
 #[derive(Clone, PartialEq, Debug)]
 pub struct Legend {
-    /// The lines that are printed.
-    pub features: Block,
-    /// What happens between them.
-    pub moves: Block,
+    /// Changing filaments comes first: there most can be saved. Then what is printed, and what happens in between.
+    pub groups: Vec<Group>,
     pub is_stale: bool,
     pub summary: Arc<Summary>,
 }
@@ -66,8 +82,9 @@ pub type Tick = (f32, String);
 /// What the colors of a scale mean.
 #[derive(Clone, PartialEq, Debug)]
 pub struct Scale {
-    /// The last one has the unit.
     pub ticks: Vec<Tick>,
+    /// "Speed in mm/s".
+    pub title: String,
     /// For those who do not see it: "From 20 to 250 mm/s".
     pub spoken: String,
 }
@@ -75,13 +92,13 @@ pub struct Scale {
 impl Scale {
     /// For values from `min` to `max`. Round numbers, and the two ends where nothing round is close to them.
     pub fn new(mode: ColorMode, min: f32, max: f32) -> Self {
-        let unit = mode.label().1;
+        let (name, unit) = mode.label();
+        let title = if unit.is_empty() { name.to_owned() } else { format!("{name} in {unit}") };
         let span = max - min;
         let is_even = !span.is_finite() || span <= min.abs().max(1.0) * 1e-4;
         if is_even {
             let text = number(min, (min.abs() / 10.0).max(0.001));
-            let text = with_unit(&text, unit);
-            return Self { ticks: vec![(0.5, text.clone())], spoken: text };
+            return Self { spoken: with_unit(&text, unit), ticks: vec![(0.5, text)], title };
         }
         let step = step(span / 4.0);
         let is_log = mode == ColorMode::LayerTimeLog && min > 0.0;
@@ -103,10 +120,10 @@ impl Scale {
                 ticks.push((place(value), number(value, if is_log { value } else { step })));
             }
         }
-        let end = with_unit(&number(max, step / 10.0), unit);
-        let spoken = format!("From {} to {end}", ticks[0].1);
+        let end = number(max, step / 10.0);
+        let spoken = format!("From {} to {}", ticks[0].1, with_unit(&end, unit));
         ticks.push((1.0, end));
-        Self { ticks, spoken }
+        Self { ticks, title, spoken }
     }
 }
 
@@ -150,10 +167,18 @@ impl Workspace {
     /// Of the plate, or of the file on show.
     pub fn legend(&mut self, plate: PlateId) -> Option<Legend> {
         let summary = self.summary(plate)?;
-        let is_feature = |row: &&LegendRow| matches!(row.subject, Subject::Feature(_));
+        let is_change = |row: &&LegendRow| match row.subject {
+            Subject::Kind(Kind::ToolChange) => true,
+            // Without changes there is a tower only because someone wants one.
+            Subject::Feature(Feature::PrimeTower) => summary.changes > 0,
+            _ => false,
+        };
+        let is_line = |row: &&LegendRow| matches!(row.subject, Subject::Feature(_));
+        let (changes, rest): (Vec<_>, Vec<_>) = summary.rows.iter().partition(is_change);
+        let (lines, moves): (Vec<_>, Vec<_>) = rest.into_iter().partition(is_line);
+        let groups = [("Filament changes", changes), ("Printing", lines), ("In between", moves)];
         Some(Legend {
-            features: Block::of(summary.rows.iter().filter(is_feature)),
-            moves: Block::of(summary.rows.iter().filter(|row| !is_feature(row))),
+            groups: groups.into_iter().filter_map(|(name, rows)| Group::of(name, rows)).collect(),
             is_stale: summary.is_stale,
             summary,
         })
@@ -172,31 +197,48 @@ impl Workspace {
 
 #[cfg(test)]
 mod tests {
-    use rslicer_render::Kind;
-
     use super::*;
     use crate::state::command::Command;
     use crate::state::workspace::tests::{settle, workspace};
 
     #[test]
-    fn travel_is_listed_apart_from_what_is_printed() {
+    fn the_rows_make_up_the_whole_and_changes_come_first() {
+        let mut w = workspace();
+        w.add_filament();
+        w.run(Command::AddCube);
+        w.run(Command::AddCylinder);
+        w.set_filament(1);
+        w.run(Command::Arrange);
+        w.run(Command::Slice);
+        settle(&mut w);
+        let legend = w.legend(w.plate()).unwrap();
+        let names: Vec<_> = legend.groups.iter().map(|group| group.name).collect();
+        assert_eq!(names, ["Filament changes", "Printing", "In between"]);
+        let has = |group: &Group, wanted: Subject| {
+            group.rows.main.iter().chain(&group.rows.small).any(|row| row.subject == wanted)
+        };
+        let [changes, lines, moves] = &legend.groups[..] else { unreachable!() };
+        assert!(has(changes, Subject::Kind(Kind::ToolChange)) && has(moves, Subject::Kind(Kind::Travel)));
+        assert!(!has(lines, Subject::Kind(Kind::Travel)));
+        let changing = w.result(w.plate()).unwrap().sliced.changing;
+        assert!((changes.seconds - changing).abs() < 0.5, "{} is not {changing}", changes.seconds);
+        let whole: f32 = legend.groups.iter().map(|group| group.seconds).sum();
+        assert!((whole - legend.summary.seconds).abs() < 1.0, "{whole} of {}", legend.summary.seconds);
+        for Group { rows, .. } in &legend.groups {
+            assert!(rows.main.windows(2).all(|pair| pair[0].seconds >= pair[1].seconds));
+            assert_ne!(rows.small.len(), 1);
+            assert_eq!(rows.rest().is_some(), !rows.small.is_empty());
+        }
+    }
+
+    #[test]
+    fn without_changes_there_is_no_group_for_them() {
         let mut w = workspace();
         w.run(Command::AddCube);
         w.run(Command::Slice);
         settle(&mut w);
-        let legend = w.legend(w.plate()).unwrap();
-        let has = |block: &Block, wanted: Subject| {
-            block.main.iter().chain(&block.small).any(|row| row.subject == wanted)
-        };
-        assert!(has(&legend.moves, Subject::Kind(Kind::Travel)));
-        assert!(!has(&legend.features, Subject::Kind(Kind::Travel)));
-        for block in [&legend.features, &legend.moves] {
-            assert!(block.main.windows(2).all(|pair| pair[0].seconds >= pair[1].seconds));
-            assert_ne!(block.small.len(), 1);
-            assert_eq!(block.rest().is_some(), !block.small.is_empty());
-        }
-        let count = |block: &Block| block.main.len() + block.small.len();
-        assert_eq!(count(&legend.features) + count(&legend.moves), legend.summary.rows.len());
+        let names: Vec<_> = w.legend(w.plate()).unwrap().groups.iter().map(|group| group.name).collect();
+        assert_eq!(names, ["Printing", "In between"]);
     }
 
     #[test]
@@ -213,11 +255,12 @@ mod tests {
             assert!(scale.ticks.windows(2).all(|pair| pair[1].0 - pair[0].0 >= 0.139), "{scale:?}");
             scale.ticks.into_iter().map(|(_, text)| text).collect::<Vec<_>>()
         };
-        assert_eq!(texts(ColorMode::Speed, 18.0, 247.0), ["18", "100", "200", "247 mm/s"]);
-        assert_eq!(texts(ColorMode::Height, 0.08, 0.28), ["0.08", "0.15", "0.2", "0.25", "0.28 mm"]);
-        assert_eq!(texts(ColorMode::Fan, 0.0, 100.0), ["0", "50", "100%"]);
-        assert_eq!(texts(ColorMode::Temperature, 220.0, 220.0), ["220 °C"]);
-        assert_eq!(texts(ColorMode::LayerTimeLog, 3.0, 300.0), ["3", "10", "20", "50", "100", "300 s"]);
-        assert_eq!(Scale::new(ColorMode::Speed, 20.0, 250.0).spoken, "From 20 to 250 mm/s");
+        assert_eq!(texts(ColorMode::Speed, 18.0, 247.0), ["18", "100", "200", "247"]);
+        assert_eq!(texts(ColorMode::Height, 0.08, 0.28), ["0.08", "0.15", "0.2", "0.25", "0.28"]);
+        assert_eq!(texts(ColorMode::Fan, 0.0, 100.0), ["0", "50", "100"]);
+        assert_eq!(texts(ColorMode::Temperature, 220.0, 220.0), ["220"]);
+        assert_eq!(texts(ColorMode::LayerTimeLog, 3.0, 300.0), ["3", "10", "20", "50", "100", "300"]);
+        let speed = Scale::new(ColorMode::Speed, 20.0, 250.0);
+        assert_eq!((speed.title.as_str(), speed.spoken.as_str()), ("Speed in mm/s", "From 20 to 250 mm/s"));
     }
 }

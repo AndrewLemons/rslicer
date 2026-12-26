@@ -109,7 +109,7 @@ fn tiles_and_the_legend_report_what_was_picked() {
         if let Some(choice) = tiles(ui, Id::unique("quality"), "Quality", &items, Some(0), true) {
             *picked = Some(choice);
         }
-        let row = LegendRow::new(Id::unique("wall"), Color32::RED, "Outer wall").hidden(*hidden);
+        let row = LegendRow::new(Id::unique("wall"), Some(Color32::RED), "Outer wall").hidden(*hidden);
         *hidden ^= row.show(ui).clicked();
     });
     press(&mut harness, "Draft");

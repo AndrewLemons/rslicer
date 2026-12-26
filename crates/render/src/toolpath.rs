@@ -70,7 +70,7 @@ impl Feature {
     pub fn label(self) -> &'static str {
         use Feature::*;
         match self {
-            Unknown => "Undefined",
+            Unknown => "Other lines",
             OuterWall => "Outer wall",
             InnerWall => "Inner wall",
             OverhangWall => "Overhang wall",
@@ -88,8 +88,8 @@ impl Feature {
             SupportInterface => "Support interface",
             SupportTransition => "Support transition",
             PrimeTower => "Prime tower",
-            Custom => "Custom",
-            Mixed => "Multiple",
+            Custom => "Inserted G-code",
+            Mixed => "Mixed",
         }
     }
 }
@@ -121,13 +121,13 @@ impl Kind {
             Kind::Extrude => "Extrusion",
             Kind::Travel => "Travel",
             Kind::Wipe => "Wipe",
-            Kind::Retract => "Retract",
-            Kind::Unretract => "Unretract",
+            Kind::Retract => "Retraction",
+            Kind::Unretract => "Refill after travel",
             Kind::Seam => "Seams",
-            Kind::ToolChange => "Tool change",
+            Kind::ToolChange => "Filament change",
             Kind::ColorChange => "Color change",
             Kind::Pause => "Pause",
-            Kind::CustomGcode => "Custom G-code",
+            Kind::CustomGcode => "G-code at a layer",
         }
     }
 }
@@ -230,7 +230,7 @@ impl ColorMode {
             Self::Speed => ("Speed", "mm/s"),
             Self::Flow => ("Flow", "mm³/s"),
             Self::LayerTime => ("Layer time", "s"),
-            Self::LayerTimeLog => ("Layer time (log)", "s"),
+            Self::LayerTimeLog => ("Short layers", "s"),
             Self::Height => ("Layer height", "mm"),
             Self::Width => ("Line width", "mm"),
             Self::Fan => ("Fan speed", "%"),

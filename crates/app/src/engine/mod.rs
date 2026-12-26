@@ -324,6 +324,8 @@ pub struct Sliced {
     pub seconds: f32,
     /// Seconds for changing filaments, with everything that is needed for it: flushing, the prime tower and the way there.
     pub changing: f32,
+    /// The part of `changing` that is not lines, by what the moves do. These moves are in the times of the toolpath too.
+    pub changing_moves: [f32; Kind::ALL.len()],
     /// Seconds of the sparse infill of each layer: what tells how much less of it would save.
     pub infill: Vec<f32>,
     /// How often the printer changes filaments.

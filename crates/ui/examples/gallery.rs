@@ -383,7 +383,8 @@ impl Gallery {
     fn legend(&mut self, ui: &mut Ui) {
         for (i, (name, color, time, share)) in FEATURES.into_iter().enumerate() {
             let is_hidden = name == "Travel" && self.hidden;
-            let row = LegendRow::new(Id::unique(("legend", i)), color, name).time(time).share(share);
+            let row = LegendRow::new(Id::unique(("legend", i)), Some(color), name).time(time).share(share);
+            let row = row.bar(share.trim_end_matches('%').parse::<f32>().unwrap_or(0.0) / 100.0);
             if row.hidden(is_hidden).show(ui).clicked() && name == "Travel" {
                 self.hidden = !self.hidden;
             }
