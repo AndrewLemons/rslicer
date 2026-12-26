@@ -270,7 +270,8 @@ pub fn notice(target: &str) -> anyhow::Result<String> {
     }
     let root = super::root();
     for (what, file) in [
-        ("Fonts: Atkinson Hyperlegible Next and Mono, Noto Sans Symbols 2", "crates/ui/assets/fonts/OFL.txt"),
+        ("Font: Inter", "crates/ui/assets/fonts/LICENSE-Inter.txt"),
+        ("Font: Atkinson Hyperlegible Mono", "crates/ui/assets/fonts/OFL.txt"),
         ("Icons: Lucide", "crates/ui/assets/icons/LICENSE-lucide.txt"),
     ] {
         let text = fs::read_to_string(root.join(file)).with_context(|| format!("cannot read {file}"))?;

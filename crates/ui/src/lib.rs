@@ -8,6 +8,6 @@ mod typing;
 pub mod widgets;
 
 pub use icons::Icon;
-pub use theme::{Colors, Type, colors, install};
+pub use theme::{Colors, Theme, Type, colors, install};
 pub use typing::{Draft, drop_typing, edits_text, finish_typing};
 pub use widgets::*;
