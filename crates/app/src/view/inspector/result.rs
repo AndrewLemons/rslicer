@@ -17,7 +17,7 @@ use crate::view::{Shell, duration, rgb};
 /// More problems than this are on their own page.
 const PROBLEMS: usize = 2;
 /// Faint enough to be the past, and still readable.
-const OUTDATED: f32 = 0.72;
+const OUTDATED: f32 = 0.78;
 /// A color that only says which it is.
 const SWATCH: f32 = 12.0;
 /// More filaments than this are not all shown in a line.
