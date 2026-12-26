@@ -99,8 +99,11 @@ pub struct Options<'a> {
 /// The contents of a 3MF file.
 #[derive(Clone, Debug, Default)]
 pub struct Project {
-    /// All settings are in `profiles.project`; see the [module](super::threemf) documentation.
+    /// It has no [`setup`](Document::setup) until somebody finds out which presets the project is for.
     pub document: Document,
+    /// All settings as one configuration, which is how OrcaSlicer keeps them. It names the presets it was made from. Empty if
+    /// the file has none.
+    pub config: DynamicConfig,
     /// The presets, if a program of ours saved the project. [`open_presets`](Self::open_presets) finds them here.
     pub presets: Option<Carried>,
     pub program: Program,
@@ -120,7 +123,7 @@ impl Project {
     /// Finds the presets of the project on this computer. `None` if it was not saved by us: then the settings are to be taken
     /// apart into presets. The document stays as it is until [`Opened::put_in`].
     pub fn open_presets(&self, libraries: &Libraries) -> Option<Result<Opened, OpenError>> {
-        let saved = &self.document.profiles.project;
+        let saved = &self.config;
         Some(self.presets.as_ref()?.open(libraries, (!saved.is_empty()).then_some(saved)))
     }
 }
@@ -386,7 +389,7 @@ impl<'a> Reader<'a> {
 
     fn read(mut self) -> Result<Project> {
         let settings = self.settings()?;
-        let mut document = self.setup(settings);
+        let mut document = self.setup(settings.clone());
         let mut presets = None;
         if self.program.has_plates() {
             let archive = &self.package.archive;
@@ -454,6 +457,7 @@ impl<'a> Reader<'a> {
         }
         Ok(Project {
             document,
+            config: settings,
             presets,
             sliced: self.package.sliced()?,
             program: self.program,
@@ -611,7 +615,7 @@ impl<'a> Reader<'a> {
                 } else {
                     self.copied += geometry.colors.len() * size_of::<(u32, usize)>();
                     if self.copied > MAX_COPIED {
-                        return Err(FormatError::TooLarge("the number of colours".into()));
+                        return Err(FormatError::TooLarge("the number of colors".into()));
                     }
                     self.color(&mut part, *leaf, color);
                 }
