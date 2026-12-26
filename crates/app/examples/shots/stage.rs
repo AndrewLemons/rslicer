@@ -19,6 +19,10 @@ pub const SCREENS: &[Screen] = &[
     ("stage-menu-object", LARGE, false, model),
     // Tools with a strip.
     ("stage-tool-move", LARGE, false, |app| tool(app, C::Move)),
+    ("stage-scaled", [1800.0, 1200.0], false, |app| {
+        app.shell.workspace.prefs.scale = 2.0;
+        tool(app, C::Move);
+    }),
     ("stage-tool-move-small-dark", SMALL, true, |app| tool(app, C::Move)),
     ("stage-tool-rotate-dark", LARGE, true, |app| tool(app, C::Rotate)),
     ("stage-tool-scale", LARGE, false, |app| tool(app, C::Scale)),

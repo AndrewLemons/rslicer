@@ -1,4 +1,5 @@
-//! Renders the main screens to PNGs without a window: `cargo run -p rslicer-app --example shots -- DIR [filter]`.
+//! Renders the main screens to PNGs without a window: `cargo run -p rslicer-app --example shots -- DIR [filter [scale]]`.
+//! The scale of the interface is that of the scene if none is given; the window keeps its size.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -380,6 +381,10 @@ const SCREENS: &[Screen] = &[
         model(app);
         app.shell.workspace.prefs.scale = 1.5;
     }),
+    ("prefs-scaled", [1800.0, 1200.0], false, |app| {
+        app.shell.workspace.prefs.scale = 2.0;
+        app.shell.workspace.show(Surface::Sheet(Sheet::Preferences));
+    }),
     ("scaled-most", [1800.0, 1200.0], false, |app| {
         model(app);
         app.shell.workspace.prefs.scale = 2.0;
@@ -452,7 +457,7 @@ fn libraries(app: &mut App) {
     app.shell.workspace.show(Surface::Sheet(Sheet::Library(LibraryTab::Libraries)));
 }
 
-/// Two objects in two colours, a modifier, some copies, and a second plate.
+/// Two objects in two colors, a modifier, some copies, and a second plate.
 /// A plate and an object with settings that the rest of the print does not have.
 fn own_settings(app: &mut App) {
     model(app);
@@ -505,7 +510,7 @@ fn model(app: &mut App) {
     w.notes.clear();
 }
 
-/// A ring with stripes in five colours, as it comes from a file with coloured corners.
+/// A ring with stripes in five colors, as it comes from a file with colored corners.
 fn colored(app: &mut App, add: bool) {
     let mesh = rslicer_mesh::shapes::torus(30.0, 12.0, 180, 90);
     let count = mesh.triangles().len();
@@ -717,8 +722,9 @@ fn sent() -> Sent {
 
 fn main() {
     let mut args = std::env::args().skip(1);
-    let dir = args.next().expect("usage: shots DIR [filter]");
+    let dir = args.next().expect("usage: shots DIR [filter [scale]]");
     let filter = args.next().unwrap_or_default();
+    let scale: Option<f32> = args.next().map(|scale| scale.parse().expect("a number such as 1.5"));
     std::fs::create_dir_all(&dir).expect("create the directory");
     for (name, size, dark, prepare) in SCREENS
         .iter()
@@ -759,10 +765,15 @@ fn main() {
                 let mut app = App::new(cc, services, prefs, None).expect("the app starts");
                 // As the window has on macOS, where the menu bar holds the menus.
                 app.shell.menu_button = false;
-                app.shell.title_inset = 74.0;
                 prepare(&mut app);
+                let prefs = &mut app.shell.workspace.prefs;
+                prefs.scale = scale.unwrap_or(prefs.scale);
+                app.shell.title_inset = 74.0 / prefs.scale;
                 app
             });
+        // A window has fewer points when they are larger. Its picture keeps its size.
+        let points = vec2(size[0], size[1]) / harness.state().shell.workspace.prefs.scale;
+        harness.set_size(points);
         for _ in 0..600 {
             harness.step();
             let shell = &mut harness.state_mut().shell;

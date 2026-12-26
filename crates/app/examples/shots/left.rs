@@ -231,6 +231,8 @@ pub fn act(name: &str, harness: &mut Window) {
             harness.run_steps(1);
             return;
         }
+        // Such a small window folds it.
+        "left-scaled" => harness.state_mut().shell.workspace.run(Command::LeftPanel),
         "left-objects-hover" => {
             let at = center(harness, Role::TreeItem, "Spur");
             harness.hover_at(at);
