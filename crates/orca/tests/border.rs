@@ -7,6 +7,8 @@ use std::sync::{Arc, OnceLock};
 use rslicer_config::validate::correct_misprints;
 use rslicer_config::variants::{expand_to_extruders, select_filament_variants};
 use rslicer_config::{DynamicConfig, List, Lookup, OptionId, Value, keys};
+use rslicer_orca::describe::{Described, describe};
+use rslicer_orca::interop::Names;
 use rslicer_orca::open::{OpenError, Opened, Origin, Saved, load_files, open};
 use rslicer_orca::{Catalog, Choice, Kind as OldKind, Library, Selection, import};
 use rslicer_presets::trust::Place;
@@ -474,4 +476,113 @@ fn files_come_as_a_library() {
         write("lost.json", r#"{"type": "filament", "name": "Lost", "from": "User", "inherits": "Nothing"}"#);
     let error = load_files(&libraries, &[&lost]).unwrap_err();
     assert!(error.to_string().contains("Nothing"), "{error}");
+}
+
+fn described(opened: &Opened) -> Described {
+    let mut libraries = official();
+    opened.library.iter().for_each(|library| _ = libraries.insert(library.clone()));
+    describe(&libraries, &opened.setup, &libraries.compose(&opened.setup).unwrap()).unwrap()
+}
+
+/// What Orca wrote, opened and saved again, says the same about its presets.
+#[test]
+fn orca_finds_its_presets_again() {
+    let catalog = Catalog::new(Library::embedded());
+    let mut found: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for printer in catalog.presets(OldKind::Printer).into_iter().step_by(11) {
+        let old = catalog.start(printer.preset().unwrap()).unwrap().full_config();
+        let new = described(&read(&old));
+        let mut note = |what: String| found.entry(what).or_default().push(printer.name().to_owned());
+        for (kind, json) in &new.presets {
+            note(format!("{kind} {json}"));
+        }
+        for id in [
+            keys::PRINTER_SETTINGS_ID.id,
+            keys::PRINT_SETTINGS_ID.id,
+            keys::FILAMENT_SETTINGS_ID.id,
+            keys::INHERITS_GROUP.id,
+            keys::PRINTER_VARIANT.id,
+        ] {
+            // Some are the same under two names.
+            let is_process = id == keys::PRINT_SETTINGS_ID.id;
+            let same = |name: &str| {
+                Some(Names::get().find(Kind::Process, name).filter(|_| is_process)?.name.clone())
+            };
+            let value = |config: &DynamicConfig| config.value(id).unwrap_or(id.default_value()).clone();
+            let known = [&old, &new.options].map(|config| same(&config.text(id).unwrap_or_default()));
+            if let [Some(one), Some(other)] = known
+                && Names::get().find(Kind::Process, &one).map(|one| &one.id)
+                    == Names::get().find(Kind::Process, &other).map(|one| &one.id)
+            {
+                continue;
+            }
+            // One printer calls its nozzle `0.8HS`.
+            if id == keys::PRINTER_VARIANT.id && old.text(id).is_some_and(|text| text.ends_with("HS")) {
+                continue;
+            }
+            if value(&old) != value(&new.options) {
+                note(format!("{id} {:?} {:?}", value(&old), value(&new.options)));
+            }
+        }
+        // It would not offer the process otherwise.
+        let printers = new.options.get(keys::PRINT_COMPATIBLE_PRINTERS).unwrap_or_default();
+        if !printers.is_empty() && !printers.iter().any(|one| **one == *printer.name()) {
+            note("lacks its own printer".into());
+        }
+    }
+    for (what, printers) in &found {
+        println!("{what}: {} such as {}", printers.len(), printers[0]);
+    }
+    assert!(found.is_empty());
+}
+
+/// Presets of users go along, and come back as they were.
+#[test]
+fn own_presets_go_to_orca_and_back() {
+    let catalog = Catalog::new(Library::embedded());
+    for name in ["Voron 2.4 350 0.4 nozzle", "Bambu Lab H2D 0.4 nozzle", X1C] {
+        let mut old = start(&catalog, name);
+        old.process.set(keys::WALL_LOOPS.id, 5.into()).unwrap();
+        old.printer.set(keys::Z_OFFSET.id, 0.02.into()).unwrap();
+        let mut file = old.full_config();
+        let inherits = [&*old.process.preset.name, &*old.filaments[0].preset.name, name];
+        file.set(keys::INHERITS_GROUP, inherits.map(Arc::from).into_iter().collect());
+        file.set(keys::PRINT_SETTINGS_ID, "Bob's process".into());
+        file.set(keys::PRINTER_SETTINGS_ID, "Bob's printer".into());
+        file.set(keys::FILAMENT_SETTINGS_ID, [Arc::from("Bob's PLA")].into_iter().collect());
+        let first = read(&file);
+        let sent = described(&first);
+        assert_eq!(sent.presets.len(), 3);
+        let options = &sent.options;
+        assert_eq!(&*options.get(keys::PRINTER_SETTINGS_ID).unwrap(), "Bob's printer");
+        assert_eq!(options.get(keys::INHERITS_GROUP), file.get(keys::INHERITS_GROUP));
+        assert_eq!(
+            options.get(keys::DIFFERENT_SETTINGS_TO_SYSTEM),
+            file.get(keys::DIFFERENT_SETTINGS_TO_SYSTEM)
+        );
+        let process = &sent.presets.iter().find(|(kind, _)| *kind == Kind::Process).unwrap().1;
+        let process: serde_json::Value = serde_json::from_str(process).unwrap();
+        assert_eq!(process["wall_loops"], "5");
+        assert_eq!(process["compatible_printers"][0], "Bob's printer");
+        assert!(process.get("layer_height").is_none(), "{process}");
+
+        let mut project = composed(&official(), &first);
+        project.apply(options);
+        let presets: Vec<_> = sent.presets.iter().map(|(kind, json)| (*kind, &**json)).collect();
+        let second = open(&official(), Saved { config: &project, presets: &presets }, None).unwrap();
+        assert_eq!(second.followed, []);
+        for one in &second.presets {
+            assert!(matches!(one.origin, Origin::Project(_)) && one.name.starts_with("Bob's"), "{one:?}");
+        }
+        let setup = &second.setup;
+        assert!(setup.process.edits.is_empty() && setup.printer.edits.is_empty(), "{setup:?}");
+        assert_eq!(differences(&project, &composed(&official(), &second)), []);
+        // Orca reads each preset the same with its parent.
+        let folder = tempfile::tempdir().unwrap();
+        for (index, (_, json)) in presets.iter().enumerate() {
+            let path = folder.path().join(format!("{index}.json"));
+            fs::write(&path, json).unwrap();
+            rslicer_orca::load_file(&path, Library::embedded()).unwrap();
+        }
+    }
 }

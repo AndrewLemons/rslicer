@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use rslicer_config::enums::{ExtruderType, NozzleVolumeType};
 use rslicer_config::file_value::{Holds, decode_value, encode};
-use rslicer_config::variants::{Table, is_filament_override, nozzle_type_of};
+use rslicer_config::variants::{Table, is_filament_override, nozzle_type_of, variant_name};
 use rslicer_config::{ConfigEnum, DynamicConfig, EnumValue, List, Lookup, OptionId, Per, Value, keys};
 use rslicer_presets::{Chain, Conditions, Facts, Kind, Part, Stated, When};
 
@@ -102,6 +102,58 @@ fn default_value(kind: Kind, id: OptionId) -> Value {
     } else {
         default.clone()
     }
+}
+
+/// The value for a tool out of what presets resolve to.
+fn value_at(config: Option<&DynamicConfig>, kind: Kind, id: OptionId, tool: u32) -> Value {
+    let value = config
+        .and_then(|config| config.value(id))
+        .filter(|value| value.list_len() != Some(0) || !is_by_slot(id));
+    match value {
+        Some(value) if id.def().holds() == Holds::PerTool => value.select([tool as usize - 1]),
+        Some(value) => value.clone(),
+        None => default_value(kind, id),
+    }
+}
+
+/// All settings of a preset as Orca has them: lists with an element for each of the slots that `facts` are for.
+pub(crate) fn lists(chain: &Chain, kind: Kind, facts: &[Facts]) -> DynamicConfig {
+    let quiet: Vec<Facts> = facts.iter().map(|facts| facts.clone().with_mode("quiet")).collect();
+    let (normal, quiet) = (chain.resolve_each(facts), chain.resolve_each(&quiet));
+    let mut tools: Vec<usize> = Vec::new();
+    for (index, spot) in facts.iter().map(Spot::of).enumerate() {
+        if !tools.iter().any(|known| Spot::of(&facts[*known]).tool == spot.tool) {
+            tools.push(index);
+        }
+    }
+    let at = |configs: &[Arc<DynamicConfig>], id: OptionId, slot: usize| {
+        value_at(configs.get(slot).map(|config| &**config), kind, id, Spot::of(&facts[slot]).tool)
+    };
+    let mut out = DynamicConfig::new();
+    for id in kind.settings() {
+        let all: Vec<Value> = match id.def().per {
+            _ if facts.is_empty() => vec![default_value(kind, id)],
+            _ if !is_by_slot(id) => vec![at(&normal, id, 0)],
+            Some(Per::Filament) | None => vec![at(&normal, id, 0)],
+            Some(Per::Extruder) => tools.iter().map(|slot| at(&normal, id, *slot)).collect(),
+            Some(Per::MachineMode) => {
+                (0..facts.len()).flat_map(|slot| [at(&normal, id, slot), at(&quiet, id, slot)]).collect()
+            }
+            Some(_) => (0..facts.len()).map(|slot| at(&normal, id, slot)).collect(),
+        };
+        let value = if is_by_slot(id) { Value::concat(&all) } else { all.into_iter().next() };
+        if let Some(value) = value {
+            _ = out.set_value(id, value);
+        }
+    }
+    let (ids, names) = table(kind).keys();
+    let spots = || facts.iter().map(Spot::of);
+    if kind != Kind::Filament {
+        out.set(ids, spots().map(|spot| spot.tool as i32).collect());
+    }
+    let name = |spot: Spot| variant_name(spot.extruder, spot.flow).unwrap_or_default().into();
+    out.set(names, spots().map(name).collect());
+    out
 }
 
 /// The value as a file of ours gives it back: some texts hold numbers, which have several spellings.
@@ -287,12 +339,8 @@ impl Sheet {
                 .any(|when| when.settings.iter().any(|one| one.id == id))
         };
         let of_base = |id: OptionId, place: usize, is_quiet: bool| -> Value {
-            let value = known[usize::from(is_quiet)].get(place).and_then(|config| config.value(id));
-            let value = value.map(|value| match id.def().holds() {
-                Holds::PerTool => value.select([Spot::of(&places[place]).tool as usize - 1]),
-                _ => value.clone(),
-            });
-            value.unwrap_or_else(|| default_value(self.kind, id))
+            let config = known[usize::from(is_quiet)].get(place);
+            value_at(config.map(|config| &**config), self.kind, id, Spot::of(&places[place]).tool)
         };
 
         let mut settings = Vec::new();

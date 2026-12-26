@@ -772,7 +772,7 @@ fn dedup_whole(list: &mut Vec<String>) {
 }
 
 /// Conditions of the official library as another one has to write them.
-fn qualified(table: &Conditions) -> Conditions {
+pub(crate) fn qualified(table: &Conditions) -> Conditions {
     let mut table = table.clone();
     let home = LibraryId::new(LibraryId::OFFICIAL).expect("it is a valid id");
     for one in table.printer.iter_mut().chain(&mut table.process) {
