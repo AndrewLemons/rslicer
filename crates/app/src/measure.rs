@@ -1,11 +1,40 @@
-//! `rslicer --measure [model.stl]`: prints launch time, memory and frame times, for the budgets in `docs/ARCHITECTURE.md`.
+//! `rslicer --measure [model.stl]`: prints launch time, memory and frame times, for the budgets in
+//! `docs/DESIGN.md`.
 
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use rslicer_app::app::App;
 use rslicer_app::state::command::Command;
+use rslicer_app::state::stage::{LibraryTab, Place, Sheet, Surface};
 
 const FRAMES: usize = 240;
+const ROUNDS: usize = 6;
+/// How often a round goes through all places, and for how many frames it stays at each stop.
+const TURNS: usize = 10;
+const STAY: usize = 8;
+
+/// What a round of the tour does before the next look at the memory, one after the other.
+enum Stop {
+    Show(Surface),
+    Run(Command),
+}
+
+fn round() -> Vec<Stop> {
+    let place = |place| Stop::Show(Surface::Place(place));
+    let mut stops = Vec::new();
+    for _ in 0..TURNS {
+        stops.extend([Place::Printers, Place::Preview, Place::Prepare].map(place));
+    }
+    for sheet in [Sheet::Calibrate, Sheet::Preferences, Sheet::AddPrinter] {
+        stops.extend([Stop::Show(Surface::Sheet(sheet)), place(Place::Prepare)]);
+    }
+    for tab in LibraryTab::ALL {
+        stops.extend([Stop::Show(Surface::Sheet(Sheet::Library(tab))), place(Place::Prepare)]);
+    }
+    use Command::*;
+    stops.extend([SelectAll, Duplicate, Slice, Undo, Slice].map(Stop::Run));
+    stops
+}
 
 pub struct Measure {
     app: App,
@@ -21,6 +50,8 @@ enum Stage {
     Loading,
     Slicing,
     Orbiting(Vec<Duration>, Instant),
+    /// The round, the next stop of it, and for how many frames it has been at the last one.
+    Touring(usize, usize, usize),
     Done,
 }
 
@@ -137,9 +168,33 @@ impl eframe::App for Measure {
                         spent.as_secs_f64() * 1e3
                     );
                     self.report_memory("orbiting");
-                    self.stage = Stage::Done;
+                    self.stage = Stage::Touring(0, 0, 0);
                 }
                 ctx.request_repaint();
+            }
+            // What is used again and again must not need more and more.
+            Stage::Touring(round, stop, stay) => {
+                ctx.request_repaint();
+                *stay += 1;
+                if *stay < STAY || !settled {
+                    return;
+                }
+                *stay = 0;
+                let workspace = &mut self.app.shell.workspace;
+                match self::round().into_iter().nth(*stop) {
+                    Some(Stop::Show(surface)) => workspace.show(surface),
+                    Some(Stop::Run(command)) => workspace.run(command),
+                    None => {
+                        (*round, *stop) = (*round + 1, 0);
+                        let round = *round;
+                        self.report_memory(&format!("round {round} through everything"));
+                        if round == ROUNDS {
+                            self.stage = Stage::Done;
+                        }
+                        return;
+                    }
+                }
+                *stop += 1;
             }
             // Closing the window would ask what to do with the model.
             Stage::Done => std::process::exit(0),
