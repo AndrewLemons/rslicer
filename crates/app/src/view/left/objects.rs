@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use egui::{
     DragAndDrop, EventFilter, Id, Key, Modifiers, Popup, Rect, ScrollArea, Sense, Stroke, Ui, UiBuilder,
-    pos2, vec2,
+    Vec2, pos2, vec2,
 };
 use rslicer_model::ObjectId;
 use rslicer_ui::theme::{Type, colors, focus_ring, radius, row_height, size, space};
@@ -331,7 +331,7 @@ impl Shell {
             let color = rgb(crate::state::project::color(self.workspace.document(), slot));
             let name = format!("Filament {}", slot + 1);
             let response = mark(ui, mark_id(node, MARKS[0]), &name, is_stop, |ui, rect| {
-                let place = Rect::from_center_size(rect.center(), vec2(18.0, 18.0));
+                let place = Rect::from_center_size(rect.center(), Vec2::splat(size::SWATCH));
                 paint_swatch(ui, place, color, &(slot + 1).to_string());
             });
             if response.clicked() {

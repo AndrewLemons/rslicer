@@ -59,6 +59,9 @@ pub struct Colors {
     pub axes: [Color32; 3],
     /// Over the scene while a sheet is open.
     pub scrim: Color32,
+    /// Under words on a photo, which can be of any color, and those words. The same in both themes.
+    pub veil: Color32,
+    pub on_veil: Color32,
     /// Under panels that rest on the scene.
     pub resting: Shadow,
     /// Under popovers and sheets.
@@ -202,6 +205,8 @@ impl Colors {
             ]
             .map(|(light, dark)| legible(light, dark, marks, &grounds)),
             scrim: if is_light { gray(0.35, 0.02).gamma_multiply(0.36) } else { black(0.55) },
+            veil: black(0.75),
+            on_veil: gray(0.955, 0.0),
             resting: Shadow {
                 offset: [0, 2],
                 blur: 12,

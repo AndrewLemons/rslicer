@@ -113,8 +113,10 @@ impl Shell {
                         truncated(ui, &entry.name, Type::Title, c.ink).on_hover_text(&entry.model);
                         ui.horizontal(|ui| {
                             ui.spacing_mut().item_spacing.x = space::S;
-                            let (dot, _) =
-                                ui.allocate_exact_size(vec2(size::DOT + 2.0, 16.0), Sense::hover());
+                            let (dot, _) = ui.allocate_exact_size(
+                                vec2(size::DOT + space::HAIR, Type::Small.line_height()),
+                                Sense::hover(),
+                            );
                             mood_dot(ui, dot.center(), entry.mood);
                             let ink = mood_ink(ui, entry.mood);
                             truncated(ui, &entry.text, Type::Small, ink).on_hover_text(&entry.text);
@@ -467,7 +469,7 @@ fn spool(ui: &mut Ui, tile: &SpoolTile, width: f32) -> Response {
     let fill = if response.hovered() { c.button_hover } else { c.raised };
     let edge = if tile.is_in_use { Stroke::new(1.5, c.ink) } else { Stroke::new(1.0, c.line) };
     ui.painter().rect(rect, radius::CARD, fill, edge, StrokeKind::Inside);
-    let band = Rect::from_min_size(rect.min + vec2(5.0, 5.0), vec2(rect.width() - 10.0, 24.0));
+    let band = Rect::from_min_size(rect.min + vec2(5.0, 5.0), vec2(rect.width() - 10.0, size::TARGET));
     if tile.colors.is_empty() {
         ui.painter().rect(band, radius::MARK, c.sunken, Stroke::new(1.0, c.line), StrokeKind::Inside);
     }
@@ -491,7 +493,7 @@ fn spool(ui: &mut Ui, tile: &SpoolTile, width: f32) -> Response {
         _ = write!(place, " · {left}%");
     }
     line(ui, tile.material.clone(), Type::Strong, ink, words.top());
-    line(ui, place, Type::Caption, c.ink_2, words.top() + 18.0);
+    line(ui, place, Type::Caption, c.ink_2, words.top() + Type::Strong.line_height());
     focus_ring(ui, &response, rect);
     response.on_hover_text(&tile.about)
 }

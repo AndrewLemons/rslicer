@@ -3,8 +3,8 @@
 use std::time::Duration;
 
 use egui::{
-    Align, Color32, CornerRadius, Id, Pos2, Rect, Role, ScrollArea, Sense, TextureOptions, Ui, UiBuilder,
-    WidgetInfo, pos2, vec2,
+    Align, CornerRadius, Id, Pos2, Rect, Role, ScrollArea, Sense, TextureOptions, Ui, UiBuilder, WidgetInfo,
+    pos2, vec2,
 };
 use rslicer_device::{Command as Order, Controls, Error, Link, PrinterStatus};
 use rslicer_ui::theme::{Type, colors, radius, size, space};
@@ -386,17 +386,17 @@ fn picture(ui: &Ui, texture: &egui::TextureHandle, rect: Rect) {
     let scale = (rect.width() / from.x).min(rect.height() / from.y);
     let shown = Rect::from_center_size(rect.center(), from * scale);
     if (shown.size() - rect.size()).abs().max_elem() > 1.0 {
-        ui.painter().rect_filled(rect, corner, Color32::from_gray(24));
+        ui.painter().rect_filled(rect, corner, colors(ui).sunken);
     }
     egui::Image::new((texture.id(), shown.size())).corner_radius(corner).paint_at(ui, shown);
 }
 
 /// Words over the picture of the camera, which can be of any color.
 fn caption(ui: &Ui, rect: Rect, text: &str) {
-    let ink = Color32::from_gray(240);
-    let galley = ui.painter().layout(text.to_owned(), Type::Small.font(), ink, rect.width() - 64.0);
-    let corner: Pos2 = rect.left_bottom() + vec2(space::L, -galley.size().y - 20.0);
-    let plate = Rect::from_min_size(corner, galley.size() + vec2(16.0, 8.0));
-    ui.painter().rect_filled(plate, radius::CONTROL, Color32::from_black_alpha(190));
-    ui.painter().galley(plate.min + vec2(8.0, 4.0), galley, ink);
+    let c = colors(ui);
+    let galley = ui.painter().layout(text.to_owned(), Type::Small.font(), c.on_veil, rect.width() - 64.0);
+    let corner: Pos2 = rect.left_bottom() + vec2(space::L, -galley.size().y - space::L - space::M);
+    let plate = Rect::from_min_size(corner, galley.size() + 2.0 * vec2(space::M, space::XS));
+    ui.painter().rect_filled(plate, radius::CONTROL, c.veil);
+    ui.painter().galley(plate.min + vec2(space::M, space::XS), galley, c.on_veil);
 }

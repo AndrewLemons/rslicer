@@ -93,21 +93,6 @@ fn rgb(c: [u8; 3]) -> Vec4 {
     Vec3::from(c.map(|v| v as f32 / 255.0)).extend(1.0)
 }
 
-fn kind_color(kind: Kind) -> [u8; 3] {
-    match kind {
-        Kind::Extrude => [128, 128, 128],
-        Kind::Travel => [0x4A, 0x7F, 0xB5],
-        Kind::Wipe => [0xC9, 0xB4, 0x58],
-        Kind::Retract => [0xC2, 0x3B, 0x8E],
-        Kind::Unretract => [0x3F, 0xA3, 0x7C],
-        Kind::Seam => [0xF4, 0xF6, 0xF5],
-        Kind::ToolChange => [0xD9, 0x8E, 0x32],
-        Kind::ColorChange => [0xD6, 0x5A, 0x4A],
-        Kind::Pause => [0xE0, 0xC2, 0x3C],
-        Kind::CustomGcode => [0x8A, 0x6F, 0xC9],
-    }
-}
-
 /// Textures of one viewport or thumbnail.
 pub struct Target {
     size: UVec2,
@@ -1007,7 +992,7 @@ fn prepare_path(view: &ToolpathView) -> (PathGlobals, Vec<ChunkUniform>, Vec<Pat
         *slot = rgb(color);
     }
     for kind in Kind::ALL {
-        globals.kinds[kind as usize] = rgb(kind_color(kind));
+        globals.kinds[kind as usize] = rgb(kind.color());
     }
     let mut chunks = Vec::new();
     let mut draws = Vec::new();

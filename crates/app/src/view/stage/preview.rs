@@ -25,7 +25,7 @@ use crate::view::{Layout, Shell, rgb, tip};
 const REST: f32 = 0.35;
 /// Of the panel with G-code.
 const CODE: f32 = 340.0;
-const ROW: f32 = 18.0;
+const ROW: f32 = Type::Code.line_height();
 
 /// The line under the pointer, which is only searched when the pointer or the picture changed.
 #[derive(Default)]
@@ -219,8 +219,9 @@ impl Shell {
         }
         let Some(facts) = &self.viewport.rested.facts else { return };
         let anchor = PopupAnchor::Position(at);
-        Tooltip::always_open(ui.ctx().clone(), response.layer_id, Id::unique("line"), anchor).gap(14.0).show(
-            |ui| {
+        Tooltip::always_open(ui.ctx().clone(), response.layer_id, Id::unique("line"), anchor)
+            .gap(space::L)
+            .show(|ui| {
                 label(ui, facts.title, Type::Strong);
                 let grid =
                     egui::Grid::new("line facts").spacing(vec2(space::L, space::HAIR)).min_row_height(0.0);
@@ -231,8 +232,7 @@ impl Shell {
                         ui.end_row();
                     }
                 });
-            },
-        );
+            });
     }
 
     /// How far the slicing is, at the front edge of the plate. The button at the top tells it as well.

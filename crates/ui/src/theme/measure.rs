@@ -41,6 +41,10 @@ pub mod size {
     /// The capsules of the top row.
     pub const CAPSULE: f32 = 44.0;
     pub const PRIMARY: f32 = 32.0;
+    /// Rows with two lines and a picture or a sign beside them.
+    pub const TALL_ROW: f32 = 48.0;
+    /// The color of a filament, with its number, in a row or button.
+    pub const SWATCH: f32 = 18.0;
     pub const DOCK_TOOL: egui::Vec2 = egui::vec2(44.0, 48.0);
     /// The least size of anything to click, and the height of controls within a row or a line of text.
     pub const TARGET: f32 = 24.0;

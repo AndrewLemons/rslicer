@@ -3,7 +3,7 @@
 use egui::{Id, Popup, PopupCloseBehavior, RectAlign, Ui, vec2};
 use rslicer_arrange::orient::Prefer;
 use rslicer_mesh::BooleanOp;
-use rslicer_ui::theme::{Type, colors, space};
+use rslicer_ui::theme::{Type, colors, row_height, size, space};
 use rslicer_ui::{
     Button, Icon, NumberField, Pick, PickList, SelectItem, icon_button, icon_toggle, label, label_color,
     paint_swatch, slider, truncated,
@@ -86,7 +86,7 @@ impl Shell {
             }));
             let is_even = w.keeps_proportions();
             options.push(Item::new("proportions", move |shell, ui, _| {
-                if icon_toggle(ui, Icon::Link, "Keep proportions", is_even, 28.0).clicked() {
+                if icon_toggle(ui, Icon::Link, "Keep proportions", is_even, row_height(ui)).clicked() {
                     shell.workspace.keep_proportions(!is_even);
                 }
             }));
@@ -299,11 +299,15 @@ impl Shell {
                 let row = ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = space::S;
                     for color in [from, to] {
-                        let (rect, _) = ui.allocate_exact_size(vec2(20.0, 20.0), egui::Sense::hover());
+                        let (rect, _) =
+                            ui.allocate_exact_size(egui::Vec2::splat(size::SWATCH), egui::Sense::hover());
                         paint_swatch(ui, rect, rgb(*color), "");
                         if std::ptr::eq(color, from) {
-                            let (rect, _) = ui.allocate_exact_size(vec2(14.0, 20.0), egui::Sense::hover());
-                            Icon::ArrowRight.paint(ui.painter(), rect.center(), 14.0, c.ink_3);
+                            let (rect, _) = ui.allocate_exact_size(
+                                vec2(size::ICON_SMALL, size::SWATCH),
+                                egui::Sense::hover(),
+                            );
+                            Icon::ArrowRight.paint(ui.painter(), rect.center(), size::ICON_SMALL, c.ink_3);
                         }
                     }
                     let name = texts.get(*slot).map_or("Choose…", String::as_str);

@@ -27,8 +27,8 @@ use egui_wgpu::RenderState;
 use glam::{DAffine3, DVec3, Mat4, UVec2, Vec2, Vec3};
 use rslicer_model::{InstanceId, ObjectId, Outline, PartId, PartKind, PlateId};
 use rslicer_render::{
-    Aabb, Bed, Camera, Instance, Kind, Ray, Scene, SceneLook, SectionPlane, Target, ToolpathView, ValueRange,
-    View, Viewport,
+    Aabb, Bed, Camera, Instance, Ray, Scene, SceneLook, SectionPlane, Target, ToolpathView, ValueRange, View,
+    Viewport,
 };
 use rslicer_ui::theme::{colors, mix, reduced_motion};
 
@@ -111,20 +111,6 @@ struct Drag {
 
 fn region_id() -> Id {
     Id::unique("viewport")
-}
-
-pub fn kind_color(kind: Kind) -> [u8; 3] {
-    match kind {
-        Kind::Travel => [0x4E, 0x79, 0xA7],
-        Kind::Wipe => [0xE3, 0xB5, 0x2C],
-        Kind::Retract => [0xC9, 0x3C, 0x8E],
-        Kind::Unretract => [0x2E, 0x9E, 0x7B],
-        Kind::Seam => [0xE6, 0xE6, 0xE6],
-        Kind::ToolChange => [0xD9, 0x5B, 0x2B],
-        Kind::ColorChange => [0x9C, 0x5B, 0x8E],
-        Kind::Pause => [0xB3, 0x26, 0x1E],
-        Kind::Extrude | Kind::CustomGcode => [0x80, 0x80, 0x80],
-    }
 }
 
 impl ViewportPanel {

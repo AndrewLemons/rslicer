@@ -39,15 +39,14 @@ fn step(
     is_first: bool,
     is_last: bool,
 ) {
-    const HEIGHT: f32 = 48.0;
     let c = colors(ui);
     let is_own = origin.file.as_ref().is_some_and(|file| file.key.library == OwnLibrary::id());
     let row = ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = space::S;
-        let (rect, _) = ui.allocate_exact_size(vec2(size::ICON, HEIGHT), Sense::hover());
+        let (rect, _) = ui.allocate_exact_size(vec2(size::ICON, size::TALL_ROW), Sense::hover());
         let at = rect.left_top() + vec2(size::ICON / 2.0, 11.0);
         if !is_last {
-            let below = [at + vec2(0.0, 7.0), at + vec2(0.0, HEIGHT - 7.0)];
+            let below = [at + vec2(0.0, 7.0), at + vec2(0.0, size::TALL_ROW - 7.0)];
             ui.painter().line_segment(below, Stroke::new(1.0, c.outline));
         }
         if is_first {

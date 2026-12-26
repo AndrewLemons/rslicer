@@ -131,7 +131,10 @@ impl Shell {
         if let Some(target) = chosen {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = space::S;
-                let (dot, _) = ui.allocate_exact_size(vec2(size::DOT + 2.0, 16.0), Sense::hover());
+                let (dot, _) = ui.allocate_exact_size(
+                    vec2(size::DOT + space::HAIR, Type::Small.line_height()),
+                    Sense::hover(),
+                );
                 mood_dot(ui, dot.center(), target.mood);
                 let ink = mood_ink(ui, target.mood);
                 label_color(ui, &target.detail, Type::Small, ink);

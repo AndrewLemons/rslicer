@@ -2,7 +2,7 @@
 //! click will do, its options in the order of their importance, and how to finish. What does not fit goes behind `⋯`.
 
 use egui::{Align, Id, Layout as Lay, Popup, PopupCloseBehavior, RectAlign, Ui, pos2};
-use rslicer_ui::theme::{Type, colors, space};
+use rslicer_ui::theme::{Type, colors, row_height, size, space};
 use rslicer_ui::{
     Button, Icon, NumberField, Pick, PickList, Segment, Segments, Select, SelectItem, Surface, divider,
     icon_button, key_hint, label, label_color, switch,
@@ -265,7 +265,7 @@ impl Shell {
             text: known(ui, "text").unwrap_or_default(),
             keys: known(ui, "keys").unwrap_or_default(),
             options: widths.iter().map(|width| width.unwrap_or_default()).collect(),
-            more: 28.0 + gap,
+            more: size::TARGET + gap,
             actions: known(ui, "actions").unwrap_or_default(),
         };
         let fit = if widths.contains(&None) {
@@ -347,7 +347,7 @@ impl Shell {
                 for item in items {
                     ui.horizontal(|ui| {
                         // Names stand in the middle of what they name.
-                        ui.set_min_height(28.0);
+                        ui.set_min_height(row_height(ui));
                         if item.name.is_empty() {
                             return (item.draw)(self, ui, Where::More);
                         }

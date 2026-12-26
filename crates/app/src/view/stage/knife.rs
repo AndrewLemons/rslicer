@@ -6,7 +6,7 @@ use egui::{Id, Pos2, Rect, Stroke, Ui};
 use glam::{DAffine3, DVec2, DVec3, Vec3};
 use rslicer_mesh::{Connector, ConnectorKind, Mesh};
 use rslicer_render::{Gizmo, GizmoDrag, GizmoMode, Instance, SectionPlane};
-use rslicer_ui::theme::{colors, space};
+use rslicer_ui::theme::{colors, row_height, space};
 use rslicer_ui::{Icon, icon_toggle};
 
 use super::matrix;
@@ -148,7 +148,7 @@ impl Shell {
                 for (icon, name, turns) in
                     [(Icon::Move, "Move the plane", false), (Icon::Rotate3d, "Turn the plane", true)]
                 {
-                    if icon_toggle(ui, icon, name, is_turning == turns, 28.0).clicked() {
+                    if icon_toggle(ui, icon, name, is_turning == turns, row_height(ui)).clicked() {
                         shell.with_knife(|knife| knife.turning = turns);
                     }
                 }

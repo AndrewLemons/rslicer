@@ -3,7 +3,7 @@
 use egui::{Align2, Id, Popup, Pos2, Rect, Response, Sense, Ui, Vec2, pos2, vec2};
 use glam::Vec3;
 use rslicer_render::Aabb;
-use rslicer_ui::theme::{Type, colors, focus_ring, radius, size, space};
+use rslicer_ui::theme::{Type, colors, focus_ring, radius, row_height, size, space};
 use rslicer_ui::{
     Button, FilamentChip, Icon, MenuItem, context_bar, divider, icon_button, label, paint_swatch,
 };
@@ -116,13 +116,14 @@ impl Shell {
     /// The filament of the selection, by its color. `None` if there are several.
     fn filament_button(&mut self, ui: &mut Ui, slot: Option<usize>) {
         let c = colors(ui);
-        let (rect, button) = ui.allocate_exact_size(vec2(44.0, 28.0), Sense::click());
+        let (rect, button) = ui.allocate_exact_size(vec2(44.0, row_height(ui)), Sense::click());
         let name = "Filament of the selection";
         button.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
         if button.hovered() {
             ui.painter().rect_filled(rect, radius::CONTROL, c.hover);
         }
-        let spot = Rect::from_center_size(rect.left_center() + vec2(16.0, 0.0), Vec2::splat(18.0));
+        let spot =
+            Rect::from_center_size(rect.left_center() + vec2(space::XL, 0.0), Vec2::splat(size::SWATCH));
         let filaments = self.workspace.filament_colors();
         match slot.and_then(|slot| Some((slot, *filaments.get(slot)?))) {
             Some((slot, color)) => paint_swatch(ui, spot, rgb(color), &(slot + 1).to_string()),

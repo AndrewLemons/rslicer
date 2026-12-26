@@ -8,7 +8,7 @@ use super::{Layout, Shell};
 use crate::state::palette::{Destination, Found, Palette};
 
 /// How far below the top row it begins.
-const DROP: f32 = 48.0;
+const DROP: f32 = space::XXL * 2.0;
 
 #[derive(Default)]
 pub struct PaletteView {

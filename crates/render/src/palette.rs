@@ -1,4 +1,4 @@
-use crate::Feature;
+use crate::{Feature, Kind};
 
 /// Colors for the *Feature* mode.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -60,6 +60,24 @@ impl FeaturePalette {
             },
         };
         [(rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8]
+    }
+}
+
+impl Kind {
+    /// What a move is drawn in that is not colored by a mode. The same in every palette, and in legends.
+    pub fn color(self) -> [u8; 3] {
+        match self {
+            Kind::Extrude => [0x80, 0x80, 0x80],
+            Kind::Travel => [0x4A, 0x7F, 0xB5],
+            Kind::Wipe => [0xC9, 0xB4, 0x58],
+            Kind::Retract => [0xC2, 0x3B, 0x8E],
+            Kind::Unretract => [0x3F, 0xA3, 0x7C],
+            Kind::Seam => [0xF4, 0xF6, 0xF5],
+            Kind::ToolChange => [0xD9, 0x8E, 0x32],
+            Kind::ColorChange => [0xD6, 0x5A, 0x4A],
+            Kind::Pause => [0xE0, 0xC2, 0x3C],
+            Kind::CustomGcode => [0x8A, 0x6F, 0xC9],
+        }
     }
 }
 

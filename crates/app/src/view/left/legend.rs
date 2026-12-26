@@ -119,7 +119,7 @@ impl Shell {
         let [time, share] = columns(row.seconds, row.share);
         let id = Id::unique(("legend", row.subject));
         let color = match row.subject {
-            Subject::Kind(kind) => rgb(crate::view::stage::kind_color(kind)),
+            Subject::Kind(kind) => rgb(kind.color()),
             // Its color says something else at the moment.
             subject => self.workspace.legend_color(subject).map_or(colors(ui).ink_3, rgb),
         };

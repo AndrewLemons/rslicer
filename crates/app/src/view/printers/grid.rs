@@ -85,7 +85,10 @@ impl Shell {
                         ui.allocate_exact_size(vec2(size::ICON_SMALL, size::ICON_SMALL), Sense::hover());
                     icon.paint(ui.painter(), sign.center(), size::ICON_SMALL, ink);
                 } else {
-                    let (dot, _) = ui.allocate_exact_size(vec2(size::DOT + 2.0, 16.0), Sense::hover());
+                    let (dot, _) = ui.allocate_exact_size(
+                        vec2(size::DOT + space::HAIR, Type::Small.line_height()),
+                        Sense::hover(),
+                    );
                     super::mood_dot(ui, dot.center(), entry.mood);
                 }
                 let ink = mood_ink(ui, entry.mood);

@@ -1,7 +1,7 @@
 //! The tools at the bottom of the plate, in the user's order.
 
 use egui::{Id, Popup, RectAlign, Response, Ui};
-use rslicer_ui::theme::space;
+use rslicer_ui::theme::{size, space};
 use rslicer_ui::{DockButton, Icon, MenuItem, Surface, divider, menu_divider};
 
 use super::{Layout, Region, Shell, menu_item, menus};
@@ -54,7 +54,7 @@ impl Shell {
             ui.spacing_mut().item_spacing.x = SPACING;
             for (index, item) in items[..shown].iter().enumerate() {
                 if index > 0 && items[index - 1].is_apart(*item) {
-                    divider(ui, 24.0);
+                    divider(ui, size::TARGET);
                 }
                 self.dock_item(ui, *item, is_compact);
             }

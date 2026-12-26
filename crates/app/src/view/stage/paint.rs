@@ -9,7 +9,7 @@ use rslicer_config::keys;
 use rslicer_mesh::{Painter, Plane, State};
 use rslicer_model::{InstanceId, Part, PartId};
 use rslicer_render::{GpuMesh, Instance};
-use rslicer_ui::theme::{Type, colors, radius, size, space};
+use rslicer_ui::theme::{Type, colors, radius, row_height, size, space};
 use rslicer_ui::{Button, Icon, icon_toggle, label_color, swatch};
 
 use super::gpu;
@@ -342,7 +342,7 @@ impl Shell {
         options.push(Item::new("tip", move |shell, ui, _| {
             ui.spacing_mut().item_spacing.x = space::HAIR;
             for (tip, icon, name) in TIPS {
-                if icon_toggle(ui, icon, name, brush.tip == tip, 28.0).clicked() {
+                if icon_toggle(ui, icon, name, brush.tip == tip, row_height(ui)).clicked() {
                     shell.workspace.easel.brush.tip = tip;
                 }
             }
@@ -390,8 +390,8 @@ impl Shell {
             let color = rgb(ink(w, medium, state));
             let is_on = state == current;
             let response = if medium == Medium::Color {
-                let response = swatch(ui, color, &state.to_string(), &name, 24.0);
-                let ring = response.rect.expand(2.0);
+                let response = swatch(ui, color, &state.to_string(), &name, size::TARGET);
+                let ring = response.rect.expand(space::HAIR);
                 if is_on {
                     let stroke = Stroke::new(2.0, colors(ui).accent);
                     ui.painter().rect_stroke(ring, radius::CONTROL, stroke, egui::StrokeKind::Middle);
@@ -442,13 +442,14 @@ fn ink_chip(
 ) -> egui::Response {
     let c = colors(ui);
     let galley = ui.painter().layout_no_wrap(name.to_owned(), Type::Body.font(), c.ink);
-    let width = if icon.is_some() { 28.0 } else { galley.size().x + 34.0 };
-    let (rect, response) = ui.allocate_exact_size(vec2(width, 28.0), Sense::click());
+    let height = row_height(ui);
+    let width = if icon.is_some() { height } else { galley.size().x + 34.0 };
+    let (rect, response) = ui.allocate_exact_size(vec2(width, height), Sense::click());
     response.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, is_on, name));
     if is_on || response.hovered() {
         ui.painter().rect_filled(rect, radius::CONTROL, if is_on { c.accent_soft } else { c.hover });
     }
-    let mark = rect.left_center() + vec2(14.0, 0.0);
+    let mark = rect.left_center() + vec2(height / 2.0, 0.0);
     match color {
         Some(color) => _ = ui.painter().circle_filled(mark, 5.5, color),
         None => Icon::X.paint(ui.painter(), mark, size::ICON_SMALL, c.ink_2),
@@ -461,7 +462,7 @@ fn ink_chip(
         }
         return response.on_hover_text(name);
     }
-    let at = rect.left_center() + vec2(26.0, -galley.size().y / 2.0);
+    let at = rect.left_center() + vec2(height / 2.0 + space::L, -galley.size().y / 2.0);
     ui.painter().galley(at, galley, c.ink);
     response
 }

@@ -5,7 +5,7 @@ use egui::{
     StrokeKind, Ui, pos2, vec2,
 };
 use rslicer_model::{Object, ObjectId};
-use rslicer_ui::theme::{Type, colors, space};
+use rslicer_ui::theme::{Type, colors, radius, row_height, space};
 use rslicer_ui::{Button, Icon, NumberField, icon_button, icon_toggle, label_color, slider};
 
 use super::strip::{Item, Number, Strip, Where};
@@ -147,7 +147,7 @@ impl Shell {
                     self.workspace.move_range(object.id, index, from, to, tag);
                 }
                 let name = "Settings of this range";
-                if icon_toggle(ui, Icon::SlidersHorizontal, name, is_on, 28.0).clicked() {
+                if icon_toggle(ui, Icon::SlidersHorizontal, name, is_on, row_height(ui)).clicked() {
                     self.workspace.select_range(object.id, index);
                     self.workspace.show(Surface::Page(InspectorPage::Settings));
                 }
@@ -194,7 +194,7 @@ impl Shell {
         let x = |height: f64| graph.left() + (height / widest) as f32 * graph.width();
         let y = |z: f64| graph.bottom() - (z / top) as f32 * graph.height();
         let painter = ui.painter_at(area);
-        painter.rect_filled(graph, 2.0, c.sunken);
+        painter.rect_filled(graph, radius::MARK, c.sunken);
         for [from, to] in &ranges {
             let band = Rect::from_x_y_ranges(graph.x_range(), y(*to)..=y(*from));
             painter.rect_filled(band, 0.0, c.accent_soft);
@@ -239,7 +239,7 @@ impl Shell {
             painter.text(at, Align2::RIGHT_CENTER, format!("{z:.0}"), small.clone(), c.ink_3);
         }
 
-        let response = ui.interact(graph.expand(6.0), Id::unique("height-graph"), Sense::drag());
+        let response = ui.interact(graph.expand(space::S), Id::unique("height-graph"), Sense::drag());
         response.widget_info(|| {
             egui::WidgetInfo::labeled(egui::Role::Image, true, "Layer heights from the bottom to the top")
         });

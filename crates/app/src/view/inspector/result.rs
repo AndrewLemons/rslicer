@@ -11,7 +11,6 @@ use rslicer_ui::{
 use crate::state::customizing::money;
 use crate::state::result::{Bucket, ResultState, StepState, Summary};
 use crate::state::stage::{InspectorPage, Surface};
-use crate::view::stage::kind_color;
 use crate::view::{Shell, duration, rgb};
 
 /// More problems than this are on their own page.
@@ -123,7 +122,7 @@ impl Shell {
             Bucket::FilamentChanges => palette.color(Feature::PrimeTower),
             Bucket::Walls => palette.color(Feature::OuterWall),
             Bucket::Infill => palette.color(Feature::SparseInfill),
-            Bucket::Other => kind_color(Kind::Travel),
+            Bucket::Other => Kind::Travel.color(),
         })
     }
 
@@ -240,8 +239,12 @@ fn fill<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
 
 /// A number in a column that ends where those above it do.
 fn column(ui: &mut Ui, width: f32, text: &str, ink: Color32) {
-    ui.allocate_ui_with_layout(vec2(width, 16.0), Layout::right_to_left(Align::Center), |ui| {
-        ui.set_min_width(width);
-        label_color(ui, text, Type::ValueSmall, ink);
-    });
+    ui.allocate_ui_with_layout(
+        vec2(width, Type::Small.line_height()),
+        Layout::right_to_left(Align::Center),
+        |ui| {
+            ui.set_min_width(width);
+            label_color(ui, text, Type::ValueSmall, ink);
+        },
+    );
 }

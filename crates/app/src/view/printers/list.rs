@@ -97,7 +97,10 @@ impl Shell {
             truncated(ui, &entry.name, style, c.ink);
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = space::XS;
-                let (dot, _) = ui.allocate_exact_size(vec2(size::DOT + 2.0, 16.0), Sense::hover());
+                let (dot, _) = ui.allocate_exact_size(
+                    vec2(size::DOT + space::HAIR, Type::Small.line_height()),
+                    Sense::hover(),
+                );
                 mood_dot(ui, dot.center(), entry.mood);
                 let ink = mood_ink(ui, entry.mood);
                 truncated(ui, &entry.text, Type::Small, ink);

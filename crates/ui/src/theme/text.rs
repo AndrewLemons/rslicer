@@ -67,7 +67,7 @@ impl Type {
     }
 
     /// From one line to the next.
-    pub fn line_height(self) -> f32 {
+    pub const fn line_height(self) -> f32 {
         match self {
             Type::Caption | Type::ValueSmall => 14.0,
             Type::Small | Type::Heading => 16.0,

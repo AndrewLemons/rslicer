@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use egui::{Align, Color32, Id, Layout, Ui, vec2};
 use rslicer_device::{Command as Order, FilamentSlot, SlotId};
-use rslicer_ui::theme::{Type, colors, size, space};
+use rslicer_ui::theme::{Type, colors, row_height, size, space};
 use rslicer_ui::{Button, Select, SelectItem, dialog, label, label_color, swatch};
 
 use crate::state::project::FILAMENT_COLORS;
@@ -62,7 +62,7 @@ impl Shell {
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing = vec2(space::XS, space::XS);
                 for (i, color) in FILAMENT_COLORS.into_iter().enumerate() {
-                    if swatch(ui, rgb(color), "", &format!("Color {}", i + 1), 28.0).clicked() {
+                    if swatch(ui, rgb(color), "", &format!("Color {}", i + 1), row_height(ui)).clicked() {
                         work.color = rgb(color);
                     }
                 }

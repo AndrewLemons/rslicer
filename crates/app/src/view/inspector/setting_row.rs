@@ -26,7 +26,7 @@ const PICTURES: f32 = 52.0 + space::S;
 /// What a picture needs beside others to have a readable name.
 const PICTURE: f32 = 62.0;
 /// A line below a row.
-const LINE: f32 = 18.0;
+const LINE: f32 = Type::Body.line_height();
 
 /// As much of the text as is this wide.
 fn fitting(ui: &Ui, text: &str, width: f32) -> String {
