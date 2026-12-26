@@ -21,6 +21,8 @@ Everything on that path is always on screen. Everything else is one search away.
 | Prepare and Preview are separate tabs with separate cameras and toolbars | One workspace. Toolpaths appear in the same viewport, same camera; objects and settings stay put |
 | 620 visible settings over 20 pages; printer and filament settings open separate windows | One settings panel for all three, ordered by search → essentials → all; filter by level or "changed" |
 | "Unsaved changes" dialog when switching a preset | Changes live in the project. Switching keeps them and offers *Discard* in a toast |
+| A preset is one line of text that names a printer, a nozzle and a layer height, often of another printer | Name, maker, material, layer height and nozzle are pieces of data, each in its place |
+| Another nozzle is another printer preset | The nozzle is a small control beside the printer |
 | Three reset arrows and orange text to decode | One mark, the preset's value spelled out, one revert button |
 | Object overrides hide behind a Global/Objects switch | The panel follows the selection and says whose settings you are editing |
 | About 90 modal dialogs | Sheets that leave the viewport usable; confirmation only for things undo cannot restore |
@@ -48,7 +50,7 @@ Everything on that path is always on screen. Everything else is one search away.
 - **Right: how it is printed.** Setup on top, settings below.
 - **Bottom: the result and the next step.** One primary button that is always the next step: *Slice* → *Print* (or *Export*).
   The worst problem is written out beside it; the rest are one click away.
-- **Sheets** (print, printers, calibration, presets, preferences, shortcuts) cover the right panel only. Esc closes them;
+- **Sheets** (print, printers, calibration, presets, libraries, preferences, shortcuts) cover the right panel only. Esc closes them;
   the viewport stays live. There is no home screen: while the project is empty, the object list
   offers *Open*, basic shapes and recent files, and the plate stays in view.
 - Narrow windows (< 1100 pt) collapse the left panel first, then the tool labels. Minimum 880 × 600.
@@ -66,11 +68,29 @@ Everything on that path is always on screen. Everything else is one search away.
 5. **Explained.** Hover or press F1 on a row: what it does, what happens when you go up or down, range, preset value, file key.
 6. Number fields take expressions (`0.4*1.1`), units and percentages, arrow keys (Shift ×10, Alt ×0.1), and drag.
 
+## Printers, filaments and quality
+
+`PRESETS.md` describes the presets themselves.
+
+- **Printers are the user's own**, by the name that they gave them. Model and nozzle are in the list; size, flow and material of
+  the nozzle are behind one button. Adding one is: maker, picture, nozzle, name. The first run is the same.
+- **Lists say each thing once.** A filament shows its name, and its material or maker; the maker is the heading. A quality
+  shows its layer height. Favourites and what was last used come first. A mark says what is tuned for the printer in use, and what
+  it means is a hover away. Only what fits the printer is offered.
+- **Where a value is from** is a click on the name of a setting (or ⇧F1): the preset that says it, when it does
+  ("for 0.2 mm nozzles"), and what that replaced, down to the built-in value.
+- **Saving asks for a name** and for which printers to list the preset. Everything else follows from what is open. Ids, files
+  and what it builds on are never typed. A changed preset of the user's own is saved with one click.
+- **The presets sheet** lists the user's own first, with all that can be done with them, and says in plain words what is wrong with
+  a file that was edited by hand. Files changed by other programs are read when the window gets the focus.
+- **Libraries** of others are used only after a look at what in them could do harm, and so is each new version. Being offline is
+  no error: only who asks for an update hears that there was no network.
+
 ## Interaction model
 
 - **Undo covers everything** in the project: transforms, settings, presets, plates, names. A drag is one step. Toasts for
-  destructive actions carry *Undo*. Undo also brings back a preset that was deleted or renamed. A saved preset belongs to all
-  projects, so undo only takes this project off it: the file stays, and the project keeps its values of that time.
+  destructive actions carry *Undo*. Undo also takes back what was done to the user's own presets: saving, renaming,
+  copying, deleting and importing one. The file is then exactly as it was. If another program changed it since, it stays.
 - **Messages about errors stay** until they are dismissed. At most three are shown, with a count of the rest and
   *Dismiss all*, so a run of notices cannot push an error out.
 - **Changes come along to another preset**: one value for all nozzles stays that, others go to the same nozzle. A change also
@@ -183,7 +203,8 @@ is drawn in the colour of the grid. A person can see which plate the settings ar
   the same line is in the printer's own G-code. Where a printer may skip commands, the lower place is assumed.
 - What was checked is a private copy, and that copy is what is sent. A package is written again from the files that were read in
   it, so that the printer cannot find another one in it.
-- Presets of an existing OrcaSlicer are imported only when asked, and its files are not changed.
+- Presets of an existing OrcaSlicer are imported only when asked, and its files are not changed. Those that an earlier version of
+  this program kept in its own folder are offered once.
 - Development builds refuse the user's own data folder. Start them with `--datadir DIR`. An option that is not known is an
   error, never a file: the app does not start.
 
@@ -262,7 +283,7 @@ apart, which matters in an app made of numbers. Both are OFL.
 
 Beds, prints on them, meshes, paint and toolpaths are uploaded by workers. The print of a bed is one channel at 1536 pixels, 3 MB.
 
-Measured on an M4 Pro with `rslicer-app --measure [model.stl]`: first frame about 150 ms after `main`, 123 MB resident when idle
+Measured on an M4 Pro with `rslicer-app --measure [model.stl]`: first frame about 150 ms after `main`, 138 MB resident when idle
 and no frames at rest. The Stanford bunny (53,000 triangles) takes 131 MB, 250 MB once sliced, and its 590,000 moves turn in 8 ms
 per frame. No more than two frames queue up at the GPU: a covered window is not slowed down by the system.
 

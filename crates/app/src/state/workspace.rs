@@ -376,7 +376,7 @@ impl Workspace {
             notes: Vec::new(),
             requests: Vec::new(),
             nozzle: 0,
-            resolved: Arc::new(Resolved::new(&document, &Default::default())),
+            resolved: Arc::new(Resolved::new(&Document::default(), &Default::default())),
             basis: Basis::default(),
             offers: presets::Cached::default(),
             plate: document.plates[0].id,
