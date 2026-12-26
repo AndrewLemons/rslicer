@@ -161,7 +161,7 @@ impl OwnLibrary {
         if storage::read(&path)?.is_none() {
             let schema = rslicer_config::SCHEMA;
             let text = format!("schema = {schema}\nid = \"{}\"\nname = \"My presets\"\n", LibraryId::OWN);
-            storage::write(&path, text.as_bytes())?;
+            storage::write_soon(&path, text.as_bytes())?;
         }
         Ok(())
     }
@@ -228,7 +228,7 @@ impl OwnLibrary {
         let text = document.to_string();
         // The library must open again whatever its manifest looked like.
         if Manifest::parse(&text, MANIFEST).is_ok() {
-            storage::write(&path, text.as_bytes())?;
+            storage::write_soon(&path, text.as_bytes())?;
         }
         Ok(())
     }
@@ -336,11 +336,42 @@ impl OwnLibrary {
         edits: &DynamicConfig,
         facts: &[Facts],
     ) -> Result<Saved, OwnError> {
+        self.create(libraries, kind, source, name, copy, |draft, file| draft.put_edits(file, edits, facts))
+    }
+
+    /// As [`save_as`](Self::save_as), for the printers and nozzles of [`offer_for`](Self::offer_for).
+    #[expect(clippy::too_many_arguments, reason = "it is one operation")]
+    pub fn save_as_for(
+        &self,
+        libraries: &mut Libraries,
+        kind: Kind,
+        source: &PresetKey,
+        name: &str,
+        copy: CopyAs,
+        edits: &DynamicConfig,
+        facts: &[Facts],
+        offers: Option<&[Conditions]>,
+    ) -> Result<Saved, OwnError> {
+        self.create(libraries, kind, source, name, copy, |draft, file| {
+            draft.put_edits(file, edits, facts)?;
+            Ok(file.set_offered_for(offers)?)
+        })
+    }
+
+    fn create(
+        &self,
+        libraries: &mut Libraries,
+        kind: Kind,
+        source: &PresetKey,
+        name: &str,
+        copy: CopyAs,
+        finish: impl FnOnce(&mut Draft, &mut PresetFile) -> Result<(), OwnError>,
+    ) -> Result<Saved, OwnError> {
         self.change(libraries, |draft| {
             let name = draft.new_name(kind, name, None)?;
             let id = draft.new_id(kind, &name)?;
             let mut file = draft.copy(kind, source, copy, id.clone(), name)?;
-            draft.put_edits(&mut file, edits, facts)?;
+            finish(draft, &mut file)?;
             draft.put(usual_path(kind, &id), Some(&file))?;
             Ok(id)
         })

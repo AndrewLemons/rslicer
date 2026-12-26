@@ -65,11 +65,12 @@ impl Change {
     pub(crate) fn write(&self, folder: &Path) -> Result<(), StorageError> {
         // What is new comes first: after a crash there may be too much, but nothing is lost.
         let (new, gone): (Vec<_>, Vec<_>) = self.files.iter().partition(|file| file.after.is_some());
+        let sync = if gone.is_empty() { Sync::Soon } else { Sync::Now };
         let mut done: Vec<&FileChange> = Vec::new();
         for file in new.into_iter().chain(gone) {
-            if let Err(error) = put(folder, &file.path, &file.after) {
+            if let Err(error) = put(folder, &file.path, &file.after, sync) {
                 for file in done.into_iter().rev() {
-                    if let Err(error) = put(folder, &file.path, &file.before) {
+                    if let Err(error) = put(folder, &file.path, &file.before, Sync::Now) {
                         tracing::error!("a file could not be put back: {error}");
                     }
                 }
@@ -95,10 +96,10 @@ fn is_absent(error: &io::Error) -> bool {
     matches!(error.kind(), io::ErrorKind::NotFound | io::ErrorKind::NotADirectory)
 }
 
-fn put(folder: &Path, name: &str, content: &Content) -> Result<(), StorageError> {
+fn put(folder: &Path, name: &str, content: &Content, sync: Sync) -> Result<(), StorageError> {
     let path = folder.join(name);
     if let Some(content) = content {
-        return write(&path, content);
+        return write_with(&path, content, sync);
     }
     match fs::remove_file(&path) {
         Err(error) if !is_absent(&error) => return Err(failed(&path)(error)),
@@ -111,8 +112,37 @@ fn put(folder: &Path, name: &str, content: &Content) -> Result<(), StorageError>
     Ok(())
 }
 
+/// When the disk has to know the new name of a file.
+#[derive(Clone, Copy, PartialEq)]
+enum Sync {
+    Now,
+    /// Within moments: until then a crash may bring back the old content, but nothing else. Disks take milliseconds for it, in
+    /// which nobody has to wait.
+    Soon,
+}
+
 /// Replaces a file such that a crash leaves either the old or the new content. Only the user can read it.
 pub(crate) fn write(path: &Path, content: &[u8]) -> Result<(), StorageError> {
+    write_with(path, content, Sync::Now)
+}
+
+/// As [`write`], without waiting until the disk has it for good.
+pub(crate) fn write_soon(path: &Path, content: &[u8]) -> Result<(), StorageError> {
+    write_with(path, content, Sync::Soon)
+}
+
+/// Has the content of a file on the disk before anything that is written after it.
+fn sync_before_others(file: &File) -> io::Result<()> {
+    // What `sync_all` asks of a Mac empties the cache of the disk, which takes ten times as long.
+    #[cfg(target_os = "macos")]
+    if nix::fcntl::fcntl(file, nix::fcntl::FcntlArg::F_BARRIERFSYNC).is_ok() {
+        return Ok(());
+    }
+    // Not all kinds of disks know it.
+    file.sync_all()
+}
+
+fn write_with(path: &Path, content: &[u8], sync: Sync) -> Result<(), StorageError> {
     let folder = path.parent().unwrap_or(Path::new("."));
     fs::create_dir_all(folder).map_err(failed(folder))?;
     let name = path.file_name().unwrap_or_default().to_string_lossy();
@@ -125,11 +155,26 @@ pub(crate) fn write(path: &Path, content: &[u8]) -> Result<(), StorageError> {
         std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
         let mut file = options.open(&draft)?;
         file.write_all(content)?;
-        file.sync_all()?;
+        match sync {
+            Sync::Now => file.sync_all()?,
+            Sync::Soon => sync_before_others(&file)?,
+        }
         drop(file);
         fs::rename(&draft, path)?;
         #[cfg(unix)]
-        File::open(folder)?.sync_all()?;
+        {
+            let folder = File::open(folder)?;
+            if sync == Sync::Now {
+                return folder.sync_all();
+            }
+            std::thread::spawn(move || {
+                if let Err(error) = folder.sync_all() {
+                    tracing::warn!(%error, "a folder may lose its last change in a crash");
+                }
+            });
+        }
+        #[cfg(not(unix))]
+        let _ = sync;
         Ok(())
     };
     write().map_err(|error| {

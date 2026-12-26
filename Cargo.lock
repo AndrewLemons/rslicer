@@ -4768,6 +4768,7 @@ dependencies = [
  "directories",
  "flate2",
  "memchr",
+ "nix 0.32.0",
  "postcard",
  "rayon",
  "reqwest",

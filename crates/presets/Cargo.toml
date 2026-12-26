@@ -42,6 +42,9 @@ rustls = { version = "0.23", default-features = false, features = ["std", "tls12
 rustls-graviola = { version = "0.4", optional = true }
 rustls-native-certs = { version = "0.8", optional = true }
 
+[target.'cfg(target_os = "macos")'.dependencies]
+nix = { version = "0.32", default-features = false, features = ["fs"] }
+
 [dev-dependencies]
 rslicer-presets = { path = ".", features = ["https", "pack"] }
 rslicer-config.workspace = true
