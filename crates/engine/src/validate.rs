@@ -177,7 +177,8 @@ impl Check<'_> {
             }
             let fits =
                 |(t, _, _): &(i32, i32, i32), (_, low, high): &(i32, i32, i32)| (low..=high).contains(&t);
-            if ranges.iter().any(|a| ranges.iter().any(|b| !fits(a, b))) {
+            // Two colors of one filament go together, even if its own G-code heats the nozzle and the setting says 0.
+            if ranges.iter().any(|a| ranges.iter().any(|b| a != b && !fits(a, b))) {
                 return self.error(keys::NOZZLE_TEMPERATURE, Reason::TemperaturesApart);
             }
         }
@@ -918,6 +919,26 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn filaments_of_one_nozzle_need_similar_heat() {
+        let mut pair =
+            snapshot(&[(DVec2::splat(50.0), DVec3::splat(20.0)), (DVec2::splat(90.0), DVec3::splat(20.0))]);
+        let mut second = DynamicConfig::new();
+        second.set(keys::EXTRUDER, 2);
+        pair.objects[1].config = second.into();
+        let pair = with(&pair, keys::FILAMENT_DIAMETER, vec![1.75; 2].into());
+        let pair = with(&pair, keys::NOZZLE_TEMPERATURE_RANGE_LOW, vec![220; 2].into());
+        let pair = with(&pair, keys::NOZZLE_TEMPERATURE_RANGE_HIGH, vec![260; 2].into());
+        let is_refused = |heat: [i32; 2]| {
+            reasons(&with(&pair, keys::NOZZLE_TEMPERATURE, heat.to_vec().into()))
+                .contains(&Reason::TemperaturesApart)
+        };
+        assert!(!is_refused([230, 250]));
+        assert!(is_refused([190, 250]));
+        // Pellet printers of re3D set the heat in the G-code of the filament.
+        assert!(!is_refused([0, 0]));
     }
 
     #[test]
