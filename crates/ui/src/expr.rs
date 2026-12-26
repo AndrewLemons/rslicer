@@ -10,7 +10,7 @@ pub struct Quantity {
 /// Evaluates `text`, ignoring a trailing unit. Returns `None` if it is not a finite number.
 pub fn evaluate(text: &str) -> Option<Quantity> {
     // The number ends where the unit begins; `°` and `µ` are not ASCII letters but never start an operand either.
-    let text = plain_numbers(text.trim())?;
+    let text = plain_numbers(&text.trim().replace(MINUS, "-"))?;
     let is_exponent = |at: usize| {
         let bytes = text.as_bytes();
         let sign = usize::from(matches!(bytes.get(at + 1), Some(b'+' | b'-')));
@@ -145,6 +145,20 @@ impl Parser<'_> {
     }
 }
 
+const MINUS: char = '\u{2212}';
+
+/// As people read it: like [`format`], with a real minus.
+pub fn shown(value: f64, decimals: usize) -> String {
+    format(value, decimals).replace('-', &MINUS.to_string())
+}
+
+/// A length in millimeters as people read it: fractions of one have two digits, so that 0.20 and 0.16 line up.
+pub fn shown_length(value: f64, decimals: usize) -> String {
+    let text = shown(value, decimals);
+    let is_short = value.abs() < 1.0 && text.split_once('.').is_some_and(|(_, digits)| digits.len() == 1);
+    if is_short && decimals > 1 { text + "0" } else { text }
+}
+
 /// Formats with at most `decimals` digits, without trailing zeros.
 pub fn format(value: f64, decimals: usize) -> String {
     let text = format!("{value:.decimals$}");
@@ -195,5 +209,10 @@ mod tests {
         assert_eq!(format(100.0, 2), "100");
         assert_eq!(format(-0.0001, 2), "0");
         assert_eq!(format(1500.0, 0), "1500");
+        assert_eq!(shown(-45.0, 1), "−45");
+        assert_eq!(evaluate("−45"), evaluate("-45"), "what is shown can be typed");
+        let lengths = [0.2, 0.125, 0.0, 1.5, -0.3, 0.9996].map(|value| shown_length(value, 3));
+        assert_eq!(lengths, ["0.20", "0.125", "0", "1.5", "−0.30", "1"]);
+        assert_eq!(shown_length(0.2, 1), "0.2");
     }
 }

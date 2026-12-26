@@ -23,6 +23,8 @@ pub struct NumberField<'a> {
     look: Look,
     ink: Option<egui::Color32>,
     zero: &'a str,
+    word: &'a str,
+    is_length: bool,
 }
 
 #[derive(Clone)]
@@ -46,6 +48,8 @@ impl<'a> NumberField<'a> {
             look: Look::Well,
             ink: None,
             zero: "",
+            word: "",
+            is_length: false,
         }
     }
 
@@ -98,20 +102,45 @@ impl<'a> NumberField<'a> {
         self
     }
 
+    /// What the number stands for now, if it is more than a number, such as "Automatic". The number shows while it is typed.
+    pub fn word(mut self, word: &'a str) -> Self {
+        self.word = word;
+        self
+    }
+
+    /// Millimeters: fractions of one have two digits.
+    pub fn length(mut self, is_length: bool) -> Self {
+        self.is_length = is_length;
+        self
+    }
+
+    fn text(&self) -> String {
+        let is_length = self.is_length && self.percent.as_ref().is_none_or(|percent| !**percent);
+        let text = if is_length { expr::shown_length } else { expr::shown };
+        text(*self.value, self.decimals)
+    }
+
     pub fn show(self, ui: &mut Ui, id: Id) -> Response {
         let c = colors(ui);
-        let is_word = !self.zero.is_empty() && *self.value == 0.0;
+        let had_focus = ui.memory(|m| m.has_focus(id));
+        let word = if *self.value == 0.0 && !self.zero.is_empty() { self.zero } else { self.word };
+        // Words are not for typing in, except where a field has always begun with one.
+        let is_word = !word.is_empty() && (!had_focus || word == self.zero);
         let unit = match &self.percent {
             Some(percent) if **percent => "%",
-            _ if is_word && !ui.memory(|m| m.has_focus(id)) => "",
+            _ if is_word && !had_focus => "",
             _ => self.unit,
         };
         let unit_galley = paint::text(ui, unit, Type::Caption);
-        let unit_width = if unit.is_empty() { 0.0 } else { unit_galley.size().x + 4.0 };
-        let shown = if is_word { self.zero.to_owned() } else { expr::format(*self.value, self.decimals) };
+        let unit_width = match unit {
+            "" => 0.0,
+            // These belong to the number.
+            "%" | "°" => unit_galley.size().x + 1.0,
+            _ => unit_galley.size().x + 4.0,
+        };
+        let shown = if is_word { word.to_owned() } else { self.text() };
 
         let editing: Option<Edit> = ui.data(|d| d.get_temp(id));
-        let had_focus = ui.memory(|m| m.has_focus(id));
         // Kept in the frame after the focus went elsewhere, in which it is handed over below.
         let mut edit = editing.unwrap_or(Edit { text: shown.clone(), invalid: false });
 
@@ -181,7 +210,7 @@ impl<'a> NumberField<'a> {
         if steps != 0.0 {
             let base = expr::evaluate(&edit.text).map_or(*self.value, |q| q.value);
             *self.value = (base + steps * self.step).clamp(self.min, self.max);
-            edit = Edit { text: expr::format(*self.value, self.decimals), invalid: false };
+            edit = Edit { text: self.text(), invalid: false };
             select_all(ui, id, &edit.text);
             changed = true;
         }

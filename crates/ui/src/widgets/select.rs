@@ -4,8 +4,9 @@ use egui::{
 };
 
 use super::paint::{self, Look, elided};
+use super::button::Button;
 use super::text::search_field;
-use crate::theme::{Type, colors, focus_ring, radius, row_height, size};
+use crate::theme::{Type, colors, focus_ring, radius, row_height, size, space};
 use crate::{Icon, fuzzy};
 
 #[derive(Clone, Copy, Default)]
@@ -31,6 +32,8 @@ pub enum Pick {
     Item(usize),
     /// Its star was clicked. The list stays open.
     Star(usize),
+    /// Nothing has the name that was typed, so something new gets it. See [`PickList::none`].
+    Make,
 }
 
 impl<'a> SelectItem<'a> {
@@ -70,6 +73,10 @@ struct List<'a> {
     height: f32,
     /// There are other controls beside it, which keep their keys.
     is_part: bool,
+    /// One of what is listed, in a word.
+    noun: &'a str,
+    /// What makes a new one. Empty if nothing does.
+    make: &'a str,
 }
 
 /// The list of a [`Select`] by itself, for popovers that hold more than a list. It takes the focus when it appears, and the
@@ -83,7 +90,19 @@ pub struct PickList<'a> {
 impl<'a> PickList<'a> {
     /// `name` is that of the search field.
     pub fn new(id: Id, name: &'a str) -> Self {
-        Self { id, look: List { name, hint: name, height: LIST, is_part: true } }
+        Self { id, look: List { name, hint: name, height: LIST, is_part: true, noun: "", make: "" } }
+    }
+
+    /// What to say when a search finds nothing: "No filament called “Foo”", with a button that makes one if `make` has a label
+    /// for it.
+    pub fn none(mut self, noun: &'a str, make: &'a str) -> Self {
+        (self.look.noun, self.look.make) = (noun, make);
+        self
+    }
+
+    /// What was typed into the search.
+    pub fn query(ui: &Ui, id: Id) -> String {
+        ui.data(|d| d.get_temp::<State>(id.with("state"))).unwrap_or_default().query
     }
 
     /// How high it gets before it scrolls.
@@ -174,7 +193,7 @@ impl<'a> Select<'a> {
         let (response, pick) = self.show_starred(ui, items, selected);
         let picked = pick.and_then(|pick| match pick {
             Pick::Item(index) => Some(index),
-            Pick::Star(_) => None,
+            Pick::Star(_) | Pick::Make => None,
         });
         (response, picked)
     }
@@ -198,7 +217,14 @@ impl<'a> Select<'a> {
         let picked = popup(&response, name, width)
             .show(|ui| {
                 ui.set_width(width - 8.0);
-                let look = List { name: "Filter list", hint: "Type to filter", height: LIST, is_part: false };
+                let look = List {
+                    name: "Filter list",
+                    hint: "Type to filter",
+                    height: LIST,
+                    is_part: false,
+                    noun: "",
+                    make: "",
+                };
                 list(ui, state_id, &look, items, selected)
             })
             .and_then(|inner| inner.inner);
@@ -361,9 +387,24 @@ fn list(
 
     let mut picked = (enter && !opening).then(|| visible.get(position).copied().map(Pick::Item)).flatten();
     if visible.is_empty() {
-        ui.add_space(8.0);
-        ui.vertical_centered(|ui| super::label(ui, "Nothing matches", Type::Small));
-        ui.add_space(8.0);
+        ui.add_space(space::M);
+        ui.vertical_centered(|ui| {
+            ui.spacing_mut().item_spacing.y = space::S;
+            let query = state.query.trim();
+            if look.noun.is_empty() || query.is_empty() {
+                super::label(ui, "Nothing matches", Type::Small);
+                return;
+            }
+            super::label(ui, &format!("No {} called “{}”", look.noun, crate::line(query)), Type::Body);
+            if !look.make.is_empty() && ui.add(Button::new(look.make).icon(Icon::Plus).compact()).clicked() {
+                picked = Some(Pick::Make);
+            }
+            if ui.add(Button::quiet("Clear search").compact()).clicked() {
+                state.query.clear();
+                ui.memory_mut(|m| m.request_focus(query_id));
+            }
+        });
+        ui.add_space(space::M);
     }
     // The popup is as high as it was when last measured, which is too low for a list that got longer or found its width.
     let area = ScrollArea::vertical().max_height(look.height).min_scrolled_height(look.height);

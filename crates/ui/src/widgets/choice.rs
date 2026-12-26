@@ -148,7 +148,7 @@ const PICTURE: f32 = 32.0;
 const PICTURE_GAP: f32 = 6.0;
 /// Between a picture and its name, and between rows of pictures.
 const NAME_GAP: f32 = 3.0;
-const WIDEST: f32 = 92.0;
+const WIDEST: f32 = 120.0;
 
 /// The name of a picture in at most two lines.
 fn picture_name(ui: &Ui, name: &str, is_chosen: bool, width: f32) -> std::sync::Arc<egui::Galley> {

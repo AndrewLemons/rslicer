@@ -40,6 +40,7 @@ pub struct FilamentChip<'a> {
     number: usize,
     name: &'a str,
     loaded: Option<&'a str>,
+    is_missing: bool,
     is_chosen: bool,
     is_swatch: bool,
     is_brief: bool,
@@ -47,7 +48,7 @@ pub struct FilamentChip<'a> {
 
 impl<'a> FilamentChip<'a> {
     pub fn new(id: Id, color: Color32, number: usize, name: &'a str) -> Self {
-        Self { id, color, number, name, loaded: None, is_chosen: false, is_swatch: false, is_brief: false }
+        Self { id, color, number, name, loaded: None, is_missing: false, is_chosen: false, is_swatch: false, is_brief: false }
     }
 
     /// The slot in the connected printer that has this spool, such as "A2".
@@ -59,6 +60,12 @@ impl<'a> FilamentChip<'a> {
     /// Its picker is open.
     pub fn chosen(mut self, chosen: bool) -> Self {
         self.is_chosen = chosen;
+        self
+    }
+
+    /// The printer is there and says that it does not have it.
+    pub fn missing(mut self, missing: bool) -> Self {
+        self.is_missing = missing;
         self
     }
 
@@ -74,16 +81,27 @@ impl<'a> FilamentChip<'a> {
         self
     }
 
+    /// How wide it is where there is room for all of its name, without what the printer has.
+    pub fn width(&self, ui: &Ui) -> f32 {
+        let name = if self.is_swatch { 0.0 } else { 6.0 + super::text_width(ui, self.name, Type::Body) };
+        28.0 + name
+    }
+
     pub fn show(self, ui: &mut Ui) -> Response {
         const SWATCH: f32 = 18.0;
         let c = colors(ui);
         let height = row_height(ui);
         let slot = self
             .loaded
+            .or(self.is_missing.then_some("not loaded"))
             .filter(|_| !self.is_swatch && !self.is_brief)
             .map(|slot| paint::text(ui, slot, Type::Caption));
         let has_check = self.loaded.is_some() && !self.is_swatch;
-        let trail = slot.as_ref().map_or(if has_check { 16.0 } else { 0.0 }, |slot| slot.size().x + 20.0);
+        let trail = match (has_check, &slot) {
+            (true, None) => 16.0,
+            (true, Some(slot)) => slot.size().x + 20.0,
+            (false, slot) => slot.as_ref().map_or(0.0, |slot| slot.size().x + space::S),
+        };
         let lead = 5.0 + SWATCH;
         let room = ui.available_width() - lead - trail - 16.0;
         let name = (!self.is_swatch).then(|| paint::elided(ui, self.name, Type::Body, c.ink, room));
@@ -93,9 +111,13 @@ impl<'a> FilamentChip<'a> {
         let enabled = ui.is_enabled();
         let spoken = format!("Filament {}: {}", self.number, crate::line(self.name));
         response.widget_info(|| WidgetInfo::labeled(Role::Button, enabled, &spoken));
-        if let Some(slot) = self.loaded {
-            ui.ctx()
-                .accesskit_node_builder(self.id, |node| node.set_description(format!("Loaded in {slot}")));
+        let place = match self.loaded {
+            Some(slot) => format!("Loaded in {slot}"),
+            None if self.is_missing => "Not loaded".to_owned(),
+            None => String::new(),
+        };
+        if !place.is_empty() {
+            ui.ctx().accesskit_node_builder(self.id, |node| node.set_description(&*place));
         }
         let fill = if self.is_chosen {
             c.accent_soft
@@ -110,28 +132,30 @@ impl<'a> FilamentChip<'a> {
         };
         let painter = ui.painter();
         painter.rect(rect, radius::CONTROL, fill, Stroke::new(1.0, c.edge), StrokeKind::Inside);
-        let place = paint::square_at(rect.left() + 5.0, rect, SWATCH);
-        paint_swatch(ui, place, self.color, &self.number.to_string());
+        let mark = paint::square_at(rect.left() + 5.0, rect, SWATCH);
+        paint_swatch(ui, mark, self.color, &self.number.to_string());
         if let Some(name) = name {
-            let end = paint::put(painter, name, pos2(place.right() + 6.0, rect.center().y), c.ink);
-            if has_check {
+            let end = paint::put(painter, name, pos2(mark.right() + 6.0, rect.center().y), c.ink);
+            let shift = paint::base_shift(Type::Body, Type::Caption);
+            if !has_check && let Some(slot) = slot {
+                paint::put(painter, slot, pos2(end + space::S, rect.center().y + shift), c.ink_2);
+            } else if has_check {
                 let check = pos2(end + space::XS + 7.0, rect.center().y);
                 Icon::Check.paint(painter, check, 12.0, c.success);
                 if let Some(slot) = slot {
-                    let shift = paint::base_shift(Type::Body, Type::Caption);
                     paint::put(painter, slot, check + vec2(8.0, shift), c.ink_2);
                 }
             }
         } else if self.loaded.is_some() {
-            painter.circle(place.right_top(), 3.5, c.success, Stroke::new(1.5, c.panel));
+            painter.circle(mark.right_top(), 3.5, c.success, Stroke::new(1.5, c.panel));
         }
         focus_ring(ui, &response, rect);
         if self.is_swatch {
-            let told = self.loaded.map_or(self.name.to_owned(), |slot| format!("{} · {slot}", self.name));
-            return response.on_hover_text(told);
+            let told = [self.name, &*place];
+            return response.on_hover_text(told.into_iter().filter(|text| !text.is_empty()).collect::<Vec<_>>().join(" · "));
         }
-        if let Some(slot) = self.loaded.filter(|_| self.is_brief) {
-            return response.on_hover_text(format!("Loaded in {slot}"));
+        if self.is_brief && !place.is_empty() {
+            return response.on_hover_text(place);
         }
         response
     }
