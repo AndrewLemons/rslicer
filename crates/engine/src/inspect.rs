@@ -4,16 +4,18 @@
 //! the space and the temperatures are those of the printer it is about to be sent to. Start and end G-code go beside the
 //! bed on purpose. How far they may is known from the G-code of the printer's own preset.
 
+use std::borrow::Borrow;
 use std::io::{self, BufRead};
 use std::ops::ControlFlow;
-use std::sync::Arc;
 
-use rslicer_config::{Harm as OptionHarm, Lookup, OptionId, PrintConfig, Settings, Value, keys};
+use rslicer_config::{
+    DynamicConfig, Harm as OptionHarm, Lookup, OptionId, PrintConfig, Settings, Value, keys,
+};
 use rslicer_gcode::{Change, Cmd, Deed, Dialect, Feature, Heater, MoveKind, What, scan};
 use rslicer_geometry::glam::DVec2;
 use rslicer_geometry::{Aabb, MM_PER_UNIT, Point};
 use rslicer_model::BuildVolume;
-use rslicer_orca::{Catalog, Choice, Library, PackError, Preset, trusted_config};
+use rslicer_presets::{Kind, Libraries, OfferError, PrinterInUse};
 
 use crate::outside::{PRIMING, Space, beyond, points};
 
@@ -204,29 +206,39 @@ pub enum InspectError {
 }
 
 impl Machine {
-    /// The printer of a preset. Nothing counts that came with a file. Which temperatures it stands is not written anywhere, so
-    /// it is what the filaments for it need: those that are shipped, and the user's own.
-    pub fn of(
-        library: &'static Library,
-        printer: &Choice,
-        own_filaments: &[Arc<Preset>],
-    ) -> Result<Self, PackError> {
-        let shipped = Catalog::new(library);
-        let known = shipped.fit(printer);
+    /// A printer of the user or a library. `libraries` must not have what came with a file. Which temperatures it stands is not
+    /// written anywhere, so it is what the filaments that are offered for it need.
+    pub fn of(libraries: &Libraries, printer: &PrinterInUse) -> Result<Self, OfferError> {
+        let own = libraries.compose(&libraries.start(printer.clone())?)?.config;
+        let facts = libraries.facts_in_use(printer)?;
+        let offers = libraries.offers_for(printer, None, None)?;
+        let materials = offers.brands.into_iter().flat_map(|brand| brand.materials);
+        let mut parts = Vec::new();
+        for filament in materials.flat_map(|material| material.filaments) {
+            match libraries.chain(Kind::Filament, &filament.key) {
+                Ok(chain) => parts.extend(chain.resolve_each(&facts)),
+                // One of the user's that cannot be used is no filament that is used.
+                Err(error) => tracing::debug!(%error, "left out a filament"),
+            }
+        }
+        Ok(Self::for_filaments(&own, parts.iter().map(|part| &**part)))
+    }
+
+    /// A printer with the filaments that there are for it: what they need and do is usual. None of these are from the file.
+    pub fn for_filaments(
+        printer: &impl Lookup,
+        filaments: impl IntoIterator<Item: Borrow<DynamicConfig>>,
+    ) -> Self {
         let mut hottest = Hottest { nozzle: 0.0, bed: 0.0, chamber: 0.0 };
         let mut own = OwnLines::default();
-        let mut include = |filament: &Preset| {
-            hottest.include(&filament.config);
-            templates(&filament.config).for_each(|text| own.add(text));
-        };
-        own_filaments.iter().for_each(|filament| include(filament));
-        for entry in known.filaments(None) {
-            include(&*entry.preset()?);
+        for filament in filaments {
+            hottest.include(filament.borrow());
+            templates(filament.borrow()).for_each(|text| own.add(text));
         }
         if hottest.nozzle == 0.0 {
             hottest = Hottest::USUAL;
         }
-        Ok(Self::with(&*trusted_config(printer), hottest, own))
+        Self::with(printer, hottest, own)
     }
 
     /// `printer` is a preset that did not come with the file.
@@ -570,18 +582,29 @@ mod tests {
     use rslicer_gcode::Probe;
     use rslicer_geometry::glam::{DAffine3, DVec3};
     use rslicer_model::{Document, Instance, Object, Part};
+    use rslicer_orca::interop::Names;
+    use rslicer_presets::{PresetId, PresetKey};
 
     use super::*;
     use crate::testing::cuboid;
     use crate::{Keep, Session, Snapshot, make_room_for_tower};
 
-    pub(super) fn machine(name: &str) -> Machine {
-        let catalog = Catalog::new(Library::embedded());
-        let printer = catalog.find(rslicer_orca::Kind::Printer, name).unwrap().preset().unwrap();
-        Machine::of(Library::embedded(), &printer.into(), &[]).unwrap()
+    fn official() -> Libraries {
+        let mut libraries = Libraries::new();
+        libraries.insert(rslicer_library::official());
+        libraries
     }
 
-    pub(super) const P1S: &str = "Bambu Lab P1S 0.4 nozzle";
+    fn printer(id: &str) -> PrinterInUse {
+        let library = rslicer_library::official().id().clone();
+        PresetKey { library, id: PresetId::new(id).unwrap() }.into()
+    }
+
+    pub(super) fn machine(id: &str) -> Machine {
+        Machine::of(&official(), &printer(id)).unwrap()
+    }
+
+    pub(super) const P1S: &str = "bambu/p1s";
 
     fn all(machine: &Machine, source: impl BufRead) -> Vec<Found> {
         machine.inspect(source, &mut { LONGEST }, || true).unwrap()
@@ -789,9 +812,7 @@ mod tests {
             "M559 Pa.g",
         ];
         let mut count = 0;
-        for name in
-            [P1S, "Prusa MK4 0.4 nozzle", "Voron 2.4 350 0.4 nozzle", "RatRig V-Core 3 400 0.4 nozzle"]
-        {
+        for name in [P1S, "prusa/mk4", "voron/2.4-350", "ratrig/v-core-3-400"] {
             let machine = machine(name);
             let flavor = machine.dialect.flavor;
             let mut check = |line: String| {
@@ -936,16 +957,13 @@ mod tests {
             ("M302", 7, false),
         ];
         // The A1 does without limits in its own G-code. Of an unknown printer nobody knows.
-        assert_eq!(codes(&machine("Bambu Lab A1 0.4 nozzle"), text), all);
+        assert_eq!(codes(&machine("bambu/a1"), text), all);
         assert_eq!(codes(&Machine::unknown(), text), all);
         let found = codes(&machine(P1S), text);
         assert!(found[0] == ("M211", 1, true) && found[1..] == all, "{found:?}");
 
-        let mut config = trusted_config(&{
-            let catalog = Catalog::new(Library::embedded());
-            catalog.find(rslicer_orca::Kind::Printer, P1S).unwrap().preset().unwrap().into()
-        })
-        .into_owned();
+        let libraries = official();
+        let mut config = libraries.compose(&libraries.start(printer(P1S)).unwrap()).unwrap().config;
         config.set(keys::MACHINE_START_GCODE, "M206 X0 Y0 Z[z_offset] ; mine\nM500".into());
         let mine = Machine::new(&config, Hottest::USUAL);
         assert_eq!(codes(&mine, "M206 X0 Y0 Z-0.02"), []);
@@ -1000,7 +1018,10 @@ mod tests {
                     let name = config.get_or_default(keys::PRINTER_SETTINGS_ID);
                     let machine = machines.entry(name.clone()).or_insert_with(|| {
                         let now = Instant::now();
-                        let machine = machine(&name);
+                        let known = Names::get().find(Kind::Printer, &name).unwrap();
+                        let mut in_use = printer(known.id.as_str());
+                        in_use.installed.nozzle = config.get_or_default(keys::NOZZLE_DIAMETER).to_vec();
+                        let machine = Machine::of(&official(), &in_use).unwrap();
                         let reach = machine.space.as_ref().map(|(_, reach)| *reach);
                         println!("{name}: {:?} {reach:?} {:?}", machine.hottest, now.elapsed());
                         machine
@@ -1070,19 +1091,31 @@ mod tests {
 
     /// What is sliced here for any printer must raise no alarm when it comes back as a file.
     fn judge_prints(options: &[(&str, &str)]) {
-        let catalog = Catalog::new(Library::embedded());
+        let libraries = official();
         let session = Session::new(Keep::Nothing);
         let (mut count, mut bad) = (0, Vec::new());
-        for printer in Library::embedded().presets(rslicer_orca::Kind::Printer) {
-            let printer = Preset::from_system(printer).unwrap();
-            let Ok(mut selection) = catalog.start(printer) else { continue };
-            let machine = Machine::of(Library::embedded(), &selection.printer, &[]).unwrap();
+        let models = libraries.all(Kind::Printer).filter(|found| !found.entry().is_abstract);
+        let nozzles = |key: PresetKey| {
+            let facts = libraries.facts(&key, Some(1)).unwrap();
+            let section = libraries.printer(libraries.find(Kind::Printer, &key).unwrap(), &facts).unwrap();
+            section.nozzles.into_iter().map(move |nozzle| {
+                let mut printer = PrinterInUse::from(key.clone());
+                // Printers that come with different nozzles keep them.
+                if section.installed.nozzle.len() < 2 {
+                    printer.installed.nozzle = vec![nozzle];
+                }
+                printer
+            })
+        };
+        for printer in models.flat_map(|found| nozzles(found.key())) {
+            let Ok(mut setup) = libraries.start(printer.clone()) else { continue };
+            let machine = Machine::of(&libraries, &printer).unwrap();
             for colors in 1..=2 {
                 if colors == 2 {
-                    let same = selection.filaments[0].clone();
-                    selection.add_filament(same);
+                    let same = setup.filaments[0].clone();
+                    setup.filaments.push(same);
                 }
-                let mut config = selection.full_config();
+                let mut config = libraries.compose(&setup).unwrap().config;
                 for (key, text) in options {
                     let id = OptionId::from_key(key).unwrap();
                     let count = config
@@ -1110,7 +1143,9 @@ mod tests {
                 }
                 let mut snapshot = Snapshot::of_plate(&document, document.plates[0].id, config);
                 make_room_for_tower(&mut snapshot, 5.0);
-                let Ok(slicing) = session.start(snapshot, Step::Gcode, Arc::new(())).wait() else { continue };
+                let Ok(slicing) = session.start(snapshot, Step::Gcode, std::sync::Arc::new(())).wait() else {
+                    continue;
+                };
                 let mut text = Vec::new();
                 slicing.print.unwrap().write("", &mut text).unwrap();
                 count += 1;
@@ -1118,7 +1153,7 @@ mod tests {
                 for found in found {
                     let line = String::from_utf8_lossy(&text);
                     let line = line.lines().nth(found.line as usize - 1).unwrap().to_owned();
-                    let name = &selection.printer.preset.name;
+                    let name = format!("{} {:?}", printer.preset, printer.installed.nozzle);
                     bad.push(format!("{name} ({colors}): {:?} in {line}", found.harm));
                 }
             }

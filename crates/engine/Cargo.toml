@@ -22,7 +22,6 @@ rslicer-fill.workspace = true
 rslicer-support.workspace = true
 rslicer-voronoi.workspace = true
 rslicer-formats.workspace = true
-rslicer-orca.workspace = true
 rslicer-presets.workspace = true
 rslicer-library.workspace = true
 image.workspace = true
@@ -39,6 +38,7 @@ libc = "0.2"
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_ProcessStatus", "Win32_System_SystemInformation", "Win32_System_Threading"] }
 
 [dev-dependencies]
+rslicer-orca.workspace = true
 tempfile = "3"
 md-5 = "0.11"
 zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }

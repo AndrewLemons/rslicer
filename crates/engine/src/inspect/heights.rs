@@ -159,11 +159,7 @@ fn no_height_is_hidden() {
         seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
         (seed >> 33) as usize % below
     };
-    for (kind, name) in [
-        (Kind::Bambu, P1S),
-        (Kind::Marlin, "Prusa MK4S 0.4 nozzle"),
-        (Kind::Klipper, "Voron 2.4 350 0.4 nozzle"),
-    ] {
+    for (kind, name) in [(Kind::Bambu, P1S), (Kind::Marlin, "prusa/mk4s"), (Kind::Klipper, "voron/2.4-350")] {
         let machine = machine(name);
         let (space, reach) = machine.space.as_ref().unwrap();
         let top = space.volume.height;
