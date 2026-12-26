@@ -365,23 +365,6 @@ const SCREENS: &[Screen] = &[
         model(app);
         app.shell.open_palette("infill");
     }),
-    ("setup", NORMAL, false, set_up),
-    ("setup-dark", NORMAL, true, set_up),
-    ("setup-nozzle", NORMAL, false, set_up),
-    ("setup-filaments", NORMAL, false, set_up),
-    ("setup-filaments-dark", NORMAL, true, set_up),
-    ("setup-quality", NORMAL, false, set_up),
-    ("provenance", NORMAL, false, |app| {
-        set_up(app);
-        app.shell.workspace.set_setting(&Target::Print, "top_shell.layers", Some("7"), None);
-        app.shell.workspace.save_preset(Scope::Print, 0, Some(("Dense top", Offered::Model)));
-        app.shell.find_setting("top solid layers");
-        app.shell.workspace.notes.clear();
-    }),
-    ("save-as", NORMAL, false, |app| {
-        set_up(app);
-        app.shell.workspace.set_setting(&Target::Print, "wall.loops", Some("4"), None);
-    }),
     ("libraries", NORMAL, false, libraries),
     ("libraries-dark", NORMAL, true, libraries),
     ("calibration", NORMAL, false, |app| {
@@ -917,11 +900,6 @@ fn main() {
             harness.hover_at(at);
         }
         let opened = match *name {
-            "setup-nozzle" => Some("Nozzle:"),
-            "setup-filaments" => Some("Filament"),
-            "setup-filaments-dark" => Some("Filament 2"),
-            "setup-quality" => Some("Quality"),
-            "save-as" => Some("Save as your own preset"),
             "menu-add" => Some("Add"),
             "menu-more-dark" => Some("More"),
             "menu-project" => Some("Project menu"),
@@ -931,35 +909,13 @@ fn main() {
         };
         if let Some(label) = opened {
             harness.run_steps(10);
-            harness
-                .query_all_by(|node| {
-                    node.label().is_some_and(|it| it == label || label == "Nozzle:" && it.starts_with(label))
-                })
-                .next()
-                .expect(label)
-                .click();
+            harness.query_all_by_label(label).next().expect(label).click();
             harness.run_steps(3);
-        }
-        if *name == "provenance" {
-            // Onto its name, beside the field.
-            harness.run_steps(10);
-            let field =
-                harness.get_by_role_and_label(egui::accesskit::Role::SpinButton, "Top solid layers").rect();
-            let at = field.left_center() - vec2(150.0, 0.0);
-            harness.hover_at(at);
-            harness.run_steps(2);
-            harness.drag_at(at);
-            harness.drop_at(at);
-            harness.run_steps(4);
-            // What counts says which file it is in.
-            let own = harness.query_all_by_label("Dense top").last().expect("a row").rect();
-            harness.hover_at(own.center());
-            harness.run_steps(40);
         }
         if *name == "busy" {
             harness.state_mut().shell.workspace.run(Command::Slice);
             harness.run_steps(2);
-        } else if *name != "send-uploading" && !name.starts_with("stage-slicing") {
+        } else if *name != "send-uploading" && !name.contains("slicing") {
             harness.run_steps(12);
         }
         let path = Path::new(&dir).join(format!("{name}.png"));
