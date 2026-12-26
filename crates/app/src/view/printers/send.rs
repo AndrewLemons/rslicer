@@ -3,7 +3,7 @@
 use egui::{Align, Id, Rect, ScrollArea, Sense, Ui, pos2, vec2};
 use rslicer_ui::theme::{Type, colors, radius, size, space};
 use rslicer_ui::{
-    Button, Icon, Section, Select, SelectItem, empty_state, label, label_color, number_swatch, paint_swatch,
+    Button, Icon, Section, Select, SelectItem, empty_state, label, label_color, number_swatch,
     section_header, text_field, truncated,
 };
 
@@ -16,8 +16,6 @@ use crate::view::{Shell, rgb};
 
 /// Of the picture of the plate, which is as wide as a card.
 const PICTURE: egui::Vec2 = vec2(84.0, 56.0);
-/// The color of a spool.
-const SWATCH: f32 = 20.0;
 /// Of the picture of the printer.
 const PORTRAIT: f32 = 40.0;
 
@@ -277,16 +275,17 @@ fn spool_line(ui: &mut Ui, index: usize, line: &SpoolLine, choices: &[Spool]) ->
         });
         let (arrow, _) = ui.allocate_exact_size(vec2(size::ICON_SMALL, size::ICON_SMALL), Sense::hover());
         Icon::ArrowRight.paint(ui.painter(), arrow.center(), size::ICON_SMALL, c.ink_3);
-        let (there, _) = ui.allocate_exact_size(vec2(SWATCH, SWATCH), Sense::hover());
-        match line.chosen_color {
-            Some([r, g, b, _]) => paint_swatch(ui, there, rgb([r, g, b]), ""),
-            None => {
-                let edge = egui::Stroke::new(1.0, if line.is_missing { c.warning } else { c.outline });
-                ui.painter().rect_stroke(there, radius::MARK, edge, egui::StrokeKind::Inside);
-            }
-        }
-        let items: Vec<SelectItem> =
-            texts.iter().map(|(text, brand)| SelectItem { detail: brand, ..SelectItem::new(text) }).collect();
+        let swatch =
+            |spool: &Spool| spool.filament.colors.first().map(|[r, g, b, _]| (rgb([*r, *g, *b]), None));
+        let items: Vec<SelectItem> = texts
+            .iter()
+            .zip(choices)
+            .map(|((text, brand), spool)| SelectItem {
+                detail: brand,
+                swatch: swatch(spool),
+                ..SelectItem::new(text)
+            })
+            .collect();
         let name = format!("Spool for {} {}", line.number, line.material);
         let select = Select::new(&name, Id::unique(("spool", index))).width(ui.available_width());
         let chosen = choices.iter().position(|spool| Some(spool.id) == line.chosen);

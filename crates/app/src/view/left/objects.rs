@@ -8,15 +8,13 @@ use egui::{
 };
 use rslicer_model::ObjectId;
 use rslicer_ui::theme::{Type, colors, focus_ring, radius, row_height, size, space};
-use rslicer_ui::{
-    Button, Icon, MenuItem, NAME_INSET, TreeRow, icon_button, label_color, paint_swatch, search_field,
-};
+use rslicer_ui::{Button, Icon, NAME_INSET, TreeRow, icon_button, label_color, paint_swatch, search_field};
 
 use super::plates::ghost;
 use super::{ROW_MARGIN, header, region_id, wide};
 use crate::engine::Severity;
 use crate::state::command::Command;
-use crate::state::menus::List;
+use crate::state::menus::Choice;
 use crate::state::stage::Side;
 use crate::state::tree::{Facts, Go, Held, Line, MANY_TROUBLES, Node, Pick, Renamed, Trouble};
 use crate::state::workspace::counted;
@@ -416,14 +414,10 @@ impl Shell {
 
     /// The filaments of the project, for what is selected.
     fn swatch_menu(&mut self, ui: &mut Ui) {
-        for (slot, offer) in self.workspace.offers_of(List::Filaments).into_iter().enumerate() {
-            let color = rgb(crate::state::project::color(self.workspace.document(), slot));
-            let name = self.workspace.presets().filament_name(slot).to_owned();
-            let item = MenuItem::new(&name).checked(offer.is_on == Some(true)).swatch(color, slot + 1);
-            if item.show(ui).clicked() {
-                self.workspace.choose(offer.choice);
-                ui.close();
-            }
+        let supplies = self.workspace.supplies(&self.printers);
+        let now = self.workspace.selected_filament();
+        if let Some(slot) = menus::filaments(ui, &self.workspace, &supplies, now) {
+            self.workspace.choose(Choice::Filament(slot));
         }
     }
 }

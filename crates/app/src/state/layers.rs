@@ -94,6 +94,8 @@ pub struct LayerMenu {
     pub obstacle: Option<&'static str>,
     /// What changes the print.
     pub changes: Vec<LayerItem>,
+    /// Another filament can go on from here.
+    pub has_filaments: bool,
     /// What only changes what is on show.
     pub views: Vec<LayerItem>,
 }
@@ -468,13 +470,6 @@ impl Workspace {
         let can = obstacle.is_none();
         let item = |action, icon, text: String, is_enabled| LayerItem { action, icon, text, is_enabled };
         let mut changes = vec![item(LayerAction::Pause, Icon::Pause, "Pause here".into(), can)];
-        let filaments = self.filament_names();
-        if can && filaments.len() > 1 {
-            changes.extend(filaments.iter().enumerate().map(|(slot, name)| {
-                let text = format!("Change to {}  {name}", slot + 1);
-                item(LayerAction::ChangeFilament(slot), Icon::Spool, text, true)
-            }));
-        }
         if can && !self.config().get_or_default(keys::GCODE_CUSTOM).trim().is_empty() {
             let text = "Insert the printer’s template".into();
             changes.push(item(LayerAction::Template, Icon::Code, text, true));
@@ -493,7 +488,14 @@ impl Workspace {
             item(LayerAction::ShowAll, Icon::Layers2, "Show all layers".into(), true),
             item(LayerAction::GoTo, Icon::Search, "Go to layer…".into(), true),
         ];
-        Some(LayerMenu { title: format!("Before layer {}, {z:.2} mm", layer + 1), obstacle, changes, views })
+        let has_filaments = can && self.document().filament_count() > 1;
+        Some(LayerMenu {
+            has_filaments,
+            title: format!("Before layer {}, {z:.2} mm", layer + 1),
+            obstacle,
+            changes,
+            views,
+        })
     }
 
     fn event_at(&self, z: f64) -> Option<&CustomGcodeItem> {

@@ -17,7 +17,7 @@ use crate::state::family::Family;
 use crate::state::library::{Entry, LibraryPage, Line, Mistake};
 use crate::state::stage::{LibraryTab, Sheet, Surface};
 use crate::state::workspace::{Offered, counted, open_text, reveal};
-use crate::view::{Shell, SystemRequest, menu_row};
+use crate::view::{Shell, SystemRequest, menu_row, menus};
 
 /// Of a line with a picture.
 const PICTURED: f32 = 56.0;
@@ -281,16 +281,11 @@ impl Shell {
         let (kind, key, is_own) = (entry.kind, &entry.key, entry.is_own);
         ui.spacing_mut().item_spacing.y = 0.0;
         if entry.does_fit {
-            let filaments = self.workspace.filament_names();
-            if kind == Kind::Filament && filaments.len() > 1 {
-                MenuItem::new("Use it as").icon(Icon::Check).menu(ui, |ui| {
-                    for (slot, name) in filaments.iter().enumerate() {
-                        let text = format!("Filament {}", slot + 1);
-                        let item = MenuItem::new(&text).detail(name);
-                        if item.show(ui).clicked() {
-                            self.workspace.use_preset(kind, key, slot);
-                            ui.close();
-                        }
+            if kind == Kind::Filament && self.workspace.document().filament_count() > 1 {
+                MenuItem::new("Use it in place of").icon(Icon::Check).menu(ui, |ui| {
+                    let supplies = self.workspace.supplies(&self.printers);
+                    if let Some(slot) = menus::filaments(ui, &self.workspace, &supplies, None) {
+                        self.workspace.use_preset(kind, key, slot);
                     }
                 });
             } else if menu_row(ui, Some(Icon::Check), "Use it", "", !entry.is_in_use) {

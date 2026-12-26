@@ -5,8 +5,10 @@ use rslicer_ui::theme::space;
 use rslicer_ui::{Icon, MenuItem, menu_divider, menu_heading};
 
 use crate::state::command::{Command, Group};
-use crate::state::menus::{self, Entries, Entry, List};
+use crate::state::loaded::Supply;
+use crate::state::menus::{self, Choice, Entries, Entry, List};
 use crate::state::workspace::Workspace;
+use crate::view::rgb;
 
 /// Everything in the menu bar, for systems that have none.
 pub fn show(ui: &mut Ui, workspace: &mut Workspace) {
@@ -52,10 +54,38 @@ fn row(ui: &mut Ui, workspace: &mut Workspace, command: Command, title: &str, ha
     }
 }
 
+/// The filaments of the project, to choose one from: the same wherever it is asked for. `current` has the check mark, and
+/// `supplies` say where the printer has each.
+pub fn filaments(
+    ui: &mut Ui,
+    workspace: &Workspace,
+    supplies: &[Supply],
+    current: Option<usize>,
+) -> Option<usize> {
+    let mut chosen = None;
+    let colors = workspace.filament_colors();
+    for (slot, (name, color)) in workspace.filament_names().iter().zip(colors).enumerate() {
+        let place = supplies.iter().find(|one| one.slot == slot).map(Supply::text).unwrap_or_default();
+        let item = MenuItem::new(name).swatch(rgb(color), slot + 1).detail(&place);
+        if item.checked(current == Some(slot)).show(ui).clicked() {
+            chosen = Some(slot);
+            ui.close();
+        }
+    }
+    chosen
+}
+
 fn list(ui: &mut Ui, workspace: &mut Workspace, list: List, icon: Option<Icon>) {
     let offers = workspace.offers_of(list);
     ui.add_enabled_ui(!offers.is_empty(), |ui| {
         MenuItem::new(list.title()).maybe_icon(icon).menu(ui, |ui| {
+            if list == List::Filaments {
+                let current = offers.iter().position(|one| one.is_on == Some(true));
+                if let Some(slot) = filaments(ui, workspace, &[], current) {
+                    workspace.choose(Choice::Filament(slot));
+                }
+                return;
+            }
             for offer in offers {
                 let mut item = MenuItem::new(&offer.text);
                 if let Some(is_on) = offer.is_on {

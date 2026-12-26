@@ -3,12 +3,12 @@
 use egui::{Align, Area, Id, Key, Layout as Lay, Order, Ui, pos2, vec2};
 use rslicer_ui::theme::{Type, colors, size, space};
 use rslicer_ui::{
-    Button, ButtonKind, MenuItem, NumberField, RuleResponse, Surface, code_area, label, label_color,
+    Button, ButtonKind, Icon, MenuItem, NumberField, RuleResponse, Surface, code_area, label, label_color,
     menu_divider,
 };
 
 use crate::state::layers::{LayerAction, LayerItem, LayerQuestion};
-use crate::view::{Layout, Shell, rgb};
+use crate::view::{Layout, Shell, menus};
 
 /// How wide the questions about a layer are.
 const CODE: f32 = 340.0;
@@ -42,25 +42,24 @@ impl Shell {
                 });
                 ui.add_space(space::XS);
             }
-            let mut chosen = None;
-            let filaments = self.workspace.filament_colors();
+            let (mut chosen, mut changed) = (None, None);
             let mut row = |ui: &mut Ui, item: &LayerItem| {
-                let line = MenuItem::new(&item.text);
-                let line = match item.action {
-                    LayerAction::ChangeFilament(slot) => {
-                        line.swatch(rgb(filaments.get(slot).copied().unwrap_or_default()), slot + 1)
-                    }
-                    _ => line.icon(item.icon),
-                };
+                let line = MenuItem::new(&item.text).icon(item.icon);
                 if ui.add_enabled_ui(item.is_enabled, |ui| line.show(ui).clicked()).inner {
                     chosen = Some(item.action);
                     ui.close();
                 }
             };
             menu.changes.iter().for_each(|item| row(ui, item));
+            if menu.has_filaments {
+                MenuItem::new("Change filament to").icon(Icon::Spool).menu(ui, |ui| {
+                    let supplies = self.workspace.supplies(&self.printers);
+                    changed = menus::filaments(ui, &self.workspace, &supplies, None);
+                });
+            }
             menu_divider(ui);
             menu.views.iter().for_each(|item| row(ui, item));
-            if let Some(action) = chosen {
+            if let Some(action) = changed.map(LayerAction::ChangeFilament).or(chosen) {
                 self.workspace.do_at_layer(layer, action);
             }
         });

@@ -173,8 +173,8 @@ impl Shell {
         question(ctx, id, WIDTH, RiskQuestion::TITLE, RiskQuestion::ABOUT, |ui| {
             let height = (ctx.content_rect().height() - 300.0).clamp(160.0, 420.0);
             sunken(ui, |ui| {
-                ScrollArea::vertical().max_height(height).show(ui, |ui| {
-                    ui.set_width(ui.available_width() - space::M);
+                ScrollArea::vertical().auto_shrink([false, true]).max_height(height).show(ui, |ui| {
+                    ui.set_max_width(ui.available_width() - size::ICON_SMALL);
                     risk_list(ui, asked);
                 });
             });

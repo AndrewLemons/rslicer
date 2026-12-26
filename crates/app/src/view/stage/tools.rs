@@ -5,8 +5,8 @@ use rslicer_arrange::orient::Prefer;
 use rslicer_mesh::BooleanOp;
 use rslicer_ui::theme::{Type, colors, row_height, size, space};
 use rslicer_ui::{
-    Button, Icon, NumberField, Pick, PickList, SelectItem, icon_button, icon_toggle, label, label_color,
-    paint_swatch, slider, truncated,
+    Button, Icon, NumberField, Pick, PickList, icon_button, icon_toggle, label, label_color, paint_swatch,
+    slider, truncated,
 };
 
 use super::strip::{BARE_NUMBER, Item, NUMBER, Number, Strip, Where};
@@ -15,6 +15,7 @@ use crate::state::hints::{Hint, thousands};
 use crate::state::section::Section;
 use crate::state::stage::{InspectorPage, Surface};
 use crate::state::workspace::{Fusion, MOST_COLORS, Thinning, Tool};
+use crate::view::pickers::filament_items;
 use crate::view::shell::Layout;
 use crate::view::{Shell, rgb};
 
@@ -361,9 +362,7 @@ impl Shell {
     fn color_pairs(&mut self, ui: &mut Ui, pairs: &[([u8; 3], [u8; 3], usize)]) {
         let c = colors(ui);
         let names = self.workspace.filament_names();
-        let texts: Vec<String> =
-            names.iter().enumerate().map(|(i, name)| format!("{}  {name}", i + 1)).collect();
-        let items: Vec<_> = texts.iter().map(|text| SelectItem::new(text)).collect();
+        let items = filament_items(&names, &self.workspace.filament_colors());
         let memory = Id::unique("color being matched");
         let open: Option<usize> = ui.data(|d| d.get_temp(memory));
         ui.scope(|ui| {
@@ -382,7 +381,7 @@ impl Shell {
                             Icon::ArrowRight.paint(ui.painter(), rect.center(), size::ICON_SMALL, c.ink_3);
                         }
                     }
-                    let name = texts.get(*slot).map_or("Choose…", String::as_str);
+                    let name = names.get(*slot).map_or("Choose…", String::as_str);
                     truncated(ui, name, Type::Body, c.ink);
                 });
                 let name = format!("Filament for color {}", index + 1);

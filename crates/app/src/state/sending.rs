@@ -154,7 +154,6 @@ pub struct SpoolLine {
     pub color: [u8; 3],
     pub grams: f32,
     pub chosen: Option<SlotId>,
-    pub chosen_color: Option<[u8; 4]>,
     /// What is not as the print needs it.
     pub notice: Option<Notice>,
     /// Nothing that is loaded fits.
@@ -868,7 +867,6 @@ fn line(need: &Need, chosen: Option<SlotId>, spools: &[Spool], extruders: usize)
         color: need.color,
         grams: need.grams,
         chosen: spool.map(|spool| spool.id),
-        chosen_color: spool.and_then(|spool| spool.filament.colors.first().copied()),
         notice,
         is_missing: spool.is_none(),
     };

@@ -299,6 +299,9 @@ Kept small on purpose: the things people ask for, not a layout engine.
 
 - **Printers are the user's own**, by the name that they gave them. Model and nozzle are in the list; size, flow and material of
   the nozzle are behind one button. Adding one is: maker, picture, nozzle, name. The first run is the same.
+- **One menu to choose a filament of the project**: its color with its number, its name, and where the connected printer has
+  it. The tree, the selection, the layer rule and the library open the same one; lists in forms (*Calibrate*, *Send*) draw
+  the same rows. Only the brush lays its filaments out side by side: they change with every few strokes.
 - **Lists say each thing once.** A filament shows its name, and its material or maker; the maker is the heading. A quality
   shows its layer height. Favorites and what was last used come first. A mark says what is tuned for the printer in use, and what
   it means is a hover away. Only what fits the printer is offered.

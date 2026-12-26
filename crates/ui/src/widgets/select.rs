@@ -17,6 +17,8 @@ pub struct SelectItem<'a> {
     pub detail: &'a str,
     /// Items sharing a group appear under one heading. Keep them adjacent.
     pub group: &'a str,
+    /// The color of a filament before the label, with its number in the project if it has one.
+    pub swatch: Option<Swatch>,
     /// A small sign after the label, and what it means.
     pub mark: Option<(Icon, &'a str)>,
     /// Whether it is among the user's favorites. `None` for what cannot be one.
@@ -208,7 +210,7 @@ impl<'a> Select<'a> {
     ) -> (Response, Option<Pick>) {
         let width = self.list_width.max(self.width);
         let (name, id) = (self.name, self.id);
-        let chosen = selected.and_then(|i| items.get(i)).map(|item| item.label);
+        let chosen = selected.and_then(|i| items.get(i)).map(|item| (item.label, item.swatch));
         let (response, opens) = self.closed(ui, chosen);
         let state_id = id.with("state");
         if opens {
@@ -244,7 +246,7 @@ impl<'a> Select<'a> {
         body: impl FnOnce(&mut Ui) -> R,
     ) -> (Response, Option<R>) {
         let (name, width) = (self.name, self.list_width.max(self.width));
-        let (response, _) = self.closed(ui, chosen);
+        let (response, _) = self.closed(ui, chosen.map(|text| (text, None)));
         let shown = popup(&response, name, width).show(|ui| {
             ui.set_width(width - 8.0);
             body(ui)
@@ -253,9 +255,9 @@ impl<'a> Select<'a> {
     }
 
     /// The control at rest, and whether what belongs to it opens now.
-    fn closed(self, ui: &mut Ui, chosen: Option<&str>) -> (Response, bool) {
+    fn closed(self, ui: &mut Ui, chosen: Option<(&str, Option<Swatch>)>) -> (Response, bool) {
         let c = colors(ui);
-        let text = chosen.unwrap_or(self.placeholder);
+        let (text, swatch) = chosen.unwrap_or((self.placeholder, None));
         let style = if self.strong { Type::Strong } else { Type::Body };
         let is_quiet = self.look == Look::Quiet;
         let (width, height) = if is_quiet {
@@ -284,7 +286,8 @@ impl<'a> Select<'a> {
         }
         ui.painter().add(shape);
         let ink = if chosen.is_some() { self.ink.unwrap_or(c.ink) } else { c.ink_3 };
-        let room = rect.width() - 31.0;
+        let lead = space::M + swatch.map_or(0.0, |_| size::SWATCH + space::S);
+        let room = rect.width() - 23.0 - lead;
         let galley = elided(ui, text, style, ink, room);
         // The name goes first where there is not enough room for both.
         let left = room - galley.size().x - 12.0;
@@ -292,7 +295,10 @@ impl<'a> Select<'a> {
             let detail = elided(ui, self.detail, Type::Small, c.ink_3, left);
             paint::put_right(ui.painter(), detail, rect.right_center() - vec2(24.0, 0.0), c.ink_3);
         }
-        paint::put(ui.painter(), galley, rect.left_center() + vec2(8.0, 0.0), ink);
+        if let Some(swatch) = swatch {
+            put_swatch(ui, rect.left_center() + vec2(space::M, 0.0), swatch);
+        }
+        paint::put(ui.painter(), galley, rect.left_center() + vec2(lead, 0.0), ink);
         Icon::ChevronDown.paint(
             ui.painter(),
             rect.right_center() - vec2(13.0, 0.0),
@@ -311,6 +317,14 @@ impl<'a> Select<'a> {
         let opens = by_key || response.clicked() && !was_open;
         (response, opens)
     }
+}
+
+type Swatch = (Color32, Option<usize>);
+
+/// `at` is the middle of its left edge.
+fn put_swatch(ui: &Ui, at: egui::Pos2, (color, number): Swatch) {
+    let place = Rect::from_center_size(at + vec2(size::SWATCH / 2.0, 0.0), vec2(size::SWATCH, size::SWATCH));
+    super::filament::paint_swatch(ui, place, color, &number.map(|one| one.to_string()).unwrap_or_default());
 }
 
 fn popup<'a>(response: &Response, name: &str, width: f32) -> Popup<'a> {
@@ -482,17 +496,21 @@ fn list(
                 font,
                 c.ink_3,
             );
+            let lead = 28.0 + item.swatch.map_or(0.0, |_| size::SWATCH + space::S);
+            if let Some(swatch) = item.swatch {
+                put_swatch(ui, rect.left_center() + vec2(28.0, 0.0), swatch);
+            }
             let style = if Some(index) == selected { Type::Strong } else { Type::Body };
             let galley = elided(ui, item.label, style, c.ink, {
                 let mark = if item.mark.is_some() { 20.0 } else { 0.0 };
-                rect.width() - detail.width() - 36.0 - end - mark
+                rect.width() - detail.width() - 8.0 - lead - end - mark
             });
             if let Some((icon, _)) = item.mark {
-                let at = pos2(rect.left() + 28.0 + galley.size().x + 12.0, rect.center().y);
+                let at = pos2(rect.left() + lead + galley.size().x + 12.0, rect.center().y);
                 icon.paint(ui.painter(), at, 13.0, c.ink_3);
             }
             ui.painter().galley(
-                pos2(rect.left() + 28.0, rect.center().y - galley.size().y / 2.0),
+                pos2(rect.left() + lead, rect.center().y - galley.size().y / 2.0),
                 galley,
                 c.ink,
             );

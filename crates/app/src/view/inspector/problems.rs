@@ -12,6 +12,9 @@ use crate::state::stage::{InspectorPage, Surface};
 use crate::state::workspace::counted;
 use crate::view::{Shell, severity_look};
 
+/// Least width of the words of a problem beside its button.
+const BESIDE: f32 = 120.0;
+
 impl Shell {
     /// Only while there are problems: the worst, with what repairs it. The rest of the row leads to all of them.
     pub(super) fn problems_line(&mut self, ui: &mut Ui) {
@@ -23,7 +26,10 @@ impl Shell {
         let button = fix.as_deref().map(|label| Button::new(label).compact());
         let end = button.as_ref().map_or(size::ICON_SMALL, |button| button.natural_width(ui));
         let lead = size::ICON + space::M;
-        let room = ui.available_width() - 2.0 * space::INSET - lead - end - space::L;
+        let whole = ui.available_width() - 2.0 * space::INSET - lead;
+        // Beside a long button, the words would stand in a column of their own.
+        let is_below = button.is_some() && whole - end - space::L < BESIDE;
+        let room = if is_below { whole } else { whole - end - space::L };
         let lines = |text: &str, style: Type, ink| {
             let mut job = LayoutJob::simple(text.into(), style.font(), ink, room);
             job.sections.iter_mut().for_each(|part| part.format.line_height = Some(style.line_height()));
@@ -34,7 +40,8 @@ impl Shell {
             lines(&format!("and {}", counted(groups.len() - 1, "more problem")), Type::Small, c.ink_2)
         });
         let text = title.size().y + more.as_ref().map_or(0.0, |more| more.size().y);
-        let height = (text + 2.0 * space::M).max(size::CAPSULE);
+        let below_text = if is_below { space::S + size::TARGET } else { 0.0 };
+        let height = (text + below_text + 2.0 * space::M).max(size::CAPSULE);
 
         let (_, rect) = ui.allocate_space(vec2(ui.available_width(), height));
         let response = ui.interact(rect, Id::unique("problems"), Sense::click());
@@ -44,7 +51,7 @@ impl Shell {
             ui.painter().rect_filled(rect, 0.0, c.hover);
         }
         let inside = rect.shrink2(vec2(space::INSET, 0.0));
-        let top = rect.center().y - text / 2.0;
+        let top = rect.center().y - (text + below_text) / 2.0;
         let first = egui::pos2(inside.left() + size::ICON / 2.0, top + Type::Strong.line_height() / 2.0);
         icon.paint(ui.painter(), first, size::ICON, ink);
         let at = egui::pos2(inside.left() + lead, top);
@@ -56,10 +63,15 @@ impl Shell {
         focus_ring(ui, &response, rect.shrink(f32::from(radius::MARK) / 2.0));
         let is_fixed = match button {
             Some(button) => {
-                let place = egui::Rect::from_center_size(
-                    egui::pos2(inside.right() - end / 2.0, rect.center().y),
-                    vec2(end, size::TARGET),
-                );
+                let size = vec2(end, size::TARGET);
+                let place = if is_below {
+                    egui::Rect::from_min_size(at + vec2(0.0, text + space::S), size)
+                } else {
+                    egui::Rect::from_center_size(
+                        egui::pos2(inside.right() - end / 2.0, rect.center().y),
+                        size,
+                    )
+                };
                 ui.new_child(UiBuilder::new().max_rect(place)).add(button).clicked()
             }
             None => {

@@ -6,6 +6,7 @@ use rslicer_presets::{Kind, Libraries, Offers, PresetKey};
 use rslicer_ui::{Icon, SelectItem};
 
 use crate::state::family::Family;
+use crate::view::rgb;
 
 /// A preset in a list.
 #[derive(Clone, Debug, PartialEq)]
@@ -151,6 +152,7 @@ impl Rows {
             _ => None,
         };
         SelectItem {
+            swatch: None,
             label: &row.name,
             detail: &row.detail,
             group: &row.group,
@@ -192,6 +194,15 @@ fn description(libraries: &Libraries, process: &PresetKey) -> String {
 pub fn position(rows: &[Row], key: Option<&PresetKey>) -> Option<usize> {
     let key = key?;
     rows.iter().position(|row| row.key == *key)
+}
+
+/// The filaments of the project for a list, each with its color and number.
+pub fn filament_items<'a>(names: &'a [String], colors: &[[u8; 3]]) -> Vec<SelectItem<'a>> {
+    let item = |(slot, (name, color)): (usize, (&'a String, &[u8; 3]))| {
+        let swatch = Some((rgb(*color), Some(slot + 1)));
+        SelectItem { swatch, ..SelectItem::new(name) }
+    };
+    names.iter().zip(colors).enumerate().map(item).collect()
 }
 
 #[cfg(test)]

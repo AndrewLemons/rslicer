@@ -17,6 +17,7 @@ use crate::engine::{Calibration, about, value_text};
 use crate::state::calibrating::{self, CARDS, Reading, best, is_measured};
 use crate::state::workspace::{piece_text, short};
 use crate::view::Shell;
+use crate::view::pickers::filament_items;
 
 /// Width of the list of tests.
 const LIST: f32 = 340.0;
@@ -76,9 +77,8 @@ impl Shell {
     fn test_choices(&mut self, ui: &mut Ui, kind: Calibration) {
         let width = ui.available_width();
         let wish = self.workspace.planned_test();
-        let filaments = self.workspace.filament_names().into_iter().enumerate();
-        let names: Vec<String> = filaments.map(|(i, name)| format!("{}  {name}", i + 1)).collect();
-        let items: Vec<_> = names.iter().map(|name| SelectItem::new(name)).collect();
+        let names = self.workspace.filament_names();
+        let items = filament_items(&names, &self.workspace.filament_colors());
         caption(ui, "Filament");
         let select = Select::new("Filament to test", Id::unique("calibrated-filament"));
         if let (_, Some(slot)) = select.width(width).show(ui, &items, Some(wish.filament)) {

@@ -8,7 +8,7 @@ use rslicer_model::InstanceId;
 use rslicer_render::Aabb;
 use rslicer_ui::theme::{Type, colors, focus_ring, radius, row_height, size, space};
 use rslicer_ui::{
-    Button, FilamentChip, Icon, MenuItem, context_bar, divider, icon_button, icon_toggle, label, paint_swatch,
+    Button, Icon, MenuItem, context_bar, divider, icon_button, icon_toggle, label, paint_swatch,
 };
 
 use crate::state::at_hand::{ALIGNMENTS, AtHand};
@@ -204,14 +204,9 @@ impl Shell {
             None => icon_button(ui, Icon::Spool, name),
         };
         rslicer_ui::menu(&button).gap(space::M).show(|ui| {
-            ui.set_width(220.0);
-            for (index, (name, color)) in self.workspace.filament_names().iter().zip(&filaments).enumerate() {
-                let id = Id::unique(("filament of the selection", index));
-                let chip = FilamentChip::new(id, rgb(*color), index + 1, name).chosen(slot == Some(index));
-                if chip.show(ui).clicked() {
-                    self.workspace.choose(Choice::Filament(index));
-                    ui.close();
-                }
+            let supplies = self.workspace.supplies(&self.printers);
+            if let Some(slot) = menus::filaments(ui, &self.workspace, &supplies, slot) {
+                self.workspace.choose(Choice::Filament(slot));
             }
         });
     }
