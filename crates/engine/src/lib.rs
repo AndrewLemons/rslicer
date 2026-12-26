@@ -27,4 +27,4 @@ pub use rslicer_model::{BrimEar, PartKind};
 pub use session::{Failure, Handle, Keep, Observer, Session, SlicedObject, Slicing, Timing};
 pub use snapshot::{About, BLOCKED, ENFORCED, Moment, Object, Part, Range, Snapshot};
 pub use tower::{Overlap, make_room_for_tower};
-pub use validate::check;
+pub use validate::{bed_temperatures, check};

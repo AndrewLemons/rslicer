@@ -144,7 +144,7 @@ pub enum Reason {
     PulledTooFar { filament: usize, length: f64 },
     #[error("A change of filament pushes out {volume:.0} mm³, which is far more than any needs.")]
     FlushedTooMuch { volume: f64 },
-    #[error("The offset of the nozzle moves the toolhead off the plate.")]
+    #[error("Something lies so close to the edge that the nozzle cannot reach it.")]
     CarriageOutsideBed,
     #[error("Filament {filament} is not meant for this build surface.")]
     BedType { filament: usize },

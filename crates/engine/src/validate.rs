@@ -752,7 +752,7 @@ impl Check<'_> {
 }
 
 /// The settings for the temperature of a type of bed, on the first and on other layers.
-pub(crate) fn bed_temperatures(bed: BedType) -> Option<(Key<List<i32>>, Key<List<i32>>)> {
+pub fn bed_temperatures(bed: BedType) -> Option<(Key<List<i32>>, Key<List<i32>>)> {
     Some(match bed {
         BedType::Default => return None,
         BedType::Cool => (keys::TEMPERATURE_FIRST_LAYER_BED_COOL, keys::TEMPERATURE_BED_COOL),
