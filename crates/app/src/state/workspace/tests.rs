@@ -2,6 +2,7 @@ use rslicer_formats::threemf::Export;
 use rslicer_presets::Installed;
 
 use super::*;
+use crate::engine::Fix;
 use crate::state::project::tests::{A1, P1S, X1C, key};
 
 /// A workspace for a Bambu Lab X1 Carbon.
@@ -79,8 +80,8 @@ fn problems_block_slicing_until_fixed() {
     });
     settle(&mut w);
     assert!(w.is_blocked(w.plate()) && !w.can(Command::Slice));
-    let problem = w.problems(w.plate()).next().unwrap().clone();
-    w.apply_fix(&problem);
+    let problem = w.problem_groups().remove(0);
+    w.fix_problems(&problem);
     settle(&mut w);
     assert!(!w.is_blocked(w.plate()));
 }
@@ -894,8 +895,8 @@ fn repair_says_what_it_did() {
     let mut w = workspace();
     w.place(vec![Object::new("Open", [rslicer_model::Part::new("Open", open)])], None);
     settle(&mut w);
-    let problem = w.problems(w.plate()).find(|p| p.fix == Some(Fix::Repair)).expect("a hint").clone();
-    w.apply_fix(&problem);
+    let problem = w.problem_groups().into_iter().find(|p| p.fix == Some(Fix::Repair)).expect("a hint");
+    w.fix_problems(&problem);
     settle(&mut w);
     assert!(w.notes.iter().any(|n| n.text.starts_with("Closed 1 hole")), "{:?}", w.notes);
     assert!(!w.problems(w.plate()).any(|p| p.fix == Some(Fix::Repair)));

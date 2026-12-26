@@ -4,17 +4,20 @@
 use glam::DAffine3;
 use rslicer_config::enums::PrintSequence;
 use rslicer_config::validate::validate;
-use rslicer_config::{Lookup, keys};
+use rslicer_config::{Lookup, OptionId, keys};
 use rslicer_engine::Reason;
 use rslicer_model::{Object, ObjectId, Placement, SequentialClearance, overlaps, sequence_clashes};
 
 use super::slice::{snapshot, snapshot_objects};
-use super::{Fix, Problem, Severity, SliceRequest};
+use super::{Fix, Problem, ProblemKind as Kind, Severity, SliceRequest};
 use crate::state::catalogue::catalogue;
 use crate::state::workspace::plainly;
 
 /// Unsupported area worth a warning, mm².
 const OVERHANG_AREA: f64 = 25.0;
+/// Follows the name of an object.
+pub(super) const NEEDS_SUPPORTS: &str =
+    "needs supports. Without them, its steep overhangs are printed into the air.";
 
 /// Beyond this slicing may take more memory than there is, so it only starts when the user asks for it.
 pub const MANY_TRIANGLES: usize = 30_000_000;
@@ -34,6 +37,7 @@ pub fn check(job: &SliceRequest) -> Vec<Problem> {
         .sum();
     if triangles > MOST_TRIANGLES {
         return vec![Problem {
+            kind: Kind::Other,
             severity: Severity::Error,
             text: format!("{} million triangles are too many for one plate.", triangles / 1_000_000),
             object: None,
@@ -78,6 +82,7 @@ pub fn check(job: &SliceRequest) -> Vec<Problem> {
             triangles / 1_000_000
         );
         problems.push(Problem {
+            kind: Kind::Other,
             severity: Severity::Warning,
             text,
             object: None,
@@ -87,7 +92,8 @@ pub fn check(job: &SliceRequest) -> Vec<Problem> {
         });
     }
     for (object, copy) in document.on_plate(job.plate).filter(|(_, c)| c.printable) {
-        let about = |severity, text: String, fix| Problem {
+        let about = |kind, severity, text: String, fix| Problem {
+            kind,
             severity,
             text,
             object: Some(object.id),
@@ -97,13 +103,13 @@ pub fn check(job: &SliceRequest) -> Vec<Problem> {
         };
         let bounds = object.bounds(&copy.transform);
         if bounds.is_empty() {
-            problems.push(about(Severity::Error, format!("“{}” is empty.", object.name), None));
+            problems.push(about(Kind::Empty, Severity::Error, format!("“{}” is empty.", object.name), None));
             continue;
         }
         let open: usize = object.solids().map(|p| p.mesh.stats().open_edges).sum();
         if open > 0 {
             let text = format!("“{}” has gaps in its surface.", object.name);
-            problems.push(about(Severity::Warning, text, Some(Fix::Repair)));
+            problems.push(about(Kind::Gaps, Severity::Warning, text, Some(Fix::Repair)));
         }
         let limit = job.volume.height;
         if limit > 0.0 && bounds.max.z > limit + 1e-3 {
@@ -118,33 +124,40 @@ pub fn check(job: &SliceRequest) -> Vec<Problem> {
                     object.name, bounds.max.z
                 ),
             };
-            problems.push(about(Severity::Error, text, None));
+            problems.push(about(Kind::TooTall, Severity::Error, text, None));
         }
         let (size, bed) = (bounds.size(), job.volume.size());
         let fits = size.x <= bed.x && size.y <= bed.y;
-        let (text, fix) = match job.volume.place(object, &copy.transform) {
-            Placement::Inside | Placement::Limited(_) => ("", None),
-            Placement::Blocked => ("reaches into an area the nozzle must not enter", Some(Fix::Arrange)),
-            Placement::Below => ("is below the plate", Some(Fix::DropToPlate)),
+        let misplaced = match job.volume.place(object, &copy.transform) {
+            Placement::Inside | Placement::Limited(_) => None,
+            Placement::Blocked => {
+                Some((Kind::Blocked, "reaches into an area the nozzle must not enter", Some(Fix::Arrange)))
+            }
+            Placement::Below => Some((Kind::BelowPlate, "is below the plate", Some(Fix::DropToPlate))),
             // Too tall is reported above.
-            _ if limit > 0.0 && bounds.max.z > limit + 1e-3 => ("", None),
-            _ if !fits => ("is larger than the plate", None),
-            _ => ("reaches over the edge of the plate", Some(Fix::Arrange)),
+            _ if limit > 0.0 && bounds.max.z > limit + 1e-3 => None,
+            _ if !fits => Some((Kind::TooLarge, "is larger than the plate", None)),
+            _ => Some((Kind::OffPlate, "reaches over the edge of the plate", Some(Fix::Arrange))),
         };
-        if !text.is_empty() {
-            problems.push(about(Severity::Error, format!("“{}” {text}.", object.name), fix));
+        if let Some((kind, text, fix)) = misplaced {
+            problems.push(about(kind, Severity::Error, format!("“{}” {text}.", object.name), fix));
         }
         if bounds.min.z > 0.05 {
             let text = format!("“{}” floats {:.1} mm above the plate.", object.name, bounds.min.z);
-            problems.push(about(Severity::Warning, text, Some(Fix::DropToPlate)));
+            problems.push(about(Kind::Floating, Severity::Warning, text, Some(Fix::DropToPlate)));
         }
         if !job.is_on(Some(object), keys::SUPPORT_ENABLED.id) && !job.is_trial() {
             let area = overhang(object, &copy.transform, f64::from(threshold_angle(job, object)));
             if area > OVERHANG_AREA {
-                let text = format!("“{}” has steep overhangs and no supports.", object.name);
+                let text = format!("“{}” {NEEDS_SUPPORTS}", object.name);
                 problems.push(Problem {
                     setting: Some(keys::SUPPORT_ENABLED.id),
-                    ..about(Severity::Warning, text, Some(Fix::TurnOn(keys::SUPPORT_ENABLED.id)))
+                    ..about(
+                        Kind::Overhang,
+                        Severity::Warning,
+                        text,
+                        Some(Fix::TurnOn(keys::SUPPORT_ENABLED.id)),
+                    )
                 });
             }
         }
@@ -158,6 +171,7 @@ pub fn check(job: &SliceRequest) -> Vec<Problem> {
             continue;
         }
         problems.push(Problem {
+            kind: Kind::Overlap(b),
             severity: Severity::Error,
             text: format!("“{first}” and “{second}” overlap."),
             object: Some(a),
@@ -186,6 +200,7 @@ pub fn check(job: &SliceRequest) -> Vec<Problem> {
                 }
             };
             problems.push(Problem {
+                kind: Kind::Other,
                 severity: Severity::Error,
                 text,
                 object: Some(id),
@@ -198,6 +213,7 @@ pub fn check(job: &SliceRequest) -> Vec<Problem> {
     let events = document.plate(job.plate).map_or(0, |plate| plate.custom_gcode.items.len());
     if events > 0 && job.is_by_object() {
         problems.push(Problem {
+            kind: Kind::Other,
             severity: Severity::Warning,
             text: "Pauses and other insertions between layers are left out while objects are printed one after the other."
                 .into(),
@@ -219,7 +235,32 @@ pub(super) fn problem(
 ) -> Problem {
     let object = problem.object.and_then(|index| objects.get(index)).copied();
     let name = object.and_then(|id| job.document.object(id)).map(|o| o.name.as_str());
+    let source = object.and_then(|id| job.document.object(id)).map(|object| &**object);
+    let millimeters = |id: OptionId| job.number(source, id);
+    let (kind, thickness) = match problem.reason {
+        Reason::LayerOverNozzle if problem.setting == Some(keys::LAYER_FIRST_LAYER_HEIGHT.into()) => {
+            (Kind::ThickFirstLayer, millimeters(keys::LAYER_FIRST_LAYER_HEIGHT.into()))
+        }
+        Reason::LayerOverNozzle | Reason::ThinLines | Reason::RoundLines => {
+            (Kind::ThickLayers, millimeters(keys::LAYER_HEIGHT.into()))
+        }
+        _ => (Kind::Other, 0.0),
+    };
     let text = match (&problem.reason, problem.setting) {
+        (Reason::LayerOverNozzle, _) => {
+            let nozzles = job.config.get_or_default(keys::NOZZLE_DIAMETER);
+            let nozzle = nozzles.iter().copied().fold(f64::INFINITY, f64::min);
+            let layers = if kind == Kind::ThickLayers { "Layers" } else { "A first layer" };
+            format!("{layers} of {thickness} mm are too thick for a {nozzle} mm nozzle.")
+        }
+        (Reason::ThinLines, _) => {
+            format!(
+                "Layers of {thickness} mm are too thick for these lines. Lines have to be wider than the layer is high."
+            )
+        }
+        (Reason::RoundLines, _) => {
+            "The lines are only as wide as the layer is high. They may not stick well to each other.".into()
+        }
         (Reason::Setting(reason), Some(id)) => {
             let title = catalogue().find(id).map_or(id.name(), |s| s.title.as_str());
             format!("{title}: {}", plainly(reason))
@@ -232,7 +273,7 @@ pub(super) fn problem(
         (Some(rslicer_print::Severity::Notice), _) => Severity::Note,
         (Some(rslicer_print::Severity::Critical), _) => Severity::Warning,
     };
-    Problem { severity, text, object, setting: problem.setting, fix: None, is_passable: false }
+    Problem { kind, severity, text, object, setting: problem.setting, fix: None, is_passable: false }
 }
 
 /// Puts the name of an object into a sentence about "the object".

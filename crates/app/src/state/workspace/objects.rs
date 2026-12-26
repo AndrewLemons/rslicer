@@ -114,6 +114,12 @@ impl Workspace {
         self.select(copies, extend);
     }
 
+    pub fn select_objects(&mut self, objects: &[ObjectId]) {
+        let objects = self.document().objects.iter().filter(|object| objects.contains(&object.id));
+        let copies: Vec<_> = objects.flat_map(|o| o.instances.iter().map(|copy| copy.id)).collect();
+        self.select(copies, false);
+    }
+
     pub(super) fn place(&mut self, objects: Vec<Object>, at: Option<(PlateId, DVec2)>) -> Vec<ObjectId> {
         self.close_view();
         let plate = at.map_or(self.plate, |(plate, _)| plate);

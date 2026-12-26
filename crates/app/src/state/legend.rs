@@ -5,7 +5,7 @@ use std::sync::Arc;
 use rslicer_model::PlateId;
 use rslicer_render::{ColorMode, Feature, Kind};
 
-use super::result::{LegendRow, Subject, Summary, duration};
+use super::result::{LegendRow, Subject, Summary, duration, grams};
 use super::workspace::{Workspace, counted};
 
 /// Rows of one sort, the longest first.
@@ -159,7 +159,7 @@ impl Workspace {
         let layers = counted(summary.layers, "layer");
         let mut parts = vec![layers, duration(summary.seconds)];
         if summary.grams > 0.0 {
-            parts.push(format!("{:.1} g", summary.grams));
+            parts.push(grams(summary.grams));
         }
         Some(parts.join(" · "))
     }

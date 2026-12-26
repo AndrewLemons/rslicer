@@ -21,6 +21,7 @@ use crate::view::{Shell, menu_item, rgb};
 const SWATCHES: usize = 8;
 /// More objects than this are not named one by one.
 const RECEIVERS: usize = 8;
+const SAVE: &str = "Save as preset…";
 
 impl Shell {
     /// What only this plate or something on it has. The list below shows it only for what is selected.
@@ -82,7 +83,7 @@ impl Shell {
         ui.spacing_mut().item_spacing = vec2(space::M, space::M);
         let width = ui.available_width();
         if let Some(subjects) = self.workspace.subjects() {
-            let overrides = counted(subjects[1].overrides, "override");
+            let overrides = format!("{} changed", subjects[1].overrides);
             let own = Segment::new(&subjects[1].label);
             let own = if subjects[1].overrides > 0 { own.detail(&overrides) } else { own };
             let items = [Segment::new(&subjects[0].label), own];
@@ -98,12 +99,17 @@ impl Shell {
         if std::mem::take(&mut self.settings.focus_search) {
             search.request_focus();
         }
+        // A search goes through all of them.
+        let is_search = !self.workspace.settings.query.trim().is_empty();
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = space::S;
+            let is_changed = self.workspace.settings.changed_only;
             let items = Tier::ALL.map(|tier| Segment::new(tier.label()));
             let now = Tier::ALL.iter().position(|tier| *tier == self.workspace.prefs.tier);
             let segments = Segments::new(Id::unique("tier"), "How many settings", &items);
-            if let Some(picked) = segments.show(ui, now) {
+            if is_search {
+                label_color(ui, "In all settings", Type::Small, colors(ui).ink_2);
+            } else if let Some(picked) = segments.show(ui, now.filter(|_| !is_changed)) {
                 self.workspace.show_tier(Tier::ALL[picked]);
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -111,15 +117,44 @@ impl Shell {
                 let more = icon_button(ui, Icon::Ellipsis, "More about settings");
                 self.settings_menu(&more);
                 let changed: usize = self.workspace.changes().iter().map(|(_, count)| count).sum();
-                if changed > 0 || self.workspace.settings.changed_only {
+                // Below a result there is a list of them.
+                let is_listed = self.workspace.shows_result();
+                if changed > 0 && !is_listed || self.workspace.settings.changed_only {
                     dot_chip(ui, &mut self.workspace.settings.changed_only, "Changed", Some(changed));
                 }
             });
         });
+        if self.workspace.settings.changed_only && !is_search {
+            self.compared(ui);
+        }
         let view = &self.workspace.settings;
         if self.workspace.prefs.tier == Tier::All && view.query.trim().is_empty() && !view.changed_only {
             self.scopes(ui);
         }
+    }
+
+    /// What the changes are measured against.
+    fn compared(&mut self, ui: &mut Ui) {
+        let rivals = self.workspace.rivals();
+        if rivals.is_empty() {
+            return;
+        }
+        let usual =
+            if self.workspace.print_target().is_override() { "The whole print" } else { "The presets" };
+        let now = self.workspace.rival_name();
+        let chosen =
+            now.map_or(Some(0), |now| rivals.iter().position(|(_, name)| name == now).map(|at| at + 1));
+        let names = rivals.iter().map(|(_, name)| SelectItem::new(name));
+        let items: Vec<_> = [SelectItem::new(usual)].into_iter().chain(names).collect();
+        ui.horizontal(|ui| {
+            ui.set_min_height(row_height(ui));
+            label_color(ui, "Compared with", Type::Small, colors(ui).ink_2);
+            let select = Select::new("Compared with", Id::unique("rival")).width(ui.available_width());
+            if let (_, Some(picked)) = select.show(ui, &items, chosen) {
+                let rival = picked.checked_sub(1).and_then(|at| rivals.get(at)).cloned();
+                self.workspace.compare_with(rival);
+            }
+        });
     }
 
     /// Whose settings *All* lists: the preset, the filament and the nozzle.
@@ -198,7 +233,7 @@ impl Shell {
             ui.spacing_mut().item_spacing.y = 0.0;
             let receivers = self.workspace.override_receivers();
             if !receivers.is_empty() {
-                heading(ui, "Copy the overrides to");
+                heading(ui, "Copy the changes to");
                 let objects = &self.workspace.document().objects;
                 let named = objects.iter().filter(|object| receivers.contains(&object.id));
                 let named: Vec<_> = named.map(|object| (object.id, object.name.clone())).collect();
@@ -242,7 +277,7 @@ impl Shell {
                 self.workspace.save_preset(one.scope, one.slot, None);
                 ui.close();
             }
-            if MenuItem::new("Save as preset…").icon(Icon::FilePlus).show(ui).clicked() {
+            if MenuItem::new(SAVE).icon(Icon::FilePlus).show(ui).clicked() {
                 self.workspace.show(Surface::Page(InspectorPage::SavePreset(one.scope, one.slot)));
                 ui.close();
             }
@@ -261,12 +296,12 @@ impl Shell {
                 [] => {}
                 // Nothing to choose from.
                 [one] if one.own.is_none() => {
-                    if ui.add(Button::new("Save as preset…").compact()).clicked() {
+                    if ui.add(Button::new(SAVE).compact()).clicked() {
                         self.workspace.show(Surface::Page(InspectorPage::SavePreset(one.scope, one.slot)));
                     }
                 }
                 _ => {
-                    let button = ui.add(Button::new("Save").trailing(Icon::ChevronDown).compact());
+                    let button = ui.add(Button::new(SAVE).trailing(Icon::ChevronDown).compact());
                     rslicer_ui::menu(&button).show(|ui| {
                         ui.set_min_width(220.0);
                         ui.spacing_mut().item_spacing.y = 0.0;

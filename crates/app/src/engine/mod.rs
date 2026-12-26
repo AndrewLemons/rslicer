@@ -34,9 +34,9 @@ pub use self::gcode::{Gcode, LayerText, Scripting};
 pub use self::layering::layering;
 pub use self::open::{Coloring, Models, Opened, Tint, View};
 pub use crate::jobs::{Cancelled, JobCtx};
-use crate::state::catalogue;
-use crate::state::catalogue::Scope;
+use crate::state::catalogue::{self, Scope, catalogue};
 use crate::state::resolved::Resolved;
+use crate::state::workspace::lower_first;
 
 #[derive(Debug, thiserror::Error)]
 pub enum EngineError {
@@ -281,9 +281,31 @@ pub enum Severity {
     Error,
 }
 
+/// What is wrong. Problems of one kind are told together and repaired at once.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ProblemKind {
+    Empty,
+    Gaps,
+    TooTall,
+    Blocked,
+    BelowPlate,
+    TooLarge,
+    OffPlate,
+    Floating,
+    Overhang,
+    /// With this other object.
+    Overlap(ObjectId),
+    /// Too thick for the nozzle or for the lines.
+    ThickLayers,
+    ThickFirstLayer,
+    /// Told together only where the words are the same.
+    Other,
+}
+
 /// Something about a plate the user should know, where it is, and how to repair it.
 #[derive(Clone, PartialEq, Debug)]
 pub struct Problem {
+    pub kind: ProblemKind,
     pub severity: Severity,
     pub text: String,
     /// The object *Show me* frames.
@@ -300,18 +322,24 @@ pub enum Fix {
     Arrange,
     DropToPlate,
     Repair,
-    /// Turn a print setting on, for one object or for the whole print.
+    /// Turn a print setting on, for some objects or for the whole print.
     TurnOn(OptionId),
+    /// Back to the value of the preset.
+    Reset(OptionId),
 }
 
 impl Fix {
-    pub fn label(self) -> &'static str {
+    pub fn label(self) -> String {
         match self {
-            Self::Arrange => "Arrange",
-            Self::DropToPlate => "Drop to plate",
-            Self::Repair => "Repair",
-            Self::TurnOn(id) if id == keys::SUPPORT_ENABLED.id => "Turn on supports",
-            Self::TurnOn(_) => "Turn on",
+            Self::Arrange => "Arrange".into(),
+            Self::DropToPlate => "Drop to plate".into(),
+            Self::Repair => "Repair".into(),
+            Self::TurnOn(id) if id == keys::SUPPORT_ENABLED.id => "Turn on supports".into(),
+            Self::TurnOn(_) => "Turn on".into(),
+            Self::Reset(id) => {
+                let title = catalogue().find(id).map_or(id.name(), |setting| setting.title.as_str());
+                format!("Reset {}", lower_first(title))
+            }
         }
     }
 }

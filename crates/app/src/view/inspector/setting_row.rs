@@ -3,10 +3,11 @@
 use egui::accesskit::Role;
 use egui::{Color32, Id, Key, Modifiers, Rect, Response, Sense, Ui, WidgetInfo, vec2};
 use rslicer_config::text;
-use rslicer_ui::theme::{Type, colors, radius, row_height, size, space};
+use rslicer_ui::theme::{Type, colors, radius, size, space};
 use rslicer_ui::{
-    Button, Choice, Draft, Explanation, Icon, MenuItem, NumberField, Picture, Select, SelectItem, Thumbnail,
-    explain, expr, icon_button, menu_divider, switch, thumbnails, truncated, value_field,
+    Button, Draft, Explanation, Icon, MenuItem, NumberField, Picture, Select, SelectItem, SettingRow,
+    Thumbnail, explain, expr, icon_button, label_color, menu_divider, switch, text_width, thumbnail_columns,
+    thumbnails, thumbnails_height, truncated, value_field,
 };
 
 use super::pictures;
@@ -21,10 +22,8 @@ use crate::view::bytes;
 const LONGEST_LINE: usize = 80;
 /// How much of a row its value may take, so that the name stays readable.
 const VALUE: f32 = 0.5;
-/// The pictures of a choice with their names, and the room below them.
-const PICTURES: f32 = 52.0 + space::S;
-/// What a picture needs beside others to have a readable name.
-const PICTURE: f32 = 62.0;
+/// Up to so many choices are all shown as pictures, if two rows hold them. Of more, only the first row is.
+const FEW: usize = 6;
 /// A line below a row.
 const LINE: f32 = Type::Body.line_height();
 
@@ -115,11 +114,84 @@ pub fn is_typed_in(field: Id, name: &str, target: &Target) -> bool {
     })
 }
 
+/// How a setting is laid out in a row of a certain width.
+struct Plan {
+    /// The value stands below the name.
+    is_stacked: bool,
+    pictures: Option<Pictures>,
+}
+
+/// The choices that stand below the row as pictures.
+struct Pictures {
+    shown: Vec<usize>,
+    columns: usize,
+    height: f32,
+    /// There are more than fit without asking.
+    has_more: bool,
+}
+
+/// Where it is kept that all pictures of a setting are on show.
+fn all_pictures(setting: &Setting) -> Id {
+    Id::unique(("all pictures", setting.name))
+}
+
+fn title(setting: &Setting, is_alone: bool) -> &str {
+    if is_alone { &setting.title } else { setting.label }
+}
+
+fn plan(ui: &Ui, setting: &Setting, value: &str, is_alone: bool, width: f32) -> Plan {
+    let pictures = has_pictures(setting, value).then(|| {
+        let choices = setting.choices();
+        let labels = || choices.iter().map(|choice| choice.label);
+        let inside = width - 2.0 * space::M;
+        let columns = thumbnail_columns(ui, labels(), inside).min(choices.len());
+        let is_all = ui.data(|d| d.get_temp(all_pictures(setting))).unwrap_or(false);
+        let has_more = choices.len() > FEW.min(2 * columns);
+        let chosen = choices.iter().position(|choice| choice.value == value);
+        let room = if is_all || !has_more { choices.len() } else { columns };
+        let shown = visible(setting.name, choices, chosen, room);
+        let height = thumbnails_height(ui, shown.iter().map(|i| choices[*i].label), columns, inside);
+        Pictures { shown, columns, height, has_more }
+    });
+    let title = title(setting, is_alone);
+    let room = SettingRow::room(width);
+    // Measuring takes time, and most names are short.
+    let is_long = title.len() as f32 * 8.0 > room - VALUE * width;
+    let is_stacked = is_long && {
+        let value = value_width(ui, setting, value, pictures.is_some()).min(width * VALUE);
+        text_width(ui, title, Type::Body) + value > room
+    };
+    Plan { is_stacked, pictures }
+}
+
+/// About how much its control takes.
+fn value_width(ui: &Ui, setting: &Setting, value: &str, has_pictures: bool) -> f32 {
+    let text = || text_width(ui, &setting.display(value), Type::Body);
+    match setting.kind {
+        _ if has_pictures => 72.0,
+        ValueKind::Bool => 42.0,
+        ValueKind::Choice if value != text::NIL => text() + 32.0,
+        _ if setting.is_color() => 48.0,
+        _ if setting.is_point() => 154.0,
+        ValueKind::Block => text() + 34.0,
+        ValueKind::Text => text() + 24.0,
+        _ if setting.suggestions().is_empty() => (text() + 20.0).max(48.0),
+        _ => (text() + 20.0).max(48.0) + size::TARGET,
+    }
+}
+
 /// How high a setting is in a list, without drawing it.
-pub fn height(ui: &Ui, setting: &Setting, value: &str, has_place: bool, is_invalid: bool) -> f32 {
-    let below = if has_pictures(setting, value) { PICTURES } else { 0.0 };
+pub fn height(
+    ui: &Ui,
+    setting: &Setting,
+    value: &str,
+    is_alone: bool,
+    has_place: bool,
+    is_invalid: bool,
+) -> f32 {
+    let plan = plan(ui, setting, value, is_alone, ui.available_width());
     let lines = f32::from(u8::from(has_place) + u8::from(is_invalid));
-    row_height(ui) + below + lines * LINE
+    SettingRow::height(ui, plan.is_stacked) + plan.pictures.map_or(0.0, |some| some.height) + lines * LINE
 }
 
 fn has_pictures(setting: &Setting, value: &str) -> bool {
@@ -135,15 +207,17 @@ impl ShownSetting<'_> {
         let c = colors(ui);
         let id = self.id();
         if self.glow > 0.0 {
-            let high =
-                height(ui, self.setting, &self.row.value, !self.place.is_empty(), self.invalid.is_some());
+            let (has_place, is_invalid) = (!self.place.is_empty(), self.invalid.is_some());
+            let high = height(ui, self.setting, &self.row.value, self.is_alone, has_place, is_invalid);
             let place = Rect::from_min_size(ui.cursor().min, vec2(ui.available_width(), high));
             ui.painter().rect_filled(place, radius::CONTROL, c.accent_soft.gamma_multiply(self.glow));
         }
-        let title = if self.is_alone { self.setting.title.as_str() } else { self.setting.label };
-        let most = ui.available_width() * VALUE;
+        let width = ui.available_width();
+        let plan = plan(ui, self.setting, &self.row.value, self.is_alone, width);
+        let most = if plan.is_stacked { width - space::M } else { width * VALUE };
         let is_override = self.target.is_override();
-        let mut line = rslicer_ui::SettingRow::new(id, title)
+        let mut line = SettingRow::new(id, title(self.setting, self.is_alone))
+            .stacked(plan.is_stacked)
             .changed(self.row.changed)
             .inherited(is_override && !self.row.changed)
             .note(if self.note.is_empty() {
@@ -157,7 +231,7 @@ impl ShownSetting<'_> {
         if self.setting.kind == ValueKind::Bool {
             line = line.padded();
         }
-        let shown = line.show(ui, |ui, ink| self.control(ui, id, most, ink));
+        let shown = line.show(ui, |ui, ink| self.control(ui, id, most, ink, plan.pictures.as_ref()));
         let (control, mut action) = shown.inner;
         if shown.is_reverted {
             action = Some(RowAction::Revert);
@@ -166,8 +240,8 @@ impl ShownSetting<'_> {
         } else if shown.name.clicked() {
             action = Some(RowAction::From);
         }
-        if has_pictures(self.setting, &self.row.value) {
-            action = self.pictures(ui, id).or(action);
+        if let Some(pictures) = &plan.pictures {
+            action = self.pictures(ui, id, pictures).or(action);
         }
         for (text, ink) in [(self.place, c.ink_3), (self.invalid.unwrap_or(""), c.danger)] {
             if !text.is_empty() {
@@ -224,8 +298,9 @@ impl ShownSetting<'_> {
                     ui.close();
                 }
             };
-            let pin = if self.is_pinned { "Unpin" } else { "Pin to Essentials" };
-            item(ui, Icon::Star, pin, true, RowAction::Pin);
+            let (icon, pin) =
+                if self.is_pinned { (Icon::PinOff, "Unpin") } else { (Icon::Pin, "Pin to Essentials") };
+            item(ui, icon, pin, true, RowAction::Pin);
             if self.is_pinned && self.moves != [false; 2] {
                 item(ui, Icon::ArrowUp, "Move up", self.moves[0], RowAction::Nudge(true));
                 item(ui, Icon::ArrowDown, "Move down", self.moves[1], RowAction::Nudge(false));
@@ -280,7 +355,14 @@ impl ShownSetting<'_> {
     // ---- Controls ----
 
     /// The control at the right end, at most as wide as `most`.
-    fn control(&self, ui: &mut Ui, id: Id, most: f32, ink: Color32) -> (Response, Option<RowAction>) {
+    fn control(
+        &self,
+        ui: &mut Ui,
+        id: Id,
+        most: f32,
+        ink: Color32,
+        pictures: Option<&Pictures>,
+    ) -> (Response, Option<RowAction>) {
         let s = self.setting;
         let value = self.row.value.as_str();
         if value == text::NIL {
@@ -302,7 +384,7 @@ impl ShownSetting<'_> {
                 let set = response.changed().then(|| RowAction::Set(if on { "1" } else { "0" }.into()));
                 (response, set)
             }
-            ValueKind::Choice if has_pictures(s, value) => self.picture_menu(ui, id, most, ink),
+            ValueKind::Choice if let Some(pictures) = pictures => (self.more_pictures(ui, pictures), None),
             ValueKind::Choice => {
                 let items: Vec<_> = s.choices().iter().map(|c| SelectItem::new(c.label)).collect();
                 self.select(ui, id, most, ink, &items, self.chosen(), |i| s.choices()[i].value.to_owned())
@@ -354,7 +436,13 @@ impl ShownSetting<'_> {
         let draft = id.with("draft");
         let known = ui.data(|d| d.get_temp::<Draft>(draft));
         let mut text = known.map_or_else(|| value.to_owned(), |draft| draft.0);
-        let response = value_field(ui, id.with("text"), &self.setting.title, &mut text, most);
+        // As wide as the text while it only stands there, so that the name gets the rest.
+        let field = id.with("text");
+        let is_typed_in = ui.memory(|m| m.has_focus(field));
+        let shown = if text.is_empty() { "Empty" } else { &text };
+        let natural = text_width(ui, shown, Type::Strong) + 2.0 * space::M + space::S;
+        let width = if is_typed_in { most } else { natural.clamp(56.0, most) };
+        let response = value_field(ui, field, &self.setting.title, &mut text, width);
         if response.has_focus() {
             ui.data_mut(|d| d.insert_temp(draft, Draft(text)));
             return (response, None);
@@ -456,58 +544,44 @@ impl ShownSetting<'_> {
 
     // ---- Pictures ----
 
-    /// Everything that can be chosen, as pictures behind the name of what is.
-    fn picture_menu(&self, ui: &mut Ui, id: Id, most: f32, ink: Color32) -> (Response, Option<RowAction>) {
-        const COLUMNS: usize = 4;
-        const COLUMN: f32 = 90.0;
-        let choices = self.setting.choices();
-        let chosen = self.chosen();
-        let select = Select::new(&self.setting.title, id.with("select")).quiet().width(most).ink(ink);
-        let select = select.placeholder(if self.row.mixed { "Mixed" } else { &self.row.value });
-        let select = select.list_width(COLUMNS as f32 * COLUMN + space::M);
-        let (button, picked) = select.show_with(ui, chosen.map(|i| choices[i].label), |ui| {
-            let mut picked = None;
-            ui.spacing_mut().item_spacing.y = space::S;
-            for (row, some) in choices.chunks(COLUMNS).enumerate() {
-                let first = row * COLUMNS;
-                let here = chosen.filter(|i| (first..first + some.len()).contains(i)).map(|i| i - first);
-                ui.scope(|ui| {
-                    ui.set_width(some.len() as f32 * COLUMN);
-                    let id = id.with(("all", row));
-                    if let Some(Choice::Item(i)) = self.thumbnails(ui, id, some, here) {
-                        picked = Some(RowAction::Set(some[i].value.to_owned()));
-                        // The arrow keys go on looking.
-                        if ui.input(|i| i.pointer.any_released()) {
-                            ui.close();
-                        }
-                    }
-                });
+    /// In the place of the value, which the pictures below say already: a way to all of them.
+    fn more_pictures(&self, ui: &mut Ui, pictures: &Pictures) -> Response {
+        if !pictures.has_more {
+            if self.row.mixed {
+                ui.add_space(space::M);
+                return label_color(ui, "Mixed", Type::Body, colors(ui).ink_2);
             }
-            picked
-        });
-        (button, picked.flatten())
+            return ui.allocate_response(egui::Vec2::ZERO, Sense::hover());
+        }
+        let (choices, all) = (self.setting.choices(), all_pictures(self.setting));
+        let is_all = pictures.shown.len() == choices.len();
+        let text = if is_all { "Fewer".to_owned() } else { format!("All {}", choices.len()) };
+        let icon = if is_all { Icon::ChevronUp } else { Icon::ChevronDown };
+        let button = ui.add(Button::quiet(&text).trailing(icon).compact());
+        let spoken = format!("{}: {text}", self.setting.title);
+        button.widget_info(|| WidgetInfo::labeled(Role::Button, true, &spoken));
+        ui.ctx().accesskit_node_builder(button.id, |node| node.set_expanded(is_all));
+        if button.clicked() {
+            ui.data_mut(|d| d.insert_temp(all, !is_all));
+        }
+        button
     }
 
-    /// Some of the choices below the row, with the one in use among them.
-    fn pictures(&self, ui: &mut Ui, id: Id) -> Option<RowAction> {
+    /// The choices below the row, with the one in use among them.
+    fn pictures(&self, ui: &mut Ui, id: Id, pictures: &Pictures) -> Option<RowAction> {
         let choices = self.setting.choices();
         let chosen = self.chosen();
-        let mut action = None;
-        let inside = Rect::from_min_size(ui.cursor().min, vec2(ui.available_width(), PICTURES));
+        let inside = Rect::from_min_size(ui.cursor().min, vec2(ui.available_width(), pictures.height));
         ui.allocate_rect(inside, Sense::hover());
-        let inside = inside.with_min_x(inside.left() + space::L).with_max_x(inside.right() - space::M);
-        let room = ((inside.width() + space::S) / PICTURE) as usize;
-        let shown = visible(self.setting.name, choices, chosen, room);
-        let some: Vec<_> = shown.iter().map(|i| choices[*i]).collect();
-        let here = chosen.and_then(|chosen| shown.iter().position(|i| *i == chosen));
+        let inside = inside.shrink2(vec2(space::M, 0.0));
+        let some: Vec<_> = pictures.shown.iter().map(|i| choices[*i]).collect();
+        let here = chosen.and_then(|chosen| pictures.shown.iter().position(|i| *i == chosen));
         let mut child = ui.new_child(egui::UiBuilder::new().max_rect(inside).id_salt(id));
         if self.idle.is_some() {
             child.multiply_opacity(0.5);
         }
-        if let Some(Choice::Item(i)) = self.thumbnails(&mut child, id.with("some"), &some, here) {
-            action = Some(RowAction::Set(some[i].value.to_owned()));
-        }
-        action
+        let picked = self.thumbnails(&mut child, id.with("some"), &some, here, pictures.columns);
+        picked.map(|i| RowAction::Set(some[i].value.to_owned()))
     }
 
     fn thumbnails(
@@ -516,7 +590,8 @@ impl ShownSetting<'_> {
         id: Id,
         choices: &[rslicer_config::Choice],
         chosen: Option<usize>,
-    ) -> Option<Choice> {
+        columns: usize,
+    ) -> Option<usize> {
         let name = self.setting.name;
         let draw = |choice: &rslicer_config::Choice| {
             let value = choice.value;
@@ -530,23 +605,22 @@ impl ShownSetting<'_> {
             .zip(&drawings)
             .map(|(choice, drawing)| Thumbnail { name: choice.label, picture: Picture::Drawing(drawing) })
             .collect();
-        thumbnails(ui, id, &self.setting.title, &items, chosen, 0)
+        thumbnails(ui, id, &self.setting.title, &items, chosen, columns)
     }
 }
 
-/// The choices to show where there is room for `room` of them: those that people use most, and the one in use.
+/// The choices to show where there is room for `room` of them: always in the same order, those that people use most first, and
+/// the one in use last if it would be hidden.
 fn visible(name: &str, choices: &[rslicer_config::Choice], chosen: Option<usize>, room: usize) -> Vec<usize> {
-    let room = room.max(3);
-    if choices.len() <= room {
-        return (0..choices.len()).collect();
-    }
     let first = pictures::first(name).unwrap_or_default();
     let known = first.iter().filter_map(|value| choices.iter().position(|choice| choice.value == *value));
     let mut shown: Vec<usize> = known.collect();
     shown.extend((0..choices.len()).filter(|i| !shown.contains(i)).collect::<Vec<_>>());
-    shown.truncate(room);
-    if let Some(chosen) = chosen.filter(|chosen| !shown.contains(chosen)) {
-        shown[room - 1] = chosen;
+    shown.truncate(room.max(1));
+    if let Some(chosen) = chosen.filter(|chosen| !shown.contains(chosen))
+        && let Some(last) = shown.last_mut()
+    {
+        *last = chosen;
     }
     shown
 }
@@ -554,7 +628,7 @@ fn visible(name: &str, choices: &[rslicer_config::Choice], chosen: Option<usize>
 /// A small line below a row.
 fn caption(ui: &mut Ui, text: &str, ink: Color32) {
     let (_, place) = ui.allocate_space(vec2(ui.available_width(), LINE));
-    let place = place.with_min_x(place.left() + space::L).with_max_x(place.right() - space::M);
+    let place = place.shrink2(vec2(space::M, 0.0));
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(place));
     truncated(&mut child, text, Type::Caption, ink);
 }
@@ -578,7 +652,7 @@ mod tests {
         };
         assert_eq!(shown(at("grid"), 4), ["grid", "gyroid", "cubic", "honeycomb"]);
         assert_eq!(shown(at("concentric"), 4), ["grid", "gyroid", "cubic", "concentric"]);
-        assert_eq!(shown(None, 1).len(), 3);
+        assert_eq!(shown(at("grid"), 5)[..4], shown(at("grid"), 4), "wider shows more, in the same order");
         assert_eq!(shown(None, 99).len(), setting.choices().len());
     }
 
@@ -588,7 +662,7 @@ mod tests {
         let w = workspace();
         let settings: Vec<_> = catalogue::catalogue().settings.iter().collect();
         for (width, is_changed) in [(280.0, false), (280.0, true), (480.0, false)] {
-            let inside = width - 2.0 * space::M;
+            let inside = width - 2.0 * space::XS;
             let mut places = Vec::new();
             let frame = |ui: &mut Ui| {
                 places.clear();
@@ -618,7 +692,7 @@ mod tests {
                     };
                     let top = ui.cursor().top();
                     shown.show(ui);
-                    let high = height(ui, setting, &row.value, false, false);
+                    let high = height(ui, setting, &row.value, true, false, false);
                     assert!(
                         (ui.cursor().top() - top - high).abs() < 0.5,
                         "{}: not {high} high",

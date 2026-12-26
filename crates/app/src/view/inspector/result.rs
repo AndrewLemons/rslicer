@@ -1,20 +1,27 @@
-//! What slicing came to: time, filament, cost, where the time goes, and what would make it better.
+//! What slicing came to: time, filament, cost, and what would make it better. Where the time goes is in the legend.
 
-use egui::{Align, Color32, Id, Layout, Sense, Ui, vec2};
-use rslicer_render::{Feature, Kind};
-use rslicer_ui::theme::{Type, colors, row_height, size, space};
+use egui::accesskit::Role;
+use egui::{Align, Id, Layout, Sense, Ui, UiBuilder, WidgetInfo, vec2};
+use rslicer_ui::theme::{Type, colors, focus_ring, radius, row_height, size, space};
 use rslicer_ui::{
-    Button, Card, Icon, Share, Tone, figures, label, label_color, number_swatch, progress_bar,
-    section_header, stacked_bar, stat, state_line, truncated,
+    Button, Card, Icon, Tone, figures, label, label_color, number_swatch, paint_swatch, progress_bar,
+    section_header, stat, state_line, text_width, truncated,
 };
 
+use crate::state::command::Command;
 use crate::state::customizing::money;
-use crate::state::result::{Bucket, ResultState, StepState, Summary};
+use crate::state::result::{ResultState, Summary, grams};
 use crate::state::stage::{InspectorPage, Surface};
 use crate::view::{Shell, duration, rgb};
 
 /// More problems than this are on their own page.
 const PROBLEMS: usize = 2;
+/// Faint enough to be the past, and still readable.
+const OUTDATED: f32 = 0.72;
+/// A color that only says which it is.
+const SWATCH: f32 = 12.0;
+/// More filaments than this are not all shown in a line.
+const SWATCHES: usize = 6;
 
 impl Shell {
     pub(super) fn result(&mut self, ui: &mut Ui) {
@@ -33,11 +40,14 @@ impl Shell {
             fill(ui, |ui| truncated(ui, &title, Type::Strong, c.ink));
         });
         match &state {
-            ResultState::Slicing { steps, fraction, seconds } => {
-                return slicing(ui, steps, *fraction, *seconds);
+            ResultState::Slicing { step, fraction, seconds } => {
+                return slicing(ui, step, *fraction, *seconds);
             }
             ResultState::Missing(why) => {
                 label_color(ui, why, Type::Body, c.ink_2);
+                if self.workspace.can(Command::Slice) && ui.add(Button::new("Slice this plate")).clicked() {
+                    self.workspace.run(Command::Slice);
+                }
                 return self.result_problems(ui);
             }
             ResultState::Stale(changes) => {
@@ -46,12 +56,15 @@ impl Shell {
             ResultState::Fresh | ResultState::File => {}
         }
         let Some(summary) = self.workspace.summary(plate) else { return };
+        self.made_with(ui);
         ui.scope(|ui| {
             if summary.is_stale {
-                ui.multiply_opacity(0.5);
+                ui.multiply_opacity(OUTDATED);
             }
             self.totals(ui, &summary);
-            self.where_the_time_goes(ui, &summary);
+            if !summary.headline.is_empty() {
+                label_color(ui, &summary.headline, Type::Small, c.ink_2);
+            }
             if state == ResultState::File {
                 self.file_facts(ui);
             }
@@ -75,8 +88,6 @@ impl Shell {
             if let Some(cost) = summary.cost {
                 stat(ui, &money(cost, &self.workspace.prefs.currency), "filament");
             }
-            let grams =
-                |grams: f32| if grams < 10.0 { format!("{grams:.1} g") } else { format!("{grams:.0} g") };
             let more = if summary.wasted_grams >= 0.5 {
                 format!("{} purged", grams(summary.wasted_grams))
             } else {
@@ -87,43 +98,51 @@ impl Shell {
         });
     }
 
-    fn where_the_time_goes(&self, ui: &mut Ui, summary: &Summary) {
+    /// What the result was sliced with, in a quiet line that leads back to it.
+    fn made_with(&mut self, ui: &mut Ui) {
         let c = colors(ui);
-        let color = |bucket: Bucket| self.bucket_color(bucket);
-        let shares: Vec<Share> = summary
-            .buckets
-            .iter()
-            .map(|(bucket, seconds)| Share { color: color(*bucket), amount: *seconds, name: bucket.label() })
-            .collect();
-        ui.scope(|ui| {
-            ui.spacing_mut().item_spacing.y = space::HAIR;
-            section_header(ui, "Where the time goes", None, |_| {});
-            stacked_bar(ui, Id::unique("time"), "Where the time goes", &shares);
-            ui.add_space(space::XS);
-            for (bucket, seconds) in &summary.buckets {
-                row(ui, 22.0, |ui| {
-                    ui.spacing_mut().item_spacing.x = 0.0;
-                    column(ui, 36.0, &format!("{:.0}%", summary.share(*seconds) * 100.0), c.ink_3);
-                    column(ui, 72.0, &duration(*seconds), c.ink);
-                    fill(ui, |ui| {
-                        ui.spacing_mut().item_spacing.x = space::M;
-                        let (dot, _) = ui.allocate_exact_size(vec2(10.0, 10.0), Sense::hover());
-                        ui.painter().rect_filled(dot, 3.0, color(*bucket));
-                        truncated(ui, bucket.label(), Type::Body, c.ink)
-                    });
-                });
+        let Some(setup) = self.workspace.result_setup() else { return };
+        let (_, rect) = ui.allocate_space(vec2(ui.available_width(), size::TARGET));
+        let rect = rect.expand2(vec2(space::S, 0.0));
+        let response = ui.interact(rect, Id::unique("made with"), Sense::click());
+        let used: Vec<usize> = self
+            .workspace
+            .result(self.workspace.plate())
+            .map_or_else(Vec::new, |result| result.sliced.filaments.iter().map(|used| used.slot).collect());
+        let filaments: Vec<_> = used.iter().filter_map(|slot| setup.filaments.get(*slot)).collect();
+        let names: Vec<&str> = filaments.iter().map(|(_, name)| name.as_str()).collect();
+        let spoken = format!("Sliced for {}, {}, {}", setup.printer, names.join(", "), setup.quality);
+        response.widget_info(|| WidgetInfo::labeled(Role::Button, true, &spoken));
+        if response.hovered() {
+            ui.painter().rect_filled(rect, radius::CONTROL, c.hover);
+        }
+        focus_ring(ui, &response, rect);
+        let layout = Layout::left_to_right(Align::Center);
+        let inside = rect.shrink2(vec2(space::S, 0.0));
+        let mut child = ui.new_child(UiBuilder::new().max_rect(inside).layout(layout));
+        child.spacing_mut().item_spacing.x = space::XS;
+        // The name of the printer gives way: the rest is what differs from print to print.
+        let quality = text_width(&child, &setup.quality, Type::Small);
+        let swatches = filaments.len().min(SWATCHES) as f32 * (SWATCH + space::HAIR);
+        let dots = 2.0 * (text_width(&child, "·", Type::Small) + 2.0 * space::XS);
+        let room = (inside.width() - quality - swatches - dots).max(40.0);
+        child.scope(|ui| {
+            ui.set_max_width(room);
+            truncated(ui, &setup.printer, Type::Small, c.ink_2);
+        });
+        label_color(&mut child, "·", Type::Small, c.ink_3);
+        child.scope(|ui| {
+            ui.spacing_mut().item_spacing.x = space::HAIR;
+            for (color, _) in filaments.iter().take(SWATCHES) {
+                let (place, _) = ui.allocate_exact_size(vec2(SWATCH, SWATCH), Sense::hover());
+                paint_swatch(ui, place, rgb(*color), "");
             }
         });
-    }
-
-    fn bucket_color(&self, bucket: Bucket) -> Color32 {
-        let palette = self.workspace.prefs.feature_palette();
-        rgb(match bucket {
-            Bucket::FilamentChanges => palette.color(Feature::PrimeTower),
-            Bucket::Walls => palette.color(Feature::OuterWall),
-            Bucket::Infill => palette.color(Feature::SparseInfill),
-            Bucket::Other => Kind::Travel.color(),
-        })
+        label_color(&mut child, "·", Type::Small, c.ink_3);
+        truncated(&mut child, &setup.quality, Type::Small, c.ink_2);
+        if response.on_hover_text(format!("{spoken}. Click to change the setup.")).clicked() {
+            self.workspace.run(Command::Prepare);
+        }
     }
 
     fn file_facts(&mut self, ui: &mut Ui) {
@@ -146,7 +165,7 @@ impl Shell {
     }
 
     fn result_problems(&mut self, ui: &mut Ui) {
-        let problems = self.workspace.problem_list();
+        let problems = self.workspace.problem_groups();
         for problem in problems.iter().take(PROBLEMS) {
             self.problem_card(ui, problem);
         }
@@ -188,37 +207,17 @@ impl Shell {
     }
 }
 
-/// The steps of the slicer, with a check mark behind those that are done.
-fn slicing(ui: &mut Ui, steps: &[(&'static str, StepState)], fraction: f32, seconds: f32) {
+/// What the slicer does now, and how far it is.
+fn slicing(ui: &mut Ui, step: &str, fraction: f32, seconds: f32) {
     let c = colors(ui);
     let width = ui.available_width();
     progress_bar(ui, Some(fraction), width, "Slicing");
-    for (title, state) in steps {
-        row(ui, 20.0, |ui| {
-            fill(ui, |ui| {
-                ui.spacing_mut().item_spacing.x = space::M;
-                let (sign, _) = ui.allocate_exact_size(vec2(size::ICON, size::ICON), Sense::hover());
-                let (style, ink) = match state {
-                    StepState::Done => {
-                        Icon::Check.paint(ui.painter(), sign.center(), size::ICON_SMALL, c.success);
-                        (Type::Body, c.ink_2)
-                    }
-                    StepState::Now => {
-                        ui.painter().circle_filled(sign.center(), size::DOT / 2.0 + 1.0, c.accent);
-                        (Type::Strong, c.ink)
-                    }
-                    StepState::Ahead => {
-                        let line = egui::Stroke::new(1.0, c.ink_3);
-                        ui.painter().circle_stroke(sign.center(), size::DOT / 2.0, line);
-                        (Type::Body, c.ink_3)
-                    }
-                };
-                truncated(ui, title, style, ink)
-            });
-        });
-    }
-    let so_far = if seconds < 1.0 { "Just started".into() } else { format!("{} so far", duration(seconds)) };
-    label(ui, &so_far, Type::Small);
+    row(ui, 20.0, |ui| {
+        if seconds >= 1.0 {
+            label(ui, &format!("{} so far", duration(seconds)), Type::Small);
+        }
+        fill(ui, |ui| truncated(ui, step, Type::Body, c.ink_2));
+    });
     // The clock goes on although nobody moves the pointer.
     ui.ctx().request_repaint_after_secs(0.5);
 }
@@ -235,16 +234,4 @@ fn row(ui: &mut Ui, height: f32, add: impl FnOnce(&mut Ui)) {
 /// The rest of such a line, from its left end.
 fn fill<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
     ui.with_layout(Layout::left_to_right(Align::Center), add).inner
-}
-
-/// A number in a column that ends where those above it do.
-fn column(ui: &mut Ui, width: f32, text: &str, ink: Color32) {
-    ui.allocate_ui_with_layout(
-        vec2(width, Type::Small.line_height()),
-        Layout::right_to_left(Align::Center),
-        |ui| {
-            ui.set_min_width(width);
-            label_color(ui, text, Type::ValueSmall, ink);
-        },
-    );
 }

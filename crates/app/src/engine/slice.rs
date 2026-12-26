@@ -4,7 +4,7 @@ use std::sync::{Arc, TryLockError};
 use std::time::Duration;
 
 use chrono::{Datelike, Timelike};
-use rslicer_config::{Step, keys};
+use rslicer_config::{Lookup, Step, keys};
 use rslicer_engine::{Failure, Moment, Observer, Slicing, Snapshot};
 use rslicer_gcode::Owner;
 use rslicer_model::ObjectId;
@@ -12,8 +12,8 @@ use rslicer_model::ObjectId;
 use super::gcode::{Gcode, Source, Viewed};
 use super::toolpath::Built;
 use super::{
-    Cancelled, Engine, EngineError, FilamentUse, JobCtx, Problem, Severity, SliceRequest, Sliced, check,
-    open, toolpath,
+    Cancelled, Engine, EngineError, FilamentUse, JobCtx, Problem, ProblemKind, Severity, SliceRequest,
+    Sliced, check, open, toolpath,
 };
 
 /// How often a waiting job looks whether it was cancelled.
@@ -182,12 +182,16 @@ fn problems(job: &SliceRequest, slicing: &Slicing, objects: &[ObjectId]) -> Vec<
         if is_support && job.is_trial() {
             continue;
         }
-        let text = check::about(object.map(name), &warning.to_string());
+        let text = match object.map(name) {
+            Some(name) if is_support => format!("“{name}” {}", check::NEEDS_SUPPORTS),
+            name => check::about(name, &warning.to_string()),
+        };
         // Several copies of an object are one problem.
         if problems.iter().any(|p| p.text == text && p.object == object) {
             continue;
         }
         problems.push(Problem {
+            kind: if is_support { ProblemKind::Overhang } else { ProblemKind::Other },
             severity: if is_support { Severity::Warning } else { severity },
             text,
             object,
@@ -198,6 +202,7 @@ fn problems(job: &SliceRequest, slicing: &Slicing, objects: &[ObjectId]) -> Vec<
     }
     let Some(print) = &slicing.print else { return problems };
     let plain = |severity, text| Problem {
+        kind: ProblemKind::Other,
         severity,
         text,
         object: None,
@@ -227,10 +232,11 @@ fn problems(job: &SliceRequest, slicing: &Slicing, objects: &[ObjectId]) -> Vec<
         let (text, setting) = match warning {
             rslicer_gcode::Warning::BedTooHot { filaments: slots } => (
                 format!(
-                    "The plate is hot enough to soften {}. Open the lid or lower the temperature, or the nozzle may clog.",
+                    "The bed is hot enough to soften {}. Open the lid or lower the temperature of the bed, or the nozzle may clog.",
                     filaments(slots)
                 ),
-                None,
+                rslicer_engine::bed_temperatures(job.config.get_or_default(keys::BED_TYPE))
+                    .map(|(_, id)| id.id),
             ),
             rslicer_gcode::Warning::NozzleTooSoft { filaments: slots } => (
                 format!("{} wears out the nozzle. Use one of hardened steel.", filaments(slots)),

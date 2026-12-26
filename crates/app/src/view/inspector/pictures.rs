@@ -52,7 +52,7 @@ struct Pen<'a> {
 
 /// How strong lines are that stand behind others: another layer, or the part that a brim is for.
 const FAINT: f32 = 0.38;
-const LINE: f32 = 1.25;
+const LINE: f32 = 1.0;
 
 impl Pen<'_> {
     fn stroke(&self, width: f32) -> Stroke {
@@ -399,17 +399,22 @@ impl Pen<'_> {
                 let places = [0.7, 0.2, 0.52, 0.88, 0.12, 0.62];
                 heights.zip(places).for_each(|(h, at)| self.dot(front(at, h), radius));
             }
-            // Seen through the front.
+            // Seen through the front: anywhere at the back, or one above the other.
             "back" | "aligned_back" => {
-                let x = if value == "back" { 0.0 } else { 0.34 };
-                let back = |h: f32| self.at(x, top - 0.24 + (bottom - top) * h);
-                heights.for_each(|h| {
-                    self.painter.circle_stroke(back(h + 0.06), radius * 0.9, self.stroke(1.0));
-                });
-                self.dot(back(0.0), radius * 1.3);
-                if value == "aligned_back" {
-                    self.line(vec![back(0.0), back(1.0)], self.faint(1.0));
+                let is_aligned = value == "aligned_back";
+                let back = |x: f32, h: f32| self.at(x, top - 0.24 + (bottom - top) * h);
+                if is_aligned {
+                    self.line(vec![back(0.0, 0.0), back(0.0, 1.0)], self.stroke(1.0));
                 }
+                let places = [-0.12, 0.22, -0.34, 0.08, -0.2, 0.3];
+                heights.zip(places).for_each(|(h, x)| {
+                    let at = back(if is_aligned { 0.0 } else { x }, h + 0.06);
+                    if is_aligned {
+                        self.dot(at, radius);
+                    } else {
+                        self.painter.circle_stroke(at, radius * 0.9, self.stroke(1.0));
+                    }
+                });
             }
             _ => self.word("?"),
         }

@@ -67,7 +67,7 @@ use super::skipping::Skipping;
 use super::stage::{InspectorPage, LibraryTab, Place, PrinterPage, Sheet, Side, Stage, Surface};
 use super::tree::{Renamed, Tree};
 use crate::engine::{
-    self, Calibration, Engine, EngineError, Fix, Opened, Problem, Severity, Shape, SliceRequest, Sliced,
+    self, Calibration, Engine, EngineError, Opened, Problem, Severity, Shape, SliceRequest, Sliced,
 };
 use crate::jobs::{JobKey, Jobs, Progress};
 use files::{Arrival, Origin};
@@ -1092,41 +1092,9 @@ impl Workspace {
         }
     }
 
-    pub fn apply_fix(&mut self, problem: &Problem) {
-        match problem.fix {
-            Some(Fix::Arrange) => self.arrange(),
-            Some(Fix::DropToPlate) => {
-                if let Some(object) = problem.object {
-                    self.select_object(object, false);
-                }
-                self.transform_selection("Drop to plate", None, true, |placed| placed.transform);
-            }
-            Some(Fix::Repair) => {
-                if let Some(object) = problem.object {
-                    self.select_object(object, false);
-                }
-                self.repair();
-            }
-            Some(Fix::TurnOn(id)) => {
-                let target = problem.object.map_or(Target::Print, |id| Target::Objects(vec![id]));
-                self.set_option(&target, id, Some("1"), None);
-            }
-            None => {}
-        }
-    }
-
-    pub fn show_problem(&mut self, problem: &Problem) {
-        if let Some(object) = problem.object {
-            self.look_at(object);
-        }
-        if let Some(id) = problem.setting {
-            self.show_setting(id);
-        }
-    }
-
-    pub(super) fn look_at(&mut self, object: ObjectId) {
+    pub(super) fn look_at(&mut self, objects: &[ObjectId]) {
         self.stage.go(Place::Prepare);
-        self.select_object(object, false);
+        self.select_objects(objects);
         self.requests.push(Request::Frame(self.selection_bounds()));
     }
 
@@ -1142,7 +1110,7 @@ impl Workspace {
         }
         self.slicing.insert(plate, fingerprint);
         let (engine, job) = (self.engine.clone(), self.job(plate));
-        let basis = Made::of(self.document(), &self.resolved, plate);
+        let basis = Made::of(self.document(), &self.resolved, plate, self.setup_in_short());
         let label = format!("Slicing {}", self.document().plate_name(plate));
         self.jobs.start(JobKey::Slice(plate.0), label, move |ctx| {
             Done::Sliced(plate, fingerprint, basis, engine.slice(&job, ctx))
@@ -1698,6 +1666,18 @@ pub(crate) fn plainly(reason: &Reason) -> String {
         Reason::OutOfRange { min: Some(min), .. } => format!("Must be at least {min}"),
         Reason::OutOfRange { max: Some(max), .. } => format!("Must be at most {max}"),
         Reason::LineTooWide(_) => "Too wide for this nozzle".into(),
+/// For a name in the middle of a sentence.
+pub(crate) fn lower_first(text: &str) -> String {
+    let mut chars = text.chars();
+    match chars.next() {
+        // "X-Y hole compensation" and "G-code" keep their capital.
+        Some(c) if chars.clone().next().is_some_and(char::is_lowercase) => {
+            c.to_lowercase().chain(chars).collect()
+        }
+        _ => text.to_owned(),
+    }
+}
+
         other => sentence(other.to_string()),
     }
 }

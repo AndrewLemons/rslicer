@@ -1,5 +1,7 @@
 //! What people call a problem or a goal, what to do about it, and the settings that deal with it.
 
+use crate::state::catalogue::{Setting, number};
+
 /// A problem or a goal.
 #[derive(PartialEq, Debug)]
 pub struct Topic {
@@ -13,6 +15,46 @@ pub struct Topic {
     pub advice: &'static str,
     /// By name, the most useful first.
     pub settings: &'static [&'static str],
+    /// What can be done with a click, the most likely to help first.
+    pub remedies: &'static [Remedy],
+}
+
+/// One change that often helps.
+#[derive(PartialEq, Debug)]
+pub struct Remedy {
+    pub label: &'static str,
+    /// By name.
+    pub setting: &'static str,
+    change: Change,
+}
+
+#[derive(PartialEq, Debug)]
+enum Change {
+    By(f64),
+    Times(f64),
+    To(&'static str),
+}
+
+impl Remedy {
+    /// The new value of its setting. `None` if it stays the same.
+    pub fn value(&self, now: &str, setting: &Setting) -> Option<String> {
+        let changed = |new: f64| {
+            let def = setting.def();
+            let new = new.clamp(def.min.unwrap_or(f64::MIN), def.max.unwrap_or(f64::MAX));
+            let percent = if now.trim().ends_with('%') { "%" } else { "" };
+            format!("{}{percent}", rslicer_ui::expr::format(new, 3))
+        };
+        let new = match self.change {
+            Change::To(value) => value.to_owned(),
+            Change::By(step) => changed(number(now)? + step),
+            Change::Times(factor) => changed((number(now)? * factor).round()),
+        };
+        (new != now.trim()).then_some(new)
+    }
+}
+
+const fn fix(label: &'static str, setting: &'static str, change: Change) -> Remedy {
+    Remedy { label, setting, change }
 }
 
 const fn t(
@@ -21,8 +63,9 @@ const fn t(
     title: &'static str,
     advice: &'static str,
     settings: &'static [&'static str],
+    remedies: &'static [Remedy],
 ) -> Topic {
-    Topic { words, complaints, title, advice, settings }
+    Topic { words, complaints, title, advice, settings, remedies }
 }
 
 pub const TOPICS: &[Topic] = &[
@@ -40,6 +83,10 @@ pub const TOPICS: &[Topic] = &[
             "speed.travel",
             "travel.avoid_crossing_walls",
         ],
+        &[
+            fix("Nozzle −5 °C", "temperature.nozzle", Change::By(-5.0)),
+            fix("Retraction +0.2 mm", "retraction.length", Change::By(0.2)),
+        ],
     ),
     t(
         "adhesion bed",
@@ -55,6 +102,7 @@ pub const TOPICS: &[Topic] = &[
             "speed.first_layer",
             "elephant_foot.compensation",
         ],
+        &[fix("Add a brim", "brim.type", Change::To("outer"))],
     ),
     t(
         "stronger strength",
@@ -67,6 +115,10 @@ pub const TOPICS: &[Topic] = &[
             "top_shell.layers",
             "bottom_shell.layers",
             "sparse_infill.pattern",
+        ],
+        &[
+            fix("One more wall", "wall.loops", Change::By(1.0)),
+            fix("Infill +10%", "sparse_infill.density", Change::By(10.0)),
         ],
     ),
     t(
@@ -81,6 +133,7 @@ pub const TOPICS: &[Topic] = &[
             "speed.sparse_infill",
             "acceleration.default",
         ],
+        &[fix("Layers +0.04 mm", "layer.height", Change::By(0.04))],
     ),
     t(
         "smooth top",
@@ -93,6 +146,10 @@ pub const TOPICS: &[Topic] = &[
             "ironing.type",
             "speed.top_surface",
             "wall.single_on_top",
+        ],
+        &[
+            fix("One more top layer", "top_shell.layers", Change::By(1.0)),
+            fix("Iron the top", "ironing.type", Change::To("top")),
         ],
     ),
     t(
@@ -107,6 +164,7 @@ pub const TOPICS: &[Topic] = &[
             "fan.overhang.speed",
             "flow_ratio.bridge",
         ],
+        &[fix("Turn on supports", "support.enabled", Change::To("1"))],
     ),
     t(
         "seam line",
@@ -114,8 +172,12 @@ pub const TOPICS: &[Topic] = &[
         "A line or dots on the surface",
         "Each outline starts and ends somewhere. Put that place in a corner or at the back, or let it fade out as a scarf.",
         &["seam.position", "seam.scarf.walls", "wipe.on_loops"],
+        &[
+            fix("Seam at the back", "seam.position", Change::To("back")),
+            fix("Scarf seam", "seam.scarf.walls", Change::To("contour")),
+        ],
     ),
-    t("vase lampshade spiral", "", "", "", &["spiral_vase.enabled"]),
+    t("vase lampshade spiral", "", "", "", &["spiral_vase.enabled"], &[]),
     t(
         "",
         "ringing ghosting ripples vibration vibrations echo",
@@ -123,6 +185,7 @@ pub const TOPICS: &[Topic] = &[
         "The printer shakes after sharp turns. Lower the acceleration of the outer wall. Tight belts and input shaping help \
          more than settings.",
         &["acceleration.outer_wall", "speed.outer_wall", "acceleration.default"],
+        &[fix("Acceleration −30%", "acceleration.outer_wall", Change::Times(0.7))],
     ),
     t(
         "fit holes tolerance size accuracy dimensions",
@@ -135,6 +198,7 @@ pub const TOPICS: &[Topic] = &[
             "elephant_foot.compensation",
             "wall.precise_outer",
         ],
+        &[fix("Holes +0.05 mm", "xy_compensation.hole", Change::By(0.05))],
     ),
     t(
         "elephant foot first layer",
@@ -142,8 +206,9 @@ pub const TOPICS: &[Topic] = &[
         "The first layers bulge",
         "The first layer is pressed wide by the ones above. Compensation makes it a bit smaller. A cooler plate helps too.",
         &["elephant_foot.compensation", "layer.first_layer_height"],
+        &[fix("Compensate 0.05 mm more", "elephant_foot.compensation", Change::By(0.05))],
     ),
-    t("texture grip hide layer lines", "", "", "", &["fuzzy_skin.walls"]),
+    t("texture grip hide layer lines", "", "", "", &["fuzzy_skin.walls"], &[]),
     t(
         "color colour change purge multicolor multicolour",
         "waste wasteful wasted poop",
@@ -151,9 +216,10 @@ pub const TOPICS: &[Topic] = &[
         "Each change flushes the nozzle. Fewer changes save the most: put equal colors on the same layers. Flushing into infill \
          uses plastic that nobody sees.",
         &["prime_tower.enabled", "flush.into_infill", "flush.into_support"],
+        &[fix("Flush into infill", "flush.into_infill", Change::To("1"))],
     ),
-    t("timelapse camera", "", "", "", &["timelapse.type"]),
-    t("solid fill hollow", "", "", "", &["sparse_infill.density"]),
+    t("timelapse camera", "", "", "", &["timelapse.type"], &[]),
+    t("solid fill hollow", "", "", "", &["sparse_infill.density"], &[]),
 ];
 
 /// What people say around the word that matters.
@@ -232,6 +298,13 @@ mod tests {
     fn topics_only_name_settings_that_exist() {
         for topic in TOPICS {
             assert!(topic.settings.iter().all(|name| catalogue().get(name).is_some()), "{topic:?}");
+            for remedy in topic.remedies {
+                let setting = catalogue().get(remedy.setting).unwrap_or_else(|| panic!("{remedy:?}"));
+                if let Change::To(value) = remedy.change {
+                    let is_choice = setting.choices().iter().any(|choice| choice.value == value);
+                    assert!(is_choice || setting.choices().is_empty(), "{remedy:?}");
+                }
+            }
             assert_eq!(topic.title.is_empty(), topic.advice.is_empty());
         }
     }

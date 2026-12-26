@@ -378,6 +378,19 @@ pub fn varies(def: &OptionDef, value: &Value) -> bool {
 }
 
 /// Reads "0.2", "15%" or "215,220" (the first of a list).
+/// "Extra Fine" as "Extra fine". Names and abbreviations keep their capitals, and so does what stands in parentheses.
+pub fn sentence_case(text: &str) -> String {
+    let mut is_inside = false;
+    let words = text.split(' ').enumerate().map(|(i, word)| {
+        is_inside |= word.starts_with('(');
+        let is_plain = word.chars().skip(1).all(|c| c.is_lowercase()) && word.chars().count() > 1;
+        let word = if i > 0 && is_plain && !is_inside { word.to_lowercase() } else { word.to_owned() };
+        is_inside &= !word.ends_with(')');
+        word
+    });
+    words.collect::<Vec<_>>().join(" ")
+}
+
 pub fn number(value: &str) -> Option<f64> {
     value.split(',').next()?.trim().trim_end_matches('%').parse().ok()
 }
@@ -420,7 +433,7 @@ mod tests {
 
     #[test]
     fn headings_are_in_sentence_case() {
-        const CAPITALIZED: [&str; 7] = ["G-code", "IDEX/IQEX", "MM", "X", "Y", "Y)", "Z"];
+        const CAPITALIZED: [&str; 5] = ["G-code", "X", "Y", "Y)", "Z"];
         for page in &catalogue().pages {
             for title in page.groups.iter().map(|group| group.title).chain([page.title]) {
                 let odd = title.split(' ').skip(1).find(|word| {

@@ -31,6 +31,8 @@ pub struct Reading {
     pub changed: usize,
     /// How many objects have settings of their own among them.
     pub objects: usize,
+    /// What each choice sets, in numbers: "Strong: 4 walls, 25% infill".
+    pub tips: [String; 3],
 }
 
 /// A setting of a recipe.
@@ -94,7 +96,7 @@ impl Dial {
             Self::Supports => ["Off", "Auto", "Painted"],
             Self::Surface => ["Plain", "Hide seam", "Ironed"],
             Self::Speed => ["Quiet", "Normal", "Fast"],
-            Self::Adhesion => ["None", "Auto", "Brim"],
+            Self::Adhesion => ["Off", "Auto", "Brim"],
         }
     }
 
@@ -185,26 +187,25 @@ impl Dial {
     /// The sections of *All* that belong to the dial, by page and title.
     fn sections(self) -> &'static [(&'static str, &'static [&'static str])] {
         match self {
-            Self::Strength => &[("Strength", &["Walls", "Top/bottom shells", "Infill", "Advanced"])],
-            Self::Supports => &[(
-                "Support",
-                &["Support", "Filament for supports", "Support ironing", "Advanced", "Tree supports"],
-            )],
-            Self::Surface => &[("Quality", &["Seam", "Ironing"]), ("Others", &["Fuzzy skin"])],
+            Self::Strength => &[("Strength", &["Walls", "Top and bottom", "Infill", "Advanced"])],
+            Self::Supports => {
+                &[("Supports", &["General", "Gaps and pattern", "Tree supports", "Filament", "Ironing"])]
+            }
+            Self::Surface => &[("Quality", &["Seam", "Ironing", "Fuzzy skin"])],
             Self::Speed => &[(
                 "Speed",
                 &[
-                    "First layer speed",
-                    "Other layers speed",
-                    "Overhang speed",
-                    "Travel speed",
+                    "First layer",
+                    "Other layers",
+                    "Overhangs and bridges",
+                    "Travel",
                     "Acceleration",
                     "Junction deviation",
                     "Jerk (X and Y)",
-                    "Advanced",
+                    "Smoothing",
                 ],
             )],
-            Self::Adhesion => &[("Others", &["Brim", "Skirt"]), ("Support", &["Raft"])],
+            Self::Adhesion => &[("Adhesion", &["Brim", "Skirt", "Raft"])],
         }
     }
 
@@ -370,6 +371,47 @@ impl Kitchen<'_> {
         steps
     }
 
+    /// What a choice comes to, in the words of a tooltip.
+    fn numbers(&self, dial: Dial, choice: usize) -> String {
+        let steps = self.steps(dial, choice);
+        let value = |id: OptionId| {
+            let own = steps.iter().find(|step| step.id == id);
+            own.map_or_else(|| self.now(id), |step| step.value.clone())
+        };
+        let told = |id: OptionId| {
+            let value = value(id);
+            self.editor.catalogue.find(id).map_or_else(|| value.clone(), |setting| setting.display(&value))
+        };
+        let is_tree = || value(SUPPORT_TYPE.id).starts_with("tree");
+        match (dial, choice) {
+            (Dial::Strength, _) => {
+                format!("{} walls, {} infill", told(WALL_LOOPS.id), told(SPARSE_INFILL_DENSITY.id))
+            }
+            (Dial::Supports, 0) => "nothing is held up".into(),
+            (Dial::Supports, _) => {
+                let kind = if is_tree() { "tree" } else { "normal" };
+                let place = if choice == 1 {
+                    format!("under overhangs flatter than {}", told(SUPPORT_THRESHOLD_ANGLE.id))
+                } else {
+                    "only where you paint them".into()
+                };
+                format!("{kind} supports, {place}")
+            }
+            (Dial::Surface, 1) => "seams in corners, faded out on curves".into(),
+            (Dial::Surface, 2) => format!("top surfaces ironed at {}", told(IRONING_SPEED.id)),
+            (Dial::Surface, _) => format!("seam: {}, no ironing", told(SEAM_POSITION.id).to_lowercase()),
+            (Dial::Speed, _) => format!(
+                "outer walls {}, inner walls {}, infill {}",
+                told(SPEED_OUTER_WALL.id),
+                told(SPEED_INNER_WALL.id),
+                told(SPEED_SPARSE_INFILL.id)
+            ),
+            (Dial::Adhesion, 0) => "no brim".into(),
+            (Dial::Adhesion, 1) => "a brim only where the model needs one".into(),
+            (Dial::Adhesion, _) => format!("a brim of {} around every model", told(BRIM_WIDTH.id)),
+        }
+    }
+
     /// Every setting that a recipe of a relative dial changes, and those that it lists.
     fn touched(&self, dial: Dial) -> Vec<OptionId> {
         let more: &[OptionId] = match dial {
@@ -452,7 +494,12 @@ impl Editor<'_> {
             parts.chain(ranges).chain([&object.settings]).any(|own| own.ids().any(is_own))
         };
         let objects = self.document.objects.iter().filter(|object| has_own(object)).count();
-        Reading { choice, is_offered, changed, objects }
+        let kitchen = self.kitchens(&targets).next();
+        let tips = [0, 1, 2].map(|choice| {
+            let numbers = kitchen.as_ref().map(|kitchen| kitchen.numbers(dial, choice)).unwrap_or_default();
+            format!("{}: {numbers}", dial.choices()[choice])
+        });
+        Reading { choice, is_offered, changed, objects, tips }
     }
 }
 

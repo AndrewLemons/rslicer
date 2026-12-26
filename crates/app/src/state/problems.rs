@@ -1,118 +1,339 @@
-//! The problems of the plate on show, as the inspector tells them.
+//! The problems of the plate on show, as the inspector tells them: those of one kind together, with one way out for all.
+
+use std::cmp::Reverse;
+
+use rslicer_config::{Lookup, OptionId, keys};
+use rslicer_model::ObjectId;
 
 use super::catalogue::catalogue;
-use super::workspace::{Workspace, counted};
-use crate::engine::{Problem, Severity};
+use super::command::Command;
+use super::settings_list::Target;
+use super::workspace::{Workspace, counted, listed, lower_first};
+use crate::engine::{Fix, Problem, ProblemKind, Severity};
 
-/// All problems of the plate in one line.
+/// A longer name takes more of a title than what is wrong with the object.
+const NAME: usize = 28;
+/// More objects than this are counted, not named.
+const NAMED: usize = 6;
+
+/// Everything on the plate that is wrong in the same way.
 #[derive(Clone, PartialEq, Debug)]
-pub struct ProblemsInShort {
-    pub worst: Severity,
-    /// What the worst one says, in a sentence.
-    pub text: String,
-    pub count: usize,
+pub struct ProblemGroup {
+    pub severity: Severity,
+    /// What is wrong, in a few words: "3 objects need supports".
+    pub title: String,
+    /// Why it matters, and what it is about.
+    pub detail: String,
+    /// Repairs all of it.
+    pub fix: Option<Fix>,
+    /// Never empty.
+    pub members: Vec<Problem>,
 }
 
-impl ProblemsInShort {
-    pub fn title(&self) -> String {
-        counted(self.count, "problem")
+impl ProblemGroup {
+    /// Whether *Show me* has something to show.
+    pub fn is_somewhere(&self) -> bool {
+        self.members.iter().any(|one| one.object.is_some() || one.setting.is_some())
+    }
+
+    /// Without repeats.
+    fn objects(&self) -> Vec<ObjectId> {
+        let mut ids = Vec::new();
+        for one in &self.members {
+            let other = match one.kind {
+                ProblemKind::Overlap(other) => Some(other),
+                _ => None,
+            };
+            for id in one.object.into_iter().chain(other) {
+                if !ids.contains(&id) {
+                    ids.push(id);
+                }
+            }
+        }
+        ids
+    }
+
+    fn settings(&self) -> Vec<OptionId> {
+        let mut ids = Vec::new();
+        for id in self.members.iter().filter_map(|one| one.setting) {
+            if !ids.contains(&id) {
+                ids.push(id);
+            }
+        }
+        ids
     }
 }
 
 impl Problem {
     /// Its first sentence, and the rest.
-    pub fn parts(&self) -> (&str, &str) {
+    fn parts(&self) -> (&str, &str) {
         match self.text.split_once(". ") {
             Some((first, rest)) => (first, rest),
             None => (self.text.trim_end_matches('.'), ""),
         }
     }
+}
 
-    /// Whether *Show me* has something to show.
-    pub fn is_somewhere(&self) -> bool {
-        self.object.is_some() || self.setting.is_some()
+/// What several objects have in common, after their number.
+fn in_common(kind: ProblemKind) -> Option<&'static str> {
+    Some(match kind {
+        ProblemKind::Empty => "are empty",
+        ProblemKind::Gaps => "have gaps in their surface",
+        ProblemKind::TooTall => "are too tall for this printer",
+        ProblemKind::Blocked => "reach into an area the nozzle must not enter",
+        ProblemKind::BelowPlate => "are below the plate",
+        ProblemKind::TooLarge => "are larger than the plate",
+        ProblemKind::OffPlate => "reach over the edge of the plate",
+        ProblemKind::Floating => "float above the plate",
+        ProblemKind::Overhang => "need supports",
+        ProblemKind::Overlap(_) => "overlap",
+        ProblemKind::ThickLayers | ProblemKind::ThickFirstLayer | ProblemKind::Other => return None,
+    })
+}
+
+fn shortened(name: &str) -> String {
+    let letters: Vec<char> = name.chars().collect();
+    if letters.len() <= NAME {
+        return name.to_owned();
     }
+    let (start, end) = (NAME / 2, NAME / 2 - 1);
+    let start: String = letters[..start].iter().collect();
+    let end: String = letters[letters.len() - end..].iter().collect();
+    format!("{}…{}", start.trim_end(), end.trim_start())
 }
 
 impl Workspace {
-    /// What the card of a problem says below its title: how to help, or else which setting it is about if there are
-    /// several of the kind.
-    pub fn problem_detail(&self, problem: &Problem) -> String {
-        let (title, detail) = problem.parts();
-        let is_one_of_many = || self.problems(self.plate()).filter(|one| one.parts().0 == title).count() > 1;
-        match problem.setting.and_then(|id| catalogue().find(id)) {
-            Some(setting) if detail.is_empty() && is_one_of_many() => setting.title.clone(),
-            _ => detail.to_owned(),
-        }
-    }
-
     /// The worst first, otherwise in the order they were found.
     pub fn problem_list(&self) -> Vec<Problem> {
         let mut problems: Vec<Problem> = self.problems(self.plate()).cloned().collect();
-        problems.sort_by_key(|problem| std::cmp::Reverse(problem.severity));
+        problems.sort_by_key(|problem| Reverse(problem.severity));
         problems
     }
 
-    /// `None` while everything is fine.
-    pub fn problems_in_short(&self) -> Option<ProblemsInShort> {
-        let problems = self.problem_list();
-        let worst = problems.first()?;
-        Some(ProblemsInShort {
-            worst: worst.severity,
-            text: worst.parts().0.to_owned(),
-            count: problems.len(),
-        })
+    /// The worst first, and none twice.
+    pub fn problem_groups(&self) -> Vec<ProblemGroup> {
+        let mut groups: Vec<(String, ProblemGroup)> = Vec::new();
+        for problem in self.problem_list() {
+            let sentence = self.without_name(&problem);
+            let is_same = |(told, group): &&mut (String, ProblemGroup)| {
+                let kind = group.members[0].kind;
+                std::mem::discriminant(&kind) == std::mem::discriminant(&problem.kind)
+                    && (kind != ProblemKind::Other || *told == sentence)
+            };
+            match groups.iter_mut().find(is_same) {
+                Some((_, group)) => group.members.push(problem),
+                None => {
+                    let group = ProblemGroup {
+                        severity: problem.severity,
+                        title: String::new(),
+                        detail: String::new(),
+                        fix: None,
+                        members: vec![problem],
+                    };
+                    groups.push((sentence, group));
+                }
+            }
+        }
+        groups.into_iter().map(|(sentence, group)| self.in_words(&sentence, group)).collect()
+    }
+
+    /// How many things keep the plate from being sliced.
+    pub fn obstacle_count(&self) -> usize {
+        self.problem_groups().iter().filter(|group| group.severity == Severity::Error).count()
+    }
+
+    /// What a problem says about its object, whichever that is.
+    fn without_name(&self, problem: &Problem) -> String {
+        match self.problem_name(problem.object) {
+            Some(name) => problem.text.replacen(&format!("“{name}”"), "", 1),
+            None => problem.text.clone(),
+        }
+    }
+
+    fn problem_name(&self, object: Option<ObjectId>) -> Option<&str> {
+        Some(self.document().object(object?)?.name.as_str())
+    }
+
+    fn in_words(&self, sentence: &str, mut group: ProblemGroup) -> ProblemGroup {
+        let objects = group.objects();
+        let names: Vec<String> =
+            objects.iter().filter_map(|id| self.problem_name(Some(*id))).map(shortened).collect();
+        let first = &group.members[0];
+        let (title, detail) = first.parts();
+        let is_pair = matches!(first.kind, ProblemKind::Overlap(_)) && objects.len() == 2;
+        let is_one = objects.len() < 2 || is_pair;
+        let about = if names.len() > NAMED {
+            format!("{} and {} more", names[..NAMED].join(", "), names.len() - NAMED)
+        } else {
+            listed(&names)
+        };
+        let mut said: Vec<String> = Vec::new();
+        if let (Some(common), false) = (in_common(first.kind), is_one) {
+            group.title = format!("{} {common}", counted(objects.len(), "object"));
+            said.push(format!("{about}."));
+        } else {
+            let own = title.starts_with('“');
+            group.title = if objects.len() > 1 && !is_pair {
+                let rest = sentence.split(". ").next().unwrap_or(sentence);
+                rest.trim_start_matches(':').trim().trim_end_matches('.').to_owned()
+            } else {
+                objects
+                    .iter()
+                    .filter_map(|id| self.problem_name(Some(*id)))
+                    .fold(title.to_owned(), |title, name| {
+                        title.replace(&format!("“{name}”"), &shortened(name))
+                    })
+            };
+            said.extend((!detail.is_empty()).then(|| detail.to_owned()));
+            if !names.is_empty() && !own || objects.len() > 1 && !is_pair {
+                said.push(format!("This is about {about}."));
+            }
+        }
+        // Many lines that are too narrow are one thing that is wrong.
+        let settings = group.settings();
+        let titles: Vec<String> = settings
+            .iter()
+            .filter(|id| **id != keys::LAYER_HEIGHT.id)
+            .filter_map(|id| catalogue().find(*id))
+            .map(|setting| lower_first(&setting.title))
+            .collect();
+        if first.kind == ProblemKind::ThickLayers && !titles.is_empty() {
+            said.push(format!("Too narrow for them: {}.", listed(&titles)));
+        }
+        group.detail = said.join(" ");
+        group.fix = first.fix.or_else(|| {
+            let layers = (first.kind == ProblemKind::ThickLayers).then_some(keys::LAYER_HEIGHT.id);
+            let candidates = layers.into_iter().chain(settings);
+            candidates.into_iter().find(|id| !self.changed_places(&objects, *id).is_empty()).map(Fix::Reset)
+        });
+        group
+    }
+
+    /// Where a setting is changed: in the objects themselves, or else in the presets.
+    fn changed_places(&self, objects: &[ObjectId], id: OptionId) -> Vec<Target> {
+        let has_own = |object: &&ObjectId| {
+            self.document().object(**object).is_some_and(|object| object.settings.value(id).is_some())
+        };
+        let own: Vec<ObjectId> = objects.iter().filter(has_own).copied().collect();
+        if !own.is_empty() {
+            return vec![Target::Objects(own)];
+        }
+        let Some(setting) = catalogue().find(id) else { return Vec::new() };
+        let target = match self.target_of(setting) {
+            Target::Objects(_) | Target::Part(_) | Target::Range(..) => Target::Print,
+            target => target,
+        };
+        if self.editor().row(&target, setting).changed { vec![target] } else { Vec::new() }
+    }
+
+    /// Repairs everything in a group, in one step.
+    pub fn fix_problems(&mut self, group: &ProblemGroup) {
+        let objects = group.objects();
+        match group.fix {
+            Some(Fix::Arrange) => self.run(Command::Arrange),
+            Some(Fix::DropToPlate) => {
+                self.select_objects(&objects);
+                self.transform_selection("Drop to plate", None, true, |placed| placed.transform);
+            }
+            Some(Fix::Repair) => {
+                self.select_objects(&objects);
+                self.repair();
+            }
+            Some(Fix::TurnOn(id)) => {
+                let target = if objects.is_empty() { Target::Print } else { Target::Objects(objects) };
+                self.set_option(&target, id, Some("1"), None);
+            }
+            Some(Fix::Reset(id)) => {
+                for target in self.changed_places(&objects, id) {
+                    self.set_option(&target, id, None, None);
+                }
+            }
+            None => {}
+        }
+    }
+
+    /// Frames the objects of a group, and opens its setting.
+    pub fn show_problems(&mut self, group: &ProblemGroup) {
+        let objects = group.objects();
+        if !objects.is_empty() {
+            self.look_at(&objects);
+        }
+        if let Some(id) = group.settings().first() {
+            self.show_setting(*id);
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeSet;
-
     use glam::DVec3;
 
     use super::*;
-    use crate::state::command::Command;
-    use crate::state::settings_list::Target;
     use crate::state::workspace::tests::{settle, workspace};
+
+    fn lift(w: &mut Workspace) {
+        w.transform_selection("Move", None, false, |placed| {
+            glam::DAffine3::from_translation(DVec3::Z * 20.0) * placed.transform
+        });
+    }
 
     #[test]
     fn the_worst_problem_comes_first() {
         let mut w = workspace();
-        assert_eq!(w.problems_in_short(), None);
+        assert_eq!(w.problem_groups(), []);
         w.run(Command::AddCube);
-        // In the air, and with a layer that is no layer.
-        w.transform_selection("Move", None, false, |placed| {
-            glam::DAffine3::from_translation(DVec3::Z * 20.0) * placed.transform
-        });
+        lift(&mut w);
         w.set_setting(&Target::Print, "layer.height", Some("0"), None);
         settle(&mut w);
-        let problems = w.problem_list();
-        assert!(problems.len() > 1, "{problems:?}");
-        assert!(problems.windows(2).all(|two| two[0].severity >= two[1].severity));
-        let short = w.problems_in_short().unwrap();
-        assert_eq!((short.worst, short.count), (Severity::Error, problems.len()));
-        assert!(short.title().ends_with("problems") && !short.text.ends_with('.'));
-        // Those that sound the same say which setting they are about.
-        w.set_setting(&Target::Print, "layer.height", Some("0.5"), None);
-        settle(&mut w);
-        let problems = w.problem_list();
-        let told: BTreeSet<_> = problems.iter().map(|one| (one.parts().0, w.problem_detail(one))).collect();
-        assert!(problems.len() > 3 && told.len() == problems.len(), "{told:?}");
+        let groups = w.problem_groups();
+        assert!(groups.len() > 1, "{groups:?}");
+        assert!(groups.windows(2).all(|two| two[0].severity >= two[1].severity));
+        assert_eq!(groups[0].severity, Severity::Error);
+        assert!(groups.iter().all(|group| !group.title.ends_with('.') && !group.title.contains('“')));
     }
 
     #[test]
-    fn a_problem_has_a_title_and_details() {
-        let problem = |text: &str| Problem {
-            severity: Severity::Note,
-            text: text.into(),
-            object: None,
-            setting: None,
-            fix: None,
-            is_passable: true,
-        };
-        assert_eq!(problem("Cube floats. Drop it.").parts(), ("Cube floats", "Drop it."));
-        assert_eq!(problem("Cube floats.").parts(), ("Cube floats", ""));
-        assert!(!problem("").is_somewhere());
+    fn many_objects_with_one_problem_are_repaired_in_one_step() {
+        let mut w = workspace();
+        w.run(Command::AddCube);
+        w.run(Command::AddCube);
+        w.run(Command::SelectAll);
+        lift(&mut w);
+        settle(&mut w);
+        let titles = |w: &Workspace| w.problem_groups().into_iter().map(|g| g.title).collect::<Vec<_>>();
+        assert_eq!(titles(&w), ["2 objects float above the plate", "2 objects need supports"]);
+        let needs = &w.problem_groups()[1];
+        assert_eq!(needs.fix.map(Fix::label).as_deref(), Some("Turn on supports"));
+        let undo = w.undo_label().map(str::to_owned);
+        w.fix_problems(&w.problem_groups()[0]);
+        settle(&mut w);
+        assert_eq!(titles(&w), [""; 0]);
+        w.run(Command::Undo);
+        settle(&mut w);
+        assert_eq!(w.undo_label().map(str::to_owned), undo, "one step");
+        assert_eq!(titles(&w).len(), 2);
+    }
+
+    #[test]
+    fn layers_that_are_too_thick_are_one_problem() {
+        let mut w = workspace();
+        w.run(Command::AddCube);
+        w.set_setting(&Target::Print, "layer.height", Some("0.5"), None);
+        settle(&mut w);
+        assert!(w.problem_list().len() > 3, "one for each kind of line");
+        let groups = w.problem_groups();
+        assert_eq!(groups.len(), 1, "{groups:#?}");
+        assert_eq!(groups[0].title, "Layers of 0.5 mm are too thick for a 0.4 mm nozzle");
+        assert_eq!(groups[0].fix.map(Fix::label).as_deref(), Some("Reset layer height"));
+        w.fix_problems(&groups[0]);
+        settle(&mut w);
+        assert_eq!(w.problem_groups(), []);
+    }
+
+    #[test]
+    fn long_names_keep_both_ends() {
+        assert_eq!(shortened("Cube"), "Cube");
+        let name = shortened("Bracket for the left side of the shelf, version 12.stl");
+        assert!(name.starts_with("Bracket") && name.ends_with("12.stl") && name.chars().count() <= NAME);
     }
 }

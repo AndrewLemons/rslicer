@@ -3,15 +3,46 @@
 use rslicer_config::{Lookup, keys};
 use rslicer_presets::{PresetKey, ProcessOffer};
 
-use crate::state::catalogue::Scope;
+use crate::state::catalogue::{Scope, sentence_case};
+use crate::state::settings_list::Target;
 use crate::state::workspace::Workspace;
+
+/// How fine a layer is for the nozzle: heights up to these shares of its width, and the word for them.
+const WORDS: [(f64, &str); 6] = [
+    (0.25, "Extra fine"),
+    (0.35, "Fine"),
+    (0.45, "Optimal"),
+    (0.55, "Standard"),
+    (0.65, "Draft"),
+    (f64::INFINITY, "Extra draft"),
+];
+
+/// The word for a layer height, the same for every printer. Both in mm.
+pub fn height_word(height: f64, nozzle: f64) -> &'static str {
+    let share = height / if nozzle > 0.0 { nozzle } else { 0.4 };
+    WORDS.iter().find(|(most, _)| share <= *most).map_or("", |(_, word)| word)
+}
+
+/// What the preset of a maker is called here. Makers have several of one name, such as "High Quality" for five heights.
+pub fn quality_name(name: &str, height: Option<f64>, nozzle: f64) -> String {
+    let name = sentence_case(name);
+    match height {
+        Some(height) if name.to_lowercase().ends_with("quality") => {
+            format!("{}, {}", height_word(height, nozzle), name.to_lowercase())
+        }
+        _ => name,
+    }
+}
 
 #[derive(Clone, PartialEq, Debug)]
 pub struct QualityTile {
     pub key: PresetKey,
+    /// Short: what the height is called, unless the preset is for something special or the user's own.
     pub name: String,
-    /// Of the preset, in mm.
+    /// What is used, in mm.
     pub layer_height: Option<f64>,
+    /// What the preset has, if that is something else.
+    pub was: Option<f64>,
     pub is_in_use: bool,
     /// The project has settings of its own on top of it.
     pub is_changed: bool,
@@ -22,16 +53,39 @@ impl Workspace {
     pub fn quality_tiles(&mut self) -> Vec<QualityTile> {
         let Some(key) = self.key(Scope::Print, 0).cloned() else { return Vec::new() };
         let offers = self.offers();
-        let saved = self.presets().saved(Scope::Print, 0);
+        let nozzle = self.number(Scope::Printer, 0, keys::NOZZLE_DIAMETER);
+        let preset = self.presets().saved(Scope::Print, 0).and_then(|saved| saved.get(keys::LAYER_HEIGHT));
         let in_use = QualityTile {
             name: self.preset_name(Scope::Print, 0),
-            layer_height: saved.and_then(|saved| saved.get(keys::LAYER_HEIGHT)),
+            layer_height: preset,
+            was: None,
             is_in_use: true,
             is_changed: self.change_count(Scope::Print, 0) > 0,
             key,
         };
-        around(in_use, &offers.processes)
+        let is_height_changed = self
+            .catalogue
+            .find(keys::LAYER_HEIGHT.id)
+            .is_some_and(|height| self.editor().row(&Target::Print, height).changed);
+        let mut tiles = around(in_use, &offers.processes);
+        for tile in &mut tiles {
+            let is_makers = offers.processes.iter().any(|offer| offer.key == tile.key && !offer.is_own);
+            if let Some(height) = tile.layer_height.filter(|_| is_makers) {
+                tile.name = short(&tile.name, height_word(height, nozzle));
+            }
+            if tile.is_in_use && is_height_changed {
+                let now = self.number(Scope::Print, 0, keys::LAYER_HEIGHT);
+                (tile.layer_height, tile.was) = (Some(now), preset);
+            }
+        }
+        tiles
     }
+}
+
+/// `word` for all names that say no more than how fine the layers are.
+fn short(name: &str, word: &str) -> String {
+    let is_plain = WORDS.iter().any(|(_, word)| *word == name) || name.ends_with("quality");
+    if is_plain { word.to_owned() } else { name.to_owned() }
 }
 
 /// The tile in use between its neighbors. Many printers have several presets for a layer height: each height counts once.
@@ -61,6 +115,7 @@ fn around(in_use: QualityTile, offers: &[ProcessOffer]) -> Vec<QualityTile> {
             key: offer.key.clone(),
             name: offer.name.clone(),
             layer_height: offer.layer_height,
+            was: None,
             is_in_use: false,
             is_changed: false,
         })
@@ -98,13 +153,26 @@ mod tests {
     }
 
     #[test]
-    fn a_changed_layer_height_moves_no_tile() {
+    fn the_tile_in_use_says_the_height_in_use_and_stays_in_its_place() {
         let mut w = workspace();
-        let before = w.quality_tiles();
         w.set_setting(&Target::Print, "layer.height", Some("0.08"), None);
-        let after = w.quality_tiles();
-        assert_eq!(heights(&before), heights(&after));
-        assert!(after[1].is_changed && !after[0].is_changed);
+        let tiles = w.quality_tiles();
+        assert_eq!(heights(&tiles), [0.16, 0.08, 0.24]);
+        assert_eq!((tiles[1].was, tiles[1].is_changed, tiles[0].is_changed), (Some(0.2), true, false));
+    }
+
+    #[test]
+    fn a_height_has_one_name_on_every_printer() {
+        let name = |name: &str, height| quality_name(name, Some(height), 0.4);
+        assert_eq!(name("Extra Fine", 0.08), "Extra fine");
+        assert_eq!(name("High Quality", 0.16), "Optimal, high quality");
+        assert_eq!(name("Strength", 0.2), "Strength");
+        assert_eq!(height_word(0.3, 0.6), "Standard");
+        for printer in ["rslicer:bambu/p1s", "rslicer:bambu/a1-mini", "rslicer:creality/k1"] {
+            for tile in for_printer(printer).quality_tiles() {
+                assert_eq!(tile.name, height_word(tile.layer_height.unwrap(), 0.4), "{printer}");
+            }
+        }
     }
 
     #[test]

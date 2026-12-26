@@ -10,6 +10,7 @@ use rslicer_presets::{
 
 use super::*;
 use crate::state::guide::dials::{self, Dial};
+use crate::state::guide::quality::quality_name;
 use crate::state::models::{BAMBU, Model, nozzles_in_words};
 use crate::state::origins::{self, Origin};
 use crate::state::prefs::{Damage, LastUsed, parse_key};
@@ -222,7 +223,12 @@ impl Workspace {
                 .libraries
                 .offers_for(&setup.printer, Some(&setup.process.preset), favorites)
                 .inspect_err(|error| tracing::warn!(%error, "nothing can be offered for the printer"));
-            self.offers = Cached { of: Some(of), offers: offers.unwrap_or_default().into() };
+            let mut offers = offers.unwrap_or_default();
+            let nozzle = self.number(Scope::Printer, 0, keys::NOZZLE_DIAMETER);
+            for offer in offers.processes.iter_mut().filter(|offer| !offer.is_own) {
+                offer.name = quality_name(&offer.name, offer.layer_height, nozzle);
+            }
+            self.offers = Cached { of: Some(of), offers: offers.into() };
         }
         self.offers.offers.clone()
     }
@@ -352,7 +358,13 @@ impl Workspace {
     }
 
     pub fn preset_name(&self, scope: Scope, slot: usize) -> String {
-        self.key(scope, slot).map(|key| self.resolved.name_of(scope.kind(), key)).unwrap_or_default()
+        let Some(key) = self.key(scope, slot) else { return String::new() };
+        let name = self.resolved.name_of(scope.kind(), key);
+        if scope != Scope::Print || key.library == OwnLibrary::id() {
+            return name;
+        }
+        let height = self.resolved.saved(scope, slot).and_then(|saved| saved.get(keys::LAYER_HEIGHT));
+        quality_name(&name, height, self.number(Scope::Printer, 0, keys::NOZZLE_DIAMETER))
     }
 
     /// The name of a preset in its pieces.
@@ -734,6 +746,22 @@ impl Workspace {
         }
         let label = format!("{}: {}", dial.label(), dial.choices()[choice.min(2)]);
         self.edit(&label, None, |document| *document = changed);
+    }
+
+    /// Puts all settings behind a dial back, in one step.
+    pub fn reset_dial(&mut self, dial: Dial) {
+        let target = self.print_target();
+        let settings: Vec<OptionId> = dial.all_settings().iter().map(|i| self.catalogue.settings[*i].id).collect();
+        self.reset_settings(&format!("Reset {}", dial.label().to_lowercase()), &target, &settings);
+    }
+
+    /// Takes back some of the changes of a target, in one step.
+    pub fn reset_settings(&mut self, label: &str, target: &Target, settings: &[OptionId]) {
+        let mut changed = Document::clone(self.document());
+        for id in settings {
+            settings_list::write(&mut changed, &self.resolved, target, *id, None, self.nozzle);
+        }
+        self.edit(label, None, |document| *document = changed);
     }
 
     /// Reverts everything the target changes.
@@ -1438,15 +1466,4 @@ fn keep_values(setup: &mut Setup, resolved: &Resolved, kind: Kind, old: &PresetK
 fn takes_plate(section: &PrinterSection, plate: BedType) -> bool {
     let refused = section.unsupported_plates.as_deref().unwrap_or_default();
     !refused.iter().any(|other| *other == EnumValue::new(plate).name())
-}
-
-fn lower_first(text: &str) -> String {
-    let mut chars = text.chars();
-    match chars.next() {
-        // "X-Y hole compensation" and "G-code" keep their capital.
-        Some(c) if chars.clone().next().is_some_and(char::is_lowercase) => {
-            c.to_lowercase().chain(chars).collect()
-        }
-        _ => text.to_owned(),
-    }
 }

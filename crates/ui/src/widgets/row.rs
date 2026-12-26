@@ -154,7 +154,10 @@ impl<'a> SettingRow<'a> {
         let name_rect = Rect::from_min_max(
             pos2(left - 4.0, rect.top()),
             // The control below keeps its full height.
-            pos2((left + galley.size().x + 4.0).min(most), rect.bottom().min(last.center().y - size::TARGET / 2.0).max(y)),
+            pos2(
+                (left + galley.size().x + 4.0).min(most),
+                rect.bottom().min(last.center().y - size::TARGET / 2.0).max(y),
+            ),
         );
         let mut name = ui.interact(name_rect, self.id.with("name"), Sense::click() - Sense::FOCUSABLE);
         let spoken = format!("About {}", self.name);

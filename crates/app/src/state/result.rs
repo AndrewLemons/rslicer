@@ -7,48 +7,13 @@ use rslicer_config::{DynamicConfig, Lookup, OptionId, keys};
 use rslicer_model::{Document, Object, ObjectId, PlateId, Shared};
 use rslicer_render::{Feature, Kind};
 
-use super::catalogue::{catalogue, read};
+use super::catalogue::{Scope, catalogue, read};
+use super::project;
 use super::resolved::Resolved;
 use super::settings_list::{Target, write};
 use super::workspace::{Workspace, counted};
 use crate::engine::slice::{PREVIEW, STEPS};
 use crate::engine::{Engine, FilamentUse, Severity, SliceRequest, Sliced};
-
-/// Where the time goes, in four parts.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
-pub enum Bucket {
-    /// With everything that is only done for them.
-    FilamentChanges,
-    Walls,
-    Infill,
-    Other,
-}
-
-impl Bucket {
-    pub const ALL: [Self; 4] = [Self::FilamentChanges, Self::Walls, Self::Infill, Self::Other];
-
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::FilamentChanges => "Filament changes",
-            Self::Walls => "Walls",
-            Self::Infill => "Infill and surfaces",
-            Self::Other => "Supports, travel, other",
-        }
-    }
-
-    fn of(feature: Feature) -> Self {
-        use Feature::*;
-        match feature {
-            OuterWall | InnerWall | OverhangWall => Self::Walls,
-            SparseInfill | SolidInfill | TopSurface | BottomSurface | Ironing | Bridge | InternalBridge
-            | GapInfill => Self::Infill,
-            PrimeTower => Self::FilamentChanges,
-            Unknown | Skirt | Brim | Support | SupportInterface | SupportTransition | Custom | Mixed => {
-                Self::Other
-            }
-        }
-    }
-}
 
 /// What a row of the legend is about.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -93,8 +58,11 @@ pub struct Summary {
     pub cost: Option<f32>,
     pub filaments: Vec<FilamentUse>,
     pub changes: u32,
-    /// The parts that take any time, with their seconds. Together they are the whole.
-    pub buckets: Vec<(Bucket, f32)>,
+    /// Seconds for changing filaments, with everything that is only done for it: flushing, the prime tower, the way there.
+    /// The one number for this, wherever it is shown.
+    pub changing: f32,
+    /// What takes most of the time, in a sentence. Empty for what takes none.
+    pub headline: String,
     /// Everything that is there, what takes longest first.
     pub rows: Vec<LegendRow>,
     /// How many of `rows` take 1% of the time or more. The others fold into *n more*.
@@ -117,16 +85,6 @@ impl Summary {
     fn new(sliced: &Sliced) -> Self {
         let sum = |of: fn(&FilamentUse) -> f32| sliced.filaments.iter().map(of).sum::<f32>();
         let path = &sliced.toolpath;
-        let mut spent = [0.0_f32; 4];
-        for feature in Feature::ALL {
-            spent[Bucket::of(feature) as usize] += path.usage(feature).seconds;
-        }
-        spent[Bucket::FilamentChanges as usize] = sliced.changing;
-        // All that is left: travel, heating, and what the times of the parts leave out.
-        let known: f32 = Bucket::ALL[..3].iter().map(|bucket| spent[*bucket as usize]).sum();
-        spent[Bucket::Other as usize] = (sliced.seconds - known).max(0.0);
-        let buckets = Bucket::ALL.map(|bucket| (bucket, spent[bucket as usize]));
-
         let row = |subject, label: String, seconds: f32| LegendRow {
             subject,
             label,
@@ -173,18 +131,42 @@ impl Summary {
             cost: (cost > 0.0).then_some(cost),
             filaments: sliced.filaments.clone(),
             changes: sliced.changes,
-            buckets: buckets.into_iter().filter(|(_, seconds)| *seconds >= 0.5).collect(),
+            changing: sliced.changing,
+            headline: headline(sliced, &rows),
             rows,
             main_rows,
             suggestions: Vec::new(),
             is_stale: false,
         }
     }
+}
 
-    /// Part of the whole, from 0 to 1.
-    pub fn share(&self, seconds: f32) -> f32 {
-        seconds / self.seconds.max(0.01)
-    }
+/// Filament changes above this share of the time are what to look at first, whatever takes longer.
+const MANY_CHANGES: f32 = 0.2;
+
+fn headline(sliced: &Sliced, rows: &[LegendRow]) -> String {
+    let changing = sliced.changing / sliced.seconds.max(0.01);
+    let (what, seconds, share) = match rows.first() {
+        _ if changing >= MANY_CHANGES => ("Filament changes", sliced.changing, changing),
+        Some(first) if first.seconds >= 0.5 => (first.label.as_str(), first.seconds, first.share),
+        _ => return String::new(),
+    };
+    let verb = if what.ends_with('s') { "take" } else { "takes" };
+    format!("{what} {verb} {}, {:.0}% of the time", duration(seconds), share * 100.0)
+}
+
+/// "9.4 g" and "86 g": weights are guesses, and tenths of many grams say nothing.
+pub fn grams(grams: f32) -> String {
+    if grams < 9.95 { format!("{grams:.1} g") } else { format!("{grams:.0} g") }
+}
+
+/// What a plate was sliced with, for people.
+#[derive(Clone, PartialEq, Debug, Default)]
+pub struct SetupInShort {
+    pub printer: String,
+    pub quality: String,
+    /// Of every slot: its color and what is in it.
+    pub filaments: Vec<([u8; 3], String)>,
 }
 
 /// What would save time, only as far as that can be told without slicing.
@@ -283,12 +265,13 @@ fn changes_one_by_one(document: &Document, job: &SliceRequest) -> Option<u32> {
 pub struct Basis {
     config: Option<Shared<DynamicConfig>>,
     objects: Vec<Weak<Object>>,
+    pub setup: SetupInShort,
 }
 
 impl Basis {
-    pub fn of(document: &Document, presets: &Resolved, plate: PlateId) -> Self {
+    pub fn of(document: &Document, presets: &Resolved, plate: PlateId, setup: SetupInShort) -> Self {
         let objects = printed(document, plate).iter().map(Arc::downgrade).collect();
-        Self { config: Some(presets.config.clone()), objects }
+        Self { config: Some(presets.config.clone()), objects, setup }
     }
 
     /// Each thing that is not as it was, in a few words.
@@ -333,14 +316,6 @@ fn printed(document: &Document, plate: PlateId) -> Vec<Arc<Object>> {
     objects
 }
 
-/// Where the slicer is with one of its steps.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum StepState {
-    Done,
-    Now,
-    Ahead,
-}
-
 /// What the inspector says about the plate in Preview.
 #[derive(Clone, PartialEq, Debug)]
 pub enum ResultState {
@@ -348,25 +323,21 @@ pub enum ResultState {
     Fresh,
     /// With what changed since.
     Stale(String),
-    /// With what is done and the seconds it took so far.
-    Slicing { steps: Vec<(&'static str, StepState)>, fraction: f32, seconds: f32 },
+    /// With what it does now, such as "Infill · 4 of 9", and the seconds it took so far.
+    Slicing { step: String, fraction: f32, seconds: f32 },
     /// Nothing is there, and why.
     Missing(&'static str),
     /// A file that was opened, whatever it is of.
     File,
 }
 
-fn steps(now: &str) -> Vec<(&'static str, StepState)> {
-    let all = STEPS.map(|(_, title)| title).into_iter().chain([PREVIEW]);
-    let all: Vec<&'static str> = all.collect();
-    // Before the first word from the slicer, it waits for its turn.
-    let at = all.iter().position(|title| *title == now);
-    let state = |i: usize| match at {
-        Some(at) if i < at => StepState::Done,
-        Some(at) if i == at => StepState::Now,
-        _ => StepState::Ahead,
-    };
-    all.iter().enumerate().map(|(i, title)| (*title, state(i))).collect()
+fn step(now: &str) -> String {
+    let mut all = STEPS.iter().map(|(_, title)| *title).chain([PREVIEW]);
+    match all.position(|title| title == now) {
+        Some(at) => format!("{now} · {} of {}", at + 1, STEPS.len() + 1),
+        // Before the first word from the slicer, it waits for its turn.
+        None => "Waiting for its turn".into(),
+    }
 }
 
 /// How many changes are named before the rest is counted.
@@ -380,7 +351,7 @@ impl Workspace {
         }
         if let Some(progress) = self.slicing_progress(plate) {
             return ResultState::Slicing {
-                steps: steps(&progress.text),
+                step: step(&progress.text),
                 fraction: progress.fraction.unwrap_or(0.0),
                 seconds: self.slicing_time(plate).unwrap_or_default().as_secs_f32(),
             };
@@ -396,6 +367,22 @@ impl Workspace {
             }
             None => ResultState::Missing("Slice the plate to see how long it takes and what it needs."),
         }
+    }
+
+    /// What a plate is printed with now.
+    pub(super) fn setup_in_short(&self) -> SetupInShort {
+        let named = |slot| (project::color(self.document(), slot), self.named(Scope::Filament, slot).name);
+        SetupInShort {
+            printer: self.name_of_printer().unwrap_or_default(),
+            quality: self.named(Scope::Print, 0).text(),
+            filaments: (0..self.document().filament_count()).map(named).collect(),
+        }
+    }
+
+    /// What the result on show was sliced with. `None` for files, which say it themselves.
+    pub fn result_setup(&self) -> Option<&SetupInShort> {
+        let outcome = self.result(self.plate()).filter(|_| !self.is_viewing())?;
+        Some(&outcome.basis.setup)
     }
 
     /// What the result is of.
@@ -529,15 +516,15 @@ mod tests {
     }
 
     #[test]
-    fn steps_are_done_in_their_order() {
-        let states = |now: &str| steps(now).into_iter().map(|(_, state)| state).collect::<Vec<_>>();
-        assert!(states("").iter().all(|state| *state == StepState::Ahead), "it waits for its turn");
-        let infill = states("Infill");
-        assert_eq!(
-            infill[..5],
-            [StepState::Done, StepState::Done, StepState::Done, StepState::Now, StepState::Ahead]
-        );
-        assert_eq!(states(PREVIEW).last(), Some(&StepState::Now));
+    fn slicing_says_what_it_does_now() {
+        assert_eq!(step(""), "Waiting for its turn");
+        assert_eq!(step("Infill"), "Infill · 4 of 9");
+        assert_eq!(step(PREVIEW), "Preview · 9 of 9");
+    }
+
+    #[test]
+    fn weights_have_as_many_digits_as_mean_something() {
+        assert_eq!([0.44, 9.96, 86.3].map(grams), ["0.4 g", "10 g", "86 g"]);
     }
 
     #[test]
@@ -559,9 +546,11 @@ mod tests {
         w.run(Command::AddCube);
         let summary = sliced(&mut w);
         assert!(summary.grams > 1.0 && summary.meters > 0.5 && summary.layers == 100 && !summary.is_stale);
-        let sum: f32 = summary.buckets.iter().map(|(_, seconds)| seconds).sum();
-        assert!((sum - summary.seconds).abs() < 1.0, "{sum} of {}", summary.seconds);
-        assert!(summary.buckets.iter().all(|(bucket, _)| *bucket != Bucket::FilamentChanges));
+        assert_eq!(summary.changing, 0.0);
+        let first = &summary.rows[0];
+        assert!(summary.headline.starts_with(&first.label) && summary.headline.ends_with("% of the time"));
+        let setup = w.result_setup().expect("of a plate");
+        assert_eq!((setup.quality.as_str(), setup.filaments.len()), ("Standard · 0.20 mm", 1));
         let rows: f32 = summary.rows.iter().map(|row| row.share).sum();
         assert!((rows - 1.0).abs() < 0.02, "{rows}");
         assert!(summary.rows.is_sorted_by(|a, b| a.seconds >= b.seconds));
@@ -595,8 +584,8 @@ mod tests {
         });
         let before = sliced(&mut w);
         assert!(before.changes > 50, "{}", before.changes);
-        assert_eq!(before.buckets[0].0, Bucket::FilamentChanges);
-        assert!(before.share(before.buckets[0].1) > 0.5, "{:?}", before.buckets);
+        assert!(before.changing > before.seconds / 2.0, "{} of {}", before.changing, before.seconds);
+        assert!(before.headline.starts_with("Filament changes take "), "{}", before.headline);
         let suggestion = &before.suggestions[0];
         assert!(suggestion.text.starts_with("Printing one object at a time saves about "), "{suggestion:?}");
         w.follow_suggestion(suggestion);

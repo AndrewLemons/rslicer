@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use egui::accesskit::Role;
 use egui::{Event, Key, Modifiers, Vec2};
+use egui_kittest::kittest::NodeT as _;
 use rslicer_app::state::guide::dials::Dial;
 use rslicer_app::state::settings_view::Tier;
 use rslicer_app::state::stage::Side;
@@ -319,11 +320,15 @@ pub fn act(name: &str, harness: &mut Harness<'_, App>) {
         let title = match name.trim_end_matches("-dark") {
             "in-pictures-support-all" => "Support style",
             "in-pictures-brim-all" => "Brim",
-            "in-pictures-top-all" => "Top surface pattern",
+            "in-pictures-top-all" => "Top pattern",
             _ => "Infill pattern",
         };
         harness.run_steps(60);
-        let found = harness.query_by_role_and_label(Role::ComboBox, title);
+        let wanted = format!("{title}: All ");
+        let is_it = |node: &egui_kittest::Node<'_>| {
+            node.accesskit_node().label().is_some_and(|label| label.starts_with(&wanted))
+        };
+        let found = harness.get_all_by_role(Role::Button).find(is_it);
         found.unwrap_or_else(|| panic!("no {title}")).click();
         harness.run_steps(4);
     }

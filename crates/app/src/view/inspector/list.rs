@@ -3,16 +3,17 @@
 use std::collections::HashMap;
 
 use egui::accesskit::Role;
-use egui::{Id, Rect, Sense, Ui, UiBuilder, pos2, vec2};
+use egui::{Id, Rect, Sense, Ui, UiBuilder, WidgetInfo, pos2, vec2};
 use rslicer_config::OptionId;
 use rslicer_ui::theme::{Type, colors, focus_ring, radius, reduced_motion, row_height, size, space};
 use rslicer_ui::{
-    Button, Card, DialRow, Explanation, Icon, Tone, empty_state, explain, label_color, truncated,
+    Button, Card, DialRow, DialTracks, Explanation, Icon, Tone, empty_state, explain, text_width, truncated,
 };
 
 use super::setting_row::{self, RowAction, ShownSetting, Whence, is_typed_in};
 use crate::state::catalogue::catalogue;
 use crate::state::guide::dials::Dial;
+use crate::state::guide::topics::Remedy;
 use crate::state::settings_list::{Row, Target};
 use crate::state::settings_view::{Insight, Line, Section, Tier};
 use crate::state::stage::{InspectorPage, Surface};
@@ -29,6 +30,13 @@ enum Act {
     Open(Dial),
     Turn(Dial, usize),
     All(Dial),
+    /// Everything behind the dial back to the preset, or to the print.
+    Reset(Dial),
+    ResetSection(Section),
+    /// Everything of a preset back.
+    ResetPreset(Target),
+    OtherHardware(usize),
+    Remedy(&'static Remedy),
     /// Puts a pinned setting above the one that is so many from the top.
     Place(OptionId, usize),
 }
@@ -70,10 +78,10 @@ impl Shell {
         } else {
             shown.long(ui, &lines, &mut acts);
         }
-        if is_changed && !is_search {
+        if is_changed && !is_search && self.workspace.rival_name().is_none() {
             ui.add_space(space::M);
             ui.horizontal(|ui| {
-                ui.add_space(space::L);
+                ui.add_space(space::M);
                 self.keep_or_reset(ui);
             });
         }
@@ -192,6 +200,26 @@ impl Shell {
                     w.show_dial_settings(dial);
                     continue;
                 }
+                Act::Reset(dial) => {
+                    w.reset_dial(dial);
+                    continue;
+                }
+                Act::ResetSection(section) => {
+                    w.reset_section(section);
+                    continue;
+                }
+                Act::ResetPreset(target) => {
+                    w.revert_all(&target);
+                    continue;
+                }
+                Act::OtherHardware(page) => {
+                    w.toggle_other_hardware(page);
+                    continue;
+                }
+                Act::Remedy(remedy) => {
+                    w.apply_remedy(remedy);
+                    continue;
+                }
                 Act::Place(id, to) => {
                     if let Some(setting) = w.catalogue.find(id) {
                         w.move_pin(setting, to);
@@ -208,7 +236,7 @@ impl Shell {
                     w.set_option(&target, id, Some(&value), Some(tag));
                 }
                 RowAction::DragEnded => w.seal(),
-                RowAction::Revert => w.set_option(&target, id, None, None),
+                RowAction::Revert => w.take_back(&target, id),
                 RowAction::Edit => w.show(Surface::Page(InspectorPage::Text(target, id))),
                 RowAction::From => w.show(Surface::Page(InspectorPage::Provenance(target, id))),
                 RowAction::Pin | RowAction::Nudge(_) => {
@@ -227,7 +255,7 @@ impl Shell {
 
 impl Shown<'_> {
     fn row(&self, index: usize, target: &Target) -> Row {
-        self.shell.workspace.editor().row(target, &catalogue().settings[index])
+        self.shell.workspace.row_of(target, &catalogue().settings[index])
     }
 
     fn line(&self, ui: &mut Ui, line: &Line, whence: Whence, acts: &mut Vec<Act>) {
@@ -237,26 +265,43 @@ impl Shown<'_> {
                 self.setting(ui, *index, target, *is_alone, &row, whence, acts);
             }
             Line::Section { section, title, changed, is_folded } => {
-                if heading(ui, title, usize::from(section.group.is_some()), *changed, Some(*is_folded)) {
-                    acts.push(Act::Fold(*section));
+                match heading(ui, title, usize::from(section.group.is_some()), *changed, Some(*is_folded)) {
+                    Some(Clicked::Title) => acts.push(Act::Fold(*section)),
+                    Some(Clicked::Reset) => acts.push(Act::ResetSection(*section)),
+                    None => {}
                 }
             }
-            Line::Preset { title, changed, .. } => _ = heading(ui, title, 0, *changed, None),
+            Line::Preset { title, changed, target } => {
+                if heading(ui, title, 0, *changed, None) == Some(Clicked::Reset) {
+                    acts.push(Act::ResetPreset(target.clone()));
+                }
+            }
+            Line::OtherHardware { page, count, is_open } => {
+                let text = format!("{} for other hardware", counted(*count, "setting"));
+                let icon = if *is_open { Icon::ChevronDown } else { Icon::ChevronRight };
+                let button = ui.add(Button::quiet(&text).trailing(icon).compact());
+                if button.on_hover_text("This printer does not have what they are for").clicked() {
+                    acts.push(Act::OtherHardware(*page));
+                }
+            }
             Line::Pinned => _ = heading(ui, "Pinned", 1, 0, None),
             Line::Diagnosis(topic) => {
                 super::beside(ui, |ui| {
-                    Card::new(Tone::Suggestion, topic.title).detail(topic.advice).show(ui);
+                    let w = &self.shell.workspace;
+                    let helps: Vec<_> = topic.remedies.iter().filter(|one| w.is_remedy(one)).collect();
+                    let labels: Vec<&str> = helps.iter().map(|one| one.label).collect();
+                    let card = Card::new(Tone::Suggestion, topic.title).detail(topic.advice);
+                    if let Some(at) = card.actions(&labels).actions_below().show(ui) {
+                        acts.push(Act::Remedy(helps[at]));
+                    }
                     ui.add_space(space::S);
                 });
             }
             Line::MoreOf { dial, count } => {
                 let text = format!("All {count} {} settings", dial.label().to_lowercase());
-                ui.horizontal(|ui| {
-                    ui.add_space(space::XS);
-                    if ui.add(Button::link(&text).compact()).clicked() {
-                        acts.push(Act::All(*dial));
-                    }
-                });
+                if ui.add(Button::link(&text).compact()).clicked() {
+                    acts.push(Act::All(*dial));
+                }
             }
             // Drawn together with what they open into.
             Line::Dial { .. } => {}
@@ -286,7 +331,13 @@ impl Shown<'_> {
             }
             _ => 0.0,
         };
-        let place = if self.is_search { setting.place_text() } else { String::new() };
+        let place = match self.is_search {
+            true if w.is_for_other_hardware(setting) => {
+                format!("{} · for other hardware", setting.place_text())
+            }
+            true => setting.place_text(),
+            false => String::new(),
+        };
         let is_pinned = w.prefs.pins.contains(setting);
         let named = w.filament_choices(setting);
         let shown = ShownSetting {
@@ -343,6 +394,10 @@ impl Shown<'_> {
 
     fn dials(&self, ui: &mut Ui, acts: &mut Vec<Act>) {
         let w = &self.shell.workspace;
+        let tracks = DialTracks::of(
+            ui,
+            Dial::ALL.map(|dial| (dial.label(), dial.choices())).iter().map(|(name, all)| (*name, &all[..])),
+        );
         for dial in Dial::ALL {
             let reading = self.insight.dial(dial);
             let is_open = w.prefs.open_dials.contains(&dial);
@@ -352,7 +407,9 @@ impl Shown<'_> {
             let labels: Vec<&str> = offered.iter().map(|i| dial.choices()[*i]).collect();
             let chosen = reading.choice.and_then(|choice| offered.iter().position(|i| *i == choice));
             let id = Id::unique(("dial", dial));
-            let row = DialRow::new(id, dial.label(), &labels).changed(reading.changed).force(Some(is_open));
+            let tips: Vec<String> = offered.iter().map(|i| reading.tips[*i].clone()).collect();
+            let row = DialRow::new(id, dial.label(), &labels).tips(&tips).tracks(tracks);
+            let row = row.changed(reading.changed).force(Some(is_open));
             let shown = row.show(ui, chosen, |ui| {
                 for line in w.dial_lines(dial) {
                     self.line(ui, &line, Whence::Dial, acts);
@@ -364,6 +421,9 @@ impl Shown<'_> {
             }
             if let Some(picked) = shown.picked {
                 acts.push(Act::Turn(dial, offered[picked]));
+            }
+            if shown.is_reverted {
+                acts.push(Act::Reset(dial));
             }
             if shown.header.hovered() {
                 let mut facts: Vec<(&str, String)> =
@@ -392,14 +452,15 @@ impl Shown<'_> {
         for (i, line) in lines.iter().enumerate() {
             tops.push(y);
             y += match line {
-                Line::Setting { index, target, .. } => {
+                Line::Setting { index, target, is_alone } => {
                     let setting = &settings[*index];
                     let row = self.row(*index, target);
-                    let height =
-                        setting_row::height(ui, setting, &row.value, false, w.invalid(setting.id).is_some());
+                    let is_invalid = w.invalid(setting.id).is_some();
+                    let height = setting_row::height(ui, setting, &row.value, *is_alone, false, is_invalid);
                     rows.insert(i, row);
                     height
                 }
+                Line::OtherHardware { .. } => row_height(ui),
                 Line::Section { section, .. } => heading_height(ui, usize::from(section.group.is_some())),
                 _ => heading_height(ui, 0),
             };
@@ -443,8 +504,20 @@ fn heading_height(ui: &Ui, depth: usize) -> f32 {
     row_height(ui) + if depth == 0 { space::L } else { space::XS }
 }
 
-/// The title of what follows. Returns whether it was clicked, if it can be folded.
-fn heading(ui: &mut Ui, title: &str, depth: usize, changed: usize, is_folded: Option<bool>) -> bool {
+#[derive(PartialEq)]
+enum Clicked {
+    Title,
+    Reset,
+}
+
+/// The title of what follows, which folds it if it can be folded, and how much is changed, which takes that back.
+fn heading(
+    ui: &mut Ui,
+    title: &str,
+    depth: usize,
+    changed: usize,
+    is_folded: Option<bool>,
+) -> Option<Clicked> {
     let c = colors(ui);
     let (_, all) = ui.allocate_space(vec2(ui.available_width(), heading_height(ui, depth)));
     let rect = all.with_min_y(all.bottom() - row_height(ui));
@@ -466,7 +539,7 @@ fn heading(ui: &mut Ui, title: &str, depth: usize, changed: usize, is_folded: Op
     if response.hovered() && is_folded.is_some() {
         ui.painter().rect_filled(rect, radius::CONTROL, c.hover);
     }
-    let inside = rect.shrink2(vec2(space::L, 0.0));
+    let inside = rect.shrink2(vec2(space::M, 0.0));
     let mut end = inside.right();
     if let Some(is_folded) = is_folded {
         let icon = if is_folded { Icon::ChevronRight } else { Icon::ChevronDown };
@@ -479,12 +552,37 @@ fn heading(ui: &mut Ui, title: &str, depth: usize, changed: usize, is_folded: Op
             .layout(egui::Layout::right_to_left(egui::Align::Center)),
     );
     child.spacing_mut().item_spacing.x = space::M;
+    let mut is_reset = false;
     if changed > 0 {
-        label_color(&mut child, &format!("{changed} changed"), Type::Caption, c.ink_2);
+        let text = format!("{changed} changed");
+        let width = text_width(&child, &text, Type::Caption) + size::ICON_SMALL + 3.0 * space::XS;
+        let (rect, _) = child.allocate_exact_size(vec2(width, size::TARGET), Sense::hover());
+        let reset = child.interact(rect, id.with("reset"), Sense::click());
+        let name = format!("Reset {title}");
+        reset.widget_info(|| WidgetInfo::labeled(Role::Button, true, &name));
+        // The arrow comes with the pointer: the count is what matters while nobody is here.
+        let is_near = reset.hovered() || reset.has_focus();
+        let ink = if is_near { c.ink } else { c.ink_2 };
+        let painter = child.painter();
+        if is_near {
+            painter.rect_filled(rect, radius::CONTROL, c.hover);
+        }
+        if is_near || response.hovered() {
+            let at = pos2(rect.left() + space::XS + size::ICON_SMALL / 2.0, y);
+            Icon::Undo2.paint(painter, at, size::ICON_SMALL, ink);
+        }
+        let end = pos2(rect.right() - space::XS, y);
+        painter.text(end, egui::Align2::RIGHT_CENTER, text, Type::Caption.font(), ink);
+        focus_ring(&child, &reset, rect);
+        is_reset = reset.on_hover_text(name).clicked();
     }
     let (style, ink) = if depth == 0 { (Type::Title, c.ink) } else { (Type::Heading, c.ink_2) };
     child
         .with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| truncated(ui, title, style, ink));
     focus_ring(ui, &response, rect);
-    response.clicked()
+    match () {
+        () if is_reset => Some(Clicked::Reset),
+        () if response.clicked() => Some(Clicked::Title),
+        () => None,
+    }
 }

@@ -136,14 +136,14 @@ fn padded(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
     egui::Frame::new().inner_margin(space::INSET).show(ui, add);
 }
 
-/// For rows of settings, which bring a part of the distance to the sides themselves.
+/// For rows of settings, which reach a bit beyond the text in them on both sides.
 fn listed(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
-    egui::Frame::new().inner_margin(Margin::symmetric(space::M as i8, 0)).show(ui, add);
+    egui::Frame::new().inner_margin(Margin::symmetric(space::XS as i8, 0)).show(ui, add);
 }
 
 /// Something else among rows of settings, as far from the sides as what stands above the rows.
 fn beside(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
-    egui::Frame::new().inner_margin(Margin::symmetric((space::INSET - space::M) as i8, 0)).show(ui, add);
+    egui::Frame::new().inner_margin(Margin::symmetric((space::INSET - space::XS) as i8, 0)).show(ui, add);
 }
 
 /// The body of a page that may be higher than the inspector.

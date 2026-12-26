@@ -498,7 +498,7 @@ impl Workspace {
 
     /// Goes to the problem of an object.
     pub fn show_trouble(&mut self, object: ObjectId) {
-        self.look_at(object);
+        self.look_at(&[object]);
         self.show(Surface::Page(InspectorPage::Problems));
     }
 

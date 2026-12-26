@@ -12,9 +12,9 @@ line_width.default line_width.first_layer line_width.outer_wall line_width.inner
 line_width.sparse_infill line_width.internal_solid_infill line_width.support line_width.bridge
 ## Seam
 seam.position seam.staggered_inner seam.gap seam.scarf.walls seam.scarf.conditional seam.scarf.angle_threshold
-seam.scarf.overhang_threshold seam.scarf.speed seam.scarf.start_height seam.scarf.entire_loop seam.scarf.min_length
-seam.scarf.steps seam.scarf.flow_ratio seam.scarf.inner_walls wipe.role_based_speed wipe.speed wipe.on_loops
-wipe.inward.enabled wipe.inward.distance wipe.before_outer_wall
+seam.scarf.overhang_threshold seam.scarf.speed seam.scarf.start_height seam.scarf.entire_loop
+seam.scarf.min_length seam.scarf.steps seam.scarf.flow_ratio seam.scarf.inner_walls wipe.role_based_speed
+wipe.speed wipe.on_loops wipe.inward.enabled wipe.inward.distance wipe.before_outer_wall
 ## Precision
 slicing.gap_closing_radius slicing.resolution output.arc_fitting xy_compensation.hole xy_compensation.contour
 elephant_foot.compensation elephant_foot.density elephant_foot.layers wall.precise_outer layer.precise_z
@@ -22,8 +22,10 @@ polyhole.enabled polyhole.threshold polyhole.twisted polyhole.max_edges
 ## Ironing
 ironing.type ironing.pattern ironing.flow ironing.line_spacing ironing.inset ironing.direction
 ironing.fixed_direction ironing.expansion
-## Z contouring
-z_contouring.enabled z_contouring.wall_height_angle z_contouring.min_height z_contouring.constant_fill_direction
+## Fuzzy skin
+fuzzy_skin.walls fuzzy_skin.mode fuzzy_skin.noise fuzzy_skin.point_distance fuzzy_skin.thickness
+fuzzy_skin.feature_size fuzzy_skin.octaves fuzzy_skin.persistence fuzzy_skin.ripples_per_layer
+fuzzy_skin.ripple_offset fuzzy_skin.layers_between_ripple_offsets fuzzy_skin.on_first_layer
 ## Wall generator
 wall.generator wall.transition_angle wall.transition_filter wall.transition_length wall.distribution_count
 wall.min_first_layer_width wall.min_width wall.min_feature_size wall.min_length wall.max_resolution
@@ -34,18 +36,20 @@ flow_ratio.per_feature flow_ratio.first_layer flow_ratio.outer_wall flow_ratio.i
 flow_ratio.sparse_infill flow_ratio.internal_solid_infill flow_ratio.gap_fill flow_ratio.support
 flow_ratio.support_interface wall.single_on_first_layer wall.single_on_top wall.single_on_top_threshold
 travel.avoid_crossing_walls travel.max_detour small_area_flow.enabled small_area_flow.model
-## Bridging
+## Bridges
 flow_ratio.bridge flow_ratio.internal_bridge bridge.density internal_bridge.density bridge.thick
 internal_bridge.thick bridge.extra_layer internal_bridge.filter bridge.counterbore_holes
 ## Overhangs
 wall.detect_overhang wall.unsupported_last overhang.make_printable.enabled overhang.make_printable.max_angle
 overhang.make_printable.max_hole_area overhang.extra_walls overhang.reversal.enabled
 overhang.reversal.inner_walls_only overhang.reversal.threshold
+## Z contouring
+z_contouring.enabled z_contouring.wall_height_angle z_contouring.min_height z_contouring.constant_fill_direction
 
 # Strength
 ## Walls
 wall.loops wall.alternate_extra wall.detect_thin
-## Top/bottom shells
+## Top and bottom
 top_shell.layers top_shell.thickness top_shell.paint_penetration_layers top_surface.density top_surface.pattern
 top_surface.fill_order top_surface.direction top_surface.expansion top_surface.expansion_margin
 top_surface.expansion_direction bottom_shell.layers bottom_shell.thickness bottom_shell.paint_penetration_layers
@@ -55,56 +59,49 @@ solid_infill.pattern_center solid_infill.wall_overlap
 sparse_infill.density sparse_infill.line_count sparse_infill.pattern sparse_infill.adaptive.mode
 sparse_infill.adaptive.interior_density sparse_infill.adaptive.gradient sparse_infill.optimize_gyroid
 sparse_infill.smoothing sparse_infill.direction sparse_infill.rotation_template sparse_infill.skin.density
-sparse_infill.skeleton.density sparse_infill.skin.lock_depth sparse_infill.skin.depth sparse_infill.skin.line_width
-sparse_infill.skeleton.line_width sparse_infill.symmetric_y sparse_infill.complete_tops sparse_infill.shift_step
-sparse_infill.lateral_lattice.angle_1 sparse_infill.lateral_lattice.angle_2 sparse_infill.overhang_angle
-sparse_infill.lightning.overhang_angle sparse_infill.lightning.prune_angle
-sparse_infill.lightning.straightening_angle sparse_infill.max_anchor_length sparse_infill.anchor_length
-solid_infill.pattern solid_infill.direction solid_infill.rotation_template gap_fill.surfaces gap_fill.min_length
-solid_infill.center_per_part sparse_infill.wall_overlap
+sparse_infill.skeleton.density sparse_infill.skin.lock_depth sparse_infill.skin.depth
+sparse_infill.skin.line_width sparse_infill.skeleton.line_width sparse_infill.symmetric_y
+sparse_infill.complete_tops sparse_infill.shift_step sparse_infill.lateral_lattice.angle_1
+sparse_infill.lateral_lattice.angle_2 sparse_infill.overhang_angle sparse_infill.lightning.overhang_angle
+sparse_infill.lightning.prune_angle sparse_infill.lightning.straightening_angle sparse_infill.max_anchor_length
+sparse_infill.anchor_length solid_infill.pattern solid_infill.direction solid_infill.rotation_template
+gap_fill.surfaces gap_fill.min_length solid_infill.center_per_part sparse_infill.wall_overlap
 ## Advanced
 sparse_infill.align_to_model solid_infill.extra_layers bridge.direction internal_bridge.direction
 bridge.relative_direction sparse_infill.min_area sparse_infill.combination.enabled
 sparse_infill.combination.max_layer_height solid_infill.detect_narrow shell.vertical_thickness
 
 # Speed
-## First layer speed
+## First layer
 speed.first_layer speed.first_layer_infill speed.first_layer_travel speed.slow_layers
-## Other layers speed
+## Other layers
 speed.outer_wall speed.inner_wall speed.small_wall speed.small_wall_threshold speed.sparse_infill
 speed.internal_solid_infill speed.top_surface speed.gap_fill ironing.speed speed.support speed.support_interface
 speed.small_support_wall speed.small_support_wall_threshold
-## Overhang speed
+## Overhangs and bridges
 speed.overhang.enabled speed.overhang.slow_curled_walls speed.overhang.from_10_percent
 speed.overhang.from_25_percent speed.overhang.from_50_percent speed.overhang.from_75_percent speed.bridge
 speed.internal_bridge
-## Travel speed
-speed.travel
+## Travel
+speed.travel retraction.reduce_in_infill
 ## Acceleration
-acceleration.default acceleration.outer_wall acceleration.inner_wall acceleration.bridge acceleration.sparse_infill
-acceleration.internal_solid_infill acceleration.first_layer acceleration.first_layer_travel
-acceleration.top_surface acceleration.travel acceleration.to_deceleration.enabled
-acceleration.to_deceleration.factor
+acceleration.default acceleration.outer_wall acceleration.inner_wall acceleration.bridge
+acceleration.sparse_infill acceleration.internal_solid_infill acceleration.first_layer
+acceleration.first_layer_travel acceleration.top_surface acceleration.travel
+acceleration.to_deceleration.enabled acceleration.to_deceleration.factor
 ## Junction deviation
 jerk.junction_deviation
 ## Jerk (X and Y)
-jerk.default jerk.outer_wall jerk.inner_wall jerk.infill jerk.top_surface jerk.first_layer jerk.first_layer_travel
-jerk.travel
-## Advanced
+jerk.default jerk.outer_wall jerk.inner_wall jerk.infill jerk.top_surface jerk.first_layer
+jerk.first_layer_travel jerk.travel
+## Smoothing
 extrusion_rate_smoothing.max_slope extrusion_rate_smoothing.segment_length extrusion_rate_smoothing.outer_only
 
-# Support
-## Support
+# Supports
+## General
 support.enabled support.type support.style support.threshold_angle support.threshold_overlap
-raft.first_layer_density raft.first_layer_expansion support.on_build_plate_only support.critical_regions_only
-support.ignore_small_overhangs
-## Raft
-raft.layers raft.contact_distance raft.expansion
-## Filament for supports
-filament_for.support filament_for.support_interface support.reserve_interface_filament
-## Support ironing
-support.ironing.enabled support.ironing.pattern support.ironing.flow support.ironing.line_spacing
-## Advanced
+support.on_build_plate_only support.critical_regions_only support.ignore_small_overhangs
+## Gaps and pattern
 support.top_z_distance support.bottom_z_distance support.wall_count support.pattern support.pattern_spacing
 support.direction support.interface.top_layers support.interface.bottom_layers support.interface.pattern
 support.interface.loops support.interface.top_spacing support.interface.bottom_spacing support.expansion
@@ -115,6 +112,20 @@ support.organic.tip_diameter support.tree.branch_distance support.organic.branch
 support.organic.branch_density support.tree.branch_diameter support.organic.branch_diameter
 support.organic.branch_diameter_angle support.tree.branch_angle support.organic.branch_angle
 support.organic.preferred_branch_angle support.tree.auto_brim support.tree.brim_width
+## Filament
+filament_for.support filament_for.support_interface support.reserve_interface_filament
+## Ironing
+support.ironing.enabled support.ironing.pattern support.ironing.flow support.ironing.line_spacing
+
+# Adhesion
+## Brim
+brim.type brim.width brim.leading_length brim.extra_width brim.gap flow_ratio.brim
+brim.follow_compensated_outline brim.combine brim.ears.max_angle brim.ears.detection_radius brim.ears.outer_only
+## Skirt
+skirt.loops skirt.type skirt.min_length skirt.distance skirt.start_angle speed.skirt skirt.layers
+skirt.draft_shield skirt.single_loop_after_first_layer
+## Raft
+raft.layers raft.contact_distance raft.expansion raft.first_layer_density raft.first_layer_expansion
 
 # Multimaterial
 ## Prime tower
@@ -124,123 +135,106 @@ prime_tower.infill_gap prime_tower.rotation_angle prime_tower.max_bridge_length 
 prime_tower.purge_flow prime_tower.max_speed prime_tower.wall_type prime_tower.cone_angle
 prime_tower.extra_rib_length prime_tower.rib_width prime_tower.fillet_wall prime_tower.skip_sparse_layers
 prime_tower.combine_sparse_layers multi_material.prime_all_extruders
+## Flushing
+flush.into_infill flush.into_object flush.into_support
 ## Filament for features
 filament_for.outer_wall filament_for.inner_wall filament_for.sparse_infill filament_for.internal_solid_infill
 filament_for.top_surface filament_for.bottom_surface filament_for.prime_tower
 ## Ooze prevention
 ooze_prevention.enabled ooze_prevention.temperature_change ooze_prevention.preheat_time
 ooze_prevention.preheat_steps
-## Flush options
-flush.into_infill flush.into_object flush.into_support
 ## Advanced
 interlocking.enabled sequence.tool_order sequence.cyclic_tool_order sequence.cyclic_first_layer shell.interface
 multi_material.max_region_width multi_material.region_interlocking_depth interlocking.beam_width
 interlocking.direction interlocking.beam_layers interlocking.depth interlocking.boundary_avoidance
 
-# Others
-## Skirt
-skirt.loops skirt.type skirt.min_length skirt.distance skirt.start_angle speed.skirt skirt.layers
-skirt.draft_shield skirt.single_loop_after_first_layer
-## Brim
-brim.type brim.width brim.leading_length brim.extra_width brim.gap flow_ratio.brim brim.follow_compensated_outline
-brim.combine brim.ears.max_angle brim.ears.detection_radius brim.ears.outer_only
-## Special mode
+# Special modes
+## Special modes
 slicing.mode sequence.mode sequence.object_order spiral_vase.enabled spiral_vase.smooth
 spiral_vase.max_xy_smoothing spiral_vase.starting_flow_ratio spiral_vase.finishing_flow_ratio timelapse.type
 independent_extruders.mode clumping_detection.enabled
-## Fuzzy skin
-fuzzy_skin.walls fuzzy_skin.mode fuzzy_skin.noise fuzzy_skin.point_distance fuzzy_skin.thickness
-fuzzy_skin.feature_size fuzzy_skin.octaves fuzzy_skin.persistence fuzzy_skin.ripples_per_layer
-fuzzy_skin.ripple_offset fuzzy_skin.layers_between_ripple_offsets fuzzy_skin.on_first_layer
-## G-code output
-retraction.reduce_in_infill output.line_numbers output.comments output.high_precision output.label_objects
-output.exclude_object.enabled output.exclude_object.tolerance output.filename_format
-## Change extrusion role G-code
-gcode.process_role_change
-## Post-processing scripts
-output.post_processing_scripts
+
+# Output
+## G-code file
+output.line_numbers output.comments output.high_precision output.label_objects output.exclude_object.enabled
+output.exclude_object.tolerance output.filename_format
+## Custom G-code
+gcode.process_role_change output.post_processing_scripts
 ## Notes
 notes.process
 
 = Filament
 
-# Filament
-## Basic information
-material.type material.vendor material.soluble material.for_support ramming.extruder_change.length
-material.min_nozzle_hardness material.color material.diameter material.adhesiveness material.density
-material.shrinkage_xy material.shrinkage_z material.price temperature.softening temperature.idle_nozzle
-temperature.min_nozzle temperature.max_nozzle
-## Flow ratio and pressure advance
-flow.pellet_coefficient flow.ratio pressure_advance.enabled pressure_advance.value
-pressure_advance.adaptive.enabled pressure_advance.adaptive.within_features pressure_advance.adaptive.bridge_value
-pressure_advance.adaptive.model
-## Print chamber temperature
-temperature.control_chamber temperature.chamber temperature.min_chamber
-## Print temperature
-temperature.first_layer_nozzle temperature.nozzle
-## Bed temperature
+# Material
+## General
+material.type material.vendor material.color material.price material.density material.diameter
+material.shrinkage_xy material.shrinkage_z material.soluble material.for_support material.min_nozzle_hardness
+material.adhesiveness
+## Flow
+flow.ratio flow.max_volumetric_speed flow.adaptive_volumetric_speed flow.volumetric_speed_coefficients
+flow.pellet_coefficient
+## Pressure advance
+pressure_advance.enabled pressure_advance.value pressure_advance.adaptive.enabled
+pressure_advance.adaptive.within_features pressure_advance.adaptive.bridge_value pressure_advance.adaptive.model
+
+# Temperature
+## Nozzle
+temperature.first_layer_nozzle temperature.nozzle temperature.min_nozzle temperature.max_nozzle
+temperature.idle_nozzle temperature.softening
+## Bed
 temperature.first_layer_bed.supertack temperature.bed.supertack temperature.first_layer_bed.cool
 temperature.bed.cool temperature.first_layer_bed.textured_cool temperature.bed.textured_cool
 temperature.first_layer_bed.engineering temperature.bed.engineering temperature.first_layer_bed.high_temperature
 temperature.bed.high_temperature temperature.first_layer_bed.textured_pei temperature.bed.textured_pei
-## Volumetric speed limitation
-flow.adaptive_volumetric_speed flow.max_volumetric_speed flow.volumetric_speed_coefficients
-
-# Setting overrides
-## Retraction
-retraction.length retraction.extra_restart_length z_hop.height z_hop.type retraction.speed
-retraction.deretraction_speed retraction.min_travel retraction.on_layer_change wipe.enabled wipe.distance
-retraction.before_wipe retraction.after_wipe z_hop.above z_hop.below z_hop.surfaces retraction.tool_change.length
-retraction.tool_change.extra_restart_length retraction.cut.enabled retraction.cut.length
-## Ironing
-ironing.flow ironing.line_spacing ironing.inset ironing.speed
+## Chamber
+temperature.control_chamber temperature.chamber temperature.min_chamber
 
 # Cooling
-## Cooling for specific layer
+## First layers
 fan.off_first_layers fan.first_layer_speed fan.full_speed_layer
 ## Part cooling fan
 fan.min_speed fan.max_layer_time fan.max_speed cooling.min_layer_time fan.always_on cooling.slow_down
 cooling.keep_outer_wall_speed cooling.min_speed fan.overhang.enabled fan.overhang.threshold fan.overhang.speed
 fan.internal_bridge_speed fan.support_interface_speed fan.ironing_speed
-## Auxiliary part cooling fan
-auxiliary_fan.speed auxiliary_fan.off_first_layers auxiliary_fan.first_layers_speed auxiliary_fan.full_speed_layer
+## Auxiliary fan
+auxiliary_fan.speed auxiliary_fan.off_first_layers auxiliary_fan.first_layers_speed
+auxiliary_fan.full_speed_layer
 ## Exhaust fan
 exhaust_fan.enabled exhaust_fan.during_print_speed exhaust_fan.on_completion_speed
 
-# Advanced
-## Filament start G-code
-gcode.filament_start
-## Change extrusion role G-code
-gcode.filament_role_change
-## Filament end G-code
-gcode.filament_end
+# Retraction and ironing
+## Retraction
+retraction.length retraction.extra_restart_length z_hop.height z_hop.type retraction.speed
+retraction.deretraction_speed retraction.min_travel retraction.on_layer_change wipe.enabled wipe.distance
+retraction.before_wipe retraction.after_wipe z_hop.above z_hop.below z_hop.surfaces
+retraction.tool_change.length retraction.tool_change.extra_restart_length retraction.cut.enabled
+retraction.cut.length
+## Ironing
+ironing.flow ironing.line_spacing ironing.inset ironing.speed
 
 # Multimaterial
-## Wipe tower parameters
+## Prime tower
 prime_tower.min_purge prime_tower.interface.pre_extrusion_distance prime_tower.interface.pre_extrusion_length
 prime_tower.ironing_area prime_tower.interface.purge_length prime_tower.interface.temperature
 ## Prime volume
 prime_volume.filament_change prime_volume.hotend_change
-## Multiple filaments
-retraction.extruder_change.enabled retraction.extruder_change.length
-## Tool change parameters with single extruder MM printers
+## Several nozzles
+retraction.extruder_change.enabled retraction.extruder_change.length ramming.multi_tool.enabled
+ramming.multi_tool.volume ramming.multi_tool.flow
+## Changes with a single extruder
 filament_change.loading_start_speed filament_change.loading_speed filament_change.unloading_start_speed
 filament_change.unloading_speed filament_change.delay_after_unloading filament_change.cooling_moves
 filament_change.cooling_start_speed filament_change.cooling_end_speed filament_change.stamping_speed
 filament_change.stamping_distance
-## Tool change parameters with multi extruder MM printers
-ramming.multi_tool.enabled ramming.multi_tool.volume ramming.multi_tool.flow
 ## Ramming and flushing
-ramming.parameters ramming.extruder_change.volumetric_speed ramming.hotend_change.volumetric_speed
-ramming.extruder_change.travel_time ramming.hotend_change.travel_time
+ramming.extruder_change.length ramming.parameters ramming.extruder_change.volumetric_speed
+ramming.hotend_change.volumetric_speed ramming.extruder_change.travel_time ramming.hotend_change.travel_time
 ramming.extruder_change.pre_cooling_temperature ramming.hotend_change.pre_cooling_temperature flush.temperature
 flush.fast_temperature flush.volumetric_speed ramming.hotend_change.length
 
-# Dependencies
-## Compatible printers
-
-## Compatible process profiles
-
+# G-code
+## G-code
+gcode.filament_start gcode.filament_end gcode.filament_role_change
 
 # Notes
 ## Notes
@@ -248,88 +242,76 @@ notes.filament
 
 = Printer
 
-# Basic information
-## Printable space
+# General
+## Print area
 bed.printable_area parallel_printheads.count bed.excluded_area bed.excluded_volumes bed.excluded_volume_mode
-bed.printable_height clumping_detection.excluded_area
-capabilities.multiple_bed_types bed.default_type bed.best_object_position bed.z_offset bed.preferred_orientation
-## Advanced
-motion.kinematics gcode.flavor output.omit_settings capabilities.pellet_extruder
-output.as_3mf output.scan_first_layer output.power_loss_recovery output.omit_remaining_time
-## Belt printer
-belt.enabled belt.infinite_y belt.tilt_angle belt.tilt_axis belt.support_floor_offset
-## Machine frame transforms
-belt.decouple_frame_tilt belt.frame_tilt_angle output.thumbnails output.thumbnail_format output.relative_extrusion
-retraction.by_firmware time_estimate.hourly_cost belt.build_plate_tilt_x belt.build_plate_tilt_y
-## Cooling fan
-fan.speed_up_time fan.speed_up_overhangs_only fan.kick_start_time fan.min_power
-## Extruder clearance
-clearance.radius clearance.distance_to_rod clearance.height_to_rod clearance.height_to_lid
-## Adaptive bed mesh
-bed_mesh.min bed_mesh.max bed_mesh.probe_distance bed_mesh.adaptive_margin
-## Accessory
+bed.printable_height clumping_detection.excluded_area capabilities.multiple_bed_types bed.default_type
+bed.best_object_position bed.z_offset bed.preferred_orientation
+## Printer
+motion.kinematics gcode.flavor capabilities.pellet_extruder time_estimate.hourly_cost
+## Accessories
 nozzle.hardness capabilities.auxiliary_fan auxiliary_fan.side capabilities.chamber_temperature_control
 capabilities.air_filtration cooling_filter.enabled
+## Fan
+fan.speed_up_time fan.speed_up_overhangs_only fan.kick_start_time fan.min_power
+## Clearance around the nozzle
+clearance.radius clearance.distance_to_rod clearance.height_to_rod clearance.height_to_lid
+## Bed mesh
+bed_mesh.min bed_mesh.max bed_mesh.probe_distance bed_mesh.adaptive_margin
+## Belt
+belt.enabled belt.infinite_y belt.tilt_angle belt.tilt_axis belt.support_floor_offset
+## Printer frame
+belt.decouple_frame_tilt belt.frame_tilt_angle belt.build_plate_tilt_x belt.build_plate_tilt_y
 
-# Machine G-code
-## File header G-code
-gcode.file_header
-## Machine start G-code
-gcode.start
-## Machine end G-code
-gcode.end
-## Printing by object G-code
-gcode.between_objects
-## Before layer change G-code
-gcode.before_layer_change
-## Layer change G-code
-gcode.layer_change
-## Timelapse G-code
-gcode.timelapse
-## Clumping detection G-code
-gcode.clumping_detection
-## Change filament G-code
-gcode.filament_change
-## Change extrusion role G-code
-gcode.role_change
-## Pause G-code
-gcode.pause
-## Template custom G-code
-gcode.custom
+# Nozzle
+## General
+nozzle.volume extruder.type extruder.color extruder.printable_height extruder.printable_area
+extruder.excluded_volumes extruder.offset
+## Layer height limits
+layer.min_height layer.max_height
+## Retraction
+retraction.length retraction.extra_restart_length z_hop.height z_hop.type retraction.speed
+retraction.deretraction_speed retraction.min_travel retraction.on_layer_change wipe.enabled wipe.distance
+retraction.before_wipe retraction.after_wipe z_hop.above z_hop.below z_hop.surfaces z_hop.slope_angle
+## Retraction on tool change
+retraction.tool_change.length retraction.tool_change.extra_restart_length retraction.cut.enabled
+retraction.cut.length
 
-# Notes
-## Notes
-notes.printer
+# G-code
+## Custom G-code
+gcode.start gcode.end gcode.file_header gcode.between_objects gcode.before_layer_change gcode.layer_change
+gcode.timelapse gcode.clumping_detection gcode.filament_change gcode.role_change gcode.pause gcode.custom
+## Output
+output.omit_settings output.as_3mf output.scan_first_layer output.power_loss_recovery output.omit_remaining_time
+output.thumbnails output.thumbnail_format output.relative_extrusion retraction.by_firmware
 
-# Motion ability
-## Advanced
+# Motion limits
+## General
 limits.write_to_gcode
-## Resonance compensation
+## Speed
+limits.max_speed.x limits.max_speed.y limits.max_speed.z limits.max_speed.e
+## Acceleration
+limits.max_acceleration.x limits.max_acceleration.y limits.max_acceleration.z limits.max_acceleration.e
+limits.max_acceleration.extruding limits.max_acceleration.retracting limits.max_acceleration.travel
+## Jerk
+limits.max_jerk.x limits.max_jerk.y limits.max_jerk.z limits.max_jerk.e
+## Resonance
 resonance_avoidance.enabled resonance_avoidance.min_speed resonance_avoidance.max_speed
 input_shaping.write_to_gcode input_shaping.type input_shaping.frequency_x input_shaping.frequency_y
 input_shaping.damping_x input_shaping.damping_y
-## Speed limitation
-limits.max_speed.x limits.max_speed.y limits.max_speed.z limits.max_speed.e
-## Acceleration limitation
-limits.max_acceleration.x limits.max_acceleration.y limits.max_acceleration.z limits.max_acceleration.e
-limits.max_acceleration.extruding limits.max_acceleration.retracting limits.max_acceleration.travel
-## Jerk limitation
-limits.max_jerk.x limits.max_jerk.y limits.max_jerk.z limits.max_jerk.e
 
 # Multimaterial
-## Single extruder multi-material setup
+## General
 multi_material.single_extruder filament_change.manual temperature.bed_choice
-## Wipe tower
+## Prime tower
 prime_tower.type prime_tower.purge ramming.enabled prime_tower.change_tools_on_tower
-prime_tower.wait_for_temperature
-## Belt purge tower
-belt.purge_tower.enabled
-## Single extruder multi-material parameters
+prime_tower.wait_for_temperature belt.purge_tower.enabled
+## Changes with a single extruder
 filament_change.cooling_tube_position filament_change.cooling_tube_length filament_change.parking_position
 filament_change.extra_loading_distance filament_change.high_extruder_current
-## Advanced
+## Time for changes
 time_estimate.filament_load time_estimate.filament_unload time_estimate.tool_change time_estimate.hotend_change
-## IDEX/IQEX configuration
+## IDEX/IQEX
 independent_extruders.enabled independent_extruders.firmware_managed_zones independent_extruders.gantry_count
 independent_extruders.tools_per_gantry independent_extruders.first_tool_position
 independent_extruders.nozzle_clearance_x independent_extruders.nozzle_clearance_y
@@ -337,18 +319,6 @@ independent_extruders.carriage_margin independent_extruders.zone_colors capabili
 timelapse.at_farthest_point independent_extruders.mode_names independent_extruders.mode_active_tools
 independent_extruders.mode_gcode parallel_printheads.excluded_areas
 
-# Extruder
-## Basic information
-nozzle.volume extruder.type extruder.color extruder.printable_height
-extruder.printable_area extruder.excluded_volumes
-## Layer height limits
-layer.min_height layer.max_height
-## Position
-extruder.offset
-## Retraction when switching material
-retraction.tool_change.length retraction.tool_change.extra_restart_length retraction.cut.enabled
-retraction.cut.length
-## Retraction
-retraction.length retraction.extra_restart_length z_hop.height z_hop.type retraction.speed
-retraction.deretraction_speed retraction.min_travel retraction.on_layer_change wipe.enabled wipe.distance
-retraction.before_wipe retraction.after_wipe z_hop.above z_hop.below z_hop.surfaces z_hop.slope_angle
+# Notes
+## Notes
+notes.printer

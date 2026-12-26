@@ -2,6 +2,7 @@
 
 pub mod dials;
 pub mod effects;
+pub mod hardware;
 pub mod idle;
 pub mod quality;
 pub mod topics;

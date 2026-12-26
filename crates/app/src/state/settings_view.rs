@@ -1,18 +1,22 @@
 //! What the inspector lists of the settings: whose they are, which of them, and in which order. Views draw [`Line`]s.
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use rslicer_config::{Lookup, OptionId};
 use rslicer_model::{Document, ObjectId};
+use rslicer_presets::PresetKey;
 use serde::{Deserialize, Serialize};
 
 use super::catalogue::{Scope, Setting, ValueKind, catalogue};
 use super::guide::dials::{Dial, Reading};
+use super::guide::hardware::Missing;
 use super::guide::idle::Idle;
-use super::guide::topics::{Topic, diagnosis};
-use super::settings_list::{Row, Target};
+use super::guide::topics::{Remedy, Topic, diagnosis};
+use super::resolved::Resolved;
+use super::settings_list::{Editor, Row, Target};
 use super::stage::{InspectorPage, Surface};
-use super::workspace::{Moment, NoteAction, NoteKind, Offered, Selection, Workspace, counted};
+use super::workspace::{Moment, NoteAction, NoteKind, Offered, Selection, Workspace, counted, lower_first};
 
 /// Texts can be edited up to so many bytes.
 pub const LONGEST_TEXT: usize = 200_000;
@@ -75,6 +79,12 @@ pub enum Line {
         changed: usize,
         is_folded: bool,
     },
+    /// The end of a page: settings that are only for hardware that this printer does not have. They follow if it is open.
+    OtherHardware {
+        page: usize,
+        count: usize,
+        is_open: bool,
+    },
     /// What follows belongs to this preset. Only where settings of several are listed.
     Preset {
         target: Target,
@@ -114,8 +124,22 @@ pub struct Unsaved {
     pub own: Option<String>,
 }
 
+/// What *Changed* can compare with.
+#[derive(Clone, PartialEq, Debug)]
+pub enum RivalKey {
+    Object(ObjectId),
+    /// Another quality.
+    Process(PresetKey),
+}
+
+struct Rival {
+    key: RivalKey,
+    name: String,
+    /// The print with the other preset.
+    print: Option<Arc<Resolved>>,
+}
+
 /// What the user looks for in the settings, and where.
-#[derive(Debug)]
 pub struct SettingsView {
     pub query: String,
     /// Only what differs from the presets, or from the print.
@@ -124,6 +148,10 @@ pub struct SettingsView {
     scope: Scope,
     /// The filament.
     slot: usize,
+    /// Pages of which the settings for other hardware are listed.
+    others_open: BTreeSet<usize>,
+    /// What *Changed* compares with instead of the preset or the print.
+    rival: Option<Rival>,
     /// The user wants to see the settings of the whole print although this is selected.
     whole: Option<Selection>,
     /// A setting that should be scrolled to.
@@ -138,6 +166,8 @@ impl Default for SettingsView {
             changed_only: false,
             scope: Scope::Print,
             slot: 0,
+            others_open: BTreeSet::new(),
+            rival: None,
             whole: None,
             wanted: None,
             insight: None,
@@ -287,6 +317,20 @@ impl Workspace {
         self.changes().iter().filter(|(target, _)| target.scope() == scope).map(|(_, count)| count).sum()
     }
 
+    /// Takes back the changes of a page or a group.
+    pub fn reset_section(&mut self, section: Section) {
+        let target = self.settings_target();
+        let page = &self.catalogue.pages[section.page];
+        let groups = page.groups.iter().enumerate();
+        let groups = groups.filter(|(at, _)| section.group.is_none_or(|group| group == *at));
+        let listed: BTreeSet<usize> = groups.flat_map(|(_, group)| group.settings.iter().copied()).collect();
+        let changed = self.editor().changed(&target).into_iter().filter(|index| listed.contains(index));
+        let ids: Vec<OptionId> = changed.map(|index| self.catalogue.settings[index].id).collect();
+        let title = section.group.map_or(page.title, |group| page.groups[group].title);
+        self.reset_settings(&format!("Reset {}", lower_first(title)), &target, &ids);
+        self.note(NoteKind::Info, format!("{title} reset"), Some(NoteAction::Undo));
+    }
+
     /// Takes back everything that *Changed* lists.
     pub fn reset_all_changes(&mut self) {
         let targets: Vec<Target> = self.changes().into_iter().map(|(target, _)| target).collect();
@@ -390,7 +434,101 @@ impl Workspace {
         lines
     }
 
+    /// What *Changed* can compare with besides the preset, with names: other objects, or other qualities.
+    pub fn rivals(&mut self) -> Vec<(RivalKey, String)> {
+        match self.print_target() {
+            Target::Objects(own) => {
+                let others = self.document().objects.iter().filter(|object| !own.contains(&object.id));
+                others.map(|object| (RivalKey::Object(object.id), object.name.clone())).collect()
+            }
+            Target::Print => {
+                let now = self.key(Scope::Print, 0).cloned();
+                let offers = self.offers();
+                let others = offers.processes.iter().filter(|offer| Some(&offer.key) != now.as_ref());
+                let named = others.map(|offer| {
+                    let height = offer.layer_height.map(|height| format!(" · {height:.2} mm"));
+                    let name = format!("{}{}", offer.name, height.unwrap_or_default());
+                    (RivalKey::Process(offer.key.clone()), name)
+                });
+                named.collect()
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    /// Compares with something else from now on. `None` for the preset, or the print.
+    pub fn compare_with(&mut self, rival: Option<(RivalKey, String)>) {
+        self.settings.rival = rival.map(|(key, name)| {
+            let print = match &key {
+                RivalKey::Object(_) => None,
+                RivalKey::Process(preset) => {
+                    let mut document = Document::clone(self.document());
+                    if let Some(setup) = &mut document.setup {
+                        let process = &mut setup.edit().process;
+                        process.preset = preset.clone();
+                        process.edits = Default::default();
+                    }
+                    Some(Arc::new(Resolved::new(&document, &self.shelf.libraries)))
+                }
+            };
+            Rival { key, name, print }
+        });
+    }
+
+    /// The other side of the comparison, as long as it suits what is on show.
+    fn rival(&self) -> Option<&Rival> {
+        let rival = self.settings.rival.as_ref().filter(|_| self.settings.changed_only)?;
+        let suits = match (&rival.key, self.print_target()) {
+            (RivalKey::Object(id), Target::Objects(own)) => {
+                !own.contains(id) && self.document().object(*id).is_some()
+            }
+            (RivalKey::Process(_), Target::Print) => true,
+            _ => false,
+        };
+        suits.then_some(rival)
+    }
+
+    pub fn rival_name(&self) -> Option<&str> {
+        self.rival().map(|rival| rival.name.as_str())
+    }
+
+    /// The row of a setting. While something else is compared with, that is what it differs from.
+    pub fn row_of(&self, target: &Target, setting: &Setting) -> Row {
+        let row = self.editor().row(target, setting);
+        let base = match self.rival() {
+            Some(rival) if setting.scope == Scope::Print => self.value_there(rival, setting),
+            _ => return row,
+        };
+        Row { changed: base != row.value, base, ..row }
+    }
+
+    fn value_there(&self, rival: &Rival, setting: &Setting) -> String {
+        match (&rival.key, &rival.print) {
+            (RivalKey::Object(id), _) => self.editor().row(&Target::Objects(vec![*id]), setting).value,
+            (_, Some(print)) => {
+                let editor = Editor { presets: print, ..self.editor() };
+                editor.row(&Target::Print, setting).base
+            }
+            _ => String::new(),
+        }
+    }
+
+    /// Takes over the value of what is compared with, or that of the preset.
+    pub fn take_back(&mut self, target: &Target, id: OptionId) {
+        let there = self.catalogue.find(id).filter(|setting| setting.scope == Scope::Print);
+        let there = there.and_then(|setting| Some(self.value_there(self.rival()?, setting)));
+        self.set_option(target, id, there.as_deref(), None);
+    }
+
     pub fn changed_lines(&self) -> Vec<Line> {
+        if self.rival().is_some() {
+            let target = self.print_target();
+            let settings = self.catalogue.settings.iter().enumerate();
+            let settings = settings.filter(|(_, s)| s.scope == Scope::Print && self.is_offered(s));
+            let differing = settings.filter(|(_, setting)| self.row_of(&target, setting).changed);
+            let line = |(index, _)| Line::Setting { index, target: target.clone(), is_alone: true };
+            return differing.map(line).collect();
+        }
         let mut lines = Vec::new();
         for (target, changed) in self.changes() {
             let indices = self.editor().changed(&target);
@@ -496,6 +634,7 @@ impl Workspace {
         let changed = self.editor().changed(&target);
         let folded =
             |section: Section| !self.prefs.folded.is_empty() && self.prefs.folded.contains(&section.name());
+        let missing = Missing::of(self.presets());
         let mut lines = Vec::new();
         for (page, of_page) in self.catalogue.pages.iter().enumerate() {
             if of_page.scope != target.scope() {
@@ -503,14 +642,22 @@ impl Workspace {
             }
             let offered =
                 |index: &&usize| !target.is_override() || self.catalogue.settings[**index].per_object;
+            // What somebody changed stays where they look for it.
+            let is_other = |index: &usize| {
+                missing.has(&self.catalogue.settings[*index]) && changed.binary_search(index).is_err()
+            };
+            let mut others: Vec<usize> = Vec::new();
             let groups = of_page.groups.iter().enumerate();
             let groups: Vec<(usize, &str, Vec<usize>)> = groups
                 .map(|(at, group)| {
-                    (at, group.title, group.settings.iter().filter(offered).copied().collect())
+                    let offered = group.settings.iter().filter(offered).copied();
+                    let (other, here) = offered.partition::<Vec<_>, _>(is_other);
+                    others.extend(other);
+                    (at, group.title, here)
                 })
                 .filter(|(_, _, settings): &(_, _, Vec<usize>)| !settings.is_empty())
                 .collect();
-            if groups.is_empty() {
+            if groups.is_empty() && others.is_empty() {
                 continue;
             }
             let count =
@@ -524,15 +671,59 @@ impl Workspace {
             }
             for (group, title, settings) in groups {
                 let section = Section { page, group: Some(group) };
-                let (changed, is_folded) = (count(&settings), folded(section));
-                lines.push(Line::Section { section, title, changed, is_folded });
+                // A heading that only repeats that of the page says nothing.
+                let is_named = title != of_page.title;
+                let (changed, is_folded) = (count(&settings), is_named && folded(section));
+                if is_named {
+                    lines.push(Line::Section { section, title, changed, is_folded });
+                }
                 if !is_folded {
                     let row = |index| Line::Setting { index, target: target.clone(), is_alone: false };
                     lines.extend(settings.into_iter().map(row));
                 }
             }
+            if !others.is_empty() {
+                let is_open = self.settings.others_open.contains(&page);
+                lines.push(Line::OtherHardware { page, count: others.len(), is_open });
+                let row = |index| Line::Setting { index, target: target.clone(), is_alone: true };
+                lines.extend(others.into_iter().filter(|_| is_open).map(row));
+            }
         }
         lines
+    }
+
+    /// Lists the settings for other hardware of a page, or not any more.
+    pub fn toggle_other_hardware(&mut self, page: usize) {
+        if !self.settings.others_open.remove(&page) {
+            self.settings.others_open.insert(page);
+        }
+    }
+
+    /// Whether this printer lacks what a setting is for.
+    pub fn is_for_other_hardware(&self, setting: &Setting) -> bool {
+        Missing::of(self.presets()).has(setting)
+    }
+
+    /// Does what a diagnosis offers, in one step. What it is now is in the list below.
+    pub fn apply_remedy(&mut self, remedy: &Remedy) {
+        let Some((setting, value)) = self.remedied(remedy) else { return };
+        let (id, title) = (setting.id, lower_first(&setting.title));
+        let text = format!("Changed {title} to {}", setting.display(&value));
+        let target = self.target_of(setting);
+        self.set_option(&target, id, Some(&value), None);
+        self.note(NoteKind::Info, text, Some(NoteAction::Undo));
+    }
+
+    /// Whether it would change anything.
+    pub fn is_remedy(&self, remedy: &Remedy) -> bool {
+        self.remedied(remedy).is_some()
+    }
+
+    fn remedied(&self, remedy: &Remedy) -> Option<(&'static Setting, String)> {
+        let setting = self.catalogue.get(remedy.setting)?;
+        let row = self.editor().row(&self.target_of(setting), setting);
+        let value = remedy.value(&row.value, setting)?;
+        Some((setting, value))
     }
 
     /// What an empty list says: a title and a hint.
@@ -541,6 +732,7 @@ impl Workspace {
             (false, _) => {
                 ("No setting matches", "Try another word, or what goes wrong: “stringing”, “warping”.")
             }
+            (_, true) if self.rival().is_some() => ("No difference", "Both have the same values."),
             (_, true) => ("Nothing changed", "All settings are as the presets have them."),
             _ => ("Nothing to set here", "All settings are in the other lists."),
         }
@@ -582,6 +774,9 @@ impl Workspace {
                 self.prefs.tier = Tier::All;
                 self.settings.scope = scope;
                 self.unfold(page, group);
+                if self.is_for_other_hardware(setting) {
+                    self.settings.others_open.insert(page);
+                }
             }
         }
         self.settings.wanted = Some(id);
@@ -625,7 +820,11 @@ impl Workspace {
             return String::new();
         }
         let base = setting.display(&row.base);
-        if target.is_override() { format!("print: {base}") } else { format!("was {base}") }
+        match self.rival() {
+            Some(_) => format!("there: {base}"),
+            None if target.is_override() => format!("print: {base}"),
+            None => format!("was {base}"),
+        }
     }
 
     /// Stops following the printer: the filament begins with what it has from it now.
@@ -806,7 +1005,19 @@ mod tests {
         w.show_scope(Scope::Print, 0);
         w.set_setting(&Target::Print, "wall.loops", Some("5"), None);
         let titles: Vec<_> = sections(&w).into_iter().map(|(title, ..)| title).collect();
-        assert_eq!(titles, ["Quality", "Strength", "Speed", "Support", "Multimaterial", "Others"]);
+        assert_eq!(
+            titles,
+            [
+                "Quality",
+                "Strength",
+                "Speed",
+                "Supports",
+                "Adhesion",
+                "Multimaterial",
+                "Special modes",
+                "Output"
+            ]
+        );
         assert_eq!(sections(&w)[1], ("Strength", 1, false));
         let all = names(&w).len();
         let page = w.catalogue.get("wall.loops").unwrap().place.0;
@@ -819,6 +1030,88 @@ mod tests {
         assert!(names(&w).contains(&"wall.loops") && w.prefs.folded.is_empty());
         assert_eq!(w.take_wanted_setting(), Some(keys::WALL_LOOPS.id));
         assert_eq!(w.take_wanted_setting(), None);
+    }
+
+    #[test]
+    fn what_a_printer_does_not_have_is_at_the_end_of_its_page() {
+        let mut w = workspace();
+        w.show_scope(Scope::Printer, 0);
+        assert!(!names(&w).contains(&"belt.tilt_angle"));
+        let find = |w: &Workspace| {
+            w.settings_lines().into_iter().find_map(|line| match line {
+                Line::OtherHardware { page, count, .. } => Some((page, count)),
+                _ => None,
+            })
+        };
+        let (page, count) = find(&w).expect("a line that says how many there are");
+        assert!(count > 5);
+        w.toggle_other_hardware(page);
+        assert!(names(&w).contains(&"belt.tilt_angle"));
+        w.toggle_other_hardware(page);
+        w.show_setting(keys::BELT_TILT_ANGLE.id);
+        assert!(names(&w).contains(&"belt.tilt_angle"), "whoever looks for it gets there");
+    }
+
+    #[test]
+    fn a_section_is_reset_in_one_step() {
+        let mut w = workspace();
+        w.show_scope(Scope::Print, 0);
+        w.set_setting(&Target::Print, "wall.loops", Some("5"), None);
+        w.set_setting(&Target::Print, "sparse_infill.density", Some("33%"), None);
+        w.set_setting(&Target::Print, "layer.height", Some("0.16"), None);
+        let page = w.catalogue.get("wall.loops").unwrap().place.0;
+        w.reset_section(Section { page, group: None });
+        assert_eq!(w.changes_in(Scope::Print), 1, "only the layer height is left");
+        w.run(Command::Undo);
+        assert_eq!(w.changes_in(Scope::Print), 3);
+    }
+
+    #[test]
+    fn objects_can_be_compared_with_each_other() {
+        let mut w = workspace();
+        let [cube, sphere] = two_objects(&mut w);
+        let [one, other] = [cube, sphere].map(|id| Target::Objects(vec![id]));
+        w.set_setting(&one, "wall.loops", Some("5"), None);
+        w.set_setting(&other, "wall.loops", Some("7"), None);
+        w.set_setting(&other, "top_shell.layers", Some("9"), None);
+        w.select_object(cube, false);
+        w.settings.changed_only = true;
+        assert_eq!(names(&w), ["wall.loops"]);
+        let rivals = w.rivals();
+        assert_eq!(rivals.len(), 1);
+        w.compare_with(rivals.into_iter().next());
+        assert_eq!(names(&w), ["wall.loops", "top_shell.layers"]);
+        let walls = w.catalogue.get("wall.loops").unwrap();
+        let row = w.row_of(&one, walls);
+        assert_eq!((row.value.as_str(), row.base.as_str()), ("5", "7"));
+        assert_eq!(w.difference(&one, walls, &row), "there: 7");
+        w.take_back(&one, walls.id);
+        assert_eq!(names(&w), ["top_shell.layers"]);
+    }
+
+    #[test]
+    fn a_quality_can_be_compared_with_another() {
+        let mut w = workspace();
+        w.settings.changed_only = true;
+        let rivals = w.rivals();
+        assert!(!rivals.is_empty() && names(&w).is_empty());
+        w.compare_with(Some(rivals[0].clone()));
+        assert!(names(&w).contains(&"layer.height") || !names(&w).is_empty());
+        w.compare_with(None);
+        assert!(names(&w).is_empty());
+    }
+
+    #[test]
+    fn a_diagnosis_offers_what_helps() {
+        let mut w = workspace();
+        let topic = diagnosis("stringing").unwrap();
+        let before = w.editor().row(&Target::Filament(0), w.catalogue.get("temperature.nozzle").unwrap());
+        let cooler = topic.remedies.iter().find(|remedy| remedy.setting == "temperature.nozzle").unwrap();
+        assert!(w.is_remedy(cooler));
+        w.apply_remedy(cooler);
+        let after = w.editor().row(&Target::Filament(0), w.catalogue.get("temperature.nozzle").unwrap());
+        let number = |text: &str| text.parse::<f64>().unwrap();
+        assert_eq!(number(&after.value), number(&before.value) - 5.0);
     }
 
     #[test]

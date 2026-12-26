@@ -189,10 +189,24 @@ impl Shell {
             .iter()
             .map(|tile| tile.layer_height.map(|height| format!("{height:.2} mm")).unwrap_or_default())
             .collect();
+        let tips: Vec<String> = shown
+            .iter()
+            .map(|tile| match (tile.was, tile.is_changed) {
+                (Some(was), _) => format!("Changed in this project: was {was:.2} mm"),
+                (None, true) => "Settings are changed in this project".to_owned(),
+                _ => String::new(),
+            })
+            .collect();
         let items: Vec<Tile> = shown
             .iter()
             .zip(&heights)
-            .map(|(tile, height)| Tile { name: &tile.name, caption: height, dot: tile.is_changed })
+            .zip(&tips)
+            .map(|((tile, height), tip)| Tile {
+                name: &tile.name,
+                caption: height,
+                dot: tile.is_changed,
+                tip,
+            })
             .collect();
         let chosen = shown.iter().position(|tile| tile.is_in_use);
         let top = ui.cursor().min;
