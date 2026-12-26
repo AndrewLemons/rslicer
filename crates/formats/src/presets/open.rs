@@ -10,14 +10,14 @@ use std::sync::Arc;
 use rslicer_config::file_value::{Holds, encode};
 use rslicer_config::names::clean_name;
 use rslicer_config::variants::nozzle_type_of;
-use rslicer_config::{DynamicConfig, EnumValue, List, Lookup, OptionId, Value, keys};
+use rslicer_config::{DynamicConfig, EnumValue, List, Lookup, MAX_FILAMENTS, OptionId, Value, keys};
 use rslicer_model::Document;
 use rslicer_presets::pack::{self, Quality};
 use rslicer_presets::sources::MAX_DEPTH;
 use rslicer_presets::trust::Place;
 use rslicer_presets::{
-    ComposeError, Kind, Libraries, Library, LibraryError, LibraryId, MANIFEST, Preset, PresetFile, PresetId,
-    PresetKey, Reference, Section, Setup, Stated, usual_path,
+    ComposeError, Conditions, Kind, Libraries, Library, LibraryError, LibraryId, MANIFEST, Preset,
+    PresetFile, PresetId, PresetKey, PrinterSection, Reference, Section, Setup, Stated, When, usual_path,
 };
 use sha2::{Digest, Sha256};
 
@@ -385,21 +385,38 @@ fn stand_in(
     saved.get(keys::LAYER_HEIGHT)?;
     if let Section::Printer(section) = &mut preset.section {
         saved.get(keys::PRINTABLE_AREA).filter(|area| area.len() >= 3)?;
-        let flows = words(saved, keys::NOZZLE_VOLUME_TYPE.id);
-        let variants = saved.get(keys::PRINTER_EXTRUDER_VARIANT).unwrap_or_default();
-        for flow in variants.iter().filter_map(|variant| nozzle_type_of(variant)) {
-            let flow = EnumValue::new(flow).canonical().to_owned();
-            if !section.nozzle_flows.contains(&flow) {
-                section.nozzle_flows.push(flow);
-            }
-        }
-        section.model = saved.get(keys::PRINTER_MODEL).map(|model| model.to_string());
+        section.model = saved.get(keys::PRINTER_MODEL).map(|model| clean_name(&model));
         section.tools = Some(nozzles.len() as u32);
         section.nozzles = nozzles.to_vec();
         section.nozzles.sort_by(f64::total_cmp);
         section.nozzles.dedup();
         section.installed.nozzle = nozzles.to_vec();
-        section.installed.nozzle_flow = flows;
+        section.installed.nozzle_flow = words(saved, keys::NOZZLE_VOLUME_TYPE.id);
+
+        // The slots of each tool say which nozzles it can have, and what they are made of.
+        let tools: List<i32> = saved.get(keys::PRINTER_EXTRUDER_ID).unwrap_or_default();
+        let variants = saved.get(keys::PRINTER_EXTRUDER_VARIANT).unwrap_or_default();
+        let materials = words(saved, keys::NOZZLE_TYPE.id);
+        for tool in 1..=nozzles.len().min(MAX_FILAMENTS) as u32 {
+            let slots =
+                || tools.iter().zip(0..).filter(|(one, _)| **one == tool as i32).map(|(_, slot)| slot);
+            let flows = slots().filter_map(|slot: usize| nozzle_type_of(variants.get(slot)?));
+            let flows: Vec<_> = flows.map(|flow| EnumValue::new(flow).canonical().to_owned()).collect();
+            section
+                .installed
+                .nozzle_material
+                .extend(slots().next().and_then(|slot| materials.get(slot)).cloned());
+            if tool == 1 {
+                section.nozzle_flows = flows;
+            } else if flows != section.nozzle_flows {
+                let conditions = Conditions { tool: vec![tool], ..Conditions::default() };
+                let printer = PrinterSection { nozzle_flows: flows, ..PrinterSection::default() };
+                preset.when.push(When { conditions, printer: Some(printer.into()), ..When::default() });
+            }
+        }
+        if section.installed.nozzle_material.len() != nozzles.len() {
+            section.installed.nozzle_material.clear();
+        }
     }
     // Lists have the values of all filaments one after the other.
     let slot = match missing.place {

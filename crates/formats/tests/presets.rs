@@ -617,3 +617,36 @@ fn the_largest_presets_take_a_reasonable_time() {
     println!("read {read:.1?}, open {:.1?}, risks {:.1?}", open - read, start.elapsed() - open);
     assert!(start.elapsed().as_secs() < 20);
 }
+
+/// With the printers of the official library, some of which have several tools with different nozzles.
+#[test]
+fn official_presets_come_back_and_can_be_made_up() {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../library");
+    let libraries = computer([Library::open_folder(&folder).unwrap()]);
+    let printers = libraries.all(Kind::Printer).filter(|one| !one.entry().is_abstract).enumerate();
+    let some =
+        printers.filter(|(index, one)| index % 10 == 0 || one.entry().id.as_str().starts_with("bambu/"));
+    let mut count = 0;
+    for (_, printer) in some {
+        let printer = printer.key();
+        let facts = libraries.facts(&printer, None).unwrap();
+        let process = libraries.offered(Kind::Process, &facts).next().unwrap().key();
+        let filaments = libraries.offered(Kind::Filament, &facts).take(3).map(|one| one.key());
+        let mut document = Document::default();
+        document.set_setup(Setup::new(printer.clone(), process, filaments));
+        let project = read(save(&document, &libraries));
+        assert!(project.report.is_clean() && project.problems.is_empty(), "{printer}: {project:?}");
+        let opened = open(&project, &libraries);
+        assert!(
+            opened.presets.iter().all(|one| one.origin == Origin::Same),
+            "{printer}: {:?}",
+            opened.presets
+        );
+        assert_eq!((opened.differences, opened.dropped), (vec![], vec![]), "{printer}");
+        // Another computer has nothing at all.
+        let opened = open(&project, &Libraries::new());
+        assert_eq!((opened.differences, opened.dropped), (vec![], vec![]), "{printer} made up");
+        count += 1;
+    }
+    assert!(count > 40);
+}
