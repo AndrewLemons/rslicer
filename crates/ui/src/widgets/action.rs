@@ -7,7 +7,7 @@ use egui::{
 };
 
 use super::paint::{self, elided, elided_middle};
-use super::status::{paint_dashes, paint_ring};
+use super::status::paint_ring;
 use super::text::{shortcut_text, truncated};
 use super::{Surface, icon_button};
 use crate::Icon;
@@ -177,10 +177,8 @@ pub enum Status {
     Busy(f32),
     Attention,
     Failed,
-    /// Not there now, or nothing is known.
+    /// Not there, or nothing is known. The words beside it tell which.
     Unknown,
-    /// It was never there.
-    Never,
 }
 
 /// Draws the sign of a state, as before the name on a [`StatusChip`].
@@ -189,7 +187,6 @@ pub fn paint_status(ui: &Ui, center: egui::Pos2, status: Status) {
     match status {
         Status::Good => _ = painter.circle_filled(center, 4.0, c.success),
         Status::Unknown => _ = painter.circle_stroke(center, 3.5, Stroke::new(1.5, c.outline)),
-        Status::Never => paint_dashes(ui, center, 4.0),
         Status::Attention => Icon::TriangleAlert.paint(painter, center, size::ICON_SMALL, c.warning),
         Status::Failed => Icon::OctagonX.paint(painter, center, size::ICON_SMALL, c.danger),
         Status::Busy(fraction) => paint_ring(ui, center, 5.5, fraction, c.ink),

@@ -156,7 +156,19 @@ pub fn text_field(
     hint: &str,
     width: f32,
 ) -> Response {
-    field(ui, id, name, text, hint, width, 8, false)
+    field(ui, id, name, text, hint, width, 8, false, false)
+}
+
+/// The same around a value that was refused, which only its edge says: the cursor shows where the focus is.
+pub fn wrong_field(
+    ui: &mut Ui,
+    id: egui::Id,
+    name: &str,
+    text: &mut String,
+    hint: &str,
+    width: f32,
+) -> Response {
+    field(ui, id, name, text, hint, width, 8, false, true)
 }
 
 /// A single-line text field for rows of settings: no well at rest, and the text ends where other values do.
@@ -220,7 +232,7 @@ fn lines(
     let response = ui.add(
         TextEdit::multiline(text)
             .id(id)
-            .hint_text(paint::hint(ui, hint, style))
+            .hint_text(paint::hint(ui, id, hint, style))
             .font(FontSelection::from(style.font()))
             .frame(egui::Frame::new().inner_margin(Margin::symmetric(8, 6)))
             .desired_width(width)
@@ -230,7 +242,7 @@ fn lines(
         label: Some(name.into()),
         ..WidgetInfo::text_edit(true, "", &*text, hint)
     });
-    outline(ui, &response, background);
+    outline(ui, &response, background, false);
     response
 }
 
@@ -247,7 +259,7 @@ pub fn secret_field(
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 4.0;
         let button = size::TARGET + 4.0;
-        let response = field(ui, id, name, text, hint, width - button, 8, !is_shown);
+        let response = field(ui, id, name, text, hint, width - button, 8, !is_shown, false);
         let (icon, about) = if is_shown { (Icon::EyeOff, "Hide") } else { (Icon::Eye, "Show") };
         if icon_button(ui, icon, &format!("{about} {}", name.to_lowercase())).clicked() {
             is_shown = !is_shown;
@@ -267,13 +279,14 @@ fn field(
     width: f32,
     left: i8,
     is_hidden: bool,
+    is_wrong: bool,
 ) -> Response {
     let background = ui.painter().add(egui::Shape::Noop);
     let response = ui.add(
         TextEdit::singleline(text)
             .id(id)
             .password(is_hidden)
-            .hint_text(paint::hint(ui, hint, Type::Body))
+            .hint_text(paint::hint(ui, id, hint, Type::Body))
             .font(FontSelection::from(Type::Body.font()))
             .frame(egui::Frame::new().inner_margin(Margin { left, right: 8, top: 0, bottom: 0 }))
             .align(Align2::LEFT_CENTER)
@@ -284,7 +297,10 @@ fn field(
         label: Some(name.into()),
         ..WidgetInfo::text_edit(true, "", &*text, hint)
     });
-    outline(ui, &response, background);
+    if is_wrong {
+        ui.ctx().accesskit_node_builder(id, |node| node.set_invalid(egui::accesskit::Invalid::True));
+    }
+    outline(ui, &response, background, is_wrong);
     response
 }
 
@@ -328,8 +344,8 @@ pub fn name_field(
 /// How far the text of a [`name_field`] is from its edges.
 pub const NAME_INSET: f32 = space::S;
 
-fn outline(ui: &Ui, response: &Response, background: egui::layers::ShapeIdx) {
-    ui.painter().set(background, paint::field(ui, response.rect, Look::Well, response, false));
+fn outline(ui: &Ui, response: &Response, background: egui::layers::ShapeIdx, is_wrong: bool) {
+    ui.painter().set(background, paint::field(ui, response.rect, Look::Well, response, is_wrong));
 }
 
 /// A text field with a magnifier and a clear button.
@@ -341,7 +357,7 @@ pub fn search_field(
     hint: &str,
     width: f32,
 ) -> Response {
-    let mut response = field(ui, id, name, text, hint, width, 30, false);
+    let mut response = field(ui, id, name, text, hint, width, 30, false, false);
     let c = colors(ui);
     Icon::Search.paint(
         ui.painter(),

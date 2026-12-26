@@ -5,8 +5,8 @@ use std::sync::Arc;
 use egui::epaint::RectShape;
 use egui::text::{LayoutJob, TextFormat, TextWrapping};
 use egui::{
-    Color32, Galley, Painter, Pos2, Rect, Response, Role, Shadow, Stroke, StrokeKind, Ui, UiBuilder, pos2,
-    vec2,
+    Color32, Galley, Id, Painter, Pos2, Rect, Response, Role, Shadow, Stroke, StrokeKind, Ui, UiBuilder,
+    pos2, vec2,
 };
 
 use crate::theme::{Type, colors, focus_visible, motion, radius, size, space};
@@ -94,10 +94,11 @@ pub(crate) fn undimmed(ui: &Ui) -> Painter {
     painter
 }
 
-/// What a field says while it is empty. It begins beside the cursor, not under it.
-pub(crate) fn hint(ui: &Ui, text: &str, style: Type) -> LayoutJob {
+/// What a field says while it is empty. It begins where a value would, but beside the cursor, not under it.
+pub(crate) fn hint(ui: &Ui, field: Id, text: &str, style: Type) -> LayoutJob {
     let mut job = LayoutJob::default();
-    job.append(text, space::HAIR, TextFormat::simple(style.font(), colors(ui).ink_3));
+    let beside = if ui.memory(|m| m.has_focus(field)) { space::HAIR } else { 0.0 };
+    job.append(text, beside, TextFormat::simple(style.font(), colors(ui).ink_3));
     job
 }
 

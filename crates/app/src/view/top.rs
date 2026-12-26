@@ -482,7 +482,6 @@ pub(super) fn status_of(entry: &PrinterEntry) -> Status {
     let done = entry.job.as_ref().and_then(|(_, done)| *done);
     match entry.mood {
         _ if entry.sending.is_some() => Status::Busy(entry.sending.unwrap_or_default()),
-        _ if entry.connection.is_none() => Status::Never,
         Mood::Ready | Mood::Finished => Status::Good,
         Mood::Printing | Mood::GettingReady => Status::Busy(done.unwrap_or(0.0)),
         Mood::Paused | Mood::Stopped => Status::Attention,

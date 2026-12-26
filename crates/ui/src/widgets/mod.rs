@@ -46,5 +46,6 @@ pub use surface::{Backdrop, SheetResponse, Surface, drop_target, page_header, se
 pub use text::{
     NAME_INSET, code_area, key_hint, keys, label, label_color, line, name_field, paint_name, search_button,
     search_field, secret_field, shortcut_text, text_area, text_field, text_width, truncated, value_field,
+    wrong_field,
 };
 pub use toggle::{Segment, Segments, chip, dot_chip, swatch, switch};

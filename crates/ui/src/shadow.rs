@@ -50,7 +50,9 @@ fn steps(from: f32, to: f32, blur: f32) -> Vec<(f32, f32)> {
     let mut places: Vec<f32> = across(from).chain(across(to)).collect();
     places.sort_by(f32::total_cmp);
     places.dedup_by(|a, b| (*a - *b).abs() < 0.01);
-    places.into_iter().map(|x| (x, ease((x - from) / blur) - ease((x - to) / blur))).collect()
+    // What has no size, as in the first frame of a layout, has no shadow either.
+    let dark = |x: f32| (ease((x - from) / blur) - ease((x - to) / blur)).max(0.0);
+    places.into_iter().map(|x| (x, dark(x))).collect()
 }
 
 fn grid(rect: &RectShape) -> Mesh {

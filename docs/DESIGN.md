@@ -204,7 +204,7 @@ A place of its own, usable with an empty project: watching a print, loading fila
   offers), *Connection* (address, access code, certificate), *Profile* (the printer's settings: the same rows as in
   *All settings · Printer*).
 - The printer chip in the top row is always visible: `● P1S Ready`, `◔ P1S 43% · 1 h 32 min`, `▲ P1S Paused`; why it
-  paused is said on its page. A printer that was never connected has a dashed ring.
+  paused is said on its page. A hollow ring is a printer that is not there; the words beside it say whether it ever was.
 - Nothing connects to a printer before the user opens Printers or sends a print.
 
 ### The primary button
