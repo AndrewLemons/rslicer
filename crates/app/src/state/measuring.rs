@@ -181,14 +181,16 @@ impl Workspace {
             if let Some(span) = result.perpendicular
                 && result.nearest.is_none_or(|nearest| (nearest.length() - span.length()).abs() > 5e-3)
             {
-                between.push(("Straight across", millimeters(span.length())));
+                between.push(("Perpendicular", millimeters(span.length())));
             }
             if let Some(angle) = result.angle {
                 between.push(("Angle", format!("{:.2}°", angle.radians.to_degrees())));
             }
             if let Some(span) = result.nearest {
                 let by = (span.to - span.from).abs();
-                between.push(("X, Y, Z", format!("{:.2}, {:.2}, {:.2}", by.x, by.y, by.z)));
+                between.push(("X", millimeters(by.x)));
+                between.push(("Y", millimeters(by.y)));
+                between.push(("Z", millimeters(by.z)));
             }
         }
         Readings {

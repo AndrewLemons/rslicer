@@ -25,10 +25,17 @@ impl Shell {
         const HEIGHT: f32 = 184.0;
         let recent = self.workspace.recent_files(3);
         let rows = recent.len() as f32 * row_height(ui) + if recent.is_empty() { 0.0 } else { space::L };
-        let size = vec2(WIDTH, HEIGHT + rows).min(layout.free.size() - vec2(space::GAP, space::GAP));
+        // On the smallest screens the view controls are in the way.
+        let controls = layout.view_controls().rect();
+        let free = if layout.free.min.x < controls.right() && layout.free.width() < WIDTH {
+            layout.free.with_min_x(controls.right() + space::GAP)
+        } else {
+            layout.free
+        };
+        let size = vec2(WIDTH, HEIGHT + rows).min(free.size() - vec2(space::GAP, space::GAP));
         // On the middle of the plate, as far as it fits in there.
-        let middle = self.plate_middle().unwrap_or(layout.free.center());
-        let room = layout.free.shrink2(size / 2.0);
+        let middle = self.plate_middle().unwrap_or(free.center());
+        let room = free.shrink2(size / 2.0);
         let rect = Rect::from_center_size(middle.clamp(room.min, room.max), size);
         cover(ui, Id::unique("drop target"), rect);
         Surface::panel().backdrop(layout.backdrop).paint(ui, rect);
@@ -54,10 +61,15 @@ impl Shell {
             if !recent.is_empty() {
                 ui.add_space(space::S);
             }
-            let width = ADDS.len() as f32 * (size::TARGET + space::M) - space::M;
+            let room = ui.available_width() - 2.0 * space::M;
+            // The dock has all of them too.
+            let adds = &ADDS[..ADDS.len().min((room / size::TARGET) as usize)];
+            let count = adds.len() as f32;
+            let gap = ((room - count * size::TARGET) / (count - 1.0).max(1.0)).clamp(0.0, space::M);
+            let width = count * (size::TARGET + gap) - gap;
             ui.allocate_ui_with_layout(vec2(width, size::PRIMARY), Lay::left_to_right(Align::Center), |ui| {
-                ui.spacing_mut().item_spacing.x = space::M;
-                for command in ADDS {
+                ui.spacing_mut().item_spacing.x = gap;
+                for &command in adds {
                     let name = command.title().trim_start_matches("Add ");
                     let name = name[..1].to_uppercase() + &name[1..];
                     if icon_button(ui, command.icon(), &name).clicked() {

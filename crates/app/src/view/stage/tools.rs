@@ -9,7 +9,7 @@ use rslicer_ui::{
     paint_swatch, slider, truncated,
 };
 
-use super::strip::{Item, Number, Strip};
+use super::strip::{BARE_NUMBER, Item, NUMBER, Number, Strip, Where};
 use crate::state::command::Command;
 use crate::state::hints::{Hint, thousands};
 use crate::state::section::Section;
@@ -20,6 +20,10 @@ use crate::view::{Shell, rgb};
 
 /// With more room than this, brushes have names.
 const WIDE: f32 = 880.0;
+/// With less room than this, three numbers stand side by side only without their unit.
+const NARROW: f32 = 560.0;
+/// With less room than this, what to paint with has no names.
+const TIGHT: f32 = 340.0;
 /// Of two objects in a strip.
 const LONGEST_NAMES: f32 = 220.0;
 const AXES: [&str; 3] = ["X", "Y", "Z"];
@@ -27,6 +31,8 @@ const AXES: [&str; 3] = ["X", "Y", "Z"];
 impl Shell {
     pub(super) fn tool_strip(&mut self, ui: &mut Ui, layout: &Layout) {
         self.viewport.is_strip_wide = layout.strip().most.x > WIDE;
+        self.viewport.is_strip_narrow = layout.strip().most.x < NARROW;
+        self.viewport.is_strip_tight = layout.strip().most.x < TIGHT;
         let Some(strip) = self.strip_of_tool(ui) else { return };
         self.viewport.options_in_strip = self.show_strip(ui, layout, &strip);
         let is_all_there = self.viewport.options_in_strip == strip.options.len() && strip.more.is_empty();
@@ -77,16 +83,18 @@ impl Shell {
                 None => (numbers.values[axis], numbers.unit),
             };
             let (id, is_percent) = (of.with(axis), percents.is_some());
-            options.push(Item::new(["x", "y", "z"][axis], move |shell, ui, _| {
-                if axis == 0 && is_position {
+            let item = Item::new(["x", "y", "z"][axis], move |shell, ui, place| {
+                let is_bare = place == Where::Strip && shell.viewport.is_strip_narrow;
+                if axis == 0 && is_position && !is_bare {
                     label_color(ui, "Position", Type::Body, colors(ui).ink_2);
                 }
                 label_color(ui, AXES[axis], Type::Strong, axes[axis]);
                 let mut value = value;
-                let field = NumberField::new(AXES[axis], &mut value).unit(unit).step(1.0);
+                let field = NumberField::new(AXES[axis], &mut value).step(1.0);
+                let field = if is_bare { field } else { field.unit(unit) };
                 let field =
                     if is_percent { field.range(0.1, 100_000.0).decimals(1) } else { field.decimals(2) };
-                let response = field.width(80.0).show(ui, id);
+                let response = field.width(if is_bare { BARE_NUMBER } else { NUMBER }).show(ui, id);
                 if response.changed() {
                     let tag = response.dragged().then(|| id.value());
                     if is_percent {
@@ -98,7 +106,8 @@ impl Shell {
                 if response.drag_stopped() {
                     shell.workspace.seal();
                 }
-            }));
+            });
+            options.push(if axis < 2 { item.joined() } else { item });
         }
         let mut more = Vec::new();
         if numbers.percents.is_some() {
@@ -264,7 +273,12 @@ impl Shell {
             }));
         }
         let back = Item::new("back", |shell, ui, _| {
-            if ui.add(Button::quiet("Cancel")).clicked() {
+            let is_back = if shell.viewport.is_strip_tight {
+                icon_button(ui, Icon::RotateCcw, "Cancel").clicked()
+            } else {
+                ui.add(Button::quiet("Cancel")).clicked()
+            };
+            if is_back {
                 shell.workspace.drop_draft();
             }
         });

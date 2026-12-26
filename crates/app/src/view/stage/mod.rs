@@ -103,6 +103,8 @@ pub struct ViewportPanel {
     options_in_strip: usize,
     /// There is room for words in a strip that are told by icons else.
     is_strip_wide: bool,
+    is_strip_narrow: bool,
+    is_strip_tight: bool,
     /// The options for scaling are factors and not sizes.
     scales_in_percent: bool,
     /// The settings for simplifying changed, but not for good yet.
@@ -168,6 +170,8 @@ impl ViewportPanel {
             moved_tool: None,
             options_in_strip: 0,
             is_strip_wide: false,
+            is_strip_narrow: false,
+            is_strip_tight: false,
             scales_in_percent: false,
             thin_later: false,
             crate_: Arc::new(rslicer_mesh::shapes::cuboid(1.0, 1.0, 1.0)),

@@ -38,7 +38,8 @@ fn the_wheel_reaches_the_scene_only_where_it_is_free() {
         scroll(&mut harness, at);
         assert_eq!(camera(&mut harness), before, "{at}");
     }
-    scroll(&mut harness, pos2(560.0, 300.0));
+    // Not on the bar of the selection.
+    scroll(&mut harness, pos2(560.0, 200.0));
     assert_ne!(camera(&mut harness), before);
 }
 

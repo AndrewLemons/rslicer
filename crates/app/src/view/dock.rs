@@ -97,7 +97,10 @@ impl Shell {
     /// What can be done with the place of a tool, after a click with the other button. Also for one that cannot be used now.
     fn dock_item_menu(&mut self, ui: &Ui, item: DockItem, rect: Rect) {
         let place = ui.interact(rect, Id::unique(("place in the dock", item)), Sense::HOVER);
-        rslicer_ui::context_menu(&place).show(|ui| {
+        // A tool that cannot be used senses no clicks, and one that can keeps the others for itself.
+        let is_asked = place.contains_pointer() && ui.input(|i| i.pointer.secondary_clicked());
+        let open = is_asked.then_some(egui::SetOpenCommand::Bool(true));
+        rslicer_ui::context_menu(&place).open_memory(open).show(|ui| {
             if MenuItem::new("Remove from dock").icon(Icon::X).show(ui).clicked() {
                 self.workspace.prefs.dock.toggle(item);
                 ui.close();

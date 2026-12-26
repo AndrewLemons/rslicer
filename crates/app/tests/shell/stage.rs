@@ -168,6 +168,45 @@ fn the_bar_goes_where_the_selection_is() {
     assert!(bar(&harness).is_none());
 }
 
+#[test]
+fn the_dock_is_put_in_order_where_it_is() {
+    let mut harness = window(1440.0, 900.0);
+    workspace(&mut harness).run(Command::AddCube);
+    settle(&mut harness);
+    let left = |harness: &Harness<'static, App>, name: &str| {
+        harness.get_by_role_and_label(Role::Button, name).rect().left()
+    };
+    assert!(left(&harness, "Cut") > left(&harness, "Rotate"));
+    let from = harness.get_by_role_and_label(Role::Button, "Cut").rect().center();
+    let to = harness.get_by_role_and_label(Role::Button, "Move").rect().left_center() + vec2(4.0, 0.0);
+    let modifiers = Modifiers::COMMAND;
+    let press = |harness: &mut Harness<'static, App>, pos, button, pressed, modifiers| {
+        harness.event(Event::PointerButton { pos, button, pressed, modifiers });
+        harness.run_steps(2);
+    };
+    harness.event(Event::ModifiersChanged(modifiers));
+    harness.hover_at(from);
+    press(&mut harness, from, PointerButton::Primary, true, modifiers);
+    for step in 1..=4 {
+        harness.hover_at(from.lerp(to, step as f32 / 4.0));
+        harness.run_steps(2);
+    }
+    press(&mut harness, to, PointerButton::Primary, false, modifiers);
+    harness.event(Event::ModifiersChanged(Modifiers::NONE));
+    harness.run_steps(3);
+    assert!(left(&harness, "Cut") < left(&harness, "Move"));
+    assert!(!workspace(&mut harness).is_on(Command::Cut), "that was no click");
+
+    let at = harness.get_by_role_and_label(Role::Button, "Cut").rect().center();
+    harness.hover_at(at);
+    for pressed in [true, false] {
+        press(&mut harness, at, PointerButton::Secondary, pressed, Modifiers::NONE);
+    }
+    harness.get_by_label("Remove from dock").click();
+    harness.run_steps(4);
+    assert!(harness.query_by_role_and_label(Role::Button, "Cut").is_none(), "it is in More now");
+}
+
 /// All of a strip is in the window, whatever the tool.
 #[test]
 fn strips_fit_the_smallest_window() {

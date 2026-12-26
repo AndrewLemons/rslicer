@@ -137,7 +137,8 @@ Reference size 1440 × 900 pt. All numbers are points at 100% scale.
   clicks; a right-click offers *Remove from dock* and *Customize…*, which is the way for the keyboard.
 - **Tool options** appear as a strip directly above the dock, as wide as it needs to be. All strips have one frame: icon
   and name of the tool │ options │ what a click does │ the step it is for, *Done*. What does not fit, and what is rarely
-  needed, is on a page in the inspector, so that nothing covers the object. Numeric entry is always there: position,
+  needed, is on a page in the inspector, so that nothing covers the object. In narrow windows the tool's name goes before
+  an option does: the dock shows it too. Numeric entry is always there: position,
   angle, size. Tools can always be chosen; without a selection they ask for a click on an object.
 - **At the selection**: a small bar above the selected object with what is most likely next: *Lay flat*, *Duplicate*,
   the filament, and `⋯` (the object's full menu). It hides while dragging and when a tool with options is open. It goes

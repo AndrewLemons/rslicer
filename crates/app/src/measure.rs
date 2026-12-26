@@ -128,8 +128,10 @@ impl eframe::App for Measure {
                 if times.len() == FRAMES {
                     times.sort_unstable();
                     let ms = |at: usize| times[at].as_secs_f64() * 1e3;
+                    // From one frame on the screen to the next, so in steps of the display's own time: twice as long is one frame
+                    // missed, not one that took so long. `cargo run --release -p rslicer-render --example bench` times the work.
                     println!(
-                        "orbiting: median {:.1} ms, 99th percentile {:.1} ms per frame; last one spent {:.1} ms on the CPU",
+                        "orbiting, between frames on the display: median {:.1} ms, 99th percentile {:.1} ms per frame; last one spent {:.1} ms on the CPU",
                         ms(FRAMES / 2),
                         ms(FRAMES * 99 / 100),
                         spent.as_secs_f64() * 1e3

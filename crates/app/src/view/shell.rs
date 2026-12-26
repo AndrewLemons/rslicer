@@ -388,6 +388,11 @@ fn widths(parts: &Parts, room: f32) -> (f32, f32) {
 }
 
 impl Slot {
+    /// Where it is when it takes all of its room.
+    pub fn rect(&self) -> Rect {
+        self.pivot.anchor_size(self.at, self.most)
+    }
+
     /// Draws `surface` with `add` in it.
     pub fn show<R>(
         self,
@@ -576,12 +581,6 @@ mod tests {
                 }
                 assert!(foot.width() > 180.0, "{width}: {foot:?}");
             }
-        }
-    }
-
-    impl Slot {
-        fn rect(&self) -> Rect {
-            self.pivot.anchor_size(self.at, self.most)
         }
     }
 

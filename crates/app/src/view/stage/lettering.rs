@@ -249,8 +249,12 @@ fn warning(text: String) -> Item {
 fn words(text: String, is_new: bool) -> Item {
     Item::new("words", move |shell, ui, _| {
         if text.contains('\n') {
-            let first = text.lines().next().unwrap_or_default();
-            if ui.add(Button::new(&format!("{first} …")).trailing(Icon::ChevronRight)).clicked() {
+            const LONGEST: usize = 26;
+            let mut all = text.lines().map(str::trim).collect::<Vec<_>>().join(" / ");
+            if all.chars().count() > LONGEST {
+                all = all.chars().take(LONGEST).chain(['…']).collect();
+            }
+            if ui.add(Button::new(&all).trailing(Icon::ChevronRight)).on_hover_text(&text).clicked() {
                 shell.workspace.show(Surface::Page(InspectorPage::Tool));
             }
             return;

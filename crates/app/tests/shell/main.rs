@@ -624,7 +624,9 @@ fn features_are_measured_by_clicking() {
     let picked = workspace(&mut harness).readings().picked;
     assert!(picked.len() == 2 && picked.iter().all(|text| text.starts_with("Corner")), "{picked:?}");
     harness.get_by_label("Distance");
-    harness.get_by_label(&format!("{:.2} mm", bounds.size().x));
+    // As the distance and as its part along X.
+    let width = format!("{:.2} mm", bounds.size().x);
+    assert_eq!(harness.query_all_by_label(&width).count(), 2);
 }
 
 #[test]

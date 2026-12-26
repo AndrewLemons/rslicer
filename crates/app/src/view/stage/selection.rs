@@ -309,8 +309,8 @@ fn short(command: Command) -> &'static str {
     }
 }
 
-/// Where a bar of this size goes, always inside `room`: above what it is about, below, or at one of its sides. The first
-/// place where it covers nothing wins, or else the one where it covers least of `others`. What is `minor` counts less.
+/// Where a bar of this size goes, always inside `room`: above what it is about, below, or at one of its sides. The one
+/// where it covers least of `others` wins, and of two that are nearly as good the first. What is `minor` counts less.
 fn beside(about: Rect, size: Vec2, room: Rect, others: &[Rect], minor: &[Rect]) -> Pos2 {
     let (middle, gap) = (about.center() - size / 2.0, space::L);
     let last = (room.max - size).max(room.min);
@@ -321,18 +321,19 @@ fn beside(about: Rect, size: Vec2, room: Rect, others: &[Rect], minor: &[Rect]) 
         pos2(about.right() + gap, middle.y),
         pos2(about.left() - gap - size.x, middle.y),
     ];
-    let places = places.map(|at| at.clamp(room.min, last));
-    let cost = |at: &Pos2| {
+    // Above is where one looks for it: for a little of the lettering it does not leave.
+    let habits = [0.0, 0.02, 0.05, 0.12, 0.12].map(|share| share * size.x * size.y);
+    let places = places.into_iter().zip(habits).map(|(at, habit)| (at.clamp(room.min, last), habit));
+    let cost = |(at, habit): &(Pos2, f32)| {
         let bar = Rect::from_min_size(*at, size);
         let covered = |of: &Rect| {
             let common = bar.intersect(*of);
             common.width().max(0.0) * common.height().max(0.0)
         };
         let all: f32 = others.iter().map(covered).sum();
-        2.0 * covered(&about) + all + 0.25 * minor.iter().map(covered).sum::<f32>()
+        habit + 2.0 * covered(&about) + all + 0.25 * minor.iter().map(covered).sum::<f32>()
     };
-    // Of two that are as good, the first.
-    places.into_iter().min_by(|a, b| cost(a).total_cmp(&cost(b))).unwrap_or(room.min)
+    places.min_by(|a, b| cost(a).total_cmp(&cost(b))).map_or(room.min, |(at, _)| at)
 }
 
 #[cfg(test)]

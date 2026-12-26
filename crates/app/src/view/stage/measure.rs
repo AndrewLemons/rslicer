@@ -113,10 +113,29 @@ impl Shell {
         if let Some(Span { from, to }) = result.nearest.or(result.perpendicular)
             && let (Some(a), Some(b)) = (self.project(from.as_vec3()), self.project(to.as_vec3()))
         {
-            painter.line_segment([a, b], Stroke::new(3.5, c.raised));
-            painter.line_segment([a, b], Stroke::new(1.5, c.accent));
+            // The ends can be in the air, in the plane of a face or in the middle of a circle.
+            for (end, mark) in [a, b].into_iter().zip(w.marks()) {
+                let points = w.placed_mark(mark).map(|feature| corners(&feature)).unwrap_or_default();
+                let points = points.iter().filter_map(|p| self.project(p.as_vec3()));
+                let near = points.min_by(|p, q| p.distance(end).total_cmp(&q.distance(end)));
+                if let Some(near) = near.filter(|near| near.distance(end) > space::S) {
+                    painter.add(Shape::dashed_line(&[end, near], Stroke::new(1.0, c.accent), 4.0, 3.0));
+                }
+            }
+            let along = (b - a).normalized();
+            let across = if along == egui::Vec2::ZERO { vec2(1.0, 0.0) } else { along.rot90() };
+            let mut parts = vec![[a, b]];
+            parts.extend([a, b].map(|end| [end - across * 5.0, end + across * 5.0]));
+            for (width, ink) in [(3.5, c.raised), (1.5, c.accent)] {
+                parts.iter().for_each(|part| _ = painter.line_segment(*part, Stroke::new(width, ink)));
+            }
             let text = painter.layout_no_wrap(millimeters(from.distance(to)), Type::Value.font(), c.ink);
-            let plate = Rect::from_center_size(a.lerp(b, 0.5), text.size() + 2.0 * vec2(space::M, space::XS));
+            let size = text.size() + 2.0 * vec2(space::M, space::XS);
+            // Beside the middle, on the side with more room, so that it hides neither the line nor what it measures.
+            let middle = a.lerp(b, 0.5);
+            let reach = (across.x.abs() * size.x + across.y.abs() * size.y) / 2.0 + space::M;
+            let side = if (rect.center() - middle).dot(across) < 0.0 { -across } else { across };
+            let plate = Rect::from_center_size(middle + side * reach, size);
             painter.add(c.resting.as_shape(plate, radius::CONTROL));
             let rim = Stroke::new(1.0, c.accent);
             painter.rect(plate, radius::CONTROL, c.raised, rim, egui::StrokeKind::Inside);
@@ -150,7 +169,7 @@ impl Shell {
         // What was picked matters until there is something between two of them.
         let picked = readings.picked.into_iter().zip(["first", "second"]);
         let picked: Vec<Item> = picked.map(|(text, key)| told(key, vec![(Type::Value, text)])).collect();
-        const KEYS: [&str; 4] = ["result 1", "result 2", "result 3", "result 4"];
+        const KEYS: [&str; 6] = ["result 1", "result 2", "result 3", "result 4", "result 5", "result 6"];
         for ((name, value), key) in readings.between.into_iter().zip(KEYS) {
             options.push(Item::new(key, move |_, ui, _| {
                 label_color(ui, name, Type::Body, colors(ui).ink_2);
@@ -246,6 +265,21 @@ impl Shell {
         let Some((copy, normal)) = chosen else { return false };
         self.workspace.place_on_face(copy, normal);
         true
+    }
+}
+
+/// Points on a feature, close enough together for a line to end at one of them.
+fn corners(feature: &Feature) -> Vec<DVec3> {
+    match feature {
+        Feature::Point(at) => vec![*at],
+        Feature::Face { edges, .. } => {
+            edges.iter().flat_map(|[a, b]| (0..=8).map(|i| a.lerp(*b, f64::from(i) / 8.0))).collect()
+        }
+        feature => {
+            let mut points = outline(feature);
+            points.push(feature.centre());
+            points
+        }
     }
 }
 

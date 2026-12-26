@@ -14,9 +14,12 @@ use crate::state::stage::{InspectorPage, Surface as Shown};
 use crate::view::Shell;
 use crate::view::shell::Layout;
 
-const NUMBER: f32 = 78.0;
+/// Wide enough for *162.62 mm*.
+pub(super) const NUMBER: f32 = 88.0;
+/// The same without the unit.
+pub(super) const BARE_NUMBER: f32 = 62.0;
 /// Between two options.
-const GAP: f32 = space::L;
+const GAP: f32 = space::M;
 /// What a hairline between two groups takes, with the air at its sides.
 const RULE: f32 = rslicer_ui::DIVIDER + 2.0 * space::S;
 /// Fewer letters of an explanation say nothing.
@@ -42,12 +45,14 @@ pub(super) struct Item {
     name: String,
     /// Has all of the width of the page.
     is_wide: bool,
+    /// Says nothing without the one after it.
+    is_joined: bool,
     draw: Draw,
 }
 
 impl Item {
     pub fn new(key: &'static str, draw: impl Fn(&mut Shell, &mut Ui, Where) + 'static) -> Self {
-        Self { key, name: String::new(), is_wide: false, draw: Box::new(draw) }
+        Self { key, name: String::new(), is_wide: false, is_joined: false, draw: Box::new(draw) }
     }
 
     pub fn named(self, name: &str) -> Self {
@@ -63,6 +68,10 @@ impl Item {
             });
         };
         Self::new(text, draw).wide()
+    }
+
+    pub fn joined(self) -> Self {
+        Self { is_joined: true, ..self }
     }
 
     pub fn wide(self) -> Self {
@@ -225,6 +234,8 @@ pub(super) struct Strip {
 /// What is in the strip, for a width.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 struct Fit {
+    /// The name of the tool beside its icon.
+    has_name: bool,
     has_text: bool,
     has_keys: bool,
     options: usize,
@@ -234,33 +245,52 @@ struct Fit {
 /// What everything in a strip needs, with the gaps before it.
 struct Needs {
     title: f32,
+    /// What of the title is its name.
+    name: f32,
     text: f32,
     keys: f32,
     options: Vec<f32>,
+    /// Which of them say nothing without the next.
+    joined: Vec<bool>,
     more: f32,
     actions: f32,
 }
 
-/// Keys are the first to go, then the explanation, then options from the last one on.
+/// Keys are the first to go, then the explanation, then the name of the tool if that saves an option, for the dock shows it too,
+/// and then options from the last one on.
 fn fit(needs: &Needs, has_more: bool, room: f32) -> Fit {
     let more = |has| if has { needs.more } else { 0.0 };
     let all: f32 = needs.title + needs.options.iter().sum::<f32>() + needs.actions + more(has_more);
     for (has_text, has_keys) in [(true, true), (true, false), (false, false)] {
         let extra = if has_text { needs.text } else { 0.0 } + if has_keys { needs.keys } else { 0.0 };
         if all + extra <= room {
-            return Fit { has_text, has_keys, options: needs.options.len(), has_more };
+            return Fit { has_name: true, has_text, has_keys, options: needs.options.len(), has_more };
         }
     }
     if needs.options.is_empty() {
         // Nothing but the explanation can give way, and then as little as needed.
-        return Fit { has_text: true, has_keys: false, options: 0, has_more };
+        let has_name = needs.title + needs.actions + more(has_more) <= room;
+        return Fit { has_name, has_text: true, has_keys: false, options: 0, has_more };
     }
-    let mut used = needs.title + needs.actions + needs.more;
-    let fitting = needs.options.iter().take_while(|width| {
-        used += **width;
-        used <= room
-    });
-    Fit { has_text: false, has_keys: false, options: fitting.count(), has_more: true }
+    if all - needs.name <= room {
+        let options = needs.options.len();
+        return Fit { has_name: false, has_text: false, has_keys: false, options, has_more };
+    }
+    let fitting = |title: f32| {
+        let mut used = title + needs.actions + needs.more;
+        let options = needs.options.iter().take_while(|width| {
+            used += **width;
+            used <= room
+        });
+        let mut count = options.count();
+        while count > 0 && needs.joined[count - 1] {
+            count -= 1;
+        }
+        count
+    };
+    let (named, unnamed) = (fitting(needs.title), fitting(needs.title - needs.name));
+    let has_name = named == unnamed && needs.title + needs.actions + needs.more <= room;
+    Fit { has_name, has_text: false, has_keys: false, options: unnamed, has_more: true }
 }
 
 /// A hairline between two groups.
@@ -280,31 +310,40 @@ impl Shell {
         }
         let margin = egui::Margin { left: 12, right: 6, top: 0, bottom: 0 };
         let room = slot.most.x - f32::from(margin.left + margin.right);
-        let known = |ui: &Ui, key: &str| ui.data(|d| d.get_temp::<f32>(id.with(key)));
+        // Options are shorter in a narrow window.
+        let form = id.with((
+            self.viewport.is_strip_wide,
+            self.viewport.is_strip_narrow,
+            self.viewport.is_strip_tight,
+        ));
+        let known = |ui: &Ui, key: &str| ui.data(|d| d.get_temp::<f32>(form.with(key)));
         let widths: Vec<Option<f32>> = strip.options.iter().map(|item| known(ui, item.key)).collect();
         let after = |ui: &Ui, key: &str, gap: f32| known(ui, key).map_or(0.0, |width| width + gap);
         let mut options: Vec<f32> = widths.iter().map(|width| width.unwrap_or_default() + GAP).collect();
         if let Some(first) = options.first_mut() {
             *first += RULE - GAP;
         }
+        let title = known(ui, "title").unwrap_or_default();
         let needs = Needs {
-            title: known(ui, "title").unwrap_or_default(),
+            title,
+            name: (title - size::ICON).max(0.0),
             text: after(ui, "text", RULE),
             keys: after(ui, "keys", GAP),
             options,
+            joined: strip.options.iter().map(|item| item.is_joined).collect(),
             more: size::TARGET + GAP,
             actions: after(ui, "actions", RULE),
         };
         let fit = if widths.contains(&None) || known(ui, "title").is_none() {
-            Fit { has_text: true, has_keys: true, options: widths.len(), has_more: true }
+            Fit { has_name: true, has_text: true, has_keys: true, options: widths.len(), has_more: true }
         } else {
             fit(&needs, !strip.more.is_empty(), room)
         };
         let mut is_new = false;
         let mut note = |ui: &Ui, key: &str, width: f32| {
-            let old: Option<f32> = ui.data(|d| d.get_temp(id.with(key)));
+            let old: Option<f32> = ui.data(|d| d.get_temp(form.with(key)));
             if old.is_none_or(|old| (old - width).abs() > 0.5) {
-                ui.data_mut(|d| d.insert_temp(id.with(key), width));
+                ui.data_mut(|d| d.insert_temp(form.with(key), width));
                 is_new = true;
             }
         };
@@ -317,14 +356,22 @@ impl Shell {
             let ink = colors(ui).ink_2;
             let width = measured(ui, &mut |ui| {
                 ui.spacing_mut().item_spacing.x = space::S;
-                let (sign, _) = ui.allocate_exact_size(egui::Vec2::splat(size::ICON), egui::Sense::hover());
-                strip.hint.icon.paint(ui.painter(), sign.center(), size::ICON, ink);
-                let title = label(ui, strip.hint.title, Type::Strong);
-                if !fit.has_text && !strip.hint.text.is_empty() {
-                    title.on_hover_text(&strip.hint.text);
+                let (_, sign) = ui.allocate_exact_size(egui::Vec2::splat(size::ICON), egui::Sense::hover());
+                strip.hint.icon.paint(ui.painter(), sign.rect.center(), size::ICON, ink);
+                let mut about = strip.hint.text.clone();
+                let title = if fit.has_name {
+                    label(ui, strip.hint.title, Type::Strong)
+                } else {
+                    about = format!("{}\n{about}", strip.hint.title);
+                    sign
+                };
+                if !fit.has_text && !about.trim().is_empty() {
+                    title.on_hover_text(about.trim());
                 }
             });
-            note(ui, "title", width);
+            if fit.has_name {
+                note(ui, "title", width);
+            }
             for (index, item) in strip.options[..fit.options].iter().enumerate() {
                 if index == 0 {
                     rule(ui)
@@ -435,21 +482,28 @@ mod tests {
     fn what_matters_least_makes_room_first() {
         let needs = Needs {
             title: 50.0,
+            name: 30.0,
             text: 200.0,
             keys: 60.0,
             options: vec![100.0, 80.0, 90.0],
+            joined: vec![false; 3],
             more: 40.0,
             actions: 70.0,
         };
         let shown = |room| {
             let fit = fit(&needs, false, room);
-            (fit.has_text, fit.has_keys, fit.options, fit.has_more)
+            (fit.has_name, fit.has_text, fit.has_keys, fit.options, fit.has_more)
         };
-        assert_eq!(shown(650.0), (true, true, 3, false));
-        assert_eq!(shown(620.0), (true, false, 3, false));
-        assert_eq!(shown(400.0), (false, false, 3, false));
-        assert_eq!(shown(380.0), (false, false, 2, true));
-        assert_eq!(shown(100.0), (false, false, 0, true));
+        assert_eq!(shown(650.0), (true, true, true, 3, false));
+        assert_eq!(shown(620.0), (true, true, false, 3, false));
+        assert_eq!(shown(400.0), (true, false, false, 3, false));
+        assert_eq!(shown(380.0), (false, false, false, 3, false), "the name goes before an option does");
+        assert_eq!(shown(350.0), (true, false, false, 2, true));
+        assert_eq!(shown(320.0), (false, false, false, 2, true));
+        assert_eq!(shown(170.0), (true, false, false, 0, true));
+        assert_eq!(shown(100.0), (false, false, false, 0, true));
+        let joined = Needs { joined: vec![true, true, false], options: needs.options.clone(), ..needs };
+        assert_eq!(fit(&joined, false, 350.0).options, 0, "all three or none");
         let empty = Needs { options: Vec::new(), ..needs };
         assert!(fit(&empty, false, 100.0).has_text, "without options, it says what to do");
         let needs = Needs { options: vec![100.0], ..empty };

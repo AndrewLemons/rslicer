@@ -13,7 +13,7 @@ use rslicer_ui::theme::{Type, colors, radius, row_height, size, space};
 use rslicer_ui::{Button, Icon, icon_toggle, label_color, swatch};
 
 use super::gpu;
-use super::strip::{Item, Number, Strip};
+use super::strip::{Item, Number, Strip, Where};
 use super::{ViewportPanel, matrix};
 use crate::state::catalogue::Scope;
 use crate::state::hints::{Hint, paint_names};
@@ -325,13 +325,26 @@ impl Shell {
         let w = &self.workspace;
         let brush = w.easel.brush;
         let is_off = medium == Medium::Supports && w.number(Scope::Print, 0, keys::SUPPORT_ENABLED) == 0.0;
-        let mut options = vec![Item::new("ink", move |shell, ui, _| shell.inks(ui, medium))];
+        let mut options = vec![
+            Item::new("ink", move |shell, ui, place| match place {
+                Where::Strip => shell.inks(ui, medium, !shell.viewport.is_strip_tight),
+                // There can be more filaments than fit into a row.
+                Where::Page => _ = ui.horizontal_wrapped(|ui| shell.inks(ui, medium, true)),
+            })
+            .wide(),
+        ];
         let has_words = self.viewport.is_strip_wide;
         if is_off {
             // Painted supports are not printed then.
             options.push(Item::new("off", |shell, ui, _| {
-                label_color(ui, "Supports are off", Type::Body, colors(ui).warning);
-                if ui.add(Button::new("Turn on")).clicked() {
+                // Shorter where the brush needs the room.
+                let is_told = shell.viewport.is_strip_wide;
+                if is_told {
+                    label_color(ui, "Supports are off", Type::Body, colors(ui).warning);
+                }
+                let button = Button::new(if is_told { "Turn on" } else { "Turn on supports" });
+                let about = "Painted supports are not printed while supports are off";
+                if ui.add(button).on_hover_text(about).clicked() {
                     shell.workspace.set_setting(&Target::Print, "support.enabled", Some("1"), None);
                 }
             }));
@@ -342,7 +355,7 @@ impl Shell {
                 let is_on = brush.tip == tip;
                 let is_picked = if has_words {
                     let (word, about) = name.split_once('\n').unwrap_or((name, ""));
-                    ink_chip(ui, word, Mark::Icon(icon), is_on).on_hover_text(about).clicked()
+                    ink_chip(ui, word, Mark::Icon(icon), is_on, true).on_hover_text(about).clicked()
                 } else {
                     icon_toggle(ui, icon, name, is_on, row_height(ui)).clicked()
                 };
@@ -385,7 +398,7 @@ impl Shell {
     }
 
     /// What to paint with.
-    fn inks(&mut self, ui: &mut Ui, medium: Medium) {
+    fn inks(&mut self, ui: &mut Ui, medium: Medium, has_words: bool) {
         let w = &mut self.workspace;
         let current = w.easel.brush.state(medium);
         let mut chosen = None;
@@ -402,13 +415,13 @@ impl Shell {
                 }
                 response.on_hover_text(&name)
             } else {
-                ink_chip(ui, &name, Mark::Color(color), is_on)
+                ink_chip(ui, &name, Mark::Color(color), is_on, has_words)
             };
             if response.clicked() {
                 chosen = Some(state);
             }
         }
-        if ink_chip(ui, "Erase", Mark::Icon(Icon::Eraser), current == 0).clicked() {
+        if ink_chip(ui, "Erase", Mark::Icon(Icon::Eraser), current == 0, has_words).clicked() {
             chosen = Some(0);
         }
         if let Some(state) = chosen {
@@ -441,11 +454,11 @@ enum Mark {
 }
 
 /// One of the things to paint with or by, with its color or sign before its name.
-fn ink_chip(ui: &mut Ui, name: &str, mark: Mark, is_on: bool) -> egui::Response {
+fn ink_chip(ui: &mut Ui, name: &str, mark: Mark, is_on: bool, has_name: bool) -> egui::Response {
     let c = colors(ui);
     let galley = ui.painter().layout_no_wrap(name.to_owned(), Type::Body.font(), c.ink);
     let height = row_height(ui);
-    let width = galley.size().x + 34.0;
+    let width = if has_name { galley.size().x + 34.0 } else { height };
     let (rect, response) = ui.allocate_exact_size(vec2(width, height), Sense::click());
     response.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, is_on, name));
     if is_on || response.hovered() {
@@ -459,6 +472,9 @@ fn ink_chip(ui: &mut Ui, name: &str, mark: Mark, is_on: bool) -> egui::Response 
         }
     }
     rslicer_ui::theme::focus_ring(ui, &response, rect);
+    if !has_name {
+        return response.on_hover_text(name);
+    }
     let at = rect.left_center() + vec2(height / 2.0 + space::L, -galley.size().y / 2.0);
     ui.painter().galley(at, galley, c.ink);
     response

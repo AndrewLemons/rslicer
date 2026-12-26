@@ -42,7 +42,7 @@ impl Listing {
     fn read(&mut self, shown: &LayersOnShow) {
         let of = (Arc::as_ptr(&shown.sliced.toolpath) as usize, shown.range[1]);
         if self.of != of {
-            (self.of, self.text) = (of, shown.sliced.gcode.layer(of.1));
+            (self.of, self.text, self.line) = (of, shown.sliced.gcode.layer(of.1), None);
             self.search();
         }
     }
@@ -183,14 +183,17 @@ impl Listing {
         if is_found {
             target = self.found.get(self.at).copied();
         }
+        // One for each layer: in the one before, a longer list would scroll beyond the end and spring back.
         let mut scroll =
-            ScrollArea::vertical().auto_shrink([false, false]).max_height(height).id_salt("gcode");
+            ScrollArea::vertical().auto_shrink([false, false]).max_height(height).id_salt(("gcode", self.of));
         if let Some(offset) = self.settle.take() {
             scroll = scroll.vertical_scroll_offset(offset);
         }
         if let Some(target) = target {
             let above = (height / ROW / 2.0).floor();
-            scroll = scroll.vertical_scroll_offset((target as f32 - above).max(0.0) * ROW);
+            // Beyond the end it would spring back, with a speed that takes it to the other end.
+            let last = (self.text.len() as f32 - (height / ROW).floor()).max(0.0);
+            scroll = scroll.vertical_scroll_offset((target as f32 - above).clamp(0.0, last) * ROW);
         }
         let digits = self.text.len().max(1).ilog10() as f32 + 1.0;
         let gutter = space::M + digits * 8.0;
