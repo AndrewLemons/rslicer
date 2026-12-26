@@ -51,7 +51,7 @@ impl Normal<'_> {
             if z == from {
                 continue;
             }
-            if !self.object.print.tower.independent_support_layer_height {
+            if !self.object.print.support.independent_layer_height {
                 self.add_object_layers(&mut base, from, z);
                 continue;
             }

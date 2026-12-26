@@ -3,7 +3,7 @@
 use std::sync::OnceLock;
 
 use rslicer_config::color::{Lab, Rgb, parse_color};
-use rslicer_config::enums::{ExtruderType, NozzleVolumeType};
+use rslicer_config::enums::{ExtruderType, NozzleFlow};
 use rslicer_config::variants::{Columns, Table, variant_name};
 use rslicer_config::{List, Lookup, MAX_FILAMENTS, keys};
 
@@ -19,11 +19,11 @@ const MAX: i32 = 20_000;
 pub fn flush_matrix(config: &impl Lookup) -> List<f64> {
     let colors = Colors::new(config);
     let nozzles = config.get(keys::NOZZLE_DIAMETER).map_or(1, |list| list.len().clamp(1, MAX_FILAMENTS));
-    let is_support = config.get(keys::FILAMENT_IS_SUPPORT).unwrap_or_default();
+    let is_support = config.get(keys::MATERIAL_FOR_SUPPORT).unwrap_or_default();
     let is_support = |filament: usize| is_support.get(filament).copied().unwrap_or(false);
-    let is_mixed = config.get(keys::FILAMENT_IS_MIXED).unwrap_or_default();
+    let is_mixed = config.get(keys::MIXED_FILAMENT_ENABLED).unwrap_or_default();
     let is_mixed = |filament: usize| is_mixed.get(filament).copied().unwrap_or(false);
-    let datasets = config.get_or_default(keys::NOZZLE_FLUSH_DATASET);
+    let datasets = config.get_or_default(keys::FLUSH_NOZZLE_DATASET);
 
     let mut matrix = Vec::with_capacity(nozzles * colors.0.len() * colors.0.len());
     for nozzle in 0..nozzles {
@@ -52,9 +52,9 @@ pub fn flush_matrix(config: &impl Lookup) -> List<f64> {
 /// Where the settings of the printer for the variant of a mounted nozzle are.
 fn printer_slot(config: &impl Lookup, nozzle: usize) -> usize {
     let types = config.get_or_default(keys::EXTRUDER_TYPE);
-    let volumes = config.get_or_default(keys::NOZZLE_VOLUME_TYPE);
+    let volumes = config.get_or_default(keys::NOZZLE_FLOW);
     let kind = types.get(nozzle).or(types.first()).copied().unwrap_or(ExtruderType::DirectDrive);
-    let volume = volumes.get(nozzle).or(volumes.first()).copied().unwrap_or(NozzleVolumeType::Standard);
+    let volume = volumes.get(nozzle).or(volumes.first()).copied().unwrap_or(NozzleFlow::Standard);
     let name = variant_name(kind, volume).unwrap_or_default();
     Columns::of(config, Table::Printer).find(Some(nozzle as i32 + 1), &name).unwrap_or(0)
 }
@@ -69,23 +69,23 @@ fn residue(config: &impl Lookup, slot: usize, filament: usize) -> i32 {
         list.get(index).or(list.first()).copied().flatten()
     }
     let first = |filament: usize| {
-        let owners = config.get(keys::FILAMENT_SELF_INDEX).unwrap_or_default();
+        let owners = config.get(keys::BOOKKEEPING_FILAMENT_INDICES).unwrap_or_default();
         owners.iter().position(|owner| *owner == filament as i32 + 1).unwrap_or(filament)
     };
-    let level = config.get_or_default(keys::ENABLE_LONG_RETRACTION_WHEN_CUT);
+    let level = config.get_or_default(keys::CAPABILITIES_LONG_RETRACTION_WHEN_CUT);
     let printer_retracts = {
-        let list = config.get_or_default(keys::LONG_RETRACTIONS_WHEN_CUT);
+        let list = config.get_or_default(keys::RETRACTION_CUT_ENABLED);
         level != 0 && list.get(slot).or(list.first()).copied().unwrap_or(false)
     };
     let printer_length = {
-        let list = config.get_or_default(keys::RETRACTION_DISTANCES_WHEN_CUT);
+        let list = config.get_or_default(keys::RETRACTION_CUT_LENGTH);
         list.get(slot).or(list.first()).copied().unwrap_or(18.0)
     };
-    let retracts = match config.value(keys::FILAMENT_LONG_RETRACTIONS_WHEN_CUT.id) {
+    let retracts = match config.value(keys::FILAMENT_RETRACTION_CUT_ENABLED.id) {
         Some(rslicer_config::Value::Bools(list)) => at(list, first(filament)),
         _ => Some(false),
     };
-    let length = match config.value(keys::FILAMENT_RETRACTION_DISTANCES_WHEN_CUT.id) {
+    let length = match config.value(keys::FILAMENT_RETRACTION_CUT_LENGTH.id) {
         Some(rslicer_config::Value::Floats(list)) => at(list, first(filament)),
         _ => None,
     };
@@ -107,8 +107,8 @@ impl Colors {
     fn new(config: &impl Lookup) -> Self {
         /// More than any filament has. Each is compared with each of the others.
         const MOST: usize = 16;
-        let single = config.get(keys::FILAMENT_COLOUR).unwrap_or_default();
-        let multi = config.get(keys::FILAMENT_MULTI_COLOUR).unwrap_or_default();
+        let single = config.get(keys::PROJECT_FILAMENT_COLORS).unwrap_or_default();
+        let multi = config.get(keys::PROJECT_FILAMENT_MULTI_COLORS).unwrap_or_default();
         let colors = single.iter().enumerate().map(|(i, color)| {
             let many = multi.get(i).map(|list| list.split_ascii_whitespace()).into_iter().flatten();
             let many: Vec<_> = many.take(MOST).map(parse_color).collect();
@@ -236,9 +236,9 @@ mod tests {
     fn supports_and_mixed_filaments_are_special() {
         let mut config = DynamicConfig::new();
         let colors = ["#000000", "#FFFFFF", "#C12E1F", "#FFFFFF"];
-        config.set(keys::FILAMENT_COLOUR, colors.into_iter().map(Into::into).collect());
-        config.set(keys::FILAMENT_IS_SUPPORT, [false, true, false, false].into());
-        config.set(keys::FILAMENT_IS_MIXED, [false, false, false, true].into());
+        config.set(keys::PROJECT_FILAMENT_COLORS, colors.into_iter().map(Into::into).collect());
+        config.set(keys::MATERIAL_FOR_SUPPORT, [false, true, false, false].into());
+        config.set(keys::MIXED_FILAMENT_ENABLED, [false, false, false, true].into());
         config.set(keys::NOZZLE_VOLUME, [107.0].into());
         let matrix = flush_matrix(&config);
         let at = |from: usize, to: usize| matrix[from * 4 + to];

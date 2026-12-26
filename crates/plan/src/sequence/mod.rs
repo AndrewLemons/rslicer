@@ -17,6 +17,7 @@ mod tour;
 mod tower;
 mod writer;
 
+use rslicer_config::keys;
 use std::collections::VecDeque;
 
 use rslicer_gcode::Section;
@@ -78,7 +79,7 @@ pub fn file_start(input: &Input, job: &Job) -> Result<String, SliceError> {
     let filaments =
         vec![FilamentMotion::new(&input.config, &input.tools, FilamentId(0)); input.tools.filament_count()];
     let mut writer = Writer::new(input, Nozzle::new(&input.config, filaments), templates);
-    writer.render("file_start_gcode", &input.config.templates.file_start_gcode, &())
+    writer.render(keys::GCODE_FILE_HEADER.id, &input.config.gcode.file_header, &())
 }
 
 impl Sequence<'_> {

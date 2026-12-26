@@ -27,14 +27,14 @@ struct Settings {
 
 fn settings() -> Settings {
     let mut print = PrintConfig::default();
-    print.first_layer.initial_layer_print_height = 0.2;
-    print.templates.machine_start_gcode = "START T[initial_tool] ; of {total_layer_count}".into();
-    print.templates.machine_end_gcode = "END".into();
-    print.templates.layer_change_gcode = "LAYER {layer_num}".into();
-    print.temperature.nozzle_temperature_initial_layer = List::from(vec![215]);
-    print.temperature.nozzle_temperature = List::from(vec![205]);
+    print.layer.first_layer_height = 0.2;
+    print.gcode.start = "START T[initial_tool] ; of {total_layer_count}".into();
+    print.gcode.end = "END".into();
+    print.gcode.layer_change = "LAYER {layer_num}".into();
+    print.temperature.first_layer_nozzle = List::from(vec![215]);
+    print.temperature.nozzle = List::from(vec![205]);
     let mut object = ObjectConfig::default();
-    object.slicing.layer_height = 0.2;
+    object.layer.height = 0.2;
     Settings { print, object, region: RegionConfig::default() }
 }
 
@@ -143,12 +143,12 @@ fn prints_a_cube() {
 #[test]
 fn ends_the_copying_of_an_earlier_print() {
     let mut settings = settings();
-    settings.print.imex.imex_mode_names = ["copy".into(), "primary".into()].into_iter().collect();
-    settings.print.imex.imex_mode_gcodes =
+    settings.print.independent_extruders.mode_names = ["copy".into(), "primary".into()].into_iter().collect();
+    settings.print.independent_extruders.mode_gcode =
         ["COPY".into(), "SINGLE {imex_mode_index}".into()].into_iter().collect();
     let start = |settings: &Settings| stream(&cubes(settings, 1))[0].text.to_string();
     assert!(!start(&settings).contains("SINGLE"));
-    settings.print.imex.is_imex = true;
+    settings.print.independent_extruders.enabled = true;
     let text = start(&settings);
     assert!(text.find("SINGLE 1").unwrap() < text.find("START T0").unwrap());
 }
@@ -173,7 +173,7 @@ fn temperatures_change_after_the_first_layer() {
 #[test]
 fn moves_add_up() {
     let mut settings = settings();
-    settings.print.retraction.z_hop = List::from(vec![0.4]);
+    settings.print.z_hop.height = List::from(vec![0.4]);
     let layers = stream(&cubes(&settings, 2));
     let (mut pulled, mut height) = (0.0f32, 0);
     for layer in &layers[1..=LAYERS] {
@@ -196,8 +196,8 @@ fn moves_add_up() {
 #[test]
 fn objects_one_after_the_other() {
     let mut settings = settings();
-    settings.print.sequence.print_sequence = PrintSequence::ByObject;
-    settings.print.templates.printing_by_object_gcode = "NEXT".into();
+    settings.print.sequence.mode = PrintSequence::ByObject;
+    settings.print.gcode.between_objects = "NEXT".into();
     let layers = stream(&cubes(&settings, 2));
     assert_eq!(layers.len(), 2 * LAYERS + 2);
     let texts: Vec<usize> = (0..layers.len()).filter(|&i| layers[i].text.contains("NEXT")).collect();
@@ -282,10 +282,10 @@ fn a_lone_filament_is_not_chosen() {
 fn lifts_only_where_it_may() {
     let lifts = |surfaces: LiftSurfaces| {
         let mut settings = settings();
-        settings.print.retraction.z_hop = List::from(vec![0.4]);
-        settings.print.retraction.z_hop_types = List::from(vec![LiftType::Normal]);
-        settings.print.retraction.retraction_length = List::from(vec![0.8]);
-        settings.print.retraction.retract_lift_enforce = List::from(vec![surfaces]);
+        settings.print.z_hop.height = List::from(vec![0.4]);
+        settings.print.z_hop.r#type = List::from(vec![LiftType::Normal]);
+        settings.print.retraction.length = List::from(vec![0.8]);
+        settings.print.z_hop.surfaces = List::from(vec![surfaces]);
         let layers = stream(&cubes(&settings, 2));
         let rises = |layer: &Layer| {
             let of = |cmd| matches!(cmd, Cmd::Move { dz, .. } if dz == mm_to_units(0.4));
@@ -310,7 +310,7 @@ fn travels_keep_out_of_excluded_volumes() {
         .into();
     settings.print.bed.printable_height = 100.0;
     let free = stream(&cubes(&settings, 2));
-    settings.print.bed.bed_exclude_volumes = "68x30,72x30,72x90,68x90".into();
+    settings.print.bed.excluded_volumes = "68x30,72x30,72x90,68x90".into();
     let around = stream(&cubes(&settings, 2));
     let hits = |layers: &[Layer]| {
         let mut count = 0;
@@ -335,20 +335,20 @@ fn travels_keep_out_of_excluded_volumes() {
 /// A cube with walls of one filament and infill of another on some layers, beside a tower.
 fn with_tower(settings: &mut Settings, infill_on: &[usize]) -> Input {
     let print = &mut settings.print;
-    print.filament.filament_diameter = List::from(vec![1.75; 2]);
-    print.filament_change.single_extruder_multi_material = true;
-    print.templates.change_filament_gcode = "CHANGE".into();
+    print.material.diameter = List::from(vec![1.75; 2]);
+    print.multi_material.single_extruder = true;
+    print.gcode.filament_change = "CHANGE".into();
     print.bed.printable_area = [(0.0, 0.0), (200.0, 0.0), (200.0, 200.0), (0.0, 200.0)]
         .map(rslicer_geometry::glam::DVec2::from)
         .to_vec()
         .into();
-    print.tower.enable_prime_tower = true;
-    print.tower.prime_tower_width = 30.0;
-    print.tower.wipe_tower_x = List::from(vec![120.0]);
-    print.tower.wipe_tower_y = List::from(vec![100.0]);
-    print.skirt.skirt_loops = 0;
-    print.flush.flush_volumes_matrix = List::from(vec![0.0, 70.0, 70.0, 0.0]);
-    settings.region.infill.sparse_infill_filament_id = 2;
+    print.prime_tower.enabled = true;
+    print.prime_tower.width = 30.0;
+    print.project.prime_tower_x = List::from(vec![120.0]);
+    print.project.prime_tower_y = List::from(vec![100.0]);
+    print.skirt.loops = 0;
+    print.project.flush_volumes = List::from(vec![0.0, 70.0, 70.0, 0.0]);
+    settings.region.filament_for.sparse_infill = 2;
     let mut input = cubes(settings, 1);
     let fill = |i: usize| {
         if infill_on.contains(&i) { toolpaths(&[Role::SparseInfill]) } else { Toolpaths::new() }
@@ -417,7 +417,7 @@ fn follow(input: &Input, layers: &[Layer]) -> Visits {
 #[test]
 fn changes_filaments_at_the_tower() {
     let mut settings = settings();
-    settings.print.filament_change.single_extruder_multi_material = false;
+    settings.print.multi_material.single_extruder = false;
     let input = with_tower(&mut settings, &[0, 1, 2, 3, 4]);
     let visits = follow(&input, &stream(&input));
     assert_eq!(visits.changes, LAYERS, "{visits:?}");
@@ -427,8 +427,8 @@ fn changes_filaments_at_the_tower() {
 #[test]
 fn a_lower_tower_is_only_entered_from_above() {
     let mut settings = settings();
-    settings.print.retraction.z_hop = List::from(vec![0.4]);
-    settings.print.tower.wipe_tower_no_sparse_layers = true;
+    settings.print.z_hop.height = List::from(vec![0.4]);
+    settings.print.prime_tower.skip_sparse_layers = true;
     let input = with_tower(&mut settings, &[0, 4]);
     assert!(!input.tower.as_ref().unwrap().kept_sparse);
     let visits = follow(&input, &stream(&input));
@@ -473,16 +473,19 @@ fn swaps_do_not_retract() {
 fn templates_know_what_to_flush() {
     for on_tower in [false, true] {
         let mut settings = settings();
-        settings.print.tower.purge_in_prime_tower = on_tower;
+        settings.print.prime_tower.purge = on_tower;
         let mut input = with_tower(&mut settings, &[0, 1, 2, 3, 4]);
         let mut config = (*input.config).clone();
-        config.templates.change_filament_gcode = "CHANGE {flush_length}".into();
+        config.gcode.filament_change = "CHANGE {flush_length}".into();
         input.config = Arc::new(config);
         let layers = stream(&input);
         let text = layers[2].text.split("CHANGE ").nth(1).unwrap();
         let length: f64 = text.split_whitespace().next().unwrap().parse().unwrap();
         let area = std::f64::consts::PI * 1.75 * 1.75 / 4.0;
-        assert!((length * area - 70.0 * settings.print.flush.flush_multiplier.at(0)).abs() < 0.1, "{length}");
+        assert!(
+            (length * area - 70.0 * settings.print.project.flush_multiplier.at(0)).abs() < 0.1,
+            "{length}"
+        );
     }
 }
 
@@ -491,9 +494,9 @@ fn templates_know_what_to_flush() {
 fn the_extruder_starts_over_on_each_layer() {
     let resets = |before: &str, flavor: GcodeFlavor, relative: bool| {
         let mut settings = settings();
-        settings.print.templates.before_layer_change_gcode = before.into();
-        settings.print.output.gcode_flavor = flavor;
-        settings.print.output.use_relative_e_distances = relative;
+        settings.print.gcode.before_layer_change = before.into();
+        settings.print.gcode.flavor = flavor;
+        settings.print.output.relative_extrusion = relative;
         let layers = stream(&cubes(&settings, 1));
         let count = |layer: &Layer| layer.ops.iter().filter(|op| op.cmd() == Cmd::Mark(Mark::ResetE)).count();
         layers[1..=LAYERS].iter().map(count).collect::<Vec<_>>()
@@ -510,7 +513,7 @@ fn the_extruder_starts_over_on_each_layer() {
 fn the_nozzle_does_not_scratch_the_bed() {
     let way = |start: &str| {
         let mut settings = settings();
-        settings.print.templates.machine_start_gcode = start.into();
+        settings.print.gcode.start = start.into();
         let layers = stream(&cubes(&settings, 1));
         let mut z = layers[1].start.z;
         // The first way across, and how high the nozzle is then.
@@ -566,14 +569,14 @@ fn dives(layers: &[Layer]) -> Vec<String> {
 fn two_colours_by_object(change: &str, z_hop: f64) -> Input {
     let mut settings = settings();
     let print = &mut settings.print;
-    print.filament.filament_diameter = List::from(vec![1.75; 2]);
-    print.filament_change.single_extruder_multi_material = true;
-    print.sequence.print_sequence = PrintSequence::ByObject;
-    print.retraction.z_hop = List::from(vec![z_hop; 2]);
-    print.retraction.z_hop_types = List::from(vec![LiftType::Spiral; 2]);
-    print.flush.flush_volumes_matrix = List::from(vec![0.0, 70.0, 70.0, 0.0]);
-    print.templates.change_filament_gcode = change.into();
-    settings.region.infill.sparse_infill_filament_id = 2;
+    print.material.diameter = List::from(vec![1.75; 2]);
+    print.multi_material.single_extruder = true;
+    print.sequence.mode = PrintSequence::ByObject;
+    print.z_hop.height = List::from(vec![z_hop; 2]);
+    print.z_hop.r#type = List::from(vec![LiftType::Spiral; 2]);
+    print.project.flush_volumes = List::from(vec![0.0, 70.0, 70.0, 0.0]);
+    print.gcode.filament_change = change.into();
+    settings.region.filament_for.sparse_infill = 2;
     cubes(&settings, 2)
 }
 
@@ -594,8 +597,8 @@ fn comes_back_from_a_change_over_finished_objects() {
 #[test]
 fn leaves_room_above_finished_objects() {
     let mut settings = settings();
-    settings.print.sequence.print_sequence = PrintSequence::ByObject;
-    settings.print.retraction.z_hop = List::from(vec![0.0]);
+    settings.print.sequence.mode = PrintSequence::ByObject;
+    settings.print.z_hop.height = List::from(vec![0.0]);
     for input in [cubes(&settings, 3), two_colours_by_object("T", 0.0)] {
         let (mut top, mut ways) = (0, 0);
         for layer in stream(&input).iter().filter(|l| l.section == Section::Layer) {
@@ -620,11 +623,11 @@ fn leaves_room_above_finished_objects() {
 #[test]
 fn sinks_only_in_place() {
     let mut settings = settings();
-    settings.print.retraction.z_hop = List::from(vec![0.4]);
-    settings.print.retraction.z_hop_types = List::from(vec![LiftType::Spiral]);
-    settings.print.output.enable_arc_fitting = rslicer_config::enums::ArcFitting::Enabled;
+    settings.print.z_hop.height = List::from(vec![0.4]);
+    settings.print.z_hop.r#type = List::from(vec![LiftType::Spiral]);
+    settings.print.output.arc_fitting = rslicer_config::enums::ArcFitting::Enabled;
     let by_layer = cubes(&settings, 2);
-    settings.print.sequence.print_sequence = PrintSequence::ByObject;
+    settings.print.sequence.mode = PrintSequence::ByObject;
     let inputs = [
         by_layer,
         cubes(&settings, 2),
@@ -654,12 +657,12 @@ fn sinks_only_in_place() {
 #[test]
 fn probes_for_clumps() {
     let mut settings = settings();
-    settings.print.templates.wrapping_detection_gcode = "PROBE {layer_num} {max_layer_z}".into();
+    settings.print.gcode.clumping_detection = "PROBE {layer_num} {max_layer_z}".into();
     let count = |input: &Input| -> Vec<usize> {
         stream(input)[1..=LAYERS].iter().map(|l| l.text.matches("PROBE").count()).collect()
     };
     assert_eq!(count(&cubes(&settings, 2)), [0; LAYERS]);
-    settings.print.bed.enable_wrapping_detection = true;
+    settings.print.clumping_detection.enabled = true;
     let alone = cubes(&settings, 2);
     assert_eq!(count(&alone), [1; LAYERS]);
     assert!(stream(&alone)[3].text.contains("PROBE 2 0.6"));
@@ -674,17 +677,17 @@ fn changes_name_the_objects_they_are_for() {
     for by_object in [false, true] {
         let mut settings = settings();
         let print = &mut settings.print;
-        print.output.printer_model = "Bambu Lab P2S".into();
-        print.filament.filament_diameter = List::from(vec![1.75; 2]);
-        print.filament_change.single_extruder_multi_material = true;
-        print.flush.flush_volumes_matrix = List::from(vec![0.0, 70.0, 70.0, 0.0]);
-        print.templates.change_filament_gcode = "CHANGE".into();
+        print.bookkeeping.printer_model = "Bambu Lab P2S".into();
+        print.material.diameter = List::from(vec![1.75; 2]);
+        print.multi_material.single_extruder = true;
+        print.project.flush_volumes = List::from(vec![0.0, 70.0, 70.0, 0.0]);
+        print.gcode.filament_change = "CHANGE".into();
         if by_object {
-            print.sequence.print_sequence = PrintSequence::ByObject;
+            print.sequence.mode = PrintSequence::ByObject;
         }
-        settings.region.infill.sparse_infill_filament_id = 2;
+        settings.region.filament_for.sparse_infill = 2;
         for enabled in [false, true] {
-            settings.print.flush.support_object_skip_flush = enabled;
+            settings.print.capabilities.object_skips_flush = enabled;
             let mut input = cubes(&settings, 2);
             for (i, copy) in input.objects[0].copies.iter_mut().enumerate() {
                 copy.label.number = 10 + i as u32;
@@ -715,8 +718,8 @@ fn custom_gcode_is_limited() {
     for (line, size) in [("; nothing at all to do here\n", 15 << 20), ("G1X1\nG1X2\n", 9 << 20)] {
         let mut settings = settings();
         let text = line.repeat(size / line.len());
-        settings.print.templates.layer_change_gcode = text.as_str().into();
-        settings.print.templates.before_layer_change_gcode = text.as_str().into();
+        settings.print.gcode.layer_change = text.as_str().into();
+        settings.print.gcode.before_layer_change = text.as_str().into();
         let input = cubes(&settings, 1);
         let layers = sequence(&Job::default(), &input).unwrap();
         let error = layers.collect::<Result<Vec<_>, _>>().unwrap_err().to_string();
@@ -724,10 +727,11 @@ fn custom_gcode_is_limited() {
     }
     // The user's own G-code does not come from a template, so there need not be any.
     let mut settings = settings();
-    settings.print.templates = Default::default();
-    settings.print.templates.filament_start_gcode = List::default();
-    settings.print.templates.filament_end_gcode = List::default();
-    settings.print.templates.machine_end_gcode = "".into();
+    settings.print.gcode =
+        rslicer_config::print::Gcode { flavor: settings.print.gcode.flavor, ..Default::default() };
+    settings.print.gcode.filament_start = List::default();
+    settings.print.gcode.filament_end = List::default();
+    settings.print.gcode.end = "".into();
     let mut input = cubes(&settings, 1);
     let item = |i: usize| CustomGcodeItem {
         print_z: 0.2 * (i + 1) as f64,

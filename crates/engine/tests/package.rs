@@ -24,8 +24,8 @@ impl Observer for Quiet {}
 
 fn config() -> DynamicConfig {
     let mut config = common::p1s();
-    config.set(keys::CURR_BED_TYPE, BedType::TexturedPei);
-    config.set(keys::FILAMENT_COLOUR, ["#F2754E".into()].into_iter().collect());
+    config.set(keys::BED_TYPE, BedType::TexturedPei);
+    config.set(keys::PROJECT_FILAMENT_COLORS, ["#F2754E".into()].into_iter().collect());
     config
 }
 
@@ -220,8 +220,8 @@ fn has_the_settings_of_the_reference_but_no_way_to_a_printer() {
     let mut document = document(&[("a", 5.0, &[[128.0, 128.0, 0.0]])]);
     document.info.edit().metadata.push(("Title".into(), "Test".into()));
     let mut config = config();
-    config.set(keys::PRINT_HOST, "192.0.2.1".into());
-    config.set(keys::PRINTHOST_APIKEY, "secret".into());
+    config.set(keys::CONNECTION_ADDRESS, "192.0.2.1".into());
+    config.set(keys::CONNECTION_API_KEY, "secret".into());
     let packed = pack(&document, config);
     let text = packed.text("Metadata/project_settings.config");
     assert!(!text.contains("192.0.2.1") && !text.contains("secret"));

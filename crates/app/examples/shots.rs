@@ -55,7 +55,7 @@ const SCREENS: &[Screen] = &[
     ("toolpaths-dark", LARGE, true, toolpaths),
     ("layers-dark", LARGE, true, toolpaths),
     ("in-turn", NORMAL, false, |app| {
-        app.shell.workspace.set_setting(&Target::Print, "sequence.mode", Some("by object"), None);
+        app.shell.workspace.set_setting(&Target::Print, "sequence.mode", Some("by_object"), None);
         app.shell.workspace.run(Command::AddCube);
         app.shell.workspace.run(Command::Duplicate);
         app.shell.workspace.run(Command::Duplicate);

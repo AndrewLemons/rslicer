@@ -1,6 +1,6 @@
 //! The size of a tower before anything is sliced, to show it on the bed.
 
-use rslicer_config::enums::{PrimeVolumeMode, WipeTowerType};
+use rslicer_config::enums::{PrimeTowerType, PrimeVolumeMode};
 use rslicer_config::{PrintConfig, queries};
 use rslicer_print::{FilamentId, Tools};
 
@@ -28,27 +28,26 @@ pub struct Expected {
 // Orca: WipeTowerEstimate.cpp::estimate_wipe_tower
 pub fn estimate(config: &PrintConfig, expected: &Expected) -> Result<Option<Shape>, TowerError> {
     let filaments = &expected.filaments;
-    if !config.tower.enable_prime_tower || filaments.is_empty() || expected.height <= 0.0 {
+    if !config.prime_tower.enabled || filaments.is_empty() || expected.height <= 0.0 {
         return Ok(None);
     }
     let tools = Tools::new(config, expected.maps_filaments);
-    let tower_type =
-        if expected.maps_filaments { WipeTowerType::Type1 } else { config.tower.wipe_tower_type };
+    let tower_type = if expected.maps_filaments { PrimeTowerType::Type1 } else { config.prime_tower.r#type };
     let settings = Settings::new(config, tower_type, tools.tool(filaments[0]), [0.0; 2]);
     let volume = |from: FilamentId, to: FilamentId| {
-        let flush = &config.flush;
+        let project = &config.project;
         if let Some(volume) = settings.prime_volume {
             return volume;
         }
-        let (tool, count) = (tools.tool(to).index(), config.extruders.nozzle_diameter.len().max(1));
-        let matrix = queries::flush_volumes(&flush.flush_volumes_matrix, tool, count);
+        let (tool, count) = (tools.tool(to).index(), config.nozzle.diameter.len().max(1));
+        let matrix = queries::flush_volumes(&project.flush_volumes, tool, count);
         let size = matrix.len().isqrt();
-        let multiplier = match config.tower.prime_volume_mode {
-            PrimeVolumeMode::Fast => flush.flush_multiplier_fast.at(tool),
-            _ => flush.flush_multiplier.at(tool),
+        let multiplier = match config.project.prime_volume_mode {
+            PrimeVolumeMode::Fast => project.flush_fast_multiplier.at(tool),
+            _ => project.flush_multiplier.at(tool),
         };
         let volume = matrix.get(from.index() * size + to.index()).map_or(0.0, |v| v * multiplier);
-        volume.max(config.filament_change.filament_minimal_purge_on_wipe_tower.at(to.index()))
+        volume.max(config.prime_tower.min_purge.at(to.index()))
     };
     let changes = |order: &[FilamentId]| -> Vec<Wanted> {
         let change = |pair: &[FilamentId]| {
@@ -68,7 +67,7 @@ pub fn estimate(config: &PrintConfig, expected: &Expected) -> Result<Option<Shap
         order.windows(2).map(change).collect()
     };
     let backwards: Vec<FilamentId> = filaments.iter().rev().copied().collect();
-    let first = config.first_layer.initial_layer_print_height.max(0.01);
+    let first = config.layer.first_layer_height.max(0.01);
     let thin = expected.layer_height.max(0.01);
     let need = |z: f64, height: f64, order: &[FilamentId]| Need {
         z,

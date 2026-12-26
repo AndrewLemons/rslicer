@@ -45,8 +45,8 @@ pub(super) fn find_candidates(
     areas: &Layered<WallAreas>,
     fill: &State,
 ) -> Result<Layered<Vec<Candidate>>, SliceError> {
-    let filter = object.config.surfaces.dont_filter_internal_bridges;
-    let margin = if filter == InternalBridgeFilter::Disabled { 3.0 } else { 1.0 };
+    let filter = object.config.internal_bridge.filter;
+    let margin = if filter == InternalBridgeFilter::Full { 3.0 } else { 1.0 };
     job.par_layers(Step::Shells, fill.len(), |layer| {
         let mut out = Vec::new();
         let Some(below) = layer.below() else { return Ok(out) };
@@ -56,7 +56,7 @@ pub(super) fn find_candidates(
         let spacing = mm_to_units_f64(lines.get(layer, RegionId(0)).solid.spacing());
         let mut solid_below = MultiPolygon::new();
         for (region, areas) in object.region_ids().zip(&fill[below]) {
-            let dense = object.region(region).infill.sparse_infill_density.0 >= 100.0;
+            let dense = object.region(region).sparse_infill.density.0 >= 100.0;
             areas
                 .iter()
                 .filter(|&(kind, _)| kind != Internal || dense)
@@ -67,14 +67,14 @@ pub(super) fn find_candidates(
         let hollow =
             areas[below].fill.all().offset_twice(SLACK, -SLACK - margin * spacing, rslicer_geometry::MITER);
         let hollow = hollow.difference(&solid_below);
-        if hollow.is_empty() && filter != InternalBridgeFilter::NoFilter {
+        if hollow.is_empty() && filter != InternalBridgeFilter::None {
             return Ok(out);
         }
         let hollow = AreaIndex::new(&hollow);
         for (region, areas) in object.region_ids().zip(&fill[layer]) {
             for solid in areas.of(InternalSolid).iter() {
                 let unsupported = solid.intersection(&hollow.near(solid.bounds(), 0.0));
-                let area = if filter == InternalBridgeFilter::NoFilter {
+                let area = if filter == InternalBridgeFilter::None {
                     unsupported.offset(4.0 * spacing)
                 } else {
                     let covered = unsupported.area();
@@ -114,7 +114,7 @@ pub(super) fn held_by_lightning(
     layer: LayerId,
 ) -> MultiPolygon {
     let is_lightning =
-        |region: RegionId| object.region(region).infill.sparse_infill_pattern == InfillPattern::Lightning;
+        |region: RegionId| object.region(region).sparse_infill.pattern == InfillPattern::Lightning;
     let rests_on_lightning = layer.below().is_some_and(|below| {
         let mut regions = object.region_ids().zip(&fill[below]);
         regions.any(|(region, areas)| is_lightning(region) && !areas.of(Internal).is_empty())
@@ -239,7 +239,7 @@ impl Stretch<'_> {
         let free = collect(&[Internal, InternalSolid]).closed(SLACK).intersection(&deep);
         let mut lightning = MultiPolygon::new();
         for (region, areas) in self.object.region_ids().zip(regions) {
-            if self.object.region(region).infill.sparse_infill_pattern == InfillPattern::Lightning {
+            if self.object.region(region).sparse_infill.pattern == InfillPattern::Lightning {
                 append(&mut lightning, areas.of(Internal));
             }
         }
@@ -259,12 +259,10 @@ impl Stretch<'_> {
         for candidate in candidates {
             let flow = bridge_flow(self.object, self.layer, candidate.region)?;
             let spacing = mm_to_units_f64(flow.spacing());
-            let infill = &self.object.region(candidate.region).infill;
+            let infill = &self.object.region(candidate.region).sparse_infill;
             // Lines that change direction all the time hold a bridge anywhere, but need a closer look.
-            let turning = matches!(
-                infill.sparse_infill_pattern,
-                InfillPattern::HilbertCurve | InfillPattern::OctagramSpiral
-            );
+            let turning =
+                matches!(infill.pattern, InfillPattern::HilbertCurve | InfillPattern::OctagramSpiral);
             let grown = candidate.area.offset(spacing);
             let bridged = grown.intersection(&deep.near(grown.bounds(), 0.0));
             let core = core.near(bridged.bounds(), 0.0);
@@ -287,7 +285,7 @@ impl Stretch<'_> {
                 over_lightning,
                 known,
                 config: self.object.region(candidate.region),
-                rotation: if infill.align_infill_direction_to_model { self.rotation } else { 0.0 },
+                rotation: if infill.align_to_model { self.rotation } else { 0.0 },
             };
             let found = REACHES.iter().find_map(|&reach| {
                 bridge.lay(&around, mm_to_units_f64(reach), reach == REACHES[2], &out, &bounds)
@@ -308,7 +306,7 @@ impl Stretch<'_> {
                 break;
             }
             for (region, areas) in self.object.region_ids().zip(&self.fill[layer]) {
-                let hollow = self.object.region(region).infill.sparse_infill_density.0 < 100.0;
+                let hollow = self.object.region(region).sparse_infill.density.0 < 100.0;
                 for (kind, area) in areas.iter() {
                     let is_sparse = kind == Void || (kind == Internal && hollow);
                     append(if is_sparse { &mut sparse } else { &mut dense }, area);
@@ -402,9 +400,9 @@ impl Bridge<'_> {
             None => bridging_angle(bridged, &around.anchors, supports, spacing),
         };
         let mut angle = angle?;
-        if self.config.shells.internal_bridge_angle > 0.0 {
-            let own = self.config.shells.internal_bridge_angle.to_radians();
-            angle = own + if self.config.shells.relative_bridge_angle { angle } else { self.rotation };
+        if self.config.internal_bridge.direction > 0.0 {
+            let own = self.config.internal_bridge.direction.to_radians();
+            angle = own + if self.config.bridge.relative_direction { angle } else { self.rotation };
         }
         let held;
         if self.over_lightning {
@@ -508,10 +506,7 @@ pub(super) fn double(
     lines: &LineTable,
     fill: State,
 ) -> Result<State, SliceError> {
-    if !matches!(
-        object.config.surfaces.enable_extra_bridge_layer,
-        ExtraBridgeLayer::All | ExtraBridgeLayer::Internal
-    ) {
+    if !matches!(object.config.bridge.extra_layer, ExtraBridgeLayer::All | ExtraBridgeLayer::Internal) {
         return Ok(fill);
     }
     job.par_layers(Step::Shells, fill.len(), |layer| {

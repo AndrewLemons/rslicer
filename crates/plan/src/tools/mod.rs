@@ -25,7 +25,7 @@ mod tests;
 
 use std::ops::Range;
 
-use rslicer_config::enums::{FilamentMapMode, PrintSequence, WipeTowerType};
+use rslicer_config::enums::{FilamentAssignment, PrimeTowerType, PrintSequence};
 use rslicer_config::{CustomGcode, PrintConfig};
 use rslicer_print::{FilamentId, LayerId, ObjectContext, ObjectLayers, RegionId, Roles, ToolId, Toolpaths};
 
@@ -46,7 +46,7 @@ pub struct Avoid {
     /// Extruders that do not reach an object of this filament, one bit for each. `filament_printable` is added.
     pub tools: u32,
     /// Types of nozzles for which its preset has no settings. See [`layers::avoided_nozzles`].
-    pub nozzles: Vec<rslicer_config::enums::NozzleVolumeType>,
+    pub nozzles: Vec<rslicer_config::enums::NozzleFlow>,
 }
 
 /// What the plan is made from.
@@ -84,23 +84,22 @@ impl<'a> Request<'a> {
     }
 
     fn by_object(&self) -> bool {
-        self.config.sequence.print_sequence == PrintSequence::ByObject
+        self.config.sequence.mode == PrintSequence::ByObject
             && self.objects.iter().map(|o| o.copies).sum::<usize>() > 1
     }
 
     /// The design of the prime tower. The option does not matter for Bambu Lab printers.
     ///
     /// Orca: Print.cpp::Print::wipe_tower_type
-    pub fn tower_type(&self) -> WipeTowerType {
-        if self.maps_filaments { WipeTowerType::Type1 } else { self.config.tower.wipe_tower_type }
+    pub fn tower_type(&self) -> PrimeTowerType {
+        if self.maps_filaments { PrimeTowerType::Type1 } else { self.config.prime_tower.r#type }
     }
 
     /// Whether changes flush the filament that is in the nozzle, instead of just getting a nozzle ready that has had a
     /// rest.
     fn flushes(&self) -> bool {
-        let changes = &self.config.filament_change;
-        self.tower_type() == WipeTowerType::Type1
-            || (self.config.tower.purge_in_prime_tower && changes.single_extruder_multi_material)
+        self.tower_type() == PrimeTowerType::Type1
+            || (self.config.prime_tower.purge && self.config.multi_material.single_extruder)
     }
 }
 
@@ -240,7 +239,7 @@ impl Stats {
 
     /// In g.
     pub fn weight(&self, config: &PrintConfig) -> f64 {
-        let weight = |(i, volume): (usize, &f64)| volume * config.filament.filament_density.at(i) * 0.001;
+        let weight = |(i, volume): (usize, &f64)| volume * config.material.density.at(i) * 0.001;
         self.flushed.iter().enumerate().map(weight).sum()
     }
 }
@@ -354,14 +353,12 @@ impl ToolLayer {
     /// with the object.
     // Orca: GCode.cpp::GCode::process_layer
     fn whichever(&self, object: &ObjectContext, roles: Roles) -> FilamentId {
-        let filament = &object.print.filament;
-        let support = &object.config.support;
-        let interface = FilamentId::from_config(support.support_interface_filament);
+        let material = &object.print.material;
+        let interface = FilamentId::from_config(object.config.filament_for.support_interface);
         let is_body = !is_interface(roles);
         let is_other = |f: &FilamentId| !is_body || Some(*f) != interface;
-        let is_plain = |f: &FilamentId| {
-            !filament.filament_soluble.at(f.index()) && !filament.filament_is_support.at(f.index())
-        };
+        let is_plain =
+            |f: &FilamentId| !material.soluble.at(f.index()) && !material.for_support.at(f.index());
         let find = |test: &dyn Fn(&FilamentId) -> bool| self.filaments().find(|f| test(f));
         find(&|f| is_other(f) && is_plain(f))
             .or_else(|| find(&is_other))
@@ -401,6 +398,6 @@ pub fn plan(request: &Request) -> Result<ToolPlan, ToolError> {
 }
 
 /// How the user wants filaments assigned to nozzles.
-fn map_mode(request: &Request) -> FilamentMapMode {
-    request.config.sequence.filament_map_mode
+fn map_mode(request: &Request) -> FilamentAssignment {
+    request.config.project.filament_assignment
 }

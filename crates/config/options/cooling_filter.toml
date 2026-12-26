@@ -1,0 +1,17 @@
+# Filtering the air that cools the chamber.
+
+[defaults]
+scope = "print"
+presets = ["process"]
+
+[cooling_filter.enabled]
+orca = "cooling_filter_enabled"
+type = "bool"
+default = false
+label = "Use cooling filter"
+mode = "advanced"
+presets = ["printer"]
+steps = ["gcode"]
+unread = "template"
+harm = "none"
+tooltip = "Enable this if the printer supports a cooling filter"

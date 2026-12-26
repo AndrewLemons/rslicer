@@ -4,7 +4,7 @@ use std::f64::consts::PI;
 
 use rslicer_config::PrintConfig;
 use rslicer_config::enums::{
-    ArcFitting, GcodeFlavor, PrimeVolumeMode, TimelapseMode, WipeTowerType, WipeTowerWallType,
+    ArcFitting, GcodeFlavor, PrimeTowerType, PrimeTowerWall, PrimeVolumeMode, TimelapseMode,
 };
 use rslicer_geometry::glam::DVec2;
 use rslicer_print::{FilamentId, ToolId};
@@ -140,7 +140,7 @@ pub(super) struct Settings {
     /// Width of a line.
     pub line: f64,
     pub nozzle: f64,
-    pub wall: WipeTowerWallType,
+    pub wall: PrimeTowerWall,
     pub rib_width: f64,
     pub extra_rib_length: f64,
     pub fillet: bool,
@@ -195,88 +195,89 @@ fn parse_ramming(text: &str, line: f64) -> Option<Ramming> {
 impl Settings {
     /// `speeds` are those of inner walls and sparse infill in mm/s: the tower prints no faster.
     // Orca: WipeTower.cpp::WipeTower::WipeTower, set_extruder; WipeTower2.cpp::WipeTower2::WipeTower2, set_extruder
-    pub fn new(config: &PrintConfig, kind: WipeTowerType, tool: ToolId, speeds: [f64; 2]) -> Self {
-        let primes_only = kind == WipeTowerType::Type1;
-        let (tower, changes, extruders) = (&config.tower, &config.filament_change, &config.extruders);
-        let nozzle = extruders.nozzle_diameter.at(tool.index()).max(0.05);
+    pub fn new(config: &PrintConfig, kind: PrimeTowerType, tool: ToolId, speeds: [f64; 2]) -> Self {
+        let primes_only = kind == PrimeTowerType::Type1;
+        let (prime_tower, project, multi_material, filament_change) =
+            (&config.prime_tower, &config.project, &config.multi_material, &config.filament_change);
+        let nozzle = config.nozzle.diameter.at(tool.index()).max(0.05);
         let line = nozzle * LINE_PER_NOZZLE;
-        let swaps = !primes_only && changes.single_extruder_multi_material;
-        let notes = config.output.printer_notes.to_uppercase();
-        let ramming = tower.enable_filament_ramming;
-        let smooth = config.output.timelapse_type == TimelapseMode::Smooth;
+        let swaps = !primes_only && multi_material.single_extruder;
+        let notes = config.notes.printer.to_uppercase();
+        let ramming = config.ramming.enabled;
+        let smooth = config.timelapse.r#type == TimelapseMode::Smooth;
         // These need the whole tower.
-        let is_whole = smooth || config.bed.enable_wrapping_detection;
-        let skips_sparse = tower.wipe_tower_no_sparse_layers && !is_whole;
-        let max_speed = tower.wipe_tower_max_purge_speed.max(1.0);
+        let is_whole = smooth || config.clumping_detection.enabled;
+        let skips_sparse = prime_tower.skip_sparse_layers && !is_whole;
+        let max_speed = prime_tower.max_speed.max(1.0);
         let limited = |speed: f64| if speed > 0.0 { speed.min(max_speed) } else { max_speed };
-        let count = config.filament.filament_diameter.len().max(1);
+        let count = config.material.diameter.len().max(1);
         Self {
             primes_only,
-            prime_volume: (!(tower.purge_in_prime_tower && changes.single_extruder_multi_material))
-                .then_some(tower.prime_volume.max(0.0)),
-            position: DVec2::new(tower.wipe_tower_x.at(0), tower.wipe_tower_y.at(0)),
-            rotation: tower.wipe_tower_rotation_angle.to_radians(),
-            width: tower.prime_tower_width,
-            brim: tower.prime_tower_brim_width,
+            prime_volume: (!(prime_tower.purge && multi_material.single_extruder))
+                .then_some(config.prime_volume.default.max(0.0)),
+            position: DVec2::new(project.prime_tower_x.at(0), project.prime_tower_y.at(0)),
+            rotation: prime_tower.rotation_angle.to_radians(),
+            width: prime_tower.width,
+            brim: prime_tower.brim_width,
             line,
             nozzle,
-            wall: match tower.wipe_tower_wall_type {
-                WipeTowerWallType::Cone if primes_only => WipeTowerWallType::Rectangle,
+            wall: match prime_tower.wall_type {
+                PrimeTowerWall::Cone if primes_only => PrimeTowerWall::Rectangle,
                 wall => wall,
             },
-            rib_width: tower.wipe_tower_rib_width.max(0.0),
-            extra_rib_length: tower.wipe_tower_extra_rib_length,
-            fillet: tower.wipe_tower_fillet_wall,
-            cone: (tower.wipe_tower_cone_angle.clamp(0.0, 170.0) / 2.0).to_radians(),
+            rib_width: prime_tower.rib_width.max(0.0),
+            extra_rib_length: prime_tower.extra_rib_length,
+            fillet: prime_tower.fillet_wall,
+            cone: (prime_tower.cone_angle.clamp(0.0, 170.0) / 2.0).to_radians(),
             spacing: if primes_only {
-                tower.prime_tower_infill_gap.fraction().max(1.0)
+                prime_tower.infill_gap.fraction().max(1.0)
             } else {
-                tower.wipe_tower_extra_spacing.fraction().max(1.0)
+                prime_tower.purge_line_spacing.fraction().max(1.0)
             },
-            flow: if primes_only { 1.0 } else { tower.wipe_tower_extra_flow.fraction().max(1.0) },
-            bridge: tower.wipe_tower_bridging.max(1.0),
-            keeps_depth: primes_only && tower.prime_tower_enable_framework,
-            leaves_gaps: tower.prime_tower_skip_points
-                && tower.wipe_tower_wall_type != WipeTowerWallType::Cone,
-            irons: !primes_only || tower.prime_tower_flat_ironing,
-            handles_interfaces: tower.enable_tower_interface_features,
-            cools_after_interfaces: tower.enable_tower_interface_cooldown_during_tower,
+            flow: if primes_only { 1.0 } else { prime_tower.purge_flow.fraction().max(1.0) },
+            bridge: prime_tower.max_bridge_length.max(1.0),
+            keeps_depth: primes_only && prime_tower.internal_ribs,
+            leaves_gaps: prime_tower.skip_points && prime_tower.wall_type != PrimeTowerWall::Cone,
+            irons: !primes_only || prime_tower.flat_ironing,
+            handles_interfaces: prime_tower.interface.enabled,
+            cools_after_interfaces: prime_tower.interface.cool_down,
             ramming,
             hotend: swaps.then(|| Hotend {
-                cooling_tube_retraction: changes.cooling_tube_retraction,
-                cooling_tube_length: changes.cooling_tube_length,
-                parking_retraction: changes.parking_pos_retraction,
-                extra_loading: changes.extra_loading_move,
-                current_command: match config.output.gcode_flavor {
-                    _ if !changes.high_current_on_filament_swap => None,
+                cooling_tube_retraction: filament_change.cooling_tube_position,
+                cooling_tube_length: filament_change.cooling_tube_length,
+                parking_retraction: filament_change.parking_position,
+                extra_loading: filament_change.extra_loading_distance,
+                current_command: match config.gcode.flavor {
+                    _ if !filament_change.high_extruder_current => None,
                     GcodeFlavor::Klipper => None,
                     GcodeFlavor::RepRapSprinter | GcodeFlavor::RepRapFirmware => Some("M906"),
                     _ => Some("M907"),
                 },
                 is_mmu3: notes.contains("PRINTER_MODEL_MK4") && notes.contains("MMU"),
             }),
-            primes_first: swaps && tower.single_extruder_multi_material_priming,
-            waits_beside: !swaps && tower.wait_for_temp_on_wipe_tower,
+            primes_first: swaps && config.multi_material.prime_all_extruders,
+            waits_beside: !swaps && prime_tower.wait_for_temperature,
             skips_sparse,
-            combines_sparse: tower.wipe_tower_sparse_layers_combination && !skips_sparse && !is_whole,
+            combines_sparse: prime_tower.combine_sparse_layers && !skips_sparse && !is_whole,
             walls_first: smooth,
-            wall_filament: FilamentId::from_config(tower.wipe_tower_filament).filter(|f| f.index() < count),
-            first_speed: config.first_layer.initial_layer_speed.at(tool.index()).clamp(1.0, max_speed),
+            wall_filament: FilamentId::from_config(config.filament_for.prime_tower)
+                .filter(|f| f.index() < count),
+            first_speed: config.speed.first_layer.at(tool.index()).clamp(1.0, max_speed),
             wall_speed: limited(if primes_only { 0.0 } else { speeds[0] }),
             wipe_speed: limited(if primes_only { 0.0 } else { speeds[1] }),
-            travel_speed: config.travel.travel_speed.at(tool.index()).max(1.0),
+            travel_speed: config.speed.travel.at(tool.index()).max(1.0),
             first_flow: 1.0,
-            precools: config.temperature.enable_pre_heating,
-            arcs: config.output.enable_arc_fitting != ArcFitting::Disabled,
+            precools: config.nozzle.preheating,
+            arcs: config.output.arc_fitting != ArcFitting::Disabled,
             filaments: (0..count).map(|f| Filament::new(config, f, line, swaps)).collect(),
-            cooling_rates: config.temperature.hotend_cooling_rate.to_vec(),
-            max_layer_heights: (0..extruders.nozzle_diameter.len().max(1))
-                .map(|t| match extruders.max_layer_height.at(t) {
+            cooling_rates: config.nozzle.cooling_rate.to_vec(),
+            max_layer_heights: (0..config.nozzle.diameter.len().max(1))
+                .map(|t| match config.layer.max_height.at(t) {
                     max if max > 0.0 => max,
-                    _ => 0.75 * extruders.nozzle_diameter.at(t),
+                    _ => 0.75 * config.nozzle.diameter.at(t),
                 })
                 .collect(),
-            printable_heights: config.bed.extruder_printable_height.to_vec(),
+            printable_heights: config.extruder.printable_height.to_vec(),
         }
     }
 
@@ -296,26 +297,24 @@ impl Settings {
 
 impl Filament {
     fn new(config: &PrintConfig, f: usize, line: f64, swaps: bool) -> Self {
-        let (filament, changes, t) = (&config.filament, &config.filament_change, &config.temperature);
-        let tower = &config.tower;
-        let diameter = filament.filament_diameter.at(f);
+        let (material, prime_volume, filament_change, prime_tower) =
+            (&config.material, &config.prime_volume, &config.filament_change, &config.prime_tower);
+        let diameter = material.diameter.at(f);
         let positive = |v: f64, other: f64| if v > 0.0 { v } else { other };
-        let max_flow = positive(filament.filament_max_volumetric_speed.at(f), f64::INFINITY);
-        let prime = |v: f64| match tower.prime_volume_mode {
+        let max_flow = positive(config.flow.max_volumetric_speed.at(f), f64::INFINITY);
+        let prime = |v: f64| match config.project.prime_volume_mode {
             PrimeVolumeMode::Saving => SAVING_PRIME_VOLUME,
             _ => v,
         };
-        let is_soluble = filament.filament_soluble.at(f);
-        let retract_speed = positive(config.retraction.retraction_speed.at(f), 30.0);
-        let ramming = if !tower.enable_filament_ramming {
+        let is_soluble = material.soluble.at(f);
+        let retract_speed = positive(config.retraction.speed.at(f), 30.0);
+        let ramming = if !config.ramming.enabled {
             None
         } else if swaps {
-            parse_ramming(&changes.filament_ramming_parameters.at(f), line)
-        } else if changes.filament_multitool_ramming.at(f) {
-            let (volume, flow) = (
-                changes.filament_multitool_ramming_volume.at(f),
-                changes.filament_multitool_ramming_flow.at(f),
-            );
+            parse_ramming(&config.ramming.parameters.at(f), line)
+        } else if config.ramming.multi_tool.enabled.at(f) {
+            let (volume, flow) =
+                (config.ramming.multi_tool.volume.at(f), config.ramming.multi_tool.flow.at(f));
             // The line is twice as wide as others.
             (volume > 0.0 && flow > 0.0).then(|| Ramming {
                 steps: vec![(flow, volume / flow)],
@@ -325,7 +324,7 @@ impl Filament {
         } else {
             None
         };
-        let normal = t.nozzle_temperature.at(f);
+        let normal = config.temperature.nozzle.at(f);
         let parting = |length: f64, flow: f64, travel_time: f64, precooled: i32| Parting {
             length: length.max(0.0),
             flow: positive(flow, if max_flow.is_finite() { max_flow } else { 10.0 }),
@@ -334,60 +333,55 @@ impl Filament {
         };
         Self {
             area: PI / 4.0 * diameter * diameter,
-            temperature: [t.nozzle_temperature_initial_layer.at(f), normal],
-            category: filament.filament_adhesiveness_category.at(f),
-            is_weak: is_soluble || filament.filament_is_support.at(f),
+            temperature: [config.temperature.first_layer_nozzle.at(f), normal],
+            category: material.adhesiveness.at(f),
+            is_weak: is_soluble || material.for_support.at(f),
             is_soluble,
             max_flow,
-            retraction: config.retraction.retraction_length.at(f).max(0.0),
+            retraction: config.retraction.length.at(f).max(0.0),
             retract_speed,
             unretract_speed: positive(config.retraction.deretraction_speed.at(f), retract_speed),
-            prime: [
-                prime(changes.filament_prime_volume.at(f)),
-                prime(changes.filament_prime_volume_nc.at(f)),
-            ],
+            prime: [prime(prime_volume.filament_change.at(f)), prime(prime_volume.hotend_change.at(f))],
             parting: [
                 parting(
-                    changes.filament_change_length.at(f),
-                    changes.filament_ramming_volumetric_speed.at(f),
-                    changes.filament_ramming_travel_time.at(f),
-                    changes.filament_pre_cooling_temperature.at(f),
+                    config.ramming.extruder_change.length.at(f),
+                    config.ramming.extruder_change.volumetric_speed.at(f),
+                    config.ramming.extruder_change.travel_time.at(f),
+                    config.ramming.extruder_change.pre_cooling_temperature.at(f),
                 ),
                 parting(
-                    changes.filament_change_length_nc.at(f),
-                    changes.filament_ramming_volumetric_speed_nc.at(f),
-                    changes.filament_ramming_travel_time_nc.at(f),
-                    changes.filament_pre_cooling_temperature_nc.at(f),
+                    config.ramming.hotend_change.length.at(f),
+                    config.ramming.hotend_change.volumetric_speed.at(f),
+                    config.ramming.hotend_change.travel_time.at(f),
+                    config.ramming.hotend_change.pre_cooling_temperature.at(f),
                 ),
             ],
             ramming,
             swap: Swap {
-                loading_speed: positive(changes.filament_loading_speed.at(f), 28.0),
-                loading_speed_start: positive(changes.filament_loading_speed_start.at(f), 3.0),
-                unloading_speed: positive(changes.filament_unloading_speed.at(f), 90.0),
-                unloading_speed_start: positive(changes.filament_unloading_speed_start.at(f), 100.0),
-                delay: changes.filament_toolchange_delay.at(f).max(0.0),
-                cooling_moves: changes.filament_cooling_moves.at(f).max(0) as usize,
+                loading_speed: positive(filament_change.loading_speed.at(f), 28.0),
+                loading_speed_start: positive(filament_change.loading_start_speed.at(f), 3.0),
+                unloading_speed: positive(filament_change.unloading_speed.at(f), 90.0),
+                unloading_speed_start: positive(filament_change.unloading_start_speed.at(f), 100.0),
+                delay: filament_change.delay_after_unloading.at(f).max(0.0),
+                cooling_moves: filament_change.cooling_moves.at(f).max(0) as usize,
                 cooling_speeds: [
-                    positive(changes.filament_cooling_initial_speed.at(f), 2.2),
-                    positive(changes.filament_cooling_final_speed.at(f), 3.4),
+                    positive(filament_change.cooling_start_speed.at(f), 2.2),
+                    positive(filament_change.cooling_end_speed.at(f), 3.4),
                 ],
-                stamping_speed: positive(changes.filament_stamping_loading_speed.at(f), 1.0),
-                stamping_distance: changes.filament_stamping_distance.at(f).max(0.0),
+                stamping_speed: positive(filament_change.stamping_speed.at(f), 1.0),
+                stamping_distance: filament_change.stamping_distance.at(f).max(0.0),
             },
-            min_purge: changes.filament_minimal_purge_on_wipe_tower.at(f).max(0.0),
-            ironing_area: changes.filament_tower_ironing_area.at(f).max(0.0),
-            cooled_by: changes.filament_cooling_before_tower.at(f).max(0.0),
+            min_purge: prime_tower.min_purge.at(f).max(0.0),
+            ironing_area: prime_tower.ironing_area.at(f).max(0.0),
+            cooled_by: prime_tower.temperature_drop.at(f).max(0.0),
             interface: Interface {
-                extra_length: changes.filament_tower_interface_pre_extrusion_length.at(f).max(0.0),
-                distance: changes.filament_tower_interface_pre_extrusion_dist.at(f).max(0.0),
+                extra_length: prime_tower.interface.pre_extrusion_length.at(f).max(0.0),
+                distance: prime_tower.interface.pre_extrusion_distance.at(f).max(0.0),
                 // The setting is a length.
-                volume: changes.filament_tower_interface_purge_volume.at(f).max(0.0) * PI / 4.0
-                    * diameter
-                    * diameter,
-                temperature: match changes.filament_tower_interface_print_temp.at(f) {
+                volume: prime_tower.interface.purge_length.at(f).max(0.0) * PI / 4.0 * diameter * diameter,
+                temperature: match prime_tower.interface.temperature.at(f) {
                     t if t > 0 => t,
-                    _ => match t.nozzle_temperature_range_high.at(f) {
+                    _ => match config.temperature.max_nozzle.at(f) {
                         high if high > 0 => high,
                         _ => normal,
                     },

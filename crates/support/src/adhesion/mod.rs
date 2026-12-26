@@ -80,12 +80,11 @@ pub struct Adhesion {
 /// The SkirtBrim step.
 // Orca: Print.cpp::Print::process, Print::_make_skirt
 pub fn adhesion(job: &Job, plate: &Plate<'_>) -> Result<Adhesion, SliceError> {
-    if plate.print.belt.belt_printer {
+    if plate.print.belt.enabled {
         // A flat brim or skirt means nothing on a belt.
         // TODO: brims for belts, see `BeltBrim.cpp`.
-        let wants = |o: &PlacedObject<'_>| {
-            !matches!(o.context.config.brim.brim_type, BrimType::None | BrimType::Auto)
-        };
+        let wants =
+            |o: &PlacedObject<'_>| !matches!(o.context.config.brim.r#type, BrimType::None | BrimType::Auto);
         if plate.objects.iter().any(wants) {
             return Err(failed("brims for belt printers are not implemented yet"));
         }
@@ -112,21 +111,21 @@ struct Line {
 /// Lines of the first layer, which are the same for all objects.
 fn line(plate: &Plate<'_>, role: Role) -> Result<Line, SliceError> {
     let context = plate.objects.first().ok_or_else(|| failed("there are no objects"))?.context;
-    let line_width = context.config.slicing.line_width;
+    let line_width = context.config.line_width.default;
     let (print, tools) = (plate.print, &context.tools);
-    let on_bed = Some(print.first_layer.initial_layer_line_width).filter(|w| w.number() > 0.0);
+    let on_bed = Some(print.line_width.first_layer).filter(|w| w.number() > 0.0);
     let region = rslicer_print::RegionId(0);
     // Orca: Print.cpp::Print::brim_flow, Print::skirt_flow
     let (filament, width) = match role {
         Role::Brim => {
-            let width = on_bed.unwrap_or(context.region(region).walls.inner_wall_line_width);
+            let width = on_bed.unwrap_or(context.region(region).line_width.inner_wall);
             (context.filament(region, FlowRole::OuterWall), width)
         }
-        _ => (tools.filament(context.config.support.support_filament), on_bed.unwrap_or(line_width)),
+        _ => (tools.filament(context.config.filament_for.support), on_bed.unwrap_or(line_width)),
     };
     let nozzle = tools.nozzle(filament).diameter;
     let width = FlowRole::InnerWall.resolve_width(width, line_width, nozzle);
-    let height = print.first_layer.initial_layer_print_height;
+    let height = print.layer.first_layer_height;
     let flow = rslicer_print::Flow::new(width, height, nozzle)?;
     Ok(Line { style: PathStyle::new(role, &flow), spacing: flow.spacing() })
 }

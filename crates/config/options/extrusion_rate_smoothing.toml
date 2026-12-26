@@ -1,0 +1,72 @@
+# Changing the flow no faster than the extruder can.
+
+[defaults]
+scope = "print"
+presets = ["process"]
+
+[extrusion_rate_smoothing.max_slope]
+orca = "max_volumetric_extrusion_rate_slope"
+type = "float"
+default = 0
+min = 0
+label = "Extrusion rate smoothing"
+unit = "mm³/s²"
+mode = "advanced"
+steps = ["gcode"]
+limits = [0, 1000000]
+harm = "none"
+tooltip = """
+This parameter smooths out sudden extrusion rate changes that happen when the printer transitions from printing \
+a high flow (high speed/larger width) extrusion to a lower flow (lower speed/smaller width) extrusion and vice \
+versa.
+
+It defines the maximum rate by which the extruded volumetric flow in mm³/s can change over time. Higher values \
+mean higher extrusion rate changes are allowed, resulting in faster speed transitions.
+
+A value of 0 disables the feature.
+
+For a high speed, high flow direct drive printer (like the Bambu lab or Voron) this value is usually not needed. \
+However it can provide some marginal benefit in certain cases where feature speeds vary greatly. For example, \
+when there are aggressive slowdowns due to overhangs. In these cases a high value of around 300-350 mm³/s² is \
+recommended as this allows for just enough smoothing to assist pressure advance achieve a smoother flow \
+transition.
+
+For slower printers without pressure advance, the value should be set much lower. A value of 10-15 mm³/s² is a \
+good starting point for direct drive extruders and 5-10 mm³/s² for Bowden style.
+
+This feature is known as Pressure Equalizer in Prusa slicer.
+
+Note: this parameter disables arc fitting."""
+
+[extrusion_rate_smoothing.segment_length]
+orca = "max_volumetric_extrusion_rate_slope_segment_length"
+type = "float"
+default = 3
+min = 0.5
+max = 5
+label = "Smoothing segment length"
+unit = "mm"
+mode = "advanced"
+steps = ["gcode"]
+harm = "none"
+tooltip = """
+A lower value results in smoother extrusion rate transitions. However, this results in a significantly larger \
+G-code file and more instructions for the printer to process.
+
+Default value of 3 works well for most cases. If your printer is stuttering, increase this value to reduce the \
+number of adjustments made.
+
+Allowed values: 0.5-5"""
+
+[extrusion_rate_smoothing.outer_only]
+orca = "extrusion_rate_smoothing_external_perimeter_only"
+type = "bool"
+default = false
+label = "Apply only on external features"
+mode = "advanced"
+steps = ["gcode"]
+harm = "none"
+tooltip = """
+Applies extrusion rate smoothing only on external perimeters and overhangs. This can help reduce artefacts due \
+to sharp speed transitions on externally visible overhangs without impacting the print speed of features that \
+will not be visible to the user."""

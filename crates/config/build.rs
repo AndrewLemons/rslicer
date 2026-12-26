@@ -1,7 +1,11 @@
-//! Compiles `options/**/*.toml` into the option table, the typed keys and the typed configs.
+//! Compiles `options/*.toml` into the option table, the typed keys and the typed configs.
 //!
 //! One data file per group keeps a definition in one place; generating plain code from it is faster to compile than a
 //! macro over 800 options, and the generated structs are ordinary Rust for readers and tools.
+//!
+//! The headers in the files are the paths of the options, and everything else follows from them, as the documentation of
+//! the crate describes: `[wall.loops]` in `wall.toml` is the name `wall.loops`, the constant `keys::WALL_LOOPS` and the
+//! field `config.wall.loops`.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -11,26 +15,30 @@ use std::{env, fs};
 use serde::Deserialize;
 use toml::Value;
 
+/// What holds for the options of a file that do not say otherwise.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Group {
-    preset: String,
-    #[serde(default = "setting")]
-    role: String,
+struct Defaults {
+    scope: Scope,
+    presets: Vec<String>,
 }
 
-fn setting() -> String {
-    "setting".into()
+/// The typed config that has an option.
+#[derive(Clone, Copy, Deserialize, PartialEq, Eq, PartialOrd, Ord, Debug)]
+#[serde(rename_all = "lowercase")]
+enum Scope {
+    Region,
+    Object,
+    Print,
+    None,
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Def {
-    /// `group.name` in our own files. Overrides take that of the option they override.
-    name: Option<String>,
-    role: Option<String>,
-    /// The option that this one replaces for a filament.
-    overrides: Option<String>,
+    /// The name in OrcaSlicer, for options that it has.
+    orca: Option<String>,
+    scope: Option<Scope>,
     /// The option whose value a zero stands for.
     zero_is: Option<String>,
     /// How our own files write a text that is really something else.
@@ -45,14 +53,26 @@ struct Def {
     default: Option<Value>,
     min: Option<f64>,
     max: Option<f64>,
+    /// The least and the greatest number that is not a mistake, where that is not what the unit suggests.
+    limits: Option<[f64; 2]>,
+    /// Whether this holds names, or words as short as names.
+    #[serde(default)]
+    is_name: bool,
+    /// What a stranger's value can do. Whoever adds an option has to think about it, so there is no default.
+    harm: Option<String>,
+    /// What gets hot, for options with the harm `heat`.
+    heats: Option<String>,
+    /// Whether the value is chosen for the size of the nozzle.
+    #[serde(default)]
+    nozzle_sized: bool,
+    /// Why slicing does not look at the option, if it does not.
+    unread: Option<String>,
     percent_above: Option<f64>,
     ratio_over: Option<String>,
     #[serde(default)]
     label: String,
     #[serde(default)]
     full_label: String,
-    #[serde(default)]
-    category: String,
     #[serde(default)]
     tooltip: String,
     #[serde(default)]
@@ -77,16 +97,57 @@ struct Def {
 }
 
 struct Entry {
-    key: String,
-    scope: &'static str,
-    group: String,
-    preset: String,
-    role: String,
+    /// `group.name`, and `filament.group.name` for what replaces that for a filament.
+    path: String,
+    scope: Scope,
+    presets: Vec<String>,
     def: Def,
 }
 
-const SCOPES: [(&str, &str); 4] =
-    [("region", "Region"), ("object", "Object"), ("print", "Print"), ("", "None")];
+/// Options below this replace the one that has the rest of their path as its name.
+const OVERRIDES: &str = "filament";
+/// Groups of options that are not settings.
+const BOOKKEEPING: &str = "bookkeeping";
+const CONNECTION: &str = "connection";
+
+impl Entry {
+    fn group(&self) -> &str {
+        self.path.split('.').next().unwrap()
+    }
+
+    /// The path of the option that this one replaces for a filament.
+    fn overrides(&self) -> Option<&str> {
+        self.path.strip_prefix(OVERRIDES)?.strip_prefix('.')
+    }
+
+    /// The name in files. Overrides share that of the option they override.
+    fn name(&self) -> &str {
+        self.overrides().unwrap_or(&self.path)
+    }
+
+    fn role(&self) -> &'static str {
+        match self.group() {
+            BOOKKEEPING => "Bookkeeping",
+            CONNECTION => "Connection",
+            _ => "Setting",
+        }
+    }
+
+    fn constant(&self) -> String {
+        self.path.replace('.', "_").to_uppercase()
+    }
+
+    /// Where a typed config has the option: its path, as an expression.
+    fn field(&self) -> String {
+        self.path.split('.').map(identifier).collect::<Vec<_>>().join(".")
+    }
+}
+
+/// A part of a path as a name in Rust. Only `type` needs care so far.
+fn identifier(part: &str) -> String {
+    const KEYWORDS: [&str; 8] = ["type", "loop", "move", "match", "in", "enum", "macro", "use"];
+    if KEYWORDS.contains(&part) { format!("r#{part}") } else { part.to_owned() }
+}
 
 fn main() {
     println!("cargo::rerun-if-changed=options");
@@ -94,49 +155,53 @@ fn main() {
     println!("cargo::rerun-if-changed=build.rs");
 
     let mut entries = Vec::new();
-    let mut groups: BTreeMap<&str, Vec<(String, String)>> = BTreeMap::new();
-    for (dir, scope) in SCOPES {
-        let mut files: Vec<_> = fs::read_dir(Path::new("options").join(dir))
-            .unwrap()
-            .map(|f| f.unwrap().path())
-            .filter(|p| p.extension().is_some_and(|e| e == "toml"))
-            .filter(|p| !["cli.toml", "placeholders.toml"].iter().any(|other| p.ends_with(other)))
-            .collect();
-        files.sort();
-        for file in files {
-            let text = fs::read_to_string(&file).unwrap();
-            let doc =
-                text.lines().next().and_then(|l| l.strip_prefix("# ")).expect("files start with a comment");
-            let group = file.file_stem().unwrap().to_str().unwrap().to_owned();
-            let mut table: toml::Table = text.parse().unwrap_or_else(|e| panic!("{}: {e}", file.display()));
-            let header: Group = table.remove("group").expect("files have a [group]").try_into().unwrap();
-            groups.entry(scope).or_default().push((group.clone(), doc.to_owned()));
-            for (key, value) in table {
-                let def = value.try_into().unwrap_or_else(|e| panic!("{}: {key}: {e}", file.display()));
-                entries.push(Entry {
-                    key,
-                    scope,
-                    group: group.clone(),
-                    preset: header.preset.clone(),
-                    role: header.role.clone(),
-                    def,
-                });
-            }
+    let mut docs = BTreeMap::new();
+    let mut files: Vec<_> = fs::read_dir("options")
+        .unwrap()
+        .map(|f| f.unwrap().path())
+        .filter(|p| p.extension().is_some_and(|e| e == "toml"))
+        .filter(|p| !["cli.toml", "placeholders.toml"].iter().any(|other| p.ends_with(other)))
+        .collect();
+    files.sort();
+    for file in files {
+        let text = fs::read_to_string(&file).unwrap();
+        let doc = text.lines().next().and_then(|l| l.strip_prefix("# ")).expect("files start with a comment");
+        let group = file.file_stem().unwrap().to_str().unwrap().to_owned();
+        let mut table: toml::Table = text.parse().unwrap_or_else(|e| panic!("{}: {e}", file.display()));
+        let defaults = table.remove("defaults").expect("files have [defaults]").try_into().unwrap();
+        for (name, value) in table {
+            assert_eq!(name, group, "{}: the file has the name of its group", file.display());
+            read_options(name, value, &defaults, &mut entries);
         }
+        docs.insert(group, doc.to_owned());
     }
 
-    // The table is sorted so that lookups can use binary search; groups keep the order of their file.
-    let mut order: Vec<usize> = (0..entries.len()).collect();
-    order.sort_by(|a, b| entries[*a].key.cmp(&entries[*b].key));
     let out = env::var("OUT_DIR").unwrap();
-    fs::write(Path::new(&out).join("options.rs"), table_code(&entries, &order)).unwrap();
-    fs::write(Path::new(&out).join("keys.rs"), keys_code(&entries, &order)).unwrap();
-    fs::write(Path::new(&out).join("configs.rs"), configs_code(&entries, &groups)).unwrap();
-    fs::write(Path::new(&out).join("migrations.rs"), migrations_code()).unwrap();
-    let cli = fs::read_to_string("options/cli.toml").unwrap();
-    fs::write(Path::new(&out).join("cli.rs"), cli_code(&cli)).unwrap();
-    let placeholders = fs::read_to_string("options/placeholders.toml").unwrap();
-    fs::write(Path::new(&out).join("placeholders.rs"), placeholders_code(&placeholders)).unwrap();
+    let write = |name: &str, code: String| fs::write(Path::new(&out).join(name), code).unwrap();
+    write("configs.rs", configs_code(&entries, &docs));
+    // Sorted, so that lookups can use binary search.
+    entries.sort_by(|a, b| a.path.cmp(&b.path));
+    write("options.rs", table_code(&entries));
+    write("groups.rs", format!("static GROUPS: &[(&str, &str)] = &{:?};\n", docs.iter().collect::<Vec<_>>()));
+    write("keys.rs", keys_code(&entries));
+    write("migrations.rs", migrations_code());
+    write("cli.rs", cli_code(&fs::read_to_string("options/cli.toml").unwrap()));
+    write("placeholders.rs", placeholders_code(&fs::read_to_string("options/placeholders.toml").unwrap()));
+}
+
+/// Collects the options in a table. A table with a text under `type` is one; others are groups of them.
+fn read_options(path: String, value: Value, defaults: &Defaults, entries: &mut Vec<Entry>) {
+    let Value::Table(table) = value else { panic!("{path}: groups only have options") };
+    if !table.get("type").is_some_and(Value::is_str) {
+        for (name, value) in table {
+            read_options(format!("{path}.{name}"), value, defaults, entries);
+        }
+        return;
+    }
+    let mut def: Def = Value::Table(table).try_into().unwrap_or_else(|e| panic!("{path}: {e}"));
+    let scope = def.scope.unwrap_or(defaults.scope);
+    let presets = def.presets.take().unwrap_or_else(|| defaults.presets.clone());
+    entries.push(Entry { path, scope, presets, def });
 }
 
 /// The files `2.toml`, `3.toml` and so on, without a gap.
@@ -158,7 +223,7 @@ fn migrations_code() -> String {
     out + "];\n"
 }
 
-/// The parts of a type such as `[enum:NozzleType?]`.
+/// The parts of a type such as `[enum:NozzleMaterial?]`.
 struct Type<'a> {
     base: &'a str,
     list: bool,
@@ -250,106 +315,95 @@ fn choices_code(choices: &[Value]) -> String {
     out + "]"
 }
 
-/// Where options are in the sorted table, by key.
-struct Ranks<'a> {
-    entries: &'a [Entry],
-    order: &'a [usize],
+/// Where an option is in the sorted table.
+fn rank(entries: &[Entry], path: &str) -> Option<usize> {
+    entries.binary_search_by(|e| e.path.as_str().cmp(path)).ok()
 }
 
-impl Ranks<'_> {
-    fn find(&self, key: &str, user: &str) -> usize {
-        let found = self.order.binary_search_by(|i| self.entries[*i].key.as_str().cmp(key));
-        found.unwrap_or_else(|_| panic!("{user}: there is no option {key}"))
-    }
-
-    fn id_code(&self, key: Option<&str>, user: &str) -> String {
-        key.map_or("None".into(), |key| format!("Some(OptionId::new({}))", self.find(key, user)))
-    }
-
-    fn overridden_by(&self, key: &str) -> Option<&str> {
-        let mut by = self.entries.iter().filter(|e| e.def.overrides.as_deref() == Some(key));
-        let first = by.next().map(|e| e.key.as_str());
-        assert!(by.next().is_none(), "{key}: overridden twice");
-        first
-    }
-
-    /// The name of an option, which is its key as long as it has none.
-    fn name<'a>(&'a self, e: &'a Entry) -> &'a str {
-        match (&e.def.overrides, &e.def.name) {
-            (Some(_), Some(_)) => panic!("{}: overrides have the name of what they override", e.key),
-            (Some(base), None) => self.name(&self.entries[self.order[self.find(base, &e.key)]]),
-            (None, name) => name.as_deref().unwrap_or(&e.key),
-        }
-    }
-}
-
-fn role(e: &Entry) -> &str {
-    e.def.role.as_deref().unwrap_or(&e.role)
-}
-
-/// The names of all settings with their places in the table, sorted. Overrides are found through what they override.
-fn names_code(ranks: &Ranks) -> String {
-    let mut names: Vec<_> = (ranks.order.iter().enumerate())
-        .map(|(rank, i)| (&ranks.entries[*i], rank))
-        .filter(|(e, _)| role(e) == "setting" && e.def.overrides.is_none())
-        .map(|(e, rank)| (ranks.name(e), rank))
-        .collect();
+/// Names with their places in the table, sorted.
+fn index_code(table: &str, mut names: Vec<(&str, usize)>) -> String {
     names.sort_unstable();
     for pair in names.windows(2) {
-        assert_ne!(pair[0].0, pair[1].0, "two settings have this name");
+        assert_ne!(pair[0].0, pair[1].0, "two options have this name");
     }
-    let mut out = format!("static NAMES: [(&str, OptionId); {}] = [\n", names.len());
+    let mut out = format!("static {table}: [(&str, OptionId); {}] = [\n", names.len());
     for (name, rank) in names {
         writeln!(out, "({name:?}, OptionId::new({rank})),").unwrap();
     }
     out + "];\n"
 }
 
-fn def_code(e: &Entry, ranks: &Ranks) -> String {
+fn def_code(e: &Entry, entries: &[Entry]) -> String {
     let d = &e.def;
     let ty = parse_type(&d.ty);
-    let one_preset = [e.preset.clone()];
-    let presets = d.presets.as_deref().unwrap_or(&one_preset).iter().map(|p| match p.as_str() {
+    let presets = e.presets.iter().map(|p| match p.as_str() {
         "process" => 1,
         "filament" => 2,
         "printer" => 4,
         "project" | "none" => 8,
-        _ => panic!("{}: unknown preset {p}", e.key),
+        _ => panic!("{}: unknown preset {p}", e.path),
     });
     assert_eq!(
-        e.scope == "None",
+        e.scope == Scope::None,
         d.steps.is_none(),
         "{}: options read by the slicer list their steps",
-        e.key
+        e.path
     );
     let steps: Vec<_> = d.steps.iter().flatten().map(|s| format!("crate::Step::{}", pascal(s))).collect();
+    let id = |path: Option<&str>| {
+        path.map_or("None".into(), |path| {
+            let rank = rank(entries, path).unwrap_or_else(|| panic!("{}: there is no option {path}", e.path));
+            format!("Some(OptionId::new({rank}))")
+        })
+    };
+    let override_path = format!("{OVERRIDES}.{}", e.path);
+    let overridden_by = rank(entries, &override_path).map(|_| override_path.as_str());
+    let harm = match (d.harm.as_deref(), e.role()) {
+        (Some("none"), _) => "None".into(),
+        (Some(harm), _) => format!("Some(crate::Harm::{})", pascal(harm)),
+        // Files cannot bring them at all.
+        (None, "Connection") => "Some(crate::Harm::Other)".into(),
+        (None, _) => panic!("{}: say what harm a stranger's value can do, or `none`", e.path),
+    };
+    assert_eq!(d.harm.as_deref() == Some("heat"), d.heats.is_some(), "{}: say what the heat is for", e.path);
+    let unread = match (d.unread.as_deref(), e.role()) {
+        (Some(why), _) => format!("Some(crate::Unread::{})", pascal(why)),
+        (None, "Connection") => "Some(crate::Unread::Connection)".into(),
+        (None, _) if e.overrides().is_some() && e.scope == Scope::None => {
+            "Some(crate::Unread::Override)".into()
+        }
+        (None, _) => "None".into(),
+    };
     format!(
-        "OptionDef {{ key: {:?}, name: {:?}, role: Role::{}, overrides: {}, overridden_by: {}, zero_is: {}, form: Form::{}, \
-         is_gcode: {}, is_whole_list: {}, kind: {}, is_list: {}, nullable: {}, default: &{:?}, min: {}, max: {}, \
-         percent_above: {:?}, ratio_over: {}, label: {:?}, full_label: {:?}, category: {:?}, tooltip: {:?}, \
-         unit: {:?}, mode: Mode::{}, choices: {}, editor: Editor::{}, multiline: {}, full_width: {}, readonly: {}, \
-         height: {}, presets: Presets({}), scope: Scope::{}, group: {:?}, per: {}, steps: Steps::of(&[{}]), cli: {}, \
-         aliases: &{:?} }},\n",
-        e.key,
-        ranks.name(e),
-        pascal(role(e)),
-        ranks.id_code(d.overrides.as_deref(), &e.key),
-        ranks.id_code(ranks.overridden_by(&e.key), &e.key),
-        ranks.id_code(d.zero_is.as_deref(), &e.key),
+        "OptionDef {{ orca: {:?}, name: {:?}, path: {:?}, group: {:?}, role: Role::{}, overrides: {}, overridden_by: {}, \
+         zero_is: {}, form: Form::{}, is_gcode: {}, is_whole_list: {}, is_name: {}, kind: {}, is_list: {}, nullable: {}, \
+         default: &{:?}, min: {}, max: {}, own_limits: {:?}, percent_above: {:?}, ratio_over: {}, label: {:?}, \
+         full_label: {:?}, tooltip: {:?}, unit: {:?}, mode: Mode::{}, choices: {}, editor: Editor::{}, multiline: {}, \
+         full_width: {}, readonly: {}, height: {}, presets: Presets({}), scope: Scope::{:?}, per: {}, \
+         steps: Steps::of(&[{}]), harm: {harm}, heats: {}, is_nozzle_sized: {}, unread: {unread}, cli: {}, aliases: &{:?} }},\n",
+        d.orca,
+        e.name(),
+        e.path,
+        e.group(),
+        e.role(),
+        id(e.overrides()),
+        id(overridden_by),
+        id(d.zero_is.as_deref()),
         pascal(d.form.as_deref().unwrap_or("plain")),
         d.gcode,
         d.whole_list,
+        d.is_name,
         kind_code(ty.base),
         ty.list,
         ty.nullable,
         defaults(d),
         opt(&d.min),
         opt(&d.max),
+        d.limits.map(|[low, high]| (low, high)),
         d.percent_above.unwrap_or(1.0),
-        opt(&d.ratio_over),
+        id(d.ratio_over.as_deref()),
         d.label,
         d.full_label,
-        d.category,
         d.tooltip,
         d.unit,
         pascal(d.mode.as_deref().unwrap_or("simple")),
@@ -361,27 +415,34 @@ fn def_code(e: &Entry, ranks: &Ranks) -> String {
         opt(&d.height),
         presets.fold(0, |a, b| a | b),
         e.scope,
-        e.group,
         d.per.as_ref().map_or("None".into(), |p| format!("Some(Per::{})", pascal(p))),
         steps.join(","),
+        d.heats.as_ref().map_or("None".into(), |what| format!("Some(crate::Heats::{})", pascal(what))),
+        d.nozzle_sized,
         d.cli.unwrap_or(true),
         d.aliases,
     )
 }
 
-fn table_code(entries: &[Entry], order: &[usize]) -> String {
-    let ranks = Ranks { entries, order };
+fn table_code(entries: &[Entry]) -> String {
     let mut out = format!("static OPTIONS: [OptionDef; {}] = [\n", entries.len());
-    for i in order {
-        out += &def_code(&entries[*i], &ranks);
+    for e in entries {
+        out += &def_code(e, entries);
     }
-    out + "];\n" + &names_code(&ranks)
+    // Overrides are found through what they override.
+    let ranked = || entries.iter().enumerate();
+    let is_named = |e: &Entry| e.role() == "Setting" && e.overrides().is_none();
+    let names = ranked().filter(|(_, e)| is_named(e)).map(|(rank, e)| (e.name(), rank)).collect();
+    let orca = ranked().filter_map(|(rank, e)| Some((e.def.orca.as_deref()?, rank))).collect();
+    out + "];\n" + &index_code("NAMES", names) + &index_code("ORCA_NAMES", orca)
 }
 
-fn doc_code(d: &Def) -> String {
-    let mut text = if d.full_label.is_empty() { d.label.clone() } else { d.full_label.clone() };
-    if text.is_empty() {
-        return text;
+fn doc_code(e: &Entry) -> String {
+    let d = &e.def;
+    let mut text = format!("`{}`", e.path);
+    let label = if d.full_label.is_empty() { &d.label } else { &d.full_label };
+    if !label.is_empty() {
+        write!(text, ": {label}").unwrap();
     }
     if !d.unit.is_empty() {
         write!(text, " ({})", d.unit).unwrap();
@@ -389,76 +450,130 @@ fn doc_code(d: &Def) -> String {
     format!("#[doc = {text:?}]\n")
 }
 
-fn keys_code(entries: &[Entry], order: &[usize]) -> String {
+fn keys_code(entries: &[Entry]) -> String {
     let mut out = String::new();
-    for (rank, i) in order.iter().enumerate() {
-        let Entry { key, def, .. } = &entries[*i];
-        let name = key.to_uppercase();
-        writeln!(out, "{}pub const {name}: Key<{}> = Key::new({rank});", doc_code(def), rust_type(def))
-            .unwrap();
+    for (rank, e) in entries.iter().enumerate() {
+        let (doc, name, ty) = (doc_code(e), e.constant(), rust_type(&e.def));
+        writeln!(out, "{doc}pub const {name}: Key<{ty}> = Key::new({rank});").unwrap();
     }
     out
 }
 
-fn configs_code(entries: &[Entry], groups: &BTreeMap<&str, Vec<(String, String)>>) -> String {
+/// The options of a scope whose paths begin with the same parts, in the order of the files. A struct stands for them.
+struct Node<'a> {
+    parts: Vec<&'a str>,
+    options: Vec<&'a Entry>,
+    children: Vec<Node<'a>>,
+}
+
+impl<'a> Node<'a> {
+    fn new(parts: Vec<&'a str>, entries: &[&'a Entry]) -> Self {
+        let mut node = Self { parts, options: Vec::new(), children: Vec::new() };
+        let depth = node.parts.len();
+        let part = |e: &&'a Entry| e.path.split('.').nth(depth).unwrap();
+        for e in entries {
+            if e.path.split('.').count() == depth + 1 {
+                node.options.push(e);
+            } else if !node.children.iter().any(|child| child.parts[depth] == part(e)) {
+                let inside: Vec<_> = entries.iter().copied().filter(|other| part(other) == part(e)).collect();
+                let parts = node.parts.iter().copied().chain([part(e)]).collect();
+                node.children.push(Node::new(parts, &inside));
+            }
+        }
+        node
+    }
+
+    /// The name of the struct, which joins the parts: `SeamScarf`.
+    fn name(&self) -> String {
+        self.parts.iter().map(|part| pascal(part)).collect()
+    }
+
+    /// The structs of this node and of those within.
+    fn code(&self, doc: &str, out: &mut String) {
+        let name = self.name();
+        writeln!(out, "#[doc = {doc:?}]\n#[derive(Clone, Debug, PartialEq)]\npub struct {name} {{").unwrap();
+        let last = |e: &Entry| identifier(e.path.rsplit('.').next().unwrap());
+        for e in &self.options {
+            writeln!(out, "{}pub {}: {},", doc_code(e), last(e), rust_type(&e.def)).unwrap();
+        }
+        let child_doc = |child: &Node| format!("The settings `{}.*`.", child.parts.join("."));
+        let child_field = |child: &Node| identifier(child.parts.last().unwrap());
+        for child in &self.children {
+            writeln!(out, "#[doc = {:?}]\npub {}: {},", child_doc(child), child_field(child), child.name())
+                .unwrap();
+        }
+        writeln!(out, "}}\n#[allow(clippy::derivable_impls)]\nimpl Default for {name} {{ fn default() -> Self {{ Self {{").unwrap();
+        for e in &self.options {
+            writeln!(out, "{}: keys::{}.default_value(),", last(e), e.constant()).unwrap();
+        }
+        for child in &self.children {
+            writeln!(out, "{}: Default::default(),", child_field(child)).unwrap();
+        }
+        writeln!(out, "}} }} }}").unwrap();
+        self.children.iter().for_each(|child| child.code(&child_doc(child), out));
+    }
+}
+
+/// The options of a group as a list.
+fn group_code(name: &str, options: &[&Entry], out: &mut String) {
+    writeln!(out, "impl Group for {name} {{ fn ids(&self) -> &'static [OptionId] {{ &[").unwrap();
+    for e in options {
+        writeln!(out, "keys::{}.id,", e.constant()).unwrap();
+    }
+    writeln!(out, "] }}").unwrap();
+    for (sig, mutability) in [
+        ("field(&self, i: usize) -> &dyn Field", "&"),
+        ("field_mut(&mut self, i: usize) -> &mut dyn Field", "&mut "),
+    ] {
+        writeln!(out, "fn {sig} {{ match i {{").unwrap();
+        for (i, e) in options.iter().enumerate() {
+            // Without the group.
+            let field = e.field();
+            let (_, field) = field.split_once('.').unwrap();
+            writeln!(out, "{i} => {mutability}self.{field},").unwrap();
+        }
+        writeln!(out, "_ => unreachable!() }} }}").unwrap();
+    }
+    writeln!(out, "}}").unwrap();
+}
+
+fn configs_code(entries: &[Entry], docs: &BTreeMap<String, String>) -> String {
     let mut out = String::new();
-    for (scope, groups) in groups.iter().filter(|(scope, _)| **scope != "None") {
-        writeln!(
-            out,
-            "pub mod {} {{ use crate::settings::*; use crate::{{keys, OptionId}};",
-            scope.to_lowercase()
-        )
-        .unwrap();
-        for (group, doc) in groups {
-            let fields: Vec<_> = entries.iter().filter(|e| e.scope == *scope && e.group == *group).collect();
-            let name = pascal(group);
-            writeln!(out, "#[doc = {doc:?}]\n#[derive(Clone, Debug, PartialEq)]\npub struct {name} {{")
-                .unwrap();
-            for e in &fields {
-                writeln!(out, "{}pub {}: {},", doc_code(&e.def), field(&e.key), rust_type(&e.def)).unwrap();
-            }
-            writeln!(out, "}}\nimpl Default for {name} {{ fn default() -> Self {{ Self {{").unwrap();
-            for e in &fields {
-                writeln!(out, "{}: keys::{}.default_value(),", field(&e.key), e.key.to_uppercase()).unwrap();
-            }
-            writeln!(out, "}} }} }}\nimpl Group for {name} {{ fn ids(&self) -> &'static [OptionId] {{ &[")
-                .unwrap();
-            for e in &fields {
-                writeln!(out, "keys::{}.id,", e.key.to_uppercase()).unwrap();
-            }
-            for (sig, mutability) in [
-                ("field(&self, i: usize) -> &dyn Field", "&"),
-                ("field_mut(&mut self, i: usize) -> &mut dyn Field", "&mut "),
-            ] {
-                writeln!(out, "{} fn {sig} {{ match i {{", if mutability == "&" { "] }" } else { "" })
-                    .unwrap();
-                for (i, e) in fields.iter().enumerate() {
-                    writeln!(out, "{i} => {mutability}self.{},", field(&e.key)).unwrap();
-                }
-                writeln!(out, "_ => unreachable!() }} }}").unwrap();
-            }
-            writeln!(out, "}}").unwrap();
+    for (scope, module, doc) in [
+        (
+            Scope::Region,
+            "region",
+            "Settings that can differ between the regions of a layer: per object, volume, modifier or height range.",
+        ),
+        (Scope::Object, "object", "Settings that can differ between objects."),
+        (Scope::Print, "print", "Settings that apply to a whole print."),
+    ] {
+        let options: Vec<_> = entries.iter().filter(|e| e.scope == scope).collect();
+        let root = Node::new(Vec::new(), &options);
+        writeln!(out, "pub mod {module} {{ use crate::settings::*; use crate::{{keys, OptionId}};").unwrap();
+        for group in &root.children {
+            group.code(&docs[group.parts[0]], &mut out);
+            let options: Vec<_> = options.iter().copied().filter(|e| e.group() == group.parts[0]).collect();
+            group_code(&group.name(), &options, &mut out);
         }
         writeln!(out, "}}").unwrap();
-        let module = scope.to_lowercase();
-        let doc = match *scope {
-            "Region" => {
-                "Settings that can differ between the regions of a layer: per object, volume, modifier or height range."
-            }
-            "Object" => "Settings that can differ between objects.",
-            _ => "Settings that apply to a whole print.",
-        };
+
+        let config = format!("{scope:?}Config");
         writeln!(
             out,
-            "#[doc = {doc:?}]\n#[derive(Clone, Debug, Default, PartialEq)]\npub struct {scope}Config {{"
+            "#[doc = {doc:?}]\n#[derive(Clone, Debug, Default, PartialEq)]\npub struct {config} {{"
         )
         .unwrap();
-        for (group, doc) in groups {
-            writeln!(out, "#[doc = {doc:?}]\npub {group}: {module}::{},", pascal(group)).unwrap();
+        for group in &root.children {
+            let (field, name) = (group.parts[0], group.name());
+            writeln!(out, "#[doc = {:?}]\npub {}: {module}::{name},", docs[field], identifier(field))
+                .unwrap();
         }
-        writeln!(out, "}}\nimpl Groups for {scope}Config {{").unwrap();
-        let list =
-            |r: &str| groups.iter().map(|(g, _)| format!("{r}self.{g}")).collect::<Vec<_>>().join(", ");
+        writeln!(out, "}}\nimpl Groups for {config} {{").unwrap();
+        let list = |r: &str| {
+            let fields = root.children.iter().map(|group| format!("{r}self.{}", identifier(group.parts[0])));
+            fields.collect::<Vec<_>>().join(", ")
+        };
         writeln!(
             out,
             "fn groups(&self) -> impl Iterator<Item = &dyn Group> {{ [{}].into_iter() }}",
@@ -473,11 +588,6 @@ fn configs_code(entries: &[Entry], groups: &BTreeMap<&str, Vec<(String, String)>
         .unwrap();
     }
     out
-}
-
-/// Option keys are valid identifiers, apart from Orca's capitals in units.
-fn field(key: &str) -> String {
-    key.to_lowercase()
 }
 
 #[derive(Deserialize)]

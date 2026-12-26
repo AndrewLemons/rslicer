@@ -1,0 +1,120 @@
+# Loops around everything, to get the filament flowing.
+
+[defaults]
+scope = "print"
+presets = ["process"]
+
+[skirt.distance]
+orca = "skirt_distance"
+type = "float"
+default = 2
+min = 0
+max = 60
+label = "Skirt distance"
+unit = "mm"
+mode = "advanced"
+steps = ["tools"]
+harm = "none"
+tooltip = "This is the distance from the skirt to the brim or the object."
+
+[skirt.start_angle]
+orca = "skirt_start_angle"
+type = "float"
+default = -135
+min = -180
+max = 180
+label = "Skirt start point"
+unit = "°"
+mode = "advanced"
+steps = ["tools"]
+harm = "none"
+tooltip = """
+Angle from the object center to skirt start point. Zero is the most right position, counter clockwise is \
+positive angle."""
+
+[skirt.layers]
+orca = "skirt_height"
+type = "int"
+default = 1
+max = 10000
+label = "Skirt height"
+unit = "layers"
+steps = ["tools"]
+harm = "none"
+tooltip = "Number of skirt layers: usually only one"
+
+[skirt.single_loop_after_first_layer]
+orca = "single_loop_draft_shield"
+type = "bool"
+default = false
+label = "Single loop after first layer"
+mode = "advanced"
+steps = ["tools"]
+harm = "none"
+tooltip = """
+Limits the skirt/draft shield loops to one wall after the first layer. This is useful, on occasion, to conserve \
+filament but may cause the draft shield/skirt to warp / crack."""
+
+[skirt.draft_shield]
+orca = "draft_shield"
+type = "enum:DraftShield"
+default = "disabled"
+label = "Draft shield"
+mode = "advanced"
+steps = ["tools"]
+choices = [
+    ["disabled", "Disabled"],
+    ["enabled", "Enabled"],
+]
+harm = "none"
+tooltip = """
+A draft shield is useful to protect an ABS or ASA print from warping and detaching from print bed due to wind \
+draft. It is usually needed only with open frame printers, i.e. without an enclosure.
+
+Enabled = skirt is as tall as the highest printed object. Otherwise 'Skirt height' is used."""
+
+[skirt.type]
+orca = "skirt_type"
+type = "enum:SkirtType"
+default = "combined"
+label = "Skirt type"
+full_label = "Skirt type"
+mode = "advanced"
+steps = ["tools"]
+choices = [
+    ["combined", "Combined"],
+    ["per_object", "Per object"],
+]
+harm = "none"
+tooltip = "Combined - single skirt for all objects, Per object - individual object skirt."
+
+[skirt.loops]
+orca = "skirt_loops"
+type = "int"
+default = 1
+min = 0
+max = 10
+label = "Skirt loops"
+full_label = "Skirt loops"
+steps = ["tools"]
+harm = "none"
+tooltip = "This is the number of loops for the skirt. 0 means the skirt is disabled."
+
+[skirt.min_length]
+orca = "min_skirt_length"
+type = "float"
+default = 0
+min = 0
+label = "Skirt minimum extrusion length"
+full_label = "Skirt minimum extrusion length"
+unit = "mm"
+mode = "advanced"
+steps = ["tools"]
+limits = [-10000, 10000]
+harm = "none"
+tooltip = """
+Minimum filament extrusion length in mm when printing the skirt. Zero means this feature is disabled.
+
+Using a non-zero value is useful if the printer is set up to print without a prime line.
+Final number of loops is not taking into account while arranging or validating objects distance. Increase loop \
+number in such case."""

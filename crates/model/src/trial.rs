@@ -63,91 +63,91 @@ use Allowed::{Between, First, Only};
 /// All settings that test prints change on their plates. Nothing shows these settings, so files can bring no others.
 const SETTINGS: [(OptionId, Allowed); 82] = [
     // What would spoil every test.
-    (keys::ENABLE_SUPPORT.id, Only(&["0"])),
-    (keys::ENFORCE_SUPPORT_LAYERS.id, Only(&["0"])),
+    (keys::SUPPORT_ENABLED.id, Only(&["0"])),
+    (keys::SUPPORT_ENFORCED_LAYERS.id, Only(&["0"])),
     (keys::RAFT_LAYERS.id, Only(&["0"])),
-    (keys::SPIRAL_MODE.id, Only(&["0", "1"])),
-    (keys::PRINT_SEQUENCE.id, Only(&["by layer"])),
-    (keys::PRECISE_Z_HEIGHT.id, Only(&["0"])),
-    (keys::ZAA_ENABLED.id, Only(&["0"])),
+    (keys::SPIRAL_VASE_ENABLED.id, Only(&["0", "1"])),
+    (keys::SEQUENCE_MODE.id, Only(&["by_layer"])),
+    (keys::LAYER_PRECISE_Z.id, Only(&["0"])),
+    (keys::Z_CONTOURING_ENABLED.id, Only(&["0"])),
     (keys::SLICING_MODE.id, Only(&["regular"])),
-    (keys::FUZZY_SKIN.id, Only(&["disabled_fuzzy"])),
-    (keys::IRONING_TYPE.id, Only(&["no ironing"])),
-    (keys::SEAM_SLOPE_TYPE.id, Only(&["none"])),
-    (keys::ALTERNATE_EXTRA_WALL.id, Only(&["0"])),
-    (keys::STAGGERED_INNER_SEAMS.id, Only(&["0"])),
-    (keys::OVERHANG_REVERSE.id, Only(&["0"])),
-    (keys::MAKE_OVERHANG_PRINTABLE.id, Only(&["0"])),
-    (keys::INTERLOCKING_BEAM.id, Only(&["0"])),
-    (keys::DRAFT_SHIELD.id, Only(&["disabled"])),
-    (keys::ENABLE_PRIME_TOWER.id, Only(&["0"])),
-    (keys::ENABLE_WRAPPING_DETECTION.id, Only(&["0"])),
-    (keys::TIMELAPSE_TYPE.id, Only(&["0"])),
-    (keys::RESONANCE_AVOIDANCE.id, Only(&["0"])),
-    (keys::MAX_VOLUMETRIC_EXTRUSION_RATE_SLOPE.id, Only(&["0"])),
-    (keys::FILAMENT_ADAPTIVE_VOLUMETRIC_SPEED.id, Only(&["0"])),
-    (keys::SET_OTHER_FLOW_RATIOS.id, Only(&["0"])),
-    (keys::SMALL_AREA_INFILL_FLOW_COMPENSATION.id, Only(&["0"])),
-    (keys::SPARSE_INFILL_FILAMENT_ID.id, Only(&["0"])),
-    (keys::INTERNAL_SOLID_FILAMENT_ID.id, Only(&["0"])),
-    (keys::TOP_SURFACE_FILAMENT_ID.id, Only(&["0"])),
-    (keys::BOTTOM_SURFACE_FILAMENT_ID.id, Only(&["0"])),
-    (keys::OUTER_WALL_FILAMENT_ID.id, Only(&["0"])),
-    (keys::INNER_WALL_FILAMENT_ID.id, Only(&["0"])),
-    (keys::FIRST_LAYER_PRINT_SEQUENCE.id, Only(&["0"])),
-    (keys::OTHER_LAYERS_PRINT_SEQUENCE_NUMS.id, Only(&["0"])),
-    (keys::CALIB_FLOWRATE_TOPINFILL_SPECIAL_ORDER.id, Only(&["0", "1"])),
+    (keys::FUZZY_SKIN_WALLS.id, Only(&["disabled"])),
+    (keys::IRONING_TYPE.id, Only(&["none"])),
+    (keys::SEAM_SCARF_WALLS.id, Only(&["none"])),
+    (keys::WALL_ALTERNATE_EXTRA.id, Only(&["0"])),
+    (keys::SEAM_STAGGERED_INNER.id, Only(&["0"])),
+    (keys::OVERHANG_REVERSAL_ENABLED.id, Only(&["0"])),
+    (keys::OVERHANG_MAKE_PRINTABLE_ENABLED.id, Only(&["0"])),
+    (keys::INTERLOCKING_ENABLED.id, Only(&["0"])),
+    (keys::SKIRT_DRAFT_SHIELD.id, Only(&["disabled"])),
+    (keys::PRIME_TOWER_ENABLED.id, Only(&["0"])),
+    (keys::CLUMPING_DETECTION_ENABLED.id, Only(&["0"])),
+    (keys::TIMELAPSE_TYPE.id, Only(&["traditional"])),
+    (keys::RESONANCE_AVOIDANCE_ENABLED.id, Only(&["0"])),
+    (keys::EXTRUSION_RATE_SMOOTHING_MAX_SLOPE.id, Only(&["0"])),
+    (keys::FLOW_ADAPTIVE_VOLUMETRIC_SPEED.id, Only(&["0"])),
+    (keys::FLOW_RATIO_PER_FEATURE.id, Only(&["0"])),
+    (keys::SMALL_AREA_FLOW_ENABLED.id, Only(&["0"])),
+    (keys::FILAMENT_FOR_SPARSE_INFILL.id, Only(&["0"])),
+    (keys::FILAMENT_FOR_INTERNAL_SOLID_INFILL.id, Only(&["0"])),
+    (keys::FILAMENT_FOR_TOP_SURFACE.id, Only(&["0"])),
+    (keys::FILAMENT_FOR_BOTTOM_SURFACE.id, Only(&["0"])),
+    (keys::FILAMENT_FOR_OUTER_WALL.id, Only(&["0"])),
+    (keys::FILAMENT_FOR_INNER_WALL.id, Only(&["0"])),
+    (keys::PROJECT_FIRST_LAYER_FILAMENT_ORDER.id, Only(&["0"])),
+    (keys::PROJECT_OTHER_LAYERS_FILAMENT_ORDER_COUNT.id, Only(&["0"])),
+    (keys::TOP_SURFACE_CALIBRATION_ORDER.id, Only(&["0", "1"])),
     // What the tests need.
     (keys::LAYER_HEIGHT.id, Between(0.05, 2.0)),
     // The Z offset may lower it further, so thin ones need the same question as elsewhere.
-    (keys::INITIAL_LAYER_PRINT_HEIGHT.id, Between(0.1, 2.0)),
+    (keys::LAYER_FIRST_LAYER_HEIGHT.id, Between(0.1, 2.0)),
     (keys::SPARSE_INFILL_DENSITY.id, Only(&["0%", "35%"])),
     (keys::TOP_SHELL_LAYERS.id, Only(&["0", "5"])),
     (keys::BOTTOM_SHELL_LAYERS.id, Only(&["0", "2"])),
-    (keys::DETECT_THIN_WALL.id, Only(&["0", "1"])),
+    (keys::WALL_DETECT_THIN.id, Only(&["0", "1"])),
     (keys::BRIM_WIDTH.id, Only(&["5"])),
-    (keys::BRIM_OBJECT_GAP.id, Only(&["0"])),
-    (keys::BRIM_TYPE.id, Only(&["no_brim", "outer_only", "outer_and_inner"])),
-    (keys::SLOW_DOWN_FOR_LAYER_COOLING.id, Only(&["0"])),
-    (keys::SLOW_DOWN_LAYERS.id, Only(&["0"])),
-    (keys::ENABLE_OVERHANG_SPEED.id, Only(&["0"])),
-    (keys::SLOWDOWN_FOR_CURLED_PERIMETERS.id, Only(&["0"])),
+    (keys::BRIM_GAP.id, Only(&["0"])),
+    (keys::BRIM_TYPE.id, Only(&["none", "outer", "outer_and_inner"])),
+    (keys::COOLING_SLOW_DOWN.id, Only(&["0"])),
+    (keys::SPEED_SLOW_LAYERS.id, Only(&["0"])),
+    (keys::SPEED_OVERHANG_ENABLED.id, Only(&["0"])),
+    (keys::SPEED_OVERHANG_SLOW_CURLED_WALLS.id, Only(&["0"])),
     (keys::WALL_LOOPS.id, Only(&["1", "2"])),
-    (keys::NOZZLE_TEMPERATURE.id, First(Calibration::Temperature)),
-    (keys::NOZZLE_TEMPERATURE_INITIAL_LAYER.id, First(Calibration::Temperature)),
-    (keys::ONLY_ONE_WALL_TOP.id, Only(&["1"])),
-    (keys::MIN_WIDTH_TOP_SURFACE.id, Only(&["100%"])),
-    (keys::THICK_INTERNAL_BRIDGES.id, Only(&["0"])),
-    (keys::ENABLE_EXTRA_BRIDGE_LAYER.id, Only(&["disabled"])),
+    (keys::TEMPERATURE_NOZZLE.id, First(Calibration::Temperature)),
+    (keys::TEMPERATURE_FIRST_LAYER_NOZZLE.id, First(Calibration::Temperature)),
+    (keys::WALL_SINGLE_ON_TOP.id, Only(&["1"])),
+    (keys::WALL_SINGLE_ON_TOP_THRESHOLD.id, Only(&["100%"])),
+    (keys::INTERNAL_BRIDGE_THICK.id, Only(&["0"])),
+    (keys::BRIDGE_EXTRA_LAYER.id, Only(&["disabled"])),
     (keys::INTERNAL_BRIDGE_DENSITY.id, Only(&["100%"])),
     (keys::SPARSE_INFILL_PATTERN.id, Only(&["rectilinear"])),
     (keys::BOTTOM_SHELL_THICKNESS.id, Only(&["0"])),
     (keys::TOP_SHELL_THICKNESS.id, Only(&["0"])),
-    (keys::FILTER_OUT_GAP_FILL.id, Only(&["0"])),
-    (keys::GAP_FILL_TARGET.id, Only(&["nowhere"])),
-    (keys::INFILL_DIRECTION.id, Only(&["45"])),
+    (keys::GAP_FILL_MIN_LENGTH.id, Only(&["0"])),
+    (keys::GAP_FILL_SURFACES.id, Only(&["nowhere"])),
+    (keys::SPARSE_INFILL_DIRECTION.id, Only(&["45"])),
     (keys::SOLID_INFILL_DIRECTION.id, Only(&["135"])),
-    (keys::ALIGN_INFILL_DIRECTION_TO_MODEL.id, Only(&["1"])),
-    (keys::SEPARATED_INFILLS.id, Only(&["0"])),
-    (keys::TOP_SOLID_INFILL_FLOW_RATIO.id, Only(&["1"])),
-    (keys::TOP_SURFACE_PATTERN.id, Only(&["archimedeanchords"])),
-    (keys::CENTER_OF_SURFACE_PATTERN.id, Only(&["each_surface"])),
+    (keys::SPARSE_INFILL_ALIGN_TO_MODEL.id, Only(&["1"])),
+    (keys::SOLID_INFILL_CENTER_PER_PART.id, Only(&["0"])),
+    (keys::FLOW_RATIO_TOP_SURFACE.id, Only(&["1"])),
+    (keys::TOP_SURFACE_PATTERN.id, Only(&["archimedean_chords"])),
+    (keys::SOLID_INFILL_PATTERN_CENTER.id, Only(&["each_surface"])),
     (keys::TOP_SURFACE_FILL_ORDER.id, Only(&["default"])),
-    (keys::REDUCE_CROSSING_WALL.id, Only(&["1"])),
-    (keys::TOP_SURFACE_LINE_WIDTH.id, Between(0.1, 4.0)),
-    (keys::INTERNAL_SOLID_INFILL_LINE_WIDTH.id, Between(0.1, 4.0)),
-    (keys::OUTER_WALL_LINE_WIDTH.id, Between(0.1, 4.0)),
-    (keys::INTERNAL_SOLID_INFILL_SPEED.id, Between(1.0, 1000.0)),
-    (keys::TOP_SURFACE_SPEED.id, Between(1.0, 1000.0)),
-    (keys::OUTER_WALL_SPEED.id, Between(1.0, 1000.0)),
-    (keys::INNER_WALL_SPEED.id, Between(1.0, 1000.0)),
+    (keys::TRAVEL_AVOID_CROSSING_WALLS.id, Only(&["1"])),
+    (keys::LINE_WIDTH_TOP_SURFACE.id, Between(0.1, 4.0)),
+    (keys::LINE_WIDTH_INTERNAL_SOLID_INFILL.id, Between(0.1, 4.0)),
+    (keys::LINE_WIDTH_OUTER_WALL.id, Between(0.1, 4.0)),
+    (keys::SPEED_INTERNAL_SOLID_INFILL.id, Between(1.0, 1000.0)),
+    (keys::SPEED_TOP_SURFACE.id, Between(1.0, 1000.0)),
+    (keys::SPEED_OUTER_WALL.id, Between(1.0, 1000.0)),
+    (keys::SPEED_INNER_WALL.id, Between(1.0, 1000.0)),
     (keys::SEAM_POSITION.id, Only(&["back"])),
-    (keys::ENABLE_PRESSURE_ADVANCE.id, Only(&["0"])),
-    (keys::ADAPTIVE_PRESSURE_ADVANCE.id, Only(&["0"])),
-    (keys::SPIRAL_STARTING_FLOW_RATIO.id, Only(&["1"])),
-    (keys::SPIRAL_FINISHING_FLOW_RATIO.id, Only(&["1"])),
+    (keys::PRESSURE_ADVANCE_ENABLED.id, Only(&["0"])),
+    (keys::PRESSURE_ADVANCE_ADAPTIVE_ENABLED.id, Only(&["0"])),
+    (keys::SPIRAL_VASE_STARTING_FLOW_RATIO.id, Only(&["1"])),
+    (keys::SPIRAL_VASE_FINISHING_FLOW_RATIO.id, Only(&["1"])),
     // Only the test for it goes beyond what the filament can do.
-    (keys::FILAMENT_MAX_VOLUMETRIC_SPEED.id, Between(200.0, 200.0)),
+    (keys::FLOW_MAX_VOLUMETRIC_SPEED.id, Between(200.0, 200.0)),
 ];
 
 /// How to read a test print. It belongs to its plate, because the print is read hours after it was set up.
@@ -181,7 +181,7 @@ impl Trial {
     /// Whether a plate for this test may have a setting with the value that it has there.
     pub fn allows(&self, id: OptionId, settings: &DynamicConfig) -> bool {
         let Some((_, allowed)) = SETTINGS.iter().find(|(known, _)| *known == id) else { return false };
-        if id == keys::FILAMENT_MAX_VOLUMETRIC_SPEED.id && self.kind != Calibration::MaxFlow {
+        if id == keys::FLOW_MAX_VOLUMETRIC_SPEED.id && self.kind != Calibration::MaxFlow {
             return false;
         }
         let Some(text) = settings.text(id) else { return false };
@@ -279,21 +279,21 @@ mod tests {
             settings.set_text(id, text).unwrap();
             trial.allows(id, &settings)
         };
-        assert!(allows(&temperature, keys::NOZZLE_TEMPERATURE.id, "240,240"));
-        assert!(!allows(&temperature, keys::NOZZLE_TEMPERATURE.id, "240,300"));
-        assert!(!allows(&flow, keys::NOZZLE_TEMPERATURE.id, "240"));
-        assert!(allows(&flow, keys::FILAMENT_MAX_VOLUMETRIC_SPEED.id, "200"));
-        assert!(!allows(&temperature, keys::FILAMENT_MAX_VOLUMETRIC_SPEED.id, "200"));
+        assert!(allows(&temperature, keys::TEMPERATURE_NOZZLE.id, "240,240"));
+        assert!(!allows(&temperature, keys::TEMPERATURE_NOZZLE.id, "240,300"));
+        assert!(!allows(&flow, keys::TEMPERATURE_NOZZLE.id, "240"));
+        assert!(allows(&flow, keys::FLOW_MAX_VOLUMETRIC_SPEED.id, "200"));
+        assert!(!allows(&temperature, keys::FLOW_MAX_VOLUMETRIC_SPEED.id, "200"));
         for (id, text) in [
-            (keys::Z_OFFSET.id, "-2"),
-            (keys::HOT_PLATE_TEMP.id, "120"),
+            (keys::BED_Z_OFFSET.id, "-2"),
+            (keys::TEMPERATURE_BED_HIGH_TEMPERATURE.id, "120"),
             (keys::FAN_MAX_SPEED.id, "0"),
             (keys::LAYER_HEIGHT.id, "20"),
             (keys::LAYER_HEIGHT.id, "0.01"),
-            (keys::INITIAL_LAYER_PRINT_HEIGHT.id, "0.05"),
-            (keys::MACHINE_START_GCODE.id, "M104 S999"),
+            (keys::LAYER_FIRST_LAYER_HEIGHT.id, "0.05"),
+            (keys::GCODE_START.id, "M104 S999"),
         ] {
-            assert!(!allows(&temperature, id, text), "{}", id.key());
+            assert!(!allows(&temperature, id, text), "{}", id.path());
         }
     }
 }

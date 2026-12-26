@@ -1,0 +1,52 @@
+# From the mesh to outlines.
+
+[defaults]
+scope = "object"
+presets = ["process"]
+
+[slicing.gap_closing_radius]
+orca = "slice_closing_radius"
+type = "float"
+default = 0.049
+min = 0
+label = "Slice gap closing radius"
+unit = "mm"
+mode = "advanced"
+steps = ["slice"]
+# What grows or shrinks an outline takes room on the bed, and time that goes with the square of it.
+limits = [-100, 100]
+harm = "none"
+tooltip = """
+Cracks smaller than 2x gap closing radius are being filled during the triangle mesh slicing. The gap closing \
+operation may reduce the final print resolution, therefore it is advisable to keep the value reasonably low."""
+
+[slicing.mode]
+orca = "slicing_mode"
+type = "enum:SlicingMode"
+default = "regular"
+label = "Slicing Mode"
+mode = "advanced"
+steps = ["slice"]
+choices = [
+    ["regular", "Regular"],
+    ["even_odd", "Even-odd"],
+    ["close_holes", "Close holes"],
+]
+harm = "none"
+tooltip = "Use \"Even-odd\" for 3DLabPrint airplane models. Use \"Close holes\" to close all holes in the model."
+
+[slicing.resolution]
+orca = "resolution"
+type = "float"
+scope = "print"
+default = 0.01
+min = 0
+label = "Resolution"
+unit = "mm"
+mode = "advanced"
+steps = ["slice"]
+limits = [0, 10]
+harm = "none"
+tooltip = """
+The G-code path is generated after simplifying the contour of models to avoid too many points and G-code lines. \
+Smaller values mean higher resolution and more time required to slice."""

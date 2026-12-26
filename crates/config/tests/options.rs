@@ -1,5 +1,7 @@
 //! The option table and the typed configs.
 
+use std::collections::BTreeSet;
+
 use rslicer_config::enums::*;
 use rslicer_config::*;
 
@@ -7,13 +9,13 @@ use rslicer_config::*;
 #[test]
 fn table_matches_reference() {
     let reference = include_str!("data/reference_options.tsv");
-    let mut keys = Vec::new();
+    let mut names = BTreeSet::new();
     for line in reference.lines().skip(1) {
-        let [key, ty, default, min, max, names] = line.split('\t').collect::<Vec<_>>()[..] else {
+        let [key, ty, default, min, max, choices] = line.split('\t').collect::<Vec<_>>()[..] else {
             panic!("{line}")
         };
-        keys.push(key);
-        let id = OptionId::from_key(key).unwrap_or_else(|| panic!("{key} is missing"));
+        names.insert(key);
+        let id = OptionId::from_orca_name(key).unwrap_or_else(|| panic!("{key} is missing"));
         let def = id.def();
 
         let base = match def.kind {
@@ -26,7 +28,7 @@ fn table_matches_reference() {
             Kind::Points => "points",
             Kind::String => "string",
             Kind::Enum(info) => {
-                assert_eq!(serde_json::from_str::<Vec<String>>(names).unwrap(), info.names, "{key}");
+                assert_eq!(serde_json::from_str::<Vec<String>>(choices).unwrap(), info.orca_names, "{key}");
                 "enum"
             }
         };
@@ -37,14 +39,14 @@ fn table_matches_reference() {
         let expected = match &default {
             serde_json::Value::Array(items) => {
                 let items: Vec<_> = items.iter().map(|v| v.as_str().unwrap().to_owned()).collect();
-                assert_eq!(text::list_items(id.default_value()).unwrap(), items, "{key}");
+                assert_eq!(text::orca_items(id.default_value()).unwrap(), items, "{key}");
                 continue;
             }
             v => v.as_str().unwrap(),
         };
         match id.default_value() {
             Value::Str(s) => assert_eq!(&**s, expected, "{key}"),
-            v => assert_eq!(text::format_value(v), expected, "{key}"),
+            v => assert_eq!(text::format_orca(v), expected, "{key}"),
         }
         // Limits that presets of printers break, and that only the command line of the reference checks.
         let (min, max) = match key {
@@ -55,7 +57,7 @@ fn table_matches_reference() {
         assert_eq!(def.min, min.parse().ok(), "{key}");
         assert_eq!(def.max, max.parse().ok(), "{key}");
     }
-    assert_eq!(keys, OptionId::all().map(OptionId::key).collect::<Vec<_>>());
+    assert_eq!(names, OptionId::all().filter_map(OptionId::orca_name).collect());
 }
 
 #[test]
@@ -77,31 +79,31 @@ fn typed_defaults_match_the_table() {
 fn applying_and_diffing() {
     let mut config = DynamicConfig::new();
     config.set(keys::WALL_LOOPS, 5);
-    config.set(keys::OUTER_WALL_SPEED, List::from([120.0, 80.0]));
+    config.set(keys::SPEED_OUTER_WALL, List::from([120.0, 80.0]));
     config.set(keys::WALL_GENERATOR, WallGenerator::Classic);
     config.set(keys::SPARSE_INFILL_DENSITY, Percent(25.0));
 
     let (old, new) = (RegionConfig::default(), RegionConfig::from_lookup(&config));
-    assert_eq!(new.speed.outer_wall_speed.at(1), 80.0);
-    assert_eq!(new.speed.outer_wall_speed.at(7), 120.0);
-    let mut diff: Vec<_> = new.diff(&old).iter().map(|id| id.key()).collect();
+    assert_eq!(new.speed.outer_wall.at(1), 80.0);
+    assert_eq!(new.speed.outer_wall.at(7), 120.0);
+    let mut diff: Vec<_> = new.diff(&old).iter().map(|id| id.path()).collect();
     diff.sort();
-    assert_eq!(diff, ["outer_wall_speed", "sparse_infill_density", "wall_loops"]);
+    assert_eq!(diff, ["sparse_infill.density", "speed.outer_wall", "wall.loops"]);
 
     let object = ObjectConfig::from_lookup(&config);
-    assert_eq!(object.beads.wall_generator, WallGenerator::Classic);
+    assert_eq!(object.wall.generator, WallGenerator::Classic);
     assert_eq!(object.changed_steps(&ObjectConfig::default()), Steps::of(&[Step::Slice]));
 }
 
 #[test]
 fn unset_slots_take_the_default_unless_unset_means_something() {
     let mut config = DynamicConfig::new();
-    config.set_text(keys::INNER_WALL_SPEED.id, "150,nil").unwrap();
+    config.set_text(keys::SPEED_INNER_WALL.id, "150,nil").unwrap();
     config.set_text(keys::FILAMENT_IRONING_SPEED.id, "nil,30").unwrap();
-    assert!(config.value(keys::INNER_WALL_SPEED.id).unwrap().is_nil_at(1));
+    assert!(config.value(keys::SPEED_INNER_WALL.id).unwrap().is_nil_at(1));
     let region = RegionConfig::from_lookup(&config);
-    assert_eq!(region.speed.inner_wall_speed, List::from([150.0, 60.0]));
-    assert_eq!(region.ironing.filament_ironing_speed, List::from([None, Some(30.0)]));
+    assert_eq!(region.speed.inner_wall, List::from([150.0, 60.0]));
+    assert_eq!(region.filament.ironing.speed, List::from([None, Some(30.0)]));
     assert!(config.set_text(keys::NOZZLE_DIAMETER.id, "nil").is_err());
 }
 
@@ -109,14 +111,14 @@ fn unset_slots_take_the_default_unless_unset_means_something() {
 fn fingerprints_follow_the_steps() {
     let base = RegionConfig::default();
     let mut density = base.clone();
-    density.infill.sparse_infill_density = Percent(30.0);
+    density.sparse_infill.density = Percent(30.0);
     assert_eq!(base.fingerprint(Step::Walls), density.fingerprint(Step::Walls));
     assert_ne!(base.fingerprint(Step::Shells), density.fingerprint(Step::Shells));
     assert_eq!(density.changed_steps(&base), Steps::of(&[Step::Shells]));
     let steps = density.steps_to_run(&base);
     assert!(steps.contains(Step::Infill) && !steps.contains(Step::Support), "{steps:?}");
 
-    density.infill.sparse_infill_density = Percent(100.0);
+    density.sparse_infill.density = Percent(100.0);
     assert_ne!(base.fingerprint(Step::Walls), density.fingerprint(Step::Walls));
     assert_eq!(density.changed_steps(&base), Steps::of(&[Step::Walls, Step::Shells]));
     assert!(!density.steps_to_run(&base).contains(Step::Support));
@@ -126,14 +128,14 @@ fn fingerprints_follow_the_steps() {
         change(&mut changed);
         changed.steps_to_run(&base)
     };
-    assert!(run(|c| c.walls.wall_loops = 5).contains(Step::Support));
-    assert!(!run(|c| c.shells.bridge_angle = 30.0).contains(Step::Support));
-    assert!(run(|c| c.infill.sparse_infill_density = Percent(0.0)).contains(Step::Support));
+    assert!(run(|c| c.wall.loops = 5).contains(Step::Support));
+    assert!(!run(|c| c.bridge.direction = 30.0).contains(Step::Support));
+    assert!(run(|c| c.sparse_infill.density = Percent(0.0)).contains(Step::Support));
     assert_eq!(run(|_| ()), Steps::NONE);
 
     let mut object = ObjectConfig::default();
     let steps = |o: &ObjectConfig| o.changed_steps(&ObjectConfig::default());
-    object.support.enable_support = true;
+    object.support.enabled = true;
     assert_eq!(steps(&object), Steps::of(&[Step::Support]));
 }
 
@@ -141,19 +143,19 @@ fn fingerprints_follow_the_steps() {
 #[test]
 fn values_convert_only_from_valid_text() {
     let mut config = DynamicConfig::defaults();
-    let ids = (keys::SPARSE_INFILL_DENSITY.id, keys::SPIRAL_MODE.id, keys::MACHINE_START_GCODE.id);
+    let ids = (keys::SPARSE_INFILL_DENSITY.id, keys::SPIRAL_VASE_ENABLED.id, keys::GCODE_START.id);
     config.set_text(ids.1, "1").unwrap();
-    assert_eq!(config.get(keys::SPIRAL_MODE), Some(true));
+    assert_eq!(config.get(keys::SPIRAL_VASE_ENABLED), Some(true));
     assert!(config.set_text(ids.1, "Z").is_err());
     config.set_text(ids.0, "10%").unwrap();
     assert_eq!(config.get(keys::SPARSE_INFILL_DENSITY), Some(Percent(10.0)));
     config.set_text(ids.2, "G28\\nG1 X\\\\").unwrap();
-    assert_eq!(&*config.get(keys::MACHINE_START_GCODE).unwrap(), "G28\nG1 X\\");
+    assert_eq!(&*config.get(keys::GCODE_START).unwrap(), "G28\nG1 X\\");
     assert_eq!(config.text(ids.2).unwrap(), "G28\\nG1 X\\\\");
-    config.set_text(keys::INITIAL_LAYER_LINE_WIDTH.id, "50%").unwrap();
-    assert_eq!(config.get(keys::INITIAL_LAYER_LINE_WIDTH), Some(FloatOrPercent::Percent(50.0)));
-    config.set_text(keys::INITIAL_LAYER_LINE_WIDTH.id, "0.5").unwrap();
-    assert_eq!(config.get(keys::INITIAL_LAYER_LINE_WIDTH), Some(FloatOrPercent::Value(0.5)));
+    config.set_text(keys::LINE_WIDTH_FIRST_LAYER.id, "50%").unwrap();
+    assert_eq!(config.get(keys::LINE_WIDTH_FIRST_LAYER), Some(FloatOrPercent::Percent(50.0)));
+    config.set_text(keys::LINE_WIDTH_FIRST_LAYER.id, "0.5").unwrap();
+    assert_eq!(config.get(keys::LINE_WIDTH_FIRST_LAYER), Some(FloatOrPercent::Value(0.5)));
     assert!(config.set_text(keys::SPARSE_INFILL_PATTERN.id, "spaghetti").is_err());
     let wrong = Value::Enum(EnumValue::new(WallGenerator::Classic));
     assert!(config.set_value(keys::SPARSE_INFILL_PATTERN.id, wrong).is_err());
@@ -162,13 +164,13 @@ fn values_convert_only_from_valid_text() {
 #[test]
 fn absolute_values_follow_references() {
     let mut config = DynamicConfig::new();
-    config.set(keys::OUTER_WALL_SPEED, List::from([200.0, 100.0]));
-    config.set_text(keys::SMALL_PERIMETER_SPEED.id, "50%").unwrap();
-    assert_eq!(config.abs_value(keys::SMALL_PERIMETER_SPEED.id, 1), Some(50.0));
-    config.set_text(keys::LINE_WIDTH.id, "0.42").unwrap();
-    config.set_text(keys::OUTER_WALL_LINE_WIDTH.id, "0").unwrap();
-    assert_eq!(config.abs_value(keys::OUTER_WALL_LINE_WIDTH.id, 0), Some(0.42));
-    assert_eq!(config.abs_value(keys::BRIDGE_SPEED.id, 0), None);
+    config.set(keys::SPEED_OUTER_WALL, List::from([200.0, 100.0]));
+    config.set_text(keys::SPEED_SMALL_WALL.id, "50%").unwrap();
+    assert_eq!(config.abs_value(keys::SPEED_SMALL_WALL.id, 1), Some(50.0));
+    config.set_text(keys::LINE_WIDTH_DEFAULT.id, "0.42").unwrap();
+    config.set_text(keys::LINE_WIDTH_OUTER_WALL.id, "0").unwrap();
+    assert_eq!(config.abs_value(keys::LINE_WIDTH_OUTER_WALL.id, 0), Some(0.42));
+    assert_eq!(config.abs_value(keys::SPEED_BRIDGE.id, 0), None);
 }
 
 #[test]
@@ -176,7 +178,7 @@ fn layers_and_merging() {
     let mut parent = DynamicConfig::new();
     parent.set(keys::WALL_LOOPS, 2);
     parent.set(keys::LAYER_HEIGHT, 0.2);
-    parent.set(keys::SPIRAL_MODE, true);
+    parent.set(keys::SPIRAL_VASE_ENABLED, true);
     let mut child = DynamicConfig::new();
     child.set(keys::WALL_LOOPS, 3);
     child.set(keys::BRIM_WIDTH, 4.0);

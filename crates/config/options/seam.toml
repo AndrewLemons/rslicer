@@ -1,0 +1,199 @@
+# Where loops begin and end.
+
+[defaults]
+scope = "region"
+presets = ["process"]
+
+[seam.gap]
+orca = "seam_gap"
+type = "float_or_percent"
+default = "10%"
+min = 0
+label = "Seam gap"
+unit = "mm or %"
+mode = "advanced"
+steps = ["walls"]
+harm = "none"
+tooltip = """
+In order to reduce the visibility of the seam in a closed loop extrusion, the loop is interrupted and shortened \
+by a specified amount.
+This amount can be specified in millimeters or as a percentage of the nozzle diameter. The default value for \
+this parameter is 10%."""
+
+[seam.scarf.walls]
+orca = "seam_slope_type"
+type = "enum:ScarfSeam"
+default = "none"
+label = "Scarf joint seam (beta)"
+mode = "advanced"
+steps = ["gcode"]
+choices = [
+    ["none", "None"],
+    ["contour", "Contour"],
+    ["contour_and_hole", "Contour and hole"],
+]
+harm = "none"
+tooltip = "Use scarf joint to minimize seam visibility and increase seam strength."
+
+[seam.scarf.conditional]
+orca = "seam_slope_conditional"
+type = "bool"
+default = false
+label = "Conditional scarf joint"
+mode = "advanced"
+steps = ["gcode"]
+harm = "none"
+tooltip = """
+Apply scarf joints only to smooth perimeters where traditional seams do not conceal the seams at sharp corners \
+effectively."""
+
+[seam.scarf.angle_threshold]
+orca = "scarf_angle_threshold"
+type = "int"
+default = 155
+min = 0
+max = 180
+label = "Conditional angle threshold"
+unit = "°"
+mode = "advanced"
+steps = ["gcode"]
+harm = "none"
+tooltip = """
+This option sets the threshold angle for applying a conditional scarf joint seam.
+If the maximum angle within the perimeter loop exceeds this value (indicating the absence of sharp corners), a \
+scarf joint seam will be used. The default value is 155°."""
+
+[seam.scarf.overhang_threshold]
+orca = "scarf_overhang_threshold"
+type = "percent"
+default = "40%"
+min = 0
+label = "Conditional overhang threshold"
+unit = "%"
+mode = "advanced"
+steps = ["gcode"]
+harm = "none"
+tooltip = """
+This option determines the overhang threshold for the application of scarf joint seams. If the unsupported \
+portion of the perimeter is less than this threshold, scarf joint seams will be applied. The default threshold \
+is set at 40% of the external wall's width. Due to performance considerations, the degree of overhang is \
+estimated."""
+
+[seam.scarf.speed]
+orca = "scarf_joint_speed"
+type = "float_or_percent"
+default = "100%"
+min = 1
+label = "Scarf joint speed"
+unit = "mm/s or %"
+mode = "advanced"
+steps = ["gcode"]
+harm = "none"
+tooltip = """
+This option sets the printing speed for scarf joints. It is recommended to print scarf joints at a slow speed \
+(less than 100 mm/s). It's also advisable to enable 'Extrusion rate smoothing' if the set speed varies \
+significantly from the speed of the outer or inner walls.
+
+If the speed specified here is higher than the speed of the outer or inner walls, the printer will default to \
+the slower of the two speeds. When specified as a percentage (e.g., 80%), the speed is calculated based on the \
+respective outer or inner wall speed. The default value is set to 100%."""
+
+[seam.scarf.flow_ratio]
+orca = "scarf_joint_flow_ratio"
+type = "float"
+default = 1
+min = 0
+max = 2
+label = "Scarf joint flow ratio"
+mode = "expert"
+steps = ["gcode"]
+harm = "other"
+tooltip = "This factor affects the amount of material for scarf joints."
+
+[seam.scarf.start_height]
+orca = "seam_slope_start_height"
+type = "float_or_percent"
+default = "0"
+min = 0
+ratio_over = "layer.height"
+label = "Scarf start height"
+unit = "mm or %"
+mode = "advanced"
+steps = ["gcode"]
+harm = "none"
+tooltip = """
+Start height of the scarf.
+This amount can be specified in millimeters or as a percentage of the current layer height. The default value \
+for this parameter is 0."""
+
+[seam.scarf.entire_loop]
+orca = "seam_slope_entire_loop"
+type = "bool"
+default = false
+label = "Scarf around entire wall"
+mode = "advanced"
+steps = ["gcode"]
+harm = "none"
+tooltip = "The scarf extends to the entire length of the wall."
+
+[seam.scarf.min_length]
+orca = "seam_slope_min_length"
+type = "float"
+default = 20
+min = 0
+label = "Scarf length"
+unit = "mm"
+mode = "advanced"
+steps = ["gcode"]
+harm = "none"
+tooltip = "Length of the scarf. Setting this parameter to zero effectively disables the scarf."
+
+[seam.scarf.steps]
+orca = "seam_slope_steps"
+type = "int"
+default = 10
+min = 1
+label = "Scarf steps"
+mode = "advanced"
+steps = ["gcode"]
+harm = "none"
+tooltip = "Minimum number of segments of each scarf."
+
+[seam.scarf.inner_walls]
+orca = "seam_slope_inner_walls"
+type = "bool"
+default = false
+label = "Scarf joint for inner walls"
+mode = "advanced"
+steps = ["gcode"]
+harm = "none"
+tooltip = "Use scarf joint for inner walls as well."
+
+[seam.position]
+orca = "seam_position"
+type = "enum:SeamPosition"
+scope = "object"
+default = "aligned"
+label = "Seam position"
+steps = ["gcode"]
+choices = [
+    ["nearest", "Nearest"],
+    ["aligned", "Aligned"],
+    ["aligned_back", "Aligned back"],
+    ["back", "Back"],
+    ["random", "Random"],
+]
+harm = "none"
+tooltip = "This is the starting position for each part of the outer wall."
+
+[seam.staggered_inner]
+orca = "staggered_inner_seams"
+type = "bool"
+scope = "object"
+default = false
+label = "Staggered inner seams"
+mode = "advanced"
+steps = ["gcode"]
+harm = "none"
+tooltip = """
+This option causes the inner seams to be shifted backwards based on their depth, forming a zigzag pattern."""

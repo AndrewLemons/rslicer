@@ -2,7 +2,7 @@
 //!
 //! Orca: PrintConfig.cpp (CustomGcodeSpecificConfigDef, OtherSlicingStatesConfigDef, PrintStatisticsConfigDef, ...)
 
-use crate::option::Kind;
+use crate::option::{Kind, OptionId};
 
 /// A variable that the G-code generator sets for templates.
 #[derive(Debug)]
@@ -14,7 +14,7 @@ pub struct Placeholder {
     /// Untranslated.
     pub label: &'static str,
     pub tooltip: &'static str,
-    /// The options whose templates have an [`PlaceholderGroup::Event`] variable.
+    /// The [paths](crate::OptionDef::path) of the options whose templates have an [`PlaceholderGroup::Event`] variable.
     pub templates: &'static [&'static str],
 }
 
@@ -43,9 +43,11 @@ impl Placeholder {
         PLACEHOLDERS
     }
 
-    /// The variables that the template in the option `key` can use.
-    pub fn in_template(key: &str) -> impl Iterator<Item = &'static Placeholder> {
-        PLACEHOLDERS.iter().filter(move |p| p.group != PlaceholderGroup::Event || p.templates.contains(&key))
+    /// The variables that the template in an option can use.
+    pub fn in_template(id: OptionId) -> impl Iterator<Item = &'static Placeholder> {
+        PLACEHOLDERS
+            .iter()
+            .filter(move |p| p.group != PlaceholderGroup::Event || p.templates.contains(&id.path()))
     }
 }
 

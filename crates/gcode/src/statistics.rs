@@ -4,7 +4,7 @@ use std::f64::consts::FRAC_PI_4;
 use std::fmt;
 
 use rslicer_config::PrintConfig;
-use rslicer_config::enums::{NozzleType, WipeTowerType};
+use rslicer_config::enums::{NozzleMaterial, PrimeTowerType};
 use rslicer_geometry::{Rect, UNITS_PER_MM};
 use serde_json::{Value, json};
 
@@ -290,57 +290,57 @@ impl Parked {
 
 impl Counter {
     pub fn new(config: &PrintConfig) -> Self {
-        let f = &config.filament;
-        let count = f.filament_diameter.len().max(1);
+        let material = &config.material;
+        let count = material.diameter.len().max(1);
         let extruders: Vec<_> = (0..count).map(|i| extruder_of(config, i)).collect();
-        let is_parked = config.filament_change.single_extruder_multi_material
+        let is_parked = config.multi_material.single_extruder
             && count > 1
-            && config.tower.enable_prime_tower
+            && config.prime_tower.enabled
             && !is_bambu(config)
-            && config.tower.wipe_tower_type == WipeTowerType::Type2
-            && config.tower.enable_filament_ramming;
-        let nozzles = config.extruders.nozzle_diameter.len().max(1);
+            && config.prime_tower.r#type == PrimeTowerType::Type2
+            && config.ramming.enabled;
+        let nozzles = config.nozzle.diameter.len().max(1);
         // Orca: Print.cpp::Print::get_hrc_by_nozzle_type
-        let hardness = |extruder: usize| match config.extruders.nozzle_type.at(extruder) {
-            _ if config.extruders.nozzle_hrc > 0 => config.extruders.nozzle_hrc,
-            NozzleType::Undefined => 0,
-            NozzleType::HardenedSteel => 55,
-            NozzleType::StainlessSteel => 20,
-            NozzleType::TungstenCarbide => 85,
-            NozzleType::Brass => 2,
+        let hardness = |extruder: usize| match config.nozzle.material.at(extruder) {
+            _ if config.nozzle.hardness > 0 => config.nozzle.hardness,
+            NozzleMaterial::Undefined => 0,
+            NozzleMaterial::HardenedSteel => 55,
+            NozzleMaterial::StainlessSteel => 20,
+            NozzleMaterial::TungstenCarbide => 85,
+            NozzleMaterial::Brass => 2,
         };
         Self {
             out: Statistics {
                 filaments: (0..count)
                     .map(|i| FilamentUse {
-                        diameter: f.filament_diameter.at(i),
-                        density: f.filament_density.at(i),
-                        price: f.filament_cost.at(i),
+                        diameter: material.diameter.at(i),
+                        density: material.density.at(i),
+                        price: material.price.at(i),
                         ..Default::default()
                     })
                     .collect(),
                 extent: Rect::EMPTY,
                 ..Default::default()
             },
-            nozzles: (0..nozzles).map(|e| config.extruders.nozzle_volume.at(e)).collect(),
+            nozzles: (0..nozzles).map(|e| config.nozzle.volume.at(e)).collect(),
             rests: vec![0.0; nozzles],
             parked: is_parked.then(|| Parked {
-                retracted: vec![config.filament_change.parking_pos_retraction; count],
-                extra_loading: config.filament_change.extra_loading_move,
+                retracted: vec![config.filament_change.parking_position; count],
+                extra_loading: config.filament_change.extra_loading_distance,
                 changed: false,
             }),
             previous: None,
             flushing: false,
             object: None,
-            softening: (0..count).map(|i| config.temperature.temperature_vitrification.at(i)).collect(),
+            softening: (0..count).map(|i| config.temperature.softening.at(i)).collect(),
             hardness: extruders
                 .iter()
                 .enumerate()
-                .map(|(i, &e)| (hardness(e), f.required_nozzle_hrc.at(i)))
+                .map(|(i, &e)| (hardness(e), material.min_nozzle_hardness.at(i)))
                 .collect(),
             extruders,
             color: (0.0, 0.0),
-            max_weight: config.limits.machine_max_printed_mass,
+            max_weight: config.limits.max_printed_mass,
             volumes: Volumes::new(config),
             hit: None,
         }

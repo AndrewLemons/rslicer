@@ -1,6 +1,6 @@
 //! Sparse configs keyed by option, for presets, overrides, files and the user interface.
 
-use crate::option::{Key, OptionId};
+use crate::option::{Key, OptionDef, OptionId};
 use crate::text;
 use crate::value::{FloatOrPercent, Setting, Value};
 
@@ -45,7 +45,7 @@ pub trait Lookup {
         match (amount, def.ratio_over) {
             (FloatOrPercent::Value(v), _) => Some(v),
             (FloatOrPercent::Percent(v), None) => Some(v / 100.0),
-            (percent, Some(over)) => Some(percent.over(self.abs_value(OptionId::from_key(over)?, index)?)),
+            (percent, Some(over)) => Some(percent.over(self.abs_value(over, index)?)),
         }
     }
 }
@@ -97,7 +97,7 @@ pub enum SetError {
     WrongType { id: OptionId, value: Value },
 }
 
-/// A sparse set of option values, sorted by key.
+/// A sparse set of option values, sorted by id.
 ///
 /// Cloning is cheap: long lists and strings are shared.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -156,8 +156,21 @@ impl DynamicConfig {
 
     /// Sets an option from its text form.
     pub fn set_text(&mut self, id: OptionId, text: &str) -> Result<(), SetError> {
-        let value = text::parse_value(id.def(), text)
-            .ok_or_else(|| SetError::Malformed { id, text: text.to_owned() })?;
+        self.set_parsed(id, text, text::parse_value)
+    }
+
+    /// As [`set_text`](Self::set_text), with choices as Orca spells them.
+    pub fn set_orca_text(&mut self, id: OptionId, text: &str) -> Result<(), SetError> {
+        self.set_parsed(id, text, text::parse_orca)
+    }
+
+    fn set_parsed(
+        &mut self,
+        id: OptionId,
+        text: &str,
+        parse: impl Fn(&OptionDef, &str) -> Option<Value>,
+    ) -> Result<(), SetError> {
+        let value = parse(id.def(), text).ok_or_else(|| SetError::Malformed { id, text: text.to_owned() })?;
         self.insert(id, value);
         Ok(())
     }
@@ -165,6 +178,19 @@ impl DynamicConfig {
     /// The text form of an option's value.
     pub fn text(&self, id: impl Into<OptionId>) -> Option<String> {
         self.value(id.into()).map(text::format_value)
+    }
+
+    /// As [`text`](Self::text), with choices as Orca spells them.
+    pub fn orca_text(&self, id: impl Into<OptionId>) -> Option<String> {
+        self.value(id.into()).map(text::format_orca)
+    }
+
+    /// What Orca knows of these settings, under its names and in the order of those.
+    pub fn orca_settings(&self) -> Vec<(&'static str, OptionId, &Value)> {
+        let mut named: Vec<_> =
+            self.iter().filter_map(|(id, value)| Some((id.orca_name()?, id, value))).collect();
+        named.sort_unstable_by_key(|(name, ..)| *name);
+        named
     }
 
     pub(crate) fn insert(&mut self, id: OptionId, value: Value) {

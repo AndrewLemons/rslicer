@@ -17,10 +17,9 @@ pub struct Top {
 /// `inside` is the center line of the outer wall.
 // Orca: PerimeterGenerator.cpp::PerimeterGenerator::split_top_surfaces and top_fill_area
 pub fn split_top(cx: &Context<'_>, inside: &MultiPolygon, above: &AreaIndex<&MultiPolygon>) -> Top {
-    let walls = &cx.config.walls;
     let half = cx.outer_spacing / 2.0;
     let min_width = (half + crate::context::ROUNDING)
-        .max(walls.min_width_top_surface.over(cx.inner_width / UNITS_PER_MM) * UNITS_PER_MM);
+        .max(cx.config.wall.single_on_top_threshold.over(cx.inner_width / UNITS_PER_MM) * UNITS_PER_MM);
     let above = above.near(inside.bounds(), min_width).offset(min_width);
     let bounds = inside.offset(-cx.outer_spacing);
     let mut top = inside.clone();
@@ -40,8 +39,7 @@ pub fn split_top(cx: &Context<'_>, inside: &MultiPolygon, above: &AreaIndex<&Mul
     }
     let role = FlowRole::SparseInfill;
     let nozzle = cx.object.tools.nozzle(cx.object.filament(cx.region, FlowRole::OuterWall)).diameter;
-    let infill =
-        role.resolve_width(cx.config.infill.sparse_infill_line_width, FloatOrPercent::default(), nozzle);
+    let infill = role.resolve_width(cx.config.line_width.sparse_infill, FloatOrPercent::default(), nozzle);
     let clip = inside.offset(half - infill * UNITS_PER_MM / 2.0);
     let fill = bounds.difference(&inner.snug()).offset(half).intersection(&clip);
     Top { fill, rest }

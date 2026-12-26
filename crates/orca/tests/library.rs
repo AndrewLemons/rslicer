@@ -60,17 +60,17 @@ fn inherits_across_vendors() {
     let chain: Vec<_> = std::iter::successors(Some(preset), |p| p.parent()).collect();
     assert!(chain.iter().any(|p| p.vendor().id() == "OrcaFilamentLibrary"), "{:?}", chain.len());
     assert_eq!(preset.material(), "PLA");
-    assert_eq!(preset.resolve().unwrap().get(keys::FILAMENT_TYPE).unwrap()[0].as_ref(), "PLA");
+    assert_eq!(preset.resolve().unwrap().get(keys::MATERIAL_TYPE).unwrap()[0].as_ref(), "PLA");
 }
 
 #[test]
 fn lists_get_a_value_for_every_variant() {
     let config = get(Kind::Printer, "Bambu Lab H2D 0.4 nozzle").resolve().unwrap();
-    let slots = config.get(keys::PRINTER_EXTRUDER_VARIANT).unwrap().len();
+    let slots = config.get(keys::BOOKKEEPING_PRINTER_VARIANTS).unwrap().len();
     assert!(slots >= 4);
     assert_eq!(config.get(keys::RETRACTION_LENGTH).unwrap().len(), slots);
     // Normal and silent mode.
-    assert_eq!(config.get(keys::MACHINE_MAX_ACCELERATION_X).unwrap().len(), slots * 2);
+    assert_eq!(config.get(keys::LIMITS_MAX_ACCELERATION_X).unwrap().len(), slots * 2);
 }
 
 #[test]

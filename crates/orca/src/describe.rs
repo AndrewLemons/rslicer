@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use rslicer_config::enums::{HostType, NozzleVolumeType};
+use rslicer_config::enums::{HostType, NozzleFlow};
 use rslicer_config::names::clean_name;
 use rslicer_config::{ConfigEnum, ConfigFile, DynamicConfig, List, Lookup, Metadata, OptionId, Value, keys};
 use rslicer_presets::{
@@ -138,12 +138,14 @@ pub fn describe_stated(
 
     let printer = names.pop().unwrap_or_default();
     let filaments = names.split_off(1);
-    options.set(keys::PRINT_SETTINGS_ID, names.pop().unwrap_or_default().into());
-    options.set(keys::PRINTER_SETTINGS_ID, printer.clone().into());
-    options.set(keys::FILAMENT_SETTINGS_ID, texts(filaments));
+    options.set(keys::BOOKKEEPING_PROCESS_PRESET, names.pop().unwrap_or_default().into());
+    options.set(keys::BOOKKEEPING_PRINTER_PRESET, printer.clone().into());
+    options.set(keys::BOOKKEEPING_FILAMENT_PRESETS, texts(filaments));
     let id = |part: &Part| filament_id(libraries, &part.preset).unwrap_or_default();
-    options.set(keys::FILAMENT_IDS, texts(composition.filaments.iter().map(id).collect()));
-    for (key, list) in [(keys::INHERITS_GROUP, inherits), (keys::DIFFERENT_SETTINGS_TO_SYSTEM, changed)] {
+    options.set(keys::BOOKKEEPING_FILAMENT_IDS, texts(composition.filaments.iter().map(id).collect()));
+    for (key, list) in
+        [(keys::BOOKKEEPING_INHERITS_ALL, inherits), (keys::BOOKKEEPING_CHANGED_SETTINGS, changed)]
+    {
         if list.iter().any(|text| !text.is_empty()) {
             options.set(key, texts(list));
         }
@@ -151,9 +153,9 @@ pub fn describe_stated(
     let first = composition.printer.facts().into_iter().next().unwrap_or_default();
     options.apply(&printer_options(libraries, &composition.section, &first));
     let usual = composition.section.nozzle_flows.first();
-    if let Some(usual) = usual.and_then(|name| NozzleVolumeType::from_canonical(name)) {
+    if let Some(usual) = usual.and_then(|name| NozzleFlow::from_name(name)) {
         let tools = composition.section.tools.unwrap_or(1) as usize;
-        options.set(keys::DEFAULT_NOZZLE_VOLUME_TYPE, vec![usual; tools].into_iter().collect());
+        options.set(keys::BOOKKEEPING_DEFAULT_NOZZLE_FLOWS, vec![usual; tools].into_iter().collect());
     }
     let process = libraries.find(Kind::Process, &composition.process.preset);
     // Without a printer, only what is for all of them is offered.
@@ -163,7 +165,7 @@ pub fn describe_stated(
         if !printers.contains(&printer) {
             printers.push(printer);
         }
-        options.set(keys::PRINT_COMPATIBLE_PRINTERS, texts(printers));
+        options.set(keys::BOOKKEEPING_PROCESS_COMPATIBLE_PRINTERS, texts(printers));
     }
     let mut take = |file: &DynamicConfig, from: OptionId, to: OptionId| {
         let value = file.value(from).unwrap_or(from.default_value()).clone();
@@ -171,26 +173,33 @@ pub fn describe_stated(
     };
     if let Some(Stated { config: file, .. }) = of_file(Kind::Printer, &composition.printer.preset) {
         for id in [
-            keys::DEFAULT_PRINT_PROFILE.id,
-            keys::DEFAULT_FILAMENT_PROFILE.id,
-            keys::DEFAULT_BED_TYPE.id,
-            keys::UPWARD_COMPATIBLE_MACHINE.id,
-            keys::HOST_TYPE.id,
-            keys::PRINTER_AGENT.id,
+            keys::BOOKKEEPING_DEFAULT_PROCESS.id,
+            keys::BOOKKEEPING_DEFAULT_FILAMENTS.id,
+            keys::BED_DEFAULT_TYPE.id,
+            keys::BOOKKEEPING_UPWARD_COMPATIBLE_PRINTERS.id,
+            keys::CONNECTION_HOST_TYPE.id,
+            keys::CONNECTION_AGENT.id,
         ] {
             take(file, id, id);
         }
     }
     if let Some(Stated { config: file, .. }) = of_file(Kind::Process, &composition.process.preset) {
-        let condition = keys::COMPATIBLE_PRINTERS_CONDITION.id;
+        let condition = keys::BOOKKEEPING_COMPATIBLE_PRINTERS_CONDITION.id;
         take(file, condition, condition);
-        take(file, keys::COMPATIBLE_PRINTERS.id, keys::PRINT_COMPATIBLE_PRINTERS.id);
+        take(
+            file,
+            keys::BOOKKEEPING_COMPATIBLE_PRINTERS.id,
+            keys::BOOKKEEPING_PROCESS_COMPATIBLE_PRINTERS.id,
+        );
     }
     Ok(out)
 }
 
-fn joined(ids: &[OptionId]) -> String {
-    ids.iter().map(|id| id.key()).collect::<Vec<_>>().join(";")
+/// The names of settings in the order that Orca lists them in.
+pub(crate) fn joined(ids: &[OptionId]) -> String {
+    let mut names: Vec<_> = ids.iter().filter_map(|id| id.orca_name()).collect();
+    names.sort_unstable();
+    names.join(";")
 }
 
 /// The settings of a part, with what the project changes about them for all presets of a kind. `slot` is that of a filament.
@@ -326,15 +335,15 @@ fn to_json(
     let texts = |list: Vec<String>| list.into_iter().map(Arc::from).collect::<List<Arc<str>>>();
     let name = &identity.name;
     let inherits = identity.base.as_ref().map(|(known, _)| &*known.name).unwrap_or_default();
-    config.set(keys::INHERITS, inherits.into());
+    config.set(keys::BOOKKEEPING_INHERITS, inherits.into());
     match kind {
         Kind::Printer => {
-            config.set(keys::PRINTER_SETTINGS_ID, name.as_str().into());
+            config.set(keys::BOOKKEEPING_PRINTER_PRESET, name.as_str().into());
             if let Some(found) = libraries.find(kind, key) {
                 let section = libraries.printer(found, &first)?;
                 config.apply(&printer_options(libraries, &section, &first));
                 if let Some(model) = &section.model {
-                    config.set(keys::PRINTER_MODEL, model.as_str().into());
+                    config.set(keys::BOOKKEEPING_PRINTER_MODEL, model.as_str().into());
                 }
             }
             let mut nozzles: Vec<(u32, f64)> = Vec::new();
@@ -350,13 +359,13 @@ fn to_json(
                 config.set(keys::NOZZLE_DIAMETER, nozzles.iter().map(|(_, nozzle)| *nozzle).collect());
             }
         }
-        Kind::Process => config.set(keys::PRINT_SETTINGS_ID, name.as_str().into()),
-        Kind::Filament => config.set(keys::FILAMENT_SETTINGS_ID, texts(vec![name.clone()])),
+        Kind::Process => config.set(keys::BOOKKEEPING_PROCESS_PRESET, name.as_str().into()),
+        Kind::Filament => config.set(keys::BOOKKEEPING_FILAMENT_PRESETS, texts(vec![name.clone()])),
     }
     let printers =
         if kind == Kind::Printer { Vec::new() } else { printers_for(libraries, kind, key, &first)? };
     if !printers.is_empty() {
-        config.set(keys::COMPATIBLE_PRINTERS, texts(printers));
+        config.set(keys::BOOKKEEPING_COMPATIBLE_PRINTERS, texts(printers));
     }
     let meta = Metadata {
         name: name.clone(),
@@ -376,15 +385,15 @@ fn printer_options(libraries: &Libraries, section: &PrinterSection, facts: &Fact
     let mut options = DynamicConfig::new();
     if let Some(nozzle) = facts.nozzle {
         // `1.0`, not `1`
-        options.set(keys::PRINTER_VARIANT, format!("{nozzle:?}").into());
+        options.set(keys::BOOKKEEPING_PRINTER_NOZZLE, format!("{nozzle:?}").into());
     }
     if let Some(host) = &section.host_type {
         // Some have a protocol of their own beside that.
         if ["crealityprint", "qidi", "snapmaker"].contains(&host.as_str()) {
-            options.set(keys::PRINTER_AGENT, host.as_str().into());
+            options.set(keys::CONNECTION_AGENT, host.as_str().into());
         }
-        if let Some(host) = HostType::from_canonical(host) {
-            options.set(keys::HOST_TYPE, host);
+        if let Some(host) = HostType::from_name(host) {
+            options.set(keys::CONNECTION_HOST_TYPE, host);
         }
     }
     let name = |kind: Kind, one: &rslicer_presets::Reference| {
@@ -392,13 +401,13 @@ fn printer_options(libraries: &Libraries, section: &PrinterSection, facts: &Fact
         Some(names.name_of(libraries, kind, &key, facts)?.preset.name.to_string())
     };
     if let Some(process) = section.default.process.as_ref().and_then(|one| name(Kind::Process, one)) {
-        options.set(keys::DEFAULT_PRINT_PROFILE, process.into());
+        options.set(keys::BOOKKEEPING_DEFAULT_PROCESS, process.into());
     }
     let filaments = section.default.filaments.iter().flatten();
     let filaments: List<Arc<str>> =
         filaments.filter_map(|one| Some(name(Kind::Filament, one)?.into())).collect();
     if !filaments.is_empty() {
-        options.set(keys::DEFAULT_FILAMENT_PROFILE, filaments);
+        options.set(keys::BOOKKEEPING_DEFAULT_FILAMENTS, filaments);
     }
     // Those have the same nozzle, but are other printers.
     let others = section.runs_gcode_of.iter().flatten();
@@ -412,7 +421,7 @@ fn printer_options(libraries: &Libraries, section: &PrinterSection, facts: &Fact
         .map(|known| Arc::from(&*known.name))
         .collect();
     if !others.is_empty() {
-        options.set(keys::UPWARD_COMPATIBLE_MACHINE, others);
+        options.set(keys::BOOKKEEPING_UPWARD_COMPATIBLE_PRINTERS, others);
     }
     options
 }

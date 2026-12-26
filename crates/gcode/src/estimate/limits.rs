@@ -44,7 +44,7 @@ impl Limits {
     // Orca: GCodeProcessor.cpp::GCodeProcessor::apply_config
     pub fn new(config: &PrintConfig, mode: usize) -> Self {
         use GcodeFlavor as F;
-        let flavor = config.output.gcode_flavor;
+        let flavor = config.gcode.flavor;
         // Configured limits are for firmware that reports them. The estimate for others uses the defaults.
         let configured = matches!(flavor, F::MarlinLegacy | F::Marlin2 | F::Klipper | F::RepRapFirmware);
         let defaults = rslicer_config::print::Limits::default();
@@ -56,34 +56,34 @@ impl Limits {
         let mut limits = Self {
             cruise_ratio: 0.5,
             speeds: [
-                slots(&l.machine_max_speed_x),
-                slots(&l.machine_max_speed_y),
-                slots(&l.machine_max_speed_z),
-                slots(&l.machine_max_speed_e),
+                slots(&l.max_speed.x),
+                slots(&l.max_speed.y),
+                slots(&l.max_speed.z),
+                slots(&l.max_speed.e),
             ],
             accelerations: [
-                slots(&l.machine_max_acceleration_x),
-                slots(&l.machine_max_acceleration_y),
-                slots(&l.machine_max_acceleration_z),
-                slots(&l.machine_max_acceleration_e),
+                slots(&l.max_acceleration.x),
+                slots(&l.max_acceleration.y),
+                slots(&l.max_acceleration.z),
+                slots(&l.max_acceleration.e),
             ],
             jerk: [
-                l.machine_max_jerk_x.at(mode),
-                l.machine_max_jerk_y.at(mode),
-                l.machine_max_jerk_z.at(mode),
-                l.machine_max_jerk_e.at(mode),
+                l.max_jerk.x.at(mode),
+                l.max_jerk.y.at(mode),
+                l.max_jerk.z.at(mode),
+                l.max_jerk.e.at(mode),
             ],
-            junction_deviation: l.machine_max_junction_deviation.at(mode),
-            max_acceleration: l.machine_max_acceleration_extruding.at(mode),
-            max_retract_acceleration: l.machine_max_acceleration_retracting.at(mode),
+            junction_deviation: l.max_junction_deviation.at(mode),
+            max_acceleration: l.max_acceleration.extruding.at(mode),
+            max_retract_acceleration: l.max_acceleration.retracting.at(mode),
             ..Self::default()
         };
         if flavor != F::RepRapFirmware {
-            limits.min_extrude = l.machine_min_extruding_rate.at(mode);
-            limits.min_travel = l.machine_min_travel_rate.at(mode);
+            limits.min_extrude = l.min_extruding_speed.at(mode);
+            limits.min_travel = l.min_travel_speed.at(mode);
         }
         if has_travel_acceleration(flavor) {
-            limits.max_travel_acceleration = l.machine_max_acceleration_travel.at(mode);
+            limits.max_travel_acceleration = l.max_acceleration.travel.at(mode);
         }
         let or = |v: f64, default| if v > 0.0 { v } else { default };
         limits.acceleration = or(limits.max_acceleration, DEFAULT_ACCELERATION);

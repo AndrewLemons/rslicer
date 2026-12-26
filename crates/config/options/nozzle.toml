@@ -1,0 +1,126 @@
+# The nozzles of a printer.
+
+[defaults]
+scope = "print"
+presets = ["printer"]
+
+[nozzle.preheating]
+orca = "enable_pre_heating"
+type = "bool"
+default = false
+steps = ["gcode"]
+harm = "none"
+tooltip = "Whether a nozzle is heated before its next use, so that the print does not have to wait for it."
+
+[nozzle.cooling_rate]
+orca = "hotend_cooling_rate"
+type = "[float?]"
+default = [2]
+per = "extruder_variant"
+steps = ["tools"]
+harm = "other"
+tooltip = "How fast the nozzle cools down, in °C per second."
+
+[nozzle.heating_rate]
+orca = "hotend_heating_rate"
+type = "[float?]"
+default = [2]
+per = "extruder_variant"
+steps = ["tools"]
+harm = "other"
+tooltip = "How fast the nozzle heats up, in °C per second."
+
+[nozzle.height]
+orca = "nozzle_height"
+type = "float"
+default = 2.5
+min = 0
+label = "Nozzle height"
+unit = "mm"
+mode = "develop"
+steps = ["gcode"]
+harm = "collision"
+tooltip = "The height of nozzle tip."
+
+[nozzle.material]
+orca = "nozzle_type"
+type = "[enum:NozzleMaterial?]"
+default = ["undefined"]
+label = "Nozzle type"
+mode = "advanced"
+per = "extruder_variant"
+steps = ["slice"]
+choices = [
+    ["undefined", "Undefined"],
+    ["hardened_steel", "Hardened steel"],
+    ["stainless_steel", "Stainless steel"],
+    ["tungsten_carbide", "Tungsten carbide"],
+    ["brass", "Brass"],
+]
+harm = "none"
+tooltip = """
+The metallic material of the nozzle: This determines the abrasive resistance of the nozzle and what kind of \
+filament can be printed."""
+
+[nozzle.hardness]
+orca = "nozzle_hrc"
+type = "int"
+default = 0
+min = 0
+max = 500
+label = "Nozzle HRC"
+unit = "HRC"
+mode = "develop"
+steps = ["gcode"]
+harm = "none"
+tooltip = "The nozzle's hardness. Zero means no checking for nozzle hardness during slicing."
+
+[nozzle.diameter]
+orca = "nozzle_diameter"
+type = "[float]"
+default = [0.4]
+max = 100
+label = "Nozzle diameter"
+unit = "mm"
+mode = "advanced"
+per = "extruder"
+steps = ["slice"]
+limits = [0, 100]
+harm = "other"
+tooltip = "The diameter of nozzle."
+
+[nozzle.volume]
+orca = "nozzle_volume"
+type = "[float?]"
+default = [0]
+label = "Nozzle volume"
+unit = "mm³"
+mode = "advanced"
+per = "extruder_variant"
+steps = ["gcode"]
+limits = [0, 100000]
+harm = "other"
+tooltip = "Volume of nozzle between the filament cutter and the end of the nozzle"
+
+[nozzle.flow]
+orca = "nozzle_volume_type"
+type = "[enum:NozzleFlow]"
+default = ["standard"]
+label = "Nozzle Volume Type"
+presets = ["project"]
+per = "extruder"
+steps = ["slice"]
+choices = [["standard", "Standard"], ["high", "High Flow"], ["hybrid", "Hybrid"], ["tpu_high", "TPU High Flow"], ["e3d_high", "E3D High Flow"], ["extra_high", "Extra High Flow"]]
+harm = "none"
+tooltip = "Nozzle volume type for extruders."
+
+[nozzle.inventory]
+orca = "extruder_nozzle_stats"
+type = "[string]"
+default = []
+label = "Extruder nozzle stats"
+presets = ["project"]
+per = "extruder"
+steps = ["tools"]
+harm = "none"
+tooltip = "Physical nozzle counts per extruder, keyed by nozzle volume type."

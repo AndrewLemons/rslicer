@@ -1,16 +1,16 @@
 //! What this crate asks the option table.
 
-use rslicer_config::enums::{BedType, ExtruderType, NozzleType, NozzleVolumeType};
+use rslicer_config::enums::{BedType, ExtruderType, NozzleFlow, NozzleMaterial};
 use rslicer_config::{ConfigEnum, EnumValue, OptionId, keys};
 
 use crate::names::Kind;
 
 /// The words that conditions can use.
-pub(crate) const EXTRUDERS: &[&str] = ExtruderType::INFO.canonical;
-pub(crate) const NOZZLE_FLOWS: &[&str] = NozzleVolumeType::INFO.canonical;
+pub(crate) const EXTRUDERS: &[&str] = ExtruderType::INFO.names;
+pub(crate) const NOZZLE_FLOWS: &[&str] = NozzleFlow::INFO.names;
 
-pub(crate) const NOZZLE_MATERIALS: &[&str] = NozzleType::INFO.canonical;
-pub(crate) const PLATES: &[&str] = BedType::INFO.canonical;
+pub(crate) const NOZZLE_MATERIALS: &[&str] = NozzleMaterial::INFO.names;
+pub(crate) const PLATES: &[&str] = BedType::INFO.names;
 
 /// How printers can be reached, as `host_type` in `[printer]` names it. Others can be added; programs that do not know one
 /// let the user choose.
@@ -40,7 +40,7 @@ pub const HOST_TYPES: &[&str] = &[
 
 /// Settings of a printer that say what is installed.
 pub(crate) const DERIVED: [OptionId; 3] =
-    [keys::NOZZLE_DIAMETER.id, keys::NOZZLE_VOLUME_TYPE.id, keys::NOZZLE_TYPE.id];
+    [keys::NOZZLE_DIAMETER.id, keys::NOZZLE_FLOW.id, keys::NOZZLE_MATERIAL.id];
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Found {
@@ -68,15 +68,16 @@ pub(crate) fn find(kind: Kind, name: &str) -> Found {
     }
 }
 
-/// Whether a name is that of an address or a password, which have no name for presets.
+/// Whether a name is that of an address or a password, here or in Orca. Presets do not have them.
 pub(crate) fn is_connection(name: &str) -> bool {
-    OptionId::from_key(name).is_some_and(OptionId::is_connection)
+    let id = OptionId::from_path(name).or_else(|| OptionId::from_orca_name(name));
+    id.is_some_and(OptionId::is_connection)
 }
 
 /// The setting that someone who wrote `name` probably meant.
 pub(crate) fn similar(kind: Kind, name: &str) -> Option<String> {
     let of_kind = || kind.settings().map(OptionId::name);
-    if let Some(id) = OptionId::from_key(name).filter(|id| id.is_in(kind)) {
+    if let Some(id) = OptionId::from_orca_name(name).filter(|id| id.is_in(kind)) {
         return Some(id.name().into());
     }
     // Names are long; three typing mistakes in a short one make another word.
@@ -91,5 +92,5 @@ pub(crate) fn similar(kind: Kind, name: &str) -> Option<String> {
 }
 
 pub(crate) fn word(value: EnumValue) -> &'static str {
-    value.canonical()
+    value.name()
 }

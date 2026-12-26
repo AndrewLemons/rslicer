@@ -74,13 +74,13 @@ impl Extrusion {
 impl PressureEqualizer {
     /// `None` if the settings do not ask for it.
     pub fn new(config: &PrintConfig) -> Option<Self> {
-        let travel = &config.travel;
-        let slope = travel.max_volumetric_extrusion_rate_slope;
+        let extrusion_rate_smoothing = &config.extrusion_rate_smoothing;
+        let slope = extrusion_rate_smoothing.max_slope;
         (slope > 0.0).then(|| Self {
             slope: slope * 3600.0,
-            segment: travel.max_volumetric_extrusion_rate_slope_segment_length.max(0.1),
-            outer_only: travel.extrusion_rate_smoothing_external_perimeter_only,
-            areas: config.filament.filament_diameter.as_slice().iter().map(|d| FRAC_PI_4 * d * d).collect(),
+            segment: extrusion_rate_smoothing.segment_length.max(0.1),
+            outer_only: extrusion_rate_smoothing.outer_only,
+            areas: config.material.diameter.as_slice().iter().map(|d| FRAC_PI_4 * d * d).collect(),
             held: None,
             before: Before::default(),
             speed: 0.0,
@@ -308,8 +308,8 @@ mod tests {
 
     fn stage(edit: impl FnOnce(&mut PrintConfig)) -> PressureEqualizer {
         let mut config = PrintConfig::default();
-        config.travel.max_volumetric_extrusion_rate_slope = 10.0;
-        config.travel.max_volumetric_extrusion_rate_slope_segment_length = 1.0;
+        config.extrusion_rate_smoothing.max_slope = 10.0;
+        config.extrusion_rate_smoothing.segment_length = 1.0;
         edit(&mut config);
         PressureEqualizer::new(&config).unwrap()
     }
@@ -369,7 +369,7 @@ mod tests {
         assert_eq!(speeds(Feature::Bridge, Feature::InnerWall, |_| {}), 2);
         assert_eq!(speeds(Feature::InnerWall, Feature::Ironing, |_| {}), 2);
         assert!(speeds(Feature::InnerWall, Feature::Bridge, |_| {}) > 2);
-        let outer = |c: &mut PrintConfig| c.travel.extrusion_rate_smoothing_external_perimeter_only = true;
+        let outer = |c: &mut PrintConfig| c.extrusion_rate_smoothing.outer_only = true;
         assert_eq!(speeds(Feature::InnerWall, Feature::OuterWall, outer), 2);
         assert!(speeds(Feature::OuterWall, Feature::InnerWall, outer) > 2);
     }

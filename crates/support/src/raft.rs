@@ -22,7 +22,7 @@ pub fn add_raft(stack: &mut Stack, object: &ObjectContext, input: &SupportInput,
         slabs.first().is_some_and(|s| top(s) <= highest + EPSILON_MM)
     };
     let margin = if raft.is_some() { mm_to_units_f64(MARGIN) } else { f64::from(EPSILON) };
-    let expansion = (mm_to_units_f64(object.config.support.raft_first_layer_expansion) - margin).max(0.0);
+    let expansion = (mm_to_units_f64(object.config.raft.first_layer_expansion) - margin).max(0.0);
 
     // What there is of each kind right on the raft or the bed.
     let has_contact =
@@ -113,7 +113,7 @@ pub fn widen(area: &mut MultiPolygon, by: f64, obstacle: &MultiPolygon, params: 
 pub fn add_tree_raft(stack: &mut Stack, object: &ObjectContext, input: &SupportInput, params: &Params) {
     let slicing = &object.slicing;
     let Some(raft) = slicing.raft else { return };
-    let expansion = mm_to_units_f64(object.config.support.raft_first_layer_expansion);
+    let expansion = mm_to_units_f64(object.config.raft.first_layer_expansion);
     let lists = [&stack.base, &stack.interfaces, &stack.base_interfaces];
     let slabs = lists.into_iter().flatten();
     let lowest = slabs.clone().map(|s| s.print_z).fold(f64::INFINITY, f64::min) + EPSILON_MM;
@@ -163,15 +163,14 @@ pub fn add_tree_raft(stack: &mut Stack, object: &ObjectContext, input: &SupportI
 /// The object with the gap to its brim, which support must leave free.
 fn brim_area(object: &ObjectContext, input: &SupportInput) -> MultiPolygon {
     let brim = &object.config.brim;
-    let has_brim =
-        brim.brim_type == BrimType::Auto || brim.brim_type != BrimType::None && brim.brim_width > 0.0;
+    let has_brim = brim.r#type == BrimType::Auto || brim.r#type != BrimType::None && brim.width > 0.0;
     if !has_brim || object.slicing.raft.is_some() {
         return MultiPolygon::new();
     }
-    let gap = mm_to_units_f64(brim.brim_object_gap);
+    let gap = mm_to_units_f64(brim.gap);
     let islands = input.island(0);
-    let outer = matches!(brim.brim_type, BrimType::Outer | BrimType::OuterAndInner | BrimType::LeadingEdge);
-    let inner = matches!(brim.brim_type, BrimType::Inner | BrimType::OuterAndInner);
+    let outer = matches!(brim.r#type, BrimType::Outer | BrimType::OuterAndInner | BrimType::LeadingEdge);
+    let inner = matches!(brim.r#type, BrimType::Inner | BrimType::OuterAndInner);
     if !outer && !inner || gap == 0.0 {
         return islands.clone();
     }

@@ -1,6 +1,4 @@
-use rslicer_config::enums::{
-    FilamentMapMode, NozzleVolumeType, TimelapseMode, WipeTowerType, WipeTowerWallType,
-};
+use rslicer_config::enums::{FilamentAssignment, NozzleFlow, PrimeTowerType, PrimeTowerWall, TimelapseMode};
 use rslicer_config::{CustomGcode, List};
 use rslicer_gcode::MoveKind;
 use rslicer_geometry::{AreaOps, Location, MultiPolygon, units_to_mm};
@@ -15,19 +13,19 @@ const COUNT: usize = 4;
 
 fn config() -> PrintConfig {
     let mut config = PrintConfig::default();
-    config.extruders.nozzle_diameter = List::from(vec![0.4]);
-    config.filament.filament_diameter = List::from(vec![1.75; COUNT]);
-    config.filament.filament_soluble = List::from(vec![false; COUNT]);
-    config.filament.filament_is_support = List::from(vec![false; COUNT]);
-    config.filament.filament_adhesiveness_category = List::from(vec![0; COUNT]);
-    config.filament.filament_max_volumetric_speed = List::from(vec![15.0]);
-    config.filament_change.single_extruder_multi_material = true;
-    config.first_layer.initial_layer_print_height = 0.2;
-    config.tower.enable_prime_tower = true;
-    config.tower.prime_tower_width = 40.0;
-    config.tower.prime_tower_brim_width = 3.0;
-    config.tower.wipe_tower_x = List::from(vec![100.0]);
-    config.tower.wipe_tower_y = List::from(vec![120.0]);
+    config.nozzle.diameter = List::from(vec![0.4]);
+    config.material.diameter = List::from(vec![1.75; COUNT]);
+    config.material.soluble = List::from(vec![false; COUNT]);
+    config.material.for_support = List::from(vec![false; COUNT]);
+    config.material.adhesiveness = List::from(vec![0; COUNT]);
+    config.flow.max_volumetric_speed = List::from(vec![15.0]);
+    config.multi_material.single_extruder = true;
+    config.layer.first_layer_height = 0.2;
+    config.prime_tower.enabled = true;
+    config.prime_tower.width = 40.0;
+    config.prime_tower.brim_width = 3.0;
+    config.project.prime_tower_x = List::from(vec![100.0]);
+    config.project.prime_tower_y = List::from(vec![120.0]);
     let bed = [[0.0, 0.0], [250.0, 0.0], [250.0, 250.0], [0.0, 250.0]];
     config.bed.printable_area = List::from(bed.map(DVec2::from).to_vec());
     config
@@ -60,7 +58,7 @@ fn plan_of(layers: &[&[u16]], nozzle_of: [u8; COUNT]) -> ToolPlan {
     ToolPlan {
         passes: vec![Pass { object: None, layers: layers.collect() }],
         nozzles: (0..=*nozzle_of.iter().max().unwrap())
-            .map(|t| Nozzle { tool: ToolId(t), volume: NozzleVolumeType::Standard })
+            .map(|t| Nozzle { tool: ToolId(t), volume: NozzleFlow::Standard })
             .collect(),
         nozzle_of: nozzle_of.to_vec(),
         filaments: (0..COUNT as u16).map(FilamentId).collect(),
@@ -144,15 +142,15 @@ fn check(tower: &Tower) {
 fn every_design_stays_in_its_footprint() {
     let layers: Vec<&[u16]> = vec![&[0, 1, 2], &[2, 1, 0], &[0], &[0, 1], &[1, 2, 0], &[0], &[0], &[0, 2]];
     for bambu in [false, true] {
-        for wall in [WipeTowerWallType::Rectangle, WipeTowerWallType::Cone, WipeTowerWallType::Rib] {
+        for wall in [PrimeTowerWall::Rectangle, PrimeTowerWall::Cone, PrimeTowerWall::Rib] {
             for rotation in [0.0, 30.0] {
                 for swaps in [true, false] {
                     let mut config = config();
-                    config.tower.wipe_tower_wall_type = wall;
-                    config.tower.wipe_tower_rotation_angle = rotation;
-                    config.tower.wipe_tower_fillet_wall = rotation > 0.0;
-                    config.tower.prime_tower_skip_points = true;
-                    config.filament_change.single_extruder_multi_material = swaps;
+                    config.prime_tower.wall_type = wall;
+                    config.prime_tower.rotation_angle = rotation;
+                    config.prime_tower.fillet_wall = rotation > 0.0;
+                    config.prime_tower.skip_points = true;
+                    config.multi_material.single_extruder = swaps;
                     let plan = plan_of(&layers, [0; COUNT]);
                     let tower = build(&config, &plan, bambu).unwrap();
                     check(&tower);
@@ -168,7 +166,7 @@ fn every_design_stays_in_its_footprint() {
 fn purges_what_was_asked_for() {
     let plan = plan_of(&[&[0, 1], &[1, 0], &[0, 1], &[1, 0]], [0; COUNT]);
     let mut config = config();
-    config.tower.enable_filament_ramming = false;
+    config.ramming.enabled = false;
     let tower = build(&config, &plan, false).unwrap();
     for (_, stop) in stops(&tower) {
         // Together with walls and fill.
@@ -185,18 +183,17 @@ fn purges_what_was_asked_for() {
 #[test]
 fn swaps_filament_without_losing_any() {
     let mut config = config();
-    config.filament_change.filament_cooling_moves = List::from(vec![4]);
+    config.filament_change.cooling_moves = List::from(vec![4]);
     let tower = build(&config, &plan_of(&[&[0, 1], &[1, 0]], [0; COUNT]), false).unwrap();
     let stop = tower.stop(0, 1).unwrap();
     assert!(stop.swaps);
-    let change = &config.filament_change;
     let out = follow(stop.before.as_ref().unwrap(), None);
-    let ramming = settings::Settings::new(&config, WipeTowerType::Type2, ToolId(0), [0.0; 2]).filaments[0]
+    let ramming = settings::Settings::new(&config, PrimeTowerType::Type2, ToolId(0), [0.0; 2]).filaments[0]
         .ramming
         .clone()
         .unwrap()
         .volume();
-    let parked = ramming / FILAMENT - change.parking_pos_retraction;
+    let parked = ramming / FILAMENT - config.filament_change.parking_position;
     assert!((out.moved - parked).abs() < 0.01, "{} {parked}", out.moved);
     let unload = tower.unload.as_ref().unwrap();
     assert!((follow(&unload.script, Some(&area(&tower))).moved - parked).abs() < 0.5);
@@ -207,8 +204,8 @@ fn swaps_filament_without_losing_any() {
 fn a_nozzle_that_rests_is_emptied_on_both_sides() {
     // Orca: test_multifilament.cpp
     let mut config = config();
-    config.extruders.nozzle_diameter = List::from(vec![0.4; 2]);
-    config.filament_change.filament_change_length = List::from(vec![10.0; COUNT]);
+    config.nozzle.diameter = List::from(vec![0.4; 2]);
+    config.ramming.extruder_change.length = List::from(vec![10.0; COUNT]);
     let layers: Vec<&[u16]> = vec![&[0, 1], &[1, 0], &[0, 1], &[1, 0]];
     let tower = build(&config, &plan_of(&layers, [0, 1, 0, 0]), true).unwrap();
     check(&tower);
@@ -223,7 +220,7 @@ fn a_nozzle_that_rests_is_emptied_on_both_sides() {
 #[test]
 fn kinds_that_do_not_stick_get_their_own_blocks() {
     let mut config = config();
-    config.filament.filament_adhesiveness_category = List::from(vec![100, 702, 100, 100]);
+    config.material.adhesiveness = List::from(vec![100, 702, 100, 100]);
     let mixed = build(&config, &plan_of(&[&[0, 1], &[1, 0], &[0, 1]], [0; COUNT]), true).unwrap();
     let same = build(&config, &plan_of(&[&[0, 2], &[2, 0], &[0, 2]], [0; COUNT]), true).unwrap();
     assert!(mixed.shape.depth * mixed.shape.width > 1.5 * same.shape.depth * same.shape.width);
@@ -235,20 +232,20 @@ fn leaves_out_or_joins_layers_without_changes() {
     let layers: Vec<&[u16]> = vec![&[0], &[0, 1], &[1], &[1], &[1], &[1, 0]];
     let plan = plan_of(&layers, [0; COUNT]);
     let mut config = config();
-    config.tower.wipe_tower_no_sparse_layers = true;
+    config.prime_tower.skip_sparse_layers = true;
     let tower = build(&config, &plan, false).unwrap();
     let z: Vec<_> = tower.layers.iter().map(|l| l.as_ref().map(|l| (l.z * 10.0).round() as i32)).collect();
     assert_eq!(z, [None, Some(2), None, None, None, Some(4)]);
     assert!((tower.shape.height - 0.4).abs() < 1e-9);
 
     // A smooth timelapse needs all of them.
-    config.output.timelapse_type = TimelapseMode::Smooth;
+    config.timelapse.r#type = TimelapseMode::Smooth;
     assert!(build(&config, &plan, false).unwrap().layers.iter().all(Option::is_some));
 
-    config.output.timelapse_type = TimelapseMode::Traditional;
-    config.tower.wipe_tower_no_sparse_layers = false;
-    config.tower.wipe_tower_sparse_layers_combination = true;
-    config.extruders.max_layer_height = List::from(vec![0.4]);
+    config.timelapse.r#type = TimelapseMode::Traditional;
+    config.prime_tower.skip_sparse_layers = false;
+    config.prime_tower.combine_sparse_layers = true;
+    config.layer.max_height = List::from(vec![0.4]);
     let tower = build(&config, &plan, false).unwrap();
     let heights: Vec<_> =
         tower.layers.iter().map(|l| l.as_ref().map(|l| (l.height * 10.0).round() as i32)).collect();
@@ -274,10 +271,10 @@ fn layers_that_share_a_tower_layer_print_it_once() {
 #[test]
 fn waits_beside_the_tower() {
     let mut config = config();
-    config.filament_change.single_extruder_multi_material = false;
-    config.tower.wait_for_temp_on_wipe_tower = true;
+    config.multi_material.single_extruder = false;
+    config.prime_tower.wait_for_temperature = true;
     for x in [100.0, 4.0, 209.0] {
-        config.tower.wipe_tower_x = List::from(vec![x]);
+        config.project.prime_tower_x = List::from(vec![x]);
         let tower = build(&config, &plan_of(&[&[0, 1], &[1, 0], &[0, 1]], [0; COUNT]), false).unwrap();
         for (_, stop) in stops(&tower) {
             let at = stop.wait.unwrap().at;
@@ -290,9 +287,9 @@ fn waits_beside_the_tower() {
 #[test]
 fn interfaces_get_more_heat_and_filament() {
     let mut config = config();
-    config.filament.filament_adhesiveness_category = List::from(vec![100, 702, 100, 100]);
-    config.tower.enable_tower_interface_features = true;
-    config.filament_change.filament_tower_interface_print_temp = List::from(vec![260]);
+    config.material.adhesiveness = List::from(vec![100, 702, 100, 100]);
+    config.prime_tower.interface.enabled = true;
+    config.prime_tower.interface.temperature = List::from(vec![260]);
     let plan = plan_of(&[&[0], &[0], &[0], &[0, 1], &[1, 0], &[0, 1]], [0; COUNT]);
     let tower = build(&config, &plan, true).unwrap();
     let is_interface: Vec<_> = stops(&tower).map(|(_, s)| s.is_interface).collect();
@@ -313,7 +310,7 @@ fn interfaces_get_more_heat_and_filament() {
 fn primes_all_filaments_before_the_print() {
     // Orca: test_multifilament.cpp
     let mut config = config();
-    config.tower.single_extruder_multi_material_priming = true;
+    config.multi_material.prime_all_extruders = true;
     let tower = build(&config, &plan_of(&[&[0, 1, 2, 3], &[3, 2]], [0; COUNT]), false).unwrap();
     let order: Vec<_> = tower.priming.iter().map(|(f, _)| f.0).collect();
     assert_eq!(order, [1, 2, 3, 0]);
@@ -326,17 +323,15 @@ fn primes_all_filaments_before_the_print() {
 
 #[test]
 fn estimates_the_size_of_the_print() {
-    for (bambu, wall) in [
-        (false, WipeTowerWallType::Rectangle),
-        (true, WipeTowerWallType::Rib),
-        (true, WipeTowerWallType::Rectangle),
-    ] {
+    for (bambu, wall) in
+        [(false, PrimeTowerWall::Rectangle), (true, PrimeTowerWall::Rib), (true, PrimeTowerWall::Rectangle)]
+    {
         let mut config = config();
-        config.tower.wipe_tower_wall_type = wall;
-        config.flush.flush_volumes_matrix =
+        config.prime_tower.wall_type = wall;
+        config.project.flush_volumes =
             List::from((0..16).map(|i| if i % 5 == 0 { 0.0 } else { 60.0 }).collect::<Vec<_>>());
-        config.flush.flush_multiplier = List::from(vec![1.0]);
-        config.sequence.filament_map_mode = FilamentMapMode::AutoForFlush;
+        config.project.flush_multiplier = List::from(vec![1.0]);
+        config.project.filament_assignment = FilamentAssignment::AutoForFlush;
         let layers: Vec<&[u16]> =
             (0..100).map(|i| if i % 2 == 0 { &[0u16, 1, 2][..] } else { &[2, 1, 0] }).collect();
         let tower = build(&config, &plan_of(&layers, [0; COUNT]), bambu).unwrap();
@@ -356,21 +351,21 @@ fn estimates_the_size_of_the_print() {
 fn depths_are_those_of_the_reference() {
     // Orca: test_wipe_tower_estimate.cpp, estimate_tower_blocks_depth
     let mut config = config();
-    config.tower.prime_tower_width = 35.0;
-    config.tower.wipe_tower_wall_type = WipeTowerWallType::Rectangle;
-    config.tower.prime_tower_infill_gap = rslicer_config::Percent(150.0);
-    config.filament_change.filament_prime_volume = List::from(vec![30.0, 45.0]);
-    config.first_layer.initial_layer_print_height = 0.21;
+    config.prime_tower.width = 35.0;
+    config.prime_tower.wall_type = PrimeTowerWall::Rectangle;
+    config.prime_tower.infill_gap = rslicer_config::Percent(150.0);
+    config.prime_volume.filament_change = List::from(vec![30.0, 45.0]);
+    config.layer.first_layer_height = 0.21;
     let expected = Expected {
         filaments: vec![FilamentId(0), FilamentId(1)],
         height: 5.0,
         layer_height: 0.21,
         maps_filaments: true,
     };
-    config.filament.filament_adhesiveness_category = List::from(vec![100, 0]);
+    config.material.adhesiveness = List::from(vec![100, 0]);
     let depth = |config: &PrintConfig| estimate(config, &expected).unwrap().unwrap().depth;
     assert!((depth(&config) - 18.5).abs() < 1e-6, "{}", depth(&config));
-    config.filament.filament_adhesiveness_category = List::from(vec![0, 0]);
+    config.material.adhesiveness = List::from(vec![0, 0]);
     assert!((depth(&config) - 11.0).abs() < 1e-6, "{}", depth(&config));
 }
 
@@ -378,7 +373,7 @@ fn depths_are_those_of_the_reference() {
 #[test]
 fn nothing_makes_a_tower_without_end() {
     let mut config = config();
-    config.tower.wipe_tower_wall_type = WipeTowerWallType::Rectangle;
+    config.prime_tower.wall_type = PrimeTowerWall::Rectangle;
     let custom = CustomGcode::default();
     let result = |height: f64, volume: f32, bambu: bool| {
         let mut plan = plan_of(&[&[0, 1]], [0; COUNT]);
@@ -410,7 +405,7 @@ fn nothing_makes_a_tower_without_end() {
 #[test]
 fn a_tower_that_is_too_narrow_is_an_error() {
     let mut config = config();
-    config.tower.prime_tower_width = 1.0;
+    config.prime_tower.width = 1.0;
     let custom = CustomGcode::default();
     let request = Request::new(&config, &[], &custom);
     let plan = plan_of(&[&[0, 1]], [0; COUNT]);
@@ -425,8 +420,8 @@ fn lines_have_round_sides() {
 #[test]
 fn a_low_tower_needs_room_beside_it() {
     let mut config = config();
-    config.tower.wipe_tower_no_sparse_layers = true;
-    config.skirt.skirt_loops = 0;
+    config.prime_tower.skip_sparse_layers = true;
+    config.skirt.loops = 0;
     let layers: Vec<&[u16]> = (0..100).map(|i| if i % 10 == 9 { &[0u16, 1][..] } else { &[0] }).collect();
     let plan = plan_of(&layers, [0; COUNT]);
     let custom = CustomGcode::default();
@@ -446,9 +441,9 @@ fn a_low_tower_needs_room_beside_it() {
 #[test]
 fn rams_faster_than_it_prints() {
     let mut config = config();
-    config.filament.filament_max_volumetric_speed = List::from(vec![2.0]);
+    config.flow.max_volumetric_speed = List::from(vec![2.0]);
     let ramming = "120 100 6.6 6.8 7.2| 0.05 6.6 0.45 6.8 0.95 7.2";
-    config.filament_change.filament_ramming_parameters = List::from(vec![ramming.into(); COUNT]);
+    config.ramming.parameters = List::from(vec![ramming.into(); COUNT]);
     let mut plan = plan_of(&[&[0, 1], &[1, 0], &[0]], [0; COUNT]);
     // The tower ends below the last layer, where there still is room for this.
     plan.passes[0].layers[2].tower = None;

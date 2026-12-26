@@ -182,8 +182,9 @@ impl Judge {
             error => EngineError::Other(format!("The file cannot be checked: {error}")),
         };
         let is_wanted = || ctx.check().is_ok();
-        let model_of =
-            |probe: Probe| probe.config.map(|config| config.get_or_default(keys::PRINTER_MODEL).to_string());
+        let model_of = |probe: Probe| {
+            probe.config.map(|config| config.get_or_default(keys::BOOKKEEPING_PRINTER_MODEL).to_string())
+        };
         if is_package {
             let package = Package::open_on_disk(&file).map_err(unreadable)?;
             // The printer has all of them, and offers each.

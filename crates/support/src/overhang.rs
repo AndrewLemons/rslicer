@@ -70,8 +70,8 @@ struct Measure {
 impl Measure {
     fn new(object: &ObjectContext) -> Result<Self, SliceError> {
         let support = &object.config.support;
-        let tree = is_tree(support.support_type);
-        let angle = f64::from(support.support_threshold_angle);
+        let tree = is_tree(support.r#type);
+        let angle = f64::from(support.threshold_angle);
         // One more makes the setting itself count as steep enough.
         let slope = match angle {
             a if a > 0.0 => Some(a + 1.0),
@@ -79,32 +79,33 @@ impl Measure {
             _ => None,
         };
         let layer = LayerId::from_index(object.plan.len().saturating_sub(1).min(1));
-        let thick = object.config.surfaces.thick_bridges;
+        let thick = object.config.bridge.thick;
         let regions = object
             .region_ids()
             .map(|region| {
                 let width = object.flow(region, FlowRole::OuterWall, layer)?.width();
-                let overlap = support.support_threshold_overlap.over(width);
+                let overlap = support.threshold_overlap.over(width);
                 let bridge = object.bridging_flow(region, FlowRole::InnerWall, layer, thick)?;
                 Ok((width, width - overlap, bridge.width().max(bridge.spacing())))
             })
             .collect::<Result<Vec<_>, SliceError>>()?;
         let region = RegionId(0);
-        let walls = usize::try_from(object.region(region).walls.wall_loops).unwrap_or(0);
+        let walls = usize::try_from(object.region(region).wall.loops).unwrap_or(0);
         let wall_spacing = object.flow(region, FlowRole::InnerWall, layer)?.spacing();
-        let nozzle = object.tools.nozzle(object.tools.filament(support.support_interface_filament)).diameter;
-        let line_width = object.config.slicing.line_width;
+        let nozzle =
+            object.tools.nozzle(object.tools.filament(object.config.filament_for.support_interface)).diameter;
+        let line_width = object.config.line_width.default;
         Ok(Self {
             tree,
-            auto: matches!(support.support_type, SupportType::NormalAuto | SupportType::TreeAuto),
+            auto: matches!(support.r#type, SupportType::NormalAuto | SupportType::TreeAuto),
             width: FlowRole::Support.resolve_width(line_width, line_width, nozzle),
             slope: slope.map(|a: f64| a.min(89.0).to_radians().tan()),
             regions,
             walls,
             wall_spacing,
-            enforced_layers: usize::try_from(support.enforce_support_layers).unwrap_or(0),
+            enforced_layers: usize::try_from(support.enforced_layers).unwrap_or(0),
             bridge: match support.max_bridge_length {
-                _ if support.bridge_no_support && !tree => f64::INFINITY,
+                _ if support.skip_bridges && !tree => f64::INFINITY,
                 length if tree => length,
                 _ => 0.0,
             },
@@ -176,7 +177,7 @@ pub fn detect(
         extend_tips(measure, object, solid, &mut layers, input);
     }
     job.check()?;
-    if object.config.support.support_remove_small_overhang && (measure.auto || !measure.tree) {
+    if object.config.support.ignore_small_overhangs && (measure.auto || !measure.tree) {
         drop_small(measure, &mut layers);
     }
     if measure.tree {
@@ -252,7 +253,7 @@ fn normal_overhangs(
     let base = base(measure, lower, height);
     let outlines = &input.outlines[LayerId::from_index(layer)];
     let blocker = input.blocker(layer).map(grown_blocker);
-    let expansion = mm_to_units_f64(object.config.support.support_expansion);
+    let expansion = mm_to_units_f64(object.config.support.expansion);
     let mut found = Overhangs::default();
     let mut farthest: f64 = 0.0;
     for (region, area) in outlines.regions() {
@@ -574,7 +575,7 @@ fn finish_tree(
             cut(areas, &blocker);
         }
     }
-    if object.config.support.support_critical_regions_only && measure.auto {
+    if object.config.support.critical_regions_only && measure.auto {
         found.areas = found.cantilevers.clone();
     }
     let Some(lower) = lower else { return };

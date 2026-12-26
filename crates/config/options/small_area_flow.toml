@@ -1,0 +1,33 @@
+# Less flow where lines are short.
+
+[defaults]
+scope = "region"
+presets = ["process"]
+
+[small_area_flow.enabled]
+orca = "small_area_infill_flow_compensation"
+type = "bool"
+default = false
+label = "Small area flow compensation (beta)"
+mode = "advanced"
+steps = ["infill"]
+harm = "none"
+tooltip = "Enable flow compensation for small infill areas."
+
+[small_area_flow.model]
+orca = "small_area_infill_flow_compensation_model"
+form = "pair"
+type = "[string]"
+scope = "print"
+default = ["0,0", "\n0.2,0.4444", "\n0.4,0.6145", "\n0.6,0.7059", "\n0.8,0.7619", "\n1.5,0.8571", "\n2,0.8889", "\n3,0.9231", "\n5,0.9520", "\n10,1"]
+label = "Flow Compensation Model"
+mode = "advanced"
+steps = ["slice"]
+multiline = true
+full_width = true
+height = 15
+harm = "other"
+tooltip = """
+Flow Compensation Model, used to adjust the flow for small infill areas. The model is expressed as a comma \
+separated pair of values for extrusion length and flow correction factor. Each pair is on a separate line, \
+followed by a semicolon, in the following format: "1.234, 5.678;\""""

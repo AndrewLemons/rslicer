@@ -47,11 +47,11 @@ fn a_filament_depends_on_the_nozzle() {
     ];
     let settings = chain.resolve_each(&of);
     let flow: Vec<_> =
-        settings.iter().map(|one| one.get(keys::FILAMENT_MAX_VOLUMETRIC_SPEED).unwrap().at(0)).collect();
+        settings.iter().map(|one| one.get(keys::FLOW_MAX_VOLUMETRIC_SPEED).unwrap().at(0)).collect();
     assert_eq!(flow, [21.0, 21.0, 29.0, 2.0, 2.0]);
     assert!(std::sync::Arc::ptr_eq(&settings[0], &settings[1]), "the nozzles differ, the settings do not");
     // Inherited, and an override of a printer setting.
-    assert_eq!(settings[0].text(keys::FILAMENT_TYPE).as_deref(), Some("PLA"));
+    assert_eq!(settings[0].text(keys::MATERIAL_TYPE).as_deref(), Some("PLA"));
     assert!(!settings[0].contains(keys::FILAMENT_RETRACTION_LENGTH));
     assert_eq!(settings[2].text(keys::FILAMENT_RETRACTION_LENGTH).as_deref(), Some("0.4"));
 }
@@ -64,8 +64,8 @@ fn a_printer_has_the_settings_of_its_nozzle() {
     let chain = libraries.chain(Kind::Printer, &key("bambu/p1s")).unwrap();
     let settings = chain.resolve(&facts);
     assert_eq!(settings.text(keys::NOZZLE_DIAMETER).as_deref(), Some("0.2"));
-    assert_eq!(settings.text(keys::NOZZLE_VOLUME_TYPE).as_deref(), Some("High Flow"));
-    assert_eq!(settings.text(keys::NOZZLE_TYPE).as_deref(), Some("brass"));
+    assert_eq!(settings.text(keys::NOZZLE_FLOW).as_deref(), Some("high"));
+    assert_eq!(settings.text(keys::NOZZLE_MATERIAL).as_deref(), Some("brass"));
     let trace = chain.trace(&facts);
     assert!(trace.is_sorted_by_key(|one| one.id) && trace.len() == settings.len());
     let nozzle = trace.iter().find(|one| one.id == keys::NOZZLE_DIAMETER.id).unwrap();
@@ -81,7 +81,7 @@ fn a_trace_names_the_file_and_line() {
     let facts = libraries.facts(&key("bambu/p1s"), None).unwrap().with_nozzle(0.2).with_nozzle_flow("high");
     let chain = libraries.chain(Kind::Filament, &key("bambu/pla-basic")).unwrap();
     let trace = chain.trace(&facts);
-    let flow = trace.iter().find(|one| one.id == keys::FILAMENT_MAX_VOLUMETRIC_SPEED.id).unwrap();
+    let flow = trace.iter().find(|one| one.id == keys::FLOW_MAX_VOLUMETRIC_SPEED.id).unwrap();
     let steps: Vec<_> =
         flow.origins.iter().map(|o| (o.preset.to_string(), o.scope.unwrap(), o.line)).collect();
     let pla = "rslicer:bambu/pla-basic".to_owned();

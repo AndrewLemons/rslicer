@@ -82,7 +82,7 @@ impl Items {
             let everyday = guide::EVERYDAY.iter().filter(|(_, keys)| keys.contains(&setting.name));
             let words = everyday.map(|(words, _)| *words).collect::<Vec<_>>().join(" ");
             // What OrcaSlicer calls it finds it too.
-            let keywords = format!("{} {} {words}", setting.name, setting.id.key());
+            let keywords = format!("{} {} {words}", setting.name, setting.id.orca_name().unwrap_or_default());
             add(icon, setting.title.clone(), detail, keywords, "", Destination::Setting(setting.id));
         }
         for row in rows.processes.iter().filter(|row| !row.is_first) {

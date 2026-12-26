@@ -153,11 +153,11 @@ fn split(span: Span, share: f64) -> Option<[Span; 2]> {
 impl FanLead {
     /// `None` if the settings do not ask for it.
     pub fn new(config: &PrintConfig) -> Option<Self> {
-        let cooling = &config.cooling;
-        let (lead, kick) = (cooling.fan_speedup_time.abs(), cooling.fan_kickstart.max(0.0));
+        let fan = &config.fan;
+        let (lead, kick) = (fan.speed_up_time.abs(), fan.kick_start_time.max(0.0));
         (lead > 0.0 || kick > 0.0).then_some(Self {
             lead,
-            only_overhangs: cooling.fan_speedup_overhangs,
+            only_overhangs: fan.speed_up_overhangs_only,
             kick,
             written: 0.0,
             read: 0.0,
@@ -327,9 +327,9 @@ mod tests {
 
     fn stage(lead: f64, kick: f64, only_overhangs: bool) -> FanLead {
         let mut config = PrintConfig::default();
-        config.cooling.fan_speedup_time = lead;
-        config.cooling.fan_kickstart = kick;
-        config.cooling.fan_speedup_overhangs = only_overhangs;
+        config.fan.speed_up_time = lead;
+        config.fan.kick_start_time = kick;
+        config.fan.speed_up_overhangs_only = only_overhangs;
         FanLead::new(&config).unwrap()
     }
 

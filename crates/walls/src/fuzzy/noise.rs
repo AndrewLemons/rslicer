@@ -35,11 +35,11 @@ const MAX_OCTAVES: i32 = 30;
 impl Noise {
     /// `None` for ripples, which are no noise.
     pub fn new(config: &RegionConfig) -> Option<Self> {
-        let fuzzy = &config.fuzzy;
-        let frequency = 1.0 / fuzzy.fuzzy_skin_scale.max(1e-3);
-        let octaves = fuzzy.fuzzy_skin_octaves.clamp(1, MAX_OCTAVES);
-        let persistence = fuzzy.fuzzy_skin_persistence;
-        Some(match fuzzy.fuzzy_skin_noise_type {
+        let fuzzy_skin = &config.fuzzy_skin;
+        let frequency = 1.0 / fuzzy_skin.feature_size.max(1e-3);
+        let octaves = fuzzy_skin.octaves.clamp(1, MAX_OCTAVES);
+        let persistence = fuzzy_skin.persistence;
+        Some(match fuzzy_skin.noise {
             FuzzyNoise::Classic => Self::White,
             FuzzyNoise::Perlin => Self::Perlin { frequency, octaves, persistence },
             FuzzyNoise::Billow => Self::Billow { frequency, octaves, persistence },

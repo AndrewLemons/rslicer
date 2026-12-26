@@ -1,0 +1,54 @@
+# Solid layers at the bottom.
+
+[defaults]
+scope = "region"
+presets = ["process"]
+
+[bottom_shell.layers]
+orca = "bottom_shell_layers"
+type = "int"
+default = 3
+min = 0
+label = "Bottom shell layers"
+full_label = "Bottom shell layers"
+unit = "layers"
+steps = ["slice"]
+# Layers may be counted as "all of them".
+limits = [-1, 100000]
+harm = "none"
+tooltip = """
+This is the number of solid layers of bottom shell, including the bottom surface layer. When the thickness \
+calculated by this value is thinner than bottom shell thickness, the bottom shell layers will be increased."""
+
+[bottom_shell.thickness]
+orca = "bottom_shell_thickness"
+type = "float"
+default = 0
+min = 0
+label = "Bottom shell thickness"
+full_label = "Bottom shell thickness"
+unit = "mm"
+steps = ["shells"]
+harm = "none"
+tooltip = """
+The number of bottom solid layers is increased when slicing if the thickness calculated by bottom shell layers \
+is thinner than this value. This can avoid having too thin a shell when layer height is small. 0 means that this \
+setting is disabled and the thickness of the bottom shell is determined simply by the number of bottom shell \
+layers."""
+
+[bottom_shell.paint_penetration_layers]
+orca = "bottom_color_penetration_layers"
+type = "int"
+default = 0
+min = 0
+label = "Bottom paint penetration layers"
+unit = "layers"
+mode = "advanced"
+steps = ["slice"]
+# Layers may be counted as "all of them".
+limits = [-1, 100000]
+harm = "none"
+tooltip = """
+The number of layers, including the bottom surface layer, that take the color painted on a bottom surface. Set \
+to 0 to use the bottom shell layers. A value larger than the bottom shell also colors the sparse infill above \
+the painted area."""

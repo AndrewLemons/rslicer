@@ -47,7 +47,7 @@ fn print_regions(
             ("brim_type", "no_brim"),
         ];
         for (key, value) in common.iter().chain(options).chain(own) {
-            config.set_text(OptionId::from_key(key).unwrap(), value).unwrap();
+            config.set_orca_text(OptionId::from_orca_name(key).unwrap(), value).unwrap();
         }
         config
     };

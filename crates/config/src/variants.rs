@@ -14,7 +14,7 @@ use std::sync::Arc;
 use rslicer_compat::parse_i64_prefix;
 
 use crate::dynamic::{DynamicConfig, Lookup};
-use crate::enums::{ExtruderType, NozzleVolumeType};
+use crate::enums::{ExtruderType, NozzleFlow};
 use crate::keys;
 use crate::option::{Key, OptionId, Per, Presets};
 use crate::value::{ConfigEnum, List, Source, Value};
@@ -22,20 +22,20 @@ use crate::value::{ConfigEnum, List, Source, Value};
 /// The name of a variant. Nozzles of mixed types have none.
 ///
 /// Orca: PrintConfig.cpp::get_extruder_variant_string
-pub fn variant_name(extruder: ExtruderType, nozzle: NozzleVolumeType) -> Option<String> {
-    (nozzle != NozzleVolumeType::Hybrid).then(|| format!("{} {}", extruder.name(), nozzle.name()))
+pub fn variant_name(extruder: ExtruderType, nozzle: NozzleFlow) -> Option<String> {
+    (nozzle != NozzleFlow::Hybrid).then(|| format!("{} {}", extruder.orca_name(), nozzle.orca_name()))
 }
 
 /// The nozzle type in the name of a variant.
 ///
 /// Orca: PrintConfig.cpp::convert_to_nvt_type
-pub fn nozzle_type_of(variant: &str) -> Option<NozzleVolumeType> {
+pub fn nozzle_type_of(variant: &str) -> Option<NozzleFlow> {
     let variant = variant.trim();
     ExtruderType::ALL
         .iter()
-        .filter_map(|extruder| variant.strip_prefix(extruder.name()))
-        .find_map(|rest| NozzleVolumeType::from_name(rest.trim()))
-        .filter(|nozzle| *nozzle != NozzleVolumeType::Hybrid)
+        .filter_map(|extruder| variant.strip_prefix(extruder.orca_name()))
+        .find_map(|rest| NozzleFlow::from_orca_name(rest.trim()))
+        .filter(|nozzle| *nozzle != NozzleFlow::Hybrid)
 }
 
 /// A pair of options that describe the slots of other options.
@@ -50,9 +50,13 @@ impl Table {
     /// The options that hold the ids and the variants of the slots.
     pub fn keys(self) -> (Key<List<i32>>, Key<List<Arc<str>>>) {
         match self {
-            Self::Printer => (keys::PRINTER_EXTRUDER_ID, keys::PRINTER_EXTRUDER_VARIANT),
-            Self::Process => (keys::PRINT_EXTRUDER_ID, keys::PRINT_EXTRUDER_VARIANT),
-            Self::Filament => (keys::FILAMENT_SELF_INDEX, keys::FILAMENT_EXTRUDER_VARIANT),
+            Self::Printer => {
+                (keys::BOOKKEEPING_PRINTER_VARIANT_EXTRUDERS, keys::BOOKKEEPING_PRINTER_VARIANTS)
+            }
+            Self::Process => {
+                (keys::BOOKKEEPING_PROCESS_VARIANT_EXTRUDERS, keys::BOOKKEEPING_PROCESS_VARIANTS)
+            }
+            Self::Filament => (keys::BOOKKEEPING_FILAMENT_INDICES, keys::BOOKKEEPING_FILAMENT_VARIANTS),
         }
     }
 
@@ -110,7 +114,8 @@ impl Columns {
         if own.names.len() > 1 && own.ids.len() >= own.names.len() {
             return own;
         }
-        let supported = Self::from_extruders(&printer.get(keys::EXTRUDER_VARIANT_LIST).unwrap_or_default());
+        let supported =
+            Self::from_extruders(&printer.get(keys::BOOKKEEPING_EXTRUDER_VARIANTS).unwrap_or_default());
         match own.names.len() {
             0 | 1 if supported.len() > 1 => supported,
             0 | 1 => own,
@@ -228,7 +233,7 @@ pub struct Slot {
     /// Counted from zero.
     pub extruder: usize,
     pub extruder_type: ExtruderType,
-    pub nozzle: NozzleVolumeType,
+    pub nozzle: NozzleFlow,
 }
 
 impl Slot {
@@ -239,7 +244,7 @@ impl Slot {
     /// Presets know no mixed nozzles; the standard one stands in.
     fn variant(self) -> String {
         variant_name(self.extruder_type, self.nozzle)
-            .or_else(|| variant_name(self.extruder_type, NozzleVolumeType::Standard))
+            .or_else(|| variant_name(self.extruder_type, NozzleFlow::Standard))
             .expect("the standard nozzle has a name")
     }
 }
@@ -248,14 +253,14 @@ impl Slot {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Machine {
     extruders: Vec<Slot>,
-    stats: Vec<BTreeMap<NozzleVolumeType, i32>>,
+    stats: Vec<BTreeMap<NozzleFlow, i32>>,
     variants: List<Arc<str>>,
 }
 
 impl Machine {
     pub fn new(config: &impl Lookup) -> Self {
         let types = config.get_or_default(keys::EXTRUDER_TYPE);
-        let nozzles = config.get_or_default(keys::NOZZLE_VOLUME_TYPE);
+        let nozzles = config.get_or_default(keys::NOZZLE_FLOW);
         let count = config.get(keys::NOZZLE_DIAMETER).map_or(types.len(), |d| d.len()).max(1);
         let extruders = (0..count)
             .map(|extruder| Slot {
@@ -264,11 +269,11 @@ impl Machine {
                 nozzle: nozzles.at(extruder),
             })
             .collect();
-        let stats = config.get(keys::EXTRUDER_NOZZLE_STATS).filter(|s| s.len() == count);
+        let stats = config.get(keys::NOZZLE_INVENTORY).filter(|s| s.len() == count);
         Self {
             extruders,
             stats: stats.map_or_else(|| vec![BTreeMap::new(); count], |s| parse_nozzle_stats(&s)),
-            variants: config.get(keys::EXTRUDER_VARIANT_LIST).unwrap_or_default(),
+            variants: config.get(keys::BOOKKEEPING_EXTRUDER_VARIANTS).unwrap_or_default(),
         }
     }
 
@@ -287,7 +292,7 @@ impl Machine {
         let mut slots = Vec::with_capacity(self.extruders.len());
         for (slot, stats) in self.extruders.iter().zip(&self.stats) {
             // An extruder without details keeps its slot; otherwise the slots of all later ones would shift.
-            if (mixed || slot.nozzle == NozzleVolumeType::Hybrid) && !stats.is_empty() {
+            if (mixed || slot.nozzle == NozzleFlow::Hybrid) && !stats.is_empty() {
                 slots.extend(stats.keys().map(|nozzle| Slot { nozzle: *nozzle, ..*slot }));
             } else {
                 slots.push(*slot);
@@ -318,23 +323,23 @@ impl Machine {
     /// The nozzle types an extruder can be fitted with; `None` if the printer does not say.
     ///
     /// Orca: PrintConfig.cpp::get_extruder_supported_nozzle_volume_types
-    pub fn supported_nozzles(&self, extruder: usize) -> Option<Vec<NozzleVolumeType>> {
+    pub fn supported_nozzles(&self, extruder: usize) -> Option<Vec<NozzleFlow>> {
         let list = self.variants.get(extruder)?;
         let kind = self.extruders.get(extruder)?.extruder_type;
         let supports = |nozzle| {
             variant_name(kind, nozzle)
                 .is_some_and(|name| split_variants(list).any(|supported| supported == name))
         };
-        Some(NozzleVolumeType::ALL.iter().copied().filter(|nozzle| supports(*nozzle)).collect())
+        Some(NozzleFlow::ALL.iter().copied().filter(|nozzle| supports(*nozzle)).collect())
     }
 
     /// The nozzle that a filament prints with: `filament_map` holds the extruder, counted from one, and
     /// `filament_volume_map` the nozzle type if the extruder has several.
-    fn filament_slot(&self, extruder: i32, nozzle: Option<NozzleVolumeType>) -> Slot {
+    fn filament_slot(&self, extruder: i32, nozzle: Option<NozzleFlow>) -> Slot {
         let index = usize::try_from(extruder - 1).unwrap_or(0);
         let slot = self.extruders.get(index).copied().unwrap_or(self.extruders[0]);
         match nozzle {
-            Some(nozzle) if self.mixes_nozzles() || slot.nozzle == NozzleVolumeType::Hybrid => {
+            Some(nozzle) if self.mixes_nozzles() || slot.nozzle == NozzleFlow::Hybrid => {
                 Slot { nozzle, ..slot }
             }
             _ => slot,
@@ -345,16 +350,16 @@ impl Machine {
 /// Reads `extruder_nozzle_stats`: for each extruder, `Standard#1|High Flow#2`. Malformed parts are skipped.
 ///
 /// Orca: PrintConfig.cpp::get_extruder_nozzle_stats
-pub fn parse_nozzle_stats(list: &[Arc<str>]) -> Vec<BTreeMap<NozzleVolumeType, i32>> {
+pub fn parse_nozzle_stats(list: &[Arc<str>]) -> Vec<BTreeMap<NozzleFlow, i32>> {
     let part = |part: &str| {
         let (name, count) = part.split_once('#')?;
-        Some((NozzleVolumeType::from_name(name)?, parse_i64_prefix(count).map_or(0, |(n, _)| n as i32)))
+        Some((NozzleFlow::from_orca_name(name)?, parse_i64_prefix(count).map_or(0, |(n, _)| n as i32)))
     };
     list.iter().map(|text| text.split('|').filter_map(part).collect()).collect()
 }
 
-pub fn format_nozzle_stats(stats: &[BTreeMap<NozzleVolumeType, i32>]) -> List<Arc<str>> {
-    stats.iter().map(|s| join_counts(s.iter().map(|(nozzle, n)| (nozzle.name(), n)))).collect()
+pub fn format_nozzle_stats(stats: &[BTreeMap<NozzleFlow, i32>]) -> List<Arc<str>> {
+    stats.iter().map(|s| join_counts(s.iter().map(|(nozzle, n)| (nozzle.orca_name(), n)))).collect()
 }
 
 /// Reads `extruder_ams_count`: for each extruder, `1#2|4#1` for two AMS with one slot and one with four.
@@ -416,12 +421,12 @@ pub type FilamentUses = [Vec<Slot>];
 pub fn select_filament_variants(config: &mut DynamicConfig, uses: &FilamentUses) -> Vec<usize> {
     let machine = Machine::new(config);
     let columns = Columns::of(config, Table::Filament);
-    let map = config.get_or_default(keys::FILAMENT_MAP);
+    let map = config.get_or_default(keys::PROJECT_FILAMENT_TO_EXTRUDER);
     // A file can have any number here.
     let last = columns.ids.iter().copied().max().unwrap_or(0).clamp(0, crate::MAX_FILAMENTS as i32);
     let count = map.len().max(last as usize);
     // Maps of another length are left over from other filaments.
-    let nozzles = config.get(keys::FILAMENT_VOLUME_MAP).filter(|m| m.len() == count);
+    let nozzles = config.get(keys::PROJECT_FILAMENT_TO_NOZZLE_FLOW).filter(|m| m.len() == count);
 
     let mut picked = Vec::with_capacity(count);
     let mut slots = Vec::with_capacity(count);
@@ -430,7 +435,7 @@ pub fn select_filament_variants(config: &mut DynamicConfig, uses: &FilamentUses)
         let used = match uses.get(filament) {
             Some(used) if !used.is_empty() => used.as_slice(),
             _ => {
-                let nozzle = nozzles.as_ref().and_then(|m| NozzleVolumeType::from_wire_id(m[filament]));
+                let nozzle = nozzles.as_ref().and_then(|m| NozzleFlow::from_wire_id(m[filament]));
                 // Filaments the map does not reach use the first extruder.
                 single = [machine.filament_slot(map.get(filament).copied().unwrap_or(1), nozzle)];
                 &single
@@ -461,14 +466,9 @@ pub fn select_filament_variants(config: &mut DynamicConfig, uses: &FilamentUses)
 /// nozzles of several types.
 ///
 /// Orca: DynamicPrintConfig::update_values_to_printer_extruders with an extruder_id
-pub fn select_variant(
-    filament: &mut DynamicConfig,
-    machine: &Machine,
-    extruder: usize,
-    nozzle: NozzleVolumeType,
-) {
+pub fn select_variant(filament: &mut DynamicConfig, machine: &Machine, extruder: usize, nozzle: NozzleFlow) {
     let Some(slot) = machine.extruders.get(extruder) else { return };
-    let slot = if slot.nozzle == NozzleVolumeType::Hybrid { Slot { nozzle, ..*slot } } else { *slot };
+    let slot = if slot.nozzle == NozzleFlow::Hybrid { Slot { nozzle, ..*slot } } else { *slot };
     let columns = Columns::of(filament, Table::Filament);
     let picked = [columns.exact(None, &slot.variant()).unwrap_or(0)];
     select(filament, Table::Filament, &picked);
@@ -479,7 +479,7 @@ pub fn select_variant(
 ///
 /// Orca: DynamicPrintConfig::has_multi_variant_filament
 pub fn has_multi_variant_filament(config: &impl Lookup) -> bool {
-    match (config.get(keys::FILAMENT_EXTRUDER_VARIANT), config.get(keys::FILAMENT_DIAMETER)) {
+    match (config.get(keys::BOOKKEEPING_FILAMENT_VARIANTS), config.get(keys::MATERIAL_DIAMETER)) {
         (Some(variants), Some(diameters)) => variants.len() > diameters.len(),
         _ => false,
     }
@@ -527,14 +527,15 @@ pub fn apply_override(id: OptionId, value: &Value, over: &Value, process_slots: 
 pub fn resolve_filament_overrides(config: &DynamicConfig, printer_slots: &[usize]) -> DynamicConfig {
     /// `enable_long_retraction_when_cut`: filaments decide.
     const FILAMENT_DECIDES: i32 = 2;
-    let cut_retraction = config.get_or_default(keys::ENABLE_LONG_RETRACTION_WHEN_CUT) == FILAMENT_DECIDES;
+    let cut_retraction =
+        config.get_or_default(keys::CAPABILITIES_LONG_RETRACTION_WHEN_CUT) == FILAMENT_DECIDES;
     let mut resolved = DynamicConfig::new();
     for (id, filament) in config.iter() {
         // Whoever irons reads the overrides of a process itself, as they go with the filament and not with the extruder.
         let of_printer = id.def().overrides.filter(|id| id.def().presets.contains(Presets::PRINTER));
         let Some((id, extruder)) = of_printer.and_then(|id| Some((id, config.value(id)?))) else { continue };
         let ignored = !cut_retraction
-            && (id == keys::LONG_RETRACTIONS_WHEN_CUT.id || id == keys::RETRACTION_DISTANCES_WHEN_CUT.id);
+            && (id == keys::RETRACTION_CUT_ENABLED.id || id == keys::RETRACTION_CUT_LENGTH.id);
         let value = override_extruder(extruder, filament, printer_slots, ignored);
         resolved.insert(id, value.unwrap_or_else(|| extruder.clone()));
     }
@@ -558,7 +559,7 @@ fn override_extruder(extruder: &Value, filament: &Value, slots: &[usize], ignore
 ///
 /// Orca: PrintConfig.cpp::normalize_filament_values_to_variants
 pub(crate) fn normalize_filament_values_to_variants(config: &mut DynamicConfig) {
-    let Some(ids) = config.get(keys::FILAMENT_SELF_INDEX) else { return };
+    let Some(ids) = config.get(keys::BOOKKEEPING_FILAMENT_INDICES) else { return };
     let filaments = ids.iter().copied().max().unwrap_or(0);
     if filaments <= 0 || filaments as usize >= ids.len() {
         return;
@@ -583,11 +584,11 @@ pub(crate) fn normalize_filament_values_to_variants(config: &mut DynamicConfig) 
 pub fn complete_filament_table(config: &mut DynamicConfig, filaments: usize) {
     let columns = Columns::of(config, Table::Filament);
     if columns.ids.len() == filaments && columns.ids.iter().zip(1..).all(|(id, i)| *id == i) {
-        let standard = keys::FILAMENT_EXTRUDER_VARIANT.default_value();
+        let standard = keys::BOOKKEEPING_FILAMENT_VARIANTS.default_value();
         if columns.names.len() < filaments {
             let names =
                 (0..filaments).map(|i| columns.names.get(i).unwrap_or(&standard[0]).clone()).collect();
-            config.set(keys::FILAMENT_EXTRUDER_VARIANT, names);
+            config.set(keys::BOOKKEEPING_FILAMENT_VARIANTS, names);
         }
     }
 }
@@ -598,18 +599,18 @@ pub fn complete_filament_table(config: &mut DynamicConfig, filaments: usize) {
 pub fn set_extruder_count(printer: &mut DynamicConfig, count: usize) {
     /// Lists with a meaning of their own when they are shorter than the number of extruders.
     const KEPT: [OptionId; 4] = [
-        keys::DEFAULT_FILAMENT_PROFILE.id,
-        keys::PHYSICAL_EXTRUDER_MAP.id,
-        keys::EXTRUDER_NOZZLE_STATS.id,
+        keys::BOOKKEEPING_DEFAULT_FILAMENTS.id,
+        keys::EXTRUDER_PHYSICAL_MAP.id,
+        keys::NOZZLE_INVENTORY.id,
         keys::EXTRUDER_AMS_COUNT.id,
     ];
-    let list = Value::Strs(printer.get_or_default(keys::EXTRUDER_VARIANT_LIST));
-    let list = list.resized(count, keys::EXTRUDER_VARIANT_LIST.id.default_value());
-    printer.insert(keys::EXTRUDER_VARIANT_LIST.id, list);
-    let columns = Columns::from_extruders(&printer.get_or_default(keys::EXTRUDER_VARIANT_LIST));
+    let list = Value::Strs(printer.get_or_default(keys::BOOKKEEPING_EXTRUDER_VARIANTS));
+    let list = list.resized(count, keys::BOOKKEEPING_EXTRUDER_VARIANTS.id.default_value());
+    printer.insert(keys::BOOKKEEPING_EXTRUDER_VARIANTS.id, list);
+    let columns = Columns::from_extruders(&printer.get_or_default(keys::BOOKKEEPING_EXTRUDER_VARIANTS));
     let slots = columns.len();
-    printer.set(keys::PRINTER_EXTRUDER_ID, columns.ids);
-    printer.set(keys::PRINTER_EXTRUDER_VARIANT, columns.names);
+    printer.set(keys::BOOKKEEPING_PRINTER_VARIANT_EXTRUDERS, columns.ids);
+    printer.set(keys::BOOKKEEPING_PRINTER_VARIANTS, columns.names);
 
     for id in printer.ids().collect::<Vec<_>>() {
         let def = id.def();
@@ -632,7 +633,7 @@ pub fn set_extruder_count(printer: &mut DynamicConfig, count: usize) {
 /// Orca: PrintConfig.cpp::is_filament_extruder_override_key
 pub fn is_filament_override(id: OptionId) -> bool {
     // A length of its own, but one that filaments need not have.
-    id.def().overrides.is_some() || id == keys::FILAMENT_RETRACT_LENGTH_NC.id
+    id.def().overrides.is_some() || id == keys::RETRACTION_HOTEND_CHANGE_LENGTH.id
 }
 
 /// Gives every list as many elements as its table has slots, repeating the first. Lists that are entirely unset take
@@ -663,7 +664,7 @@ pub fn fit_to_tables(config: &mut DynamicConfig, fill_unset: bool) {
 /// Orca: ParameterUtils.cpp::add_process_columns_for_new_tools
 pub fn add_process_slots(process: &mut DynamicConfig, printer: &impl Lookup) -> bool {
     let old = Columns::of(process, Table::Process);
-    let Some(supported) = printer.get(keys::EXTRUDER_VARIANT_LIST) else { return false };
+    let Some(supported) = printer.get(keys::BOOKKEEPING_EXTRUDER_VARIANTS) else { return false };
     if old.ids.len() < 2 || old.ids.len() != old.names.len() {
         return false;
     }
@@ -683,8 +684,8 @@ pub fn add_process_slots(process: &mut DynamicConfig, printer: &impl Lookup) -> 
         let extended = value.select(slots.iter().copied());
         process.insert(id, extended);
     }
-    process.set(keys::PRINT_EXTRUDER_ID, ids.into());
-    process.set(keys::PRINT_EXTRUDER_VARIANT, names.into());
+    process.set(keys::BOOKKEEPING_PROCESS_VARIANT_EXTRUDERS, ids.into());
+    process.set(keys::BOOKKEEPING_PROCESS_VARIANTS, names.into());
     true
 }
 
@@ -824,7 +825,7 @@ pub fn move_overrides(config: &mut DynamicConfig, from: &[Arc<str>], to: &[Arc<s
 /// Orca: PrintConfig.cpp::effective_physical_extruder_map
 pub fn physical_extruders(config: &impl Lookup, extruders: usize) -> List<i32> {
     config
-        .get(keys::PHYSICAL_EXTRUDER_MAP)
+        .get(keys::EXTRUDER_PHYSICAL_MAP)
         .filter(|map| map.len() == extruders)
         .unwrap_or_else(|| (0..extruders as i32).collect())
 }
@@ -838,7 +839,7 @@ pub fn collect_drying_options(
     filaments: &[&DynamicConfig],
     keep: impl Fn(OptionId) -> bool,
 ) {
-    let mut counts = config.get(keys::FILAMENT_DEV_VALUE_COUNT).unwrap_or_default().to_vec();
+    let mut counts = config.get(keys::BOOKKEEPING_DRYING_VALUE_COUNT).unwrap_or_default().to_vec();
     for id in OptionId::all().filter(|id| id.def().is_whole_list).filter(|id| !keep(*id)) {
         if !filaments.iter().any(|f| f.contains(id)) {
             continue;
@@ -860,7 +861,8 @@ pub fn collect_drying_options(
             });
         }
         let Some(all) = all else { continue };
-        let prefix = format!("{id}:");
+        let Some(name) = id.orca_name() else { continue };
+        let prefix = format!("{name}:");
         counts.retain(|entry| !entry.starts_with(&prefix));
         if filaments.len() > 1 && all.list_len() > Some(filaments.len()) {
             counts.push(format!("{prefix}{}", lengths.join(",")).into());
@@ -868,9 +870,9 @@ pub fn collect_drying_options(
         config.insert(id, all);
     }
     if counts.is_empty() {
-        config.remove(keys::FILAMENT_DEV_VALUE_COUNT);
+        config.remove(keys::BOOKKEEPING_DRYING_VALUE_COUNT);
     } else {
-        config.set(keys::FILAMENT_DEV_VALUE_COUNT, counts.into());
+        config.set(keys::BOOKKEEPING_DRYING_VALUE_COUNT, counts.into());
     }
 }
 
@@ -881,17 +883,19 @@ pub fn resize_mixed_filaments(config: &mut DynamicConfig, old_count: usize, new_
     fn resize<T: Clone>(list: List<T>, empty: T, old: usize, new: usize) -> List<T> {
         (0..new).map(|i| list.get(i).filter(|_| i < old).unwrap_or(&empty).clone()).collect()
     }
-    for key in
-        [keys::FILAMENT_IS_MIXED, keys::FILAMENT_MIXED_GRADIENT, keys::FILAMENT_MIXED_GRADIENT_PER_PART]
-    {
+    for key in [
+        keys::MIXED_FILAMENT_ENABLED,
+        keys::MIXED_FILAMENT_GRADIENT_ENABLED,
+        keys::MIXED_FILAMENT_GRADIENT_PER_PART,
+    ] {
         let list = config.get(key).unwrap_or_default();
         config.set(key, resize(list, false, old_count, new_count));
     }
     for key in [
-        keys::FILAMENT_MIXED_COMPONENTS,
-        keys::FILAMENT_MIXED_SUBLAYER_RATIOS,
-        keys::FILAMENT_MIXED_GRADIENT_RANGE,
-        keys::FILAMENT_MIXED_GRADIENT_CURVE,
+        keys::MIXED_FILAMENT_COMPONENTS,
+        keys::MIXED_FILAMENT_SUBLAYER_RATIOS,
+        keys::MIXED_FILAMENT_GRADIENT_RANGE,
+        keys::MIXED_FILAMENT_GRADIENT_CURVE,
     ] {
         let list = config.get(key).unwrap_or_default();
         config.set(key, resize(list, Arc::from(""), old_count, new_count));

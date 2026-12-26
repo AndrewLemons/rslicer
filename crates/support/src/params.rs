@@ -85,8 +85,8 @@ pub fn is_tree(kind: SupportType) -> bool {
 /// The style that applies: one that does not fit the type of support means the default one.
 fn style(config: &ObjectConfig) -> SupportStyle {
     use SupportStyle::{Default, Grid, Organic, Snug};
-    let style = config.support.support_style;
-    match (is_tree(config.support.support_type), style) {
+    let style = config.support.style;
+    match (is_tree(config.support.r#type), style) {
         (true, Default | Grid | Snug) => Organic,
         (false, Grid | Snug) | (true, _) => style,
         (false, _) => Grid,
@@ -96,17 +96,16 @@ fn style(config: &ObjectConfig) -> SupportStyle {
 impl Params {
     pub fn new(object: &ObjectContext) -> Result<Self, FlowError> {
         let (print, config, slicing) = (&object.print, &object.config, &object.slicing);
-        let support = &config.support;
+        let (support, filament_for) = (&config.support, &config.filament_for);
         let style = style(config);
 
-        let top_layers = support.support_interface_top_layers.max(0);
-        let bottom_layers = match support.support_interface_bottom_layers {
+        let top_layers = support.interface.top_layers.max(0);
+        let bottom_layers = match support.interface.bottom_layers {
             same if same < 0 => top_layers,
             layers => layers,
         };
-        let (base_filament, interface_filament) =
-            (support.support_filament, support.support_interface_filament);
-        let soluble = |f: i32| f > 0 && print.filament.filament_soluble.at((f - 1) as usize);
+        let (base_filament, interface_filament) = (filament_for.support, filament_for.support_interface);
+        let soluble = |f: i32| f > 0 && print.material.soluble.at((f - 1) as usize);
         let soluble_interface = soluble(interface_filament) && !soluble(base_filament);
         let other_filament = interface_filament != 0 && interface_filament != base_filament;
         // Filaments that do not stick to each other need more than one layer of dense lines to hold on.
@@ -120,20 +119,20 @@ impl Params {
         let base_flow = object.support_flow(FlowRole::Support, layer_height)?;
         let raft_flow = object.support_flow(FlowRole::SupportInterface, layer_height)?;
         let interface_flow = if top_layers == 0 && bottom_layers == 0 { base_flow } else { raft_flow };
-        let bridge_flow = object.regions.iter().map(|r| r.config.shells.bridge_flow).sum::<f64>()
+        let bridge_flow = object.regions.iter().map(|r| r.config.flow_ratio.bridge).sum::<f64>()
             / object.regions.len().max(1) as f64;
         let bridge_flow = if bridge_flow > 0.0 { bridge_flow } else { 1.0 };
         let bottom_touches = slicing.support_bottom.touching;
-        let bottom_flow = if bottom_touches || !config.surfaces.thick_bridges {
+        let bottom_flow = if bottom_touches || !config.bridge.thick {
             interface_flow.with_flow_ratio(bridge_flow)?
         } else {
             Flow::bridging(bridge_flow * interface_flow.nozzle(), interface_flow.nozzle())?
         };
 
         // Ironing needs a closed surface.
-        let gap = if support.support_ironing { 0.0 } else { support.support_interface_spacing };
+        let gap = if support.ironing.enabled { 0.0 } else { support.interface.top_spacing };
         let density = |flow: &Flow, gap: f64| (flow.spacing() / (gap + flow.spacing())).min(1.0);
-        let base_density = density(&base_flow, support.support_base_pattern_spacing);
+        let base_density = density(&base_flow, support.pattern_spacing);
         let interface_density = density(&interface_flow, gap);
         let top = Face {
             layers: top_layers as usize,
@@ -144,17 +143,17 @@ impl Params {
         let bottom = Face {
             layers: bottom_layers.max(0) as usize,
             base_layers: base_layers(bottom_layers, bottom_touches),
-            density: density(&interface_flow, support.support_bottom_interface_spacing),
+            density: density(&interface_flow, support.interface.bottom_spacing),
             touching: bottom_touches,
         };
 
-        let walled = support.tree_support_wall_count > 0;
-        let base_pattern = match support.support_base_pattern {
+        let walled = support.wall_count > 0;
+        let base_pattern = match support.pattern {
             SupportPattern::Honeycomb => InfillPattern::Honeycomb,
             _ => InfillPattern::Rectilinear,
         };
         let contact_touches = if top.layers > 0 { top.touching } else { bottom.touching };
-        let contact_pattern = match support.support_interface_pattern {
+        let contact_pattern = match support.interface.pattern {
             SupportInterfacePattern::Grid => InfillPattern::Grid,
             SupportInterfacePattern::SpiralInset => InfillPattern::SpiralInset,
             SupportInterfacePattern::Concentric => InfillPattern::Concentric,
@@ -162,7 +161,7 @@ impl Params {
             _ => InfillPattern::Rectilinear,
         };
 
-        let base_angle = support.support_angle.to_radians();
+        let base_angle = support.direction.to_radians();
         let interface_angle = base_angle + FRAC_PI_2;
         let (raft_first_angle, raft_base_angle, raft_interface_angle) = match slicing.raft {
             // Each layer crosses the one below, and the object's first layer crosses the contact layer.
@@ -178,20 +177,20 @@ impl Params {
         };
 
         let min_layer_height = print
-            .extruders
-            .min_layer_height
+            .layer
+            .min_height
             .as_slice()
             .iter()
             .copied()
             .chain(object.plan.layers().iter().map(|l| l.height))
             .fold(f64::INFINITY, |min, h| min.min(h.max(0.01)));
 
-        let ironing = support.support_ironing.then(|| -> Result<_, FlowError> {
-            let height = interface_flow.height() * support.support_ironing_flow.0 / 100.0;
+        let ironing = support.ironing.enabled.then(|| -> Result<_, FlowError> {
+            let height = interface_flow.height() * support.ironing.flow.0 / 100.0;
             Ok(Ironing {
                 flow: interface_flow.with_height(height)?,
-                pattern: support.support_ironing_pattern,
-                spacing: support.support_ironing_spacing.max(MIN_IRONING_SPACING),
+                pattern: support.ironing.pattern,
+                spacing: support.ironing.line_spacing.max(MIN_IRONING_SPACING),
             })
         });
 
@@ -206,13 +205,13 @@ impl Params {
             raft_flow,
             line_width: base_flow.width(),
             min_layer_height,
-            gap_xy: support.support_object_xy_distance,
-            first_gap_xy: support.support_object_first_layer_gap,
+            gap_xy: support.xy_distance,
+            first_gap_xy: support.first_layer_gap,
             base_density,
             raft_density: density(&raft_flow, gap),
             base_pattern,
             contact_pattern,
-            interface_pattern: support.support_interface_pattern,
+            interface_pattern: support.interface.pattern,
             walled,
             base_angle,
             interface_angle,
@@ -229,7 +228,7 @@ impl Params {
                     && used.len() == 1
                     && used[0] == object.tools.filament(base_filament.max(interface_filament))
             },
-            double_wall_area: match support.tree_support_wall_count {
+            double_wall_area: match support.wall_count {
                 0 => PI * mm_to_units_f64(2.5).powi(2),
                 1 => f64::INFINITY,
                 _ => 0.1,

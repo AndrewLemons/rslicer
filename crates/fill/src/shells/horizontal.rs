@@ -16,14 +16,14 @@ pub(super) fn horizontal_shells(
     fill: &mut State,
 ) -> Result<(), SliceError> {
     for region in object.region_ids() {
-        let shells = &object.region(region).shells;
-        let extra = LayerPattern::parse(&shells.extra_solid_infills);
+        let config = object.region(region);
+        let extra = LayerPattern::parse(&config.solid_infill.extra_layers);
         for layer in (0..object.plan.len()).map(LayerId::from_index) {
             job.check()?;
             if extra.contains(layer) {
                 fill[layer][region.index()].convert(Internal, InternalSolid);
             }
-            if shells.ensure_vertical_shell_thickness != VerticalShells::All {
+            if config.shell.vertical_thickness != VerticalShells::All {
                 for kind in [Top, Bottom, BottomBridge] {
                     project(object, lines, exposed, fill, layer, region, kind);
                 }
@@ -44,10 +44,10 @@ fn project(
     kind: SurfaceKind,
 ) {
     let config = object.region(region);
-    let (shells, plan) = (&config.shells, &object.plan);
+    let plan = &object.plan;
     let (count, thickness) = match kind {
-        Top => (shells.top_shell_layers, shells.top_shell_thickness),
-        _ => (shells.bottom_shell_layers, shells.bottom_shell_thickness),
+        Top => (config.top_shell.layers, config.top_shell.thickness),
+        _ => (config.bottom_shell.layers, config.bottom_shell.thickness),
     };
     if count <= 0 {
         return;
@@ -57,8 +57,8 @@ fn project(
     if solid.is_empty() {
         return;
     }
-    let mode = shells.ensure_vertical_shell_thickness;
-    let hollow = config.infill.sparse_infill_density.0 == 0.0;
+    let mode = config.shell.vertical_thickness;
+    let hollow = config.sparse_infill.density.0 == 0.0;
     let i = layer.index();
     let mut n = i;
     loop {

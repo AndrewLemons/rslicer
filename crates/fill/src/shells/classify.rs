@@ -23,7 +23,7 @@ pub(super) fn classify(
     outlines: &Layered<RegionAreas>,
     areas: &Layered<WallAreas>,
 ) -> Result<State, SliceError> {
-    let spiral = object.print.spiral.spiral_mode;
+    let spiral = object.print.spiral_vase.enabled;
     let layers = object.plan.len();
     let solid_layers = if spiral { spiral_shell_layers(object) } else { layers };
     let exposed = job.par_layers(Step::Shells, layers, |layer| {
@@ -41,10 +41,7 @@ pub(super) fn classify(
         };
         Ok(object.region_ids().map(classify).collect::<Vec<_>>())
     })?;
-    if matches!(
-        object.config.surfaces.enable_extra_bridge_layer,
-        ExtraBridgeLayer::All | ExtraBridgeLayer::External
-    ) {
+    if matches!(object.config.bridge.extra_layer, ExtraBridgeLayer::All | ExtraBridgeLayer::External) {
         return double_bridges(job, object, lines, &exposed);
     }
     Ok(exposed)
@@ -52,7 +49,7 @@ pub(super) fn classify(
 
 /// Number of layers that get a solid bottom in spiral mode.
 pub(super) fn spiral_shell_layers(object: &ObjectContext) -> usize {
-    let layers = object.regions.first().map_or(0, |r| r.config.shells.bottom_shell_layers);
+    let layers = object.regions.first().map_or(0, |r| r.config.bottom_shell.layers);
     usize::try_from(layers).unwrap_or(0).min(object.plan.len())
 }
 
@@ -69,11 +66,11 @@ struct View<'a> {
 impl View<'_> {
     fn classify(&self, slice: &MultiPolygon) -> Areas {
         let config = self.object.region(self.region);
-        let interfaces = self.object.config.slicing.interface_shells && !self.object.print.spiral.spiral_mode;
+        let interfaces = self.object.config.shell.interface && !self.object.print.spiral_vase.enabled;
         // Slivers, as sloping walls make them, are not worth a surface of their own.
         let sliver = mm_to_units_f64(self.lines.outer.width()) / 10.0;
         let mut whole = slice.clone();
-        if config.walls.counterbore_hole_bridging == CounterboreBridging::SacrificialLayer {
+        if config.bridge.counterbore_holes == CounterboreBridging::SacrificialLayer {
             // The layer that closes the hole is not part of the slice.
             append(&mut whole, &self.areas[self.layer].fill.region(self.region).to_multi_polygon());
             whole = whole.merged();
@@ -120,14 +117,14 @@ impl View<'_> {
     /// Whether support carries every bottom without a gap, so that none has to be bridged.
     fn is_supported(&self) -> bool {
         let support = &self.object.config.support;
-        support.enable_support
-            && support.support_top_z_distance == 0.0
-            && match support.support_type {
-                SupportType::NormalAuto => !support.bridge_no_support,
+        support.enabled
+            && support.top_z_distance == 0.0
+            && match support.r#type {
+                SupportType::NormalAuto => !support.skip_bridges,
                 SupportType::TreeAuto => {
-                    support.support_interface_top_layers > 0
+                    support.interface.top_layers > 0
                         && support.max_bridge_length == 0.0
-                        && !support.support_critical_regions_only
+                        && !support.critical_regions_only
                 }
                 SupportType::NormalManual | SupportType::TreeManual => false,
             }
@@ -178,21 +175,17 @@ impl View<'_> {
         bridge: &MultiPolygon,
     ) {
         let config = self.object.region(self.region);
-        let shells = &config.shells;
-        if shells.top_surface_expansion <= 0.0
-            || shells.top_shell_layers <= 0
-            || shells.top_surface_density.0 <= 0.0
+        let top_surface = &config.top_surface;
+        if top_surface.expansion <= 0.0
+            || config.top_shell.layers <= 0
+            || top_surface.density.0 <= 0.0
             || top.is_empty()
         {
             return;
         }
-        let distance = mm_to_units_f64(shells.top_surface_expansion);
-        let margin = mm_to_units_f64(shells.top_surface_expansion_margin);
-        let walls = if config.walls.only_one_wall_top {
-            config.walls.wall_loops.min(1)
-        } else {
-            config.walls.wall_loops
-        };
+        let distance = mm_to_units_f64(top_surface.expansion);
+        let margin = mm_to_units_f64(top_surface.expansion_margin);
+        let walls = if config.wall.single_on_top { config.wall.loops.min(1) } else { config.wall.loops };
         let wall_band = match walls {
             ..=0 => 0.0,
             n => mm_to_units_f64(self.lines.outer.width() + self.lines.inner.spacing() * f64::from(n - 1)),
@@ -206,10 +199,10 @@ impl View<'_> {
                 continue; // Nothing of this top shows between the walls.
             }
             let mut expanded = own.offset_with(distance, Join::Miter { limit: 2.0 });
-            if shells.top_surface_expansion_direction != TopSurfaceExpansionDirection::InwardAndOutward {
+            if top_surface.expansion_direction != TopSurfaceExpansionDirection::InwardAndOutward {
                 let filled = own.iter().map(|area| area.contour()).collect::<Vec<_>>();
                 let filled = filled.merged();
-                expanded = if shells.top_surface_expansion_direction == TopSurfaceExpansionDirection::Inward {
+                expanded = if top_surface.expansion_direction == TopSurfaceExpansionDirection::Inward {
                     expanded.intersection(&filled)
                 } else {
                     expanded.difference(&filled.difference(&own))
@@ -240,7 +233,7 @@ fn double_bridges(
             }
             // Bridges that the walls cover alone need none.
             let lines = lines.get(below, region);
-            let inner_walls = f64::from((object.region(region).walls.wall_loops - 1).max(0));
+            let inner_walls = f64::from((object.region(region).wall.loops - 1).max(0));
             let walls = mm_to_units_f64(lines.outer.width() + lines.inner.width() * inner_walls);
             let mut second = areas.of(Internal).intersection(&bridge.snug()).opened(walls);
             if !areas.of(Top).is_empty() && !second.is_empty() {
@@ -262,20 +255,20 @@ pub(super) fn clip_to_fill(
     exposed: &State,
     areas: &Layered<WallAreas>,
 ) -> Result<State, SliceError> {
-    let spiral = object.print.spiral.spiral_mode;
+    let spiral = object.print.spiral_vase.enabled;
     job.par_layers(Step::Shells, exposed.len(), |layer| {
         let clip = |region: RegionId| {
             let fill = areas[layer].fill.region(region).to_multi_polygon();
             let config = object.region(region);
             let mut out = exposed[layer][region.index()].map(|area| area.intersection(&fill));
-            if !spiral && config.shells.top_shell_layers <= 0 {
+            if !spiral && config.top_shell.layers <= 0 {
                 out.convert(Top, Internal);
             }
-            if config.shells.bottom_shell_layers <= 0 {
+            if config.bottom_shell.layers <= 0 {
                 out.convert(Bottom, Internal);
                 out.convert(BottomBridge, Internal);
             }
-            if !spiral && config.infill.sparse_infill_density.0 >= 100.0 {
+            if !spiral && config.sparse_infill.density.0 >= 100.0 {
                 out.convert(Internal, InternalSolid);
             }
             out

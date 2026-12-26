@@ -1,0 +1,127 @@
+# Changes of speed at once.
+
+[defaults]
+scope = "object"
+presets = ["process"]
+
+[jerk.default]
+orca = "default_jerk"
+type = "[float?]"
+default = [0]
+min = 0
+label = "Default"
+unit = "mm/s"
+mode = "advanced"
+per = "process_variant"
+steps = ["gcode"]
+harm = "none"
+tooltip = "Default jerk."
+
+[jerk.junction_deviation]
+orca = "default_junction_deviation"
+type = "[float?]"
+default = [0]
+min = 0
+max = 0.3
+label = "Junction Deviation"
+unit = "mm"
+mode = "advanced"
+per = "process_variant"
+steps = ["gcode"]
+harm = "none"
+tooltip = "Marlin Firmware Junction Deviation (replaces the traditional XY Jerk setting)."
+
+[jerk.outer_wall]
+orca = "outer_wall_jerk"
+type = "[float?]"
+default = [9]
+min = 0
+label = "Outer wall"
+unit = "mm/s"
+mode = "advanced"
+per = "process_variant"
+steps = ["gcode"]
+harm = "none"
+tooltip = "Jerk of outer walls."
+
+[jerk.inner_wall]
+orca = "inner_wall_jerk"
+type = "[float?]"
+default = [9]
+min = 0
+label = "Inner wall"
+unit = "mm/s"
+mode = "advanced"
+per = "process_variant"
+steps = ["gcode"]
+harm = "none"
+tooltip = "Jerk of inner walls."
+
+[jerk.top_surface]
+orca = "top_surface_jerk"
+type = "[float?]"
+default = [9]
+min = 0
+label = "Top surface"
+unit = "mm/s"
+mode = "advanced"
+per = "process_variant"
+steps = ["gcode"]
+harm = "none"
+tooltip = "Jerk for top surface."
+
+[jerk.infill]
+orca = "infill_jerk"
+type = "[float?]"
+default = [9]
+min = 0
+label = "Infill"
+unit = "mm/s"
+mode = "advanced"
+per = "process_variant"
+steps = ["gcode"]
+harm = "none"
+tooltip = "Jerk for infill."
+
+[jerk.first_layer]
+orca = "initial_layer_jerk"
+type = "[float?]"
+default = [9]
+min = 0
+label = "First layer"
+unit = "mm/s"
+mode = "advanced"
+per = "process_variant"
+steps = ["gcode"]
+harm = "none"
+tooltip = "Jerk for the first layer."
+
+[jerk.travel]
+orca = "travel_jerk"
+type = "[float?]"
+default = [12]
+min = 0
+label = "Travel"
+unit = "mm/s"
+mode = "advanced"
+per = "process_variant"
+steps = ["gcode"]
+harm = "none"
+tooltip = "Jerk for travel."
+
+[jerk.first_layer_travel]
+orca = "initial_layer_travel_jerk"
+type = "[float_or_percent?]"
+scope = "print"
+default = ["100%"]
+min = 0
+ratio_over = "jerk.travel"
+label = "First layer travel"
+unit = "mm/s or %"
+mode = "advanced"
+per = "process_variant"
+steps = ["tools"]
+harm = "none"
+tooltip = """
+Travel jerk of first layer.
+The percentage value is relative to Travel Jerk."""

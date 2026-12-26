@@ -1,0 +1,392 @@
+# Heat of the nozzle, the bed and the chamber.
+
+[defaults]
+scope = "print"
+presets = ["filament"]
+
+[temperature.bed.supertack]
+orca = "supertack_plate_temp"
+type = "[int]"
+default = [35]
+min = 0
+max = 120
+label = "Other layers"
+full_label = "Bed temperature"
+unit = "℃"
+per = "filament"
+steps = ["tools"]
+harm = "heat"
+heats = "bed"
+tooltip = """
+This is the bed temperature for layers except for the first one. A value of 0 means the filament does not \
+support printing on the Cool Plate SuperTack."""
+
+[temperature.bed.cool]
+orca = "cool_plate_temp"
+type = "[int]"
+default = [35]
+min = 0
+max = 300
+label = "Other layers"
+full_label = "Bed temperature"
+unit = "℃"
+per = "filament"
+steps = ["tools"]
+harm = "heat"
+heats = "bed"
+tooltip = """
+This is the bed temperature for layers except for the first one. A value of 0 means the filament does not \
+support printing on the Cool Plate."""
+
+[temperature.bed.textured_cool]
+orca = "textured_cool_plate_temp"
+type = "[int]"
+default = [40]
+min = 0
+max = 300
+label = "Other layers"
+full_label = "Bed temperature"
+unit = "℃"
+per = "filament"
+steps = ["tools"]
+harm = "heat"
+heats = "bed"
+tooltip = """
+This is the bed temperature for layers except for the first one. A value of 0 means the filament does not \
+support printing on the Textured Cool Plate."""
+
+[temperature.bed.engineering]
+orca = "eng_plate_temp"
+type = "[int]"
+default = [45]
+min = 0
+max = 300
+label = "Other layers"
+full_label = "Bed temperature"
+unit = "℃"
+per = "filament"
+steps = ["tools"]
+harm = "heat"
+heats = "bed"
+tooltip = """
+This is the bed temperature for layers except for the first one. A value of 0 means the filament does not \
+support printing on the Engineering Plate."""
+
+[temperature.bed.high_temperature]
+orca = "hot_plate_temp"
+type = "[int]"
+default = [45]
+min = 0
+max = 300
+label = "Other layers"
+full_label = "Bed temperature"
+unit = "℃"
+per = "filament"
+steps = ["tools"]
+harm = "heat"
+heats = "bed"
+tooltip = """
+This is the bed temperature for layers except for the first one. A value of 0 means the filament does not \
+support printing on the High Temp Plate."""
+
+[temperature.bed.textured_pei]
+orca = "textured_plate_temp"
+type = "[int]"
+default = [45]
+min = 0
+max = 300
+label = "Other layers"
+full_label = "Bed temperature"
+unit = "℃"
+per = "filament"
+steps = ["tools"]
+harm = "heat"
+heats = "bed"
+tooltip = """
+This is the bed temperature for layers except for the first one. A value of 0 means the filament does not \
+support printing on the Textured PEI Plate."""
+
+[temperature.first_layer_bed.supertack]
+orca = "supertack_plate_temp_initial_layer"
+type = "[int]"
+default = [35]
+min = 0
+max = 120
+label = "First layer"
+full_label = "First layer bed temperature"
+unit = "℃"
+per = "filament"
+steps = ["gcode"]
+harm = "heat"
+heats = "bed"
+tooltip = """
+This is the bed temperature of the first layer. A value of 0 means the filament does not support printing on the \
+Cool Plate SuperTack."""
+
+[temperature.first_layer_bed.cool]
+orca = "cool_plate_temp_initial_layer"
+type = "[int]"
+default = [35]
+min = 0
+max = 120
+label = "First layer"
+full_label = "First layer bed temperature"
+unit = "℃"
+per = "filament"
+steps = ["gcode"]
+harm = "heat"
+heats = "bed"
+tooltip = """
+This is the bed temperature of the first layer. A value of 0 means the filament does not support printing on the \
+Cool Plate."""
+
+[temperature.first_layer_bed.textured_cool]
+orca = "textured_cool_plate_temp_initial_layer"
+type = "[int]"
+default = [40]
+min = 0
+max = 120
+label = "First layer"
+full_label = "First layer bed temperature"
+unit = "℃"
+per = "filament"
+steps = ["gcode"]
+harm = "heat"
+heats = "bed"
+tooltip = """
+This is the bed temperature of the first layer. A value of 0 means the filament does not support printing on the \
+Textured Cool Plate."""
+
+[temperature.first_layer_bed.engineering]
+orca = "eng_plate_temp_initial_layer"
+type = "[int]"
+default = [45]
+min = 0
+max = 300
+label = "First layer"
+full_label = "First layer bed temperature"
+unit = "℃"
+per = "filament"
+steps = ["gcode"]
+harm = "heat"
+heats = "bed"
+tooltip = """
+This is the bed temperature of the first layer. A value of 0 means the filament does not support printing on the \
+Engineering Plate."""
+
+[temperature.first_layer_bed.high_temperature]
+orca = "hot_plate_temp_initial_layer"
+type = "[int]"
+default = [45]
+max = 300
+label = "First layer"
+full_label = "First layer bed temperature"
+unit = "℃"
+per = "filament"
+steps = ["gcode"]
+harm = "heat"
+heats = "bed"
+tooltip = """
+This is the bed temperature of the first layer. A value of 0 means the filament does not support printing on the \
+High Temp Plate."""
+
+[temperature.first_layer_bed.textured_pei]
+orca = "textured_plate_temp_initial_layer"
+type = "[int]"
+default = [45]
+min = 0
+max = 300
+label = "First layer"
+full_label = "First layer bed temperature"
+unit = "℃"
+per = "filament"
+steps = ["gcode"]
+harm = "heat"
+heats = "bed"
+tooltip = """
+This is the bed temperature of the first layer. A value of 0 means the filament does not support printing on the \
+Textured PEI Plate."""
+
+[temperature.bed_choice]
+orca = "bed_temperature_formula"
+type = "enum:BedTemperatureFormula"
+default = "highest"
+label = "Bed temperature type"
+mode = "advanced"
+presets = ["printer"]
+steps = ["gcode"]
+choices = [
+    ["first_filament", "By First filament"],
+    ["highest", "By Highest Temp"],
+]
+harm = "none"
+tooltip = """
+This option determines how the bed temperature is set during slicing: based on the temperature of the first \
+filament or the highest temperature of the printed filaments."""
+
+[temperature.softening]
+orca = "temperature_vitrification"
+type = "[int]"
+default = [100]
+label = "Softening temperature"
+unit = "℃"
+per = "filament"
+steps = ["gcode"]
+harm = "other"
+tooltip = """
+The material softens at this temperature, so when the bed temperature is equal to or greater than this, it's \
+highly recommended to open the front door and/or remove the upper glass to avoid clogs."""
+
+[temperature.first_layer_nozzle]
+orca = "nozzle_temperature_initial_layer"
+type = "[int]"
+default = [200]
+min = 0
+max = 1500
+label = "First layer"
+full_label = "First layer nozzle temperature"
+unit = "℃"
+per = "filament_variant"
+steps = ["tools"]
+harm = "heat"
+heats = "nozzle"
+tooltip = "Nozzle temperature for printing the first layer with this filament"
+
+[temperature.control_chamber]
+orca = "activate_chamber_temp_control"
+type = "[bool]"
+default = [false]
+label = "Activate temperature control"
+per = "filament"
+steps = ["gcode"]
+harm = "heat"
+heats = "chamber"
+tooltip = """
+Enable this option for automated chamber temperature control. This option activates the emitting of an M191 \
+command before the "machine_start_gcode" which sets the chamber temperature and waits until it is reached. In \
+addition, it emits an M141 command at the end of the print to turn off the chamber heater, if present.
+
+This option relies on the firmware supporting the M191 and M141 commands either via macros or natively and is \
+usually used when an active chamber heater is installed."""
+
+[temperature.chamber]
+orca = "chamber_temperature"
+type = "[int]"
+default = [0]
+min = 0
+max = 1500
+label = "Chamber temperature"
+full_label = "Chamber temperature"
+unit = "℃"
+per = "filament"
+steps = ["tools"]
+harm = "heat"
+heats = "chamber"
+tooltip = """
+For high-temperature materials like ABS, ASA, PC, and PA, a higher chamber temperature can help suppress or \
+reduce warping and potentially lead to higher interlayer bonding strength. However, at the same time, a higher \
+chamber temperature will reduce the efficiency of air filtration for ABS and ASA.
+
+For PLA, PETG, TPU, PVA, and other low-temperature materials, this option should be disabled (set to 0) as the \
+chamber temperature should be low to avoid extruder clogging caused by material softening at the heat break.
+
+If enabled, this parameter also sets a G-code variable named chamber_temperature, which can be used to pass the \
+desired chamber temperature to your print start macro, or a heat soak macro like this:
+PRINT_START (other variables) CHAMBER_TEMP=[chamber_temperature]
+This may be useful if your printer does not support M141/M191 commands, or if you desire to handle heat soaking \
+in the print start macro if no active chamber heater is installed."""
+
+[temperature.min_chamber]
+orca = "chamber_minimal_temperature"
+type = "[int]"
+default = [0]
+min = 0
+max = 1500
+label = "Minimal"
+full_label = "Chamber minimal temperature"
+unit = "℃"
+per = "filament"
+steps = ["gcode"]
+harm = "heat"
+heats = "chamber"
+tooltip = """
+This is the chamber temperature at which printing should start, while the chamber continues heating toward the \
+"Target" chamber temperature. For example, set the Target to 60 and the Minimal to 50 to begin printing once the \
+chamber reaches 50℃, without waiting for the full 60℃.
+
+It sets a G-code variable named chamber_minimal_temperature, which can be passed to your print start macro or a \
+heat soak macro, like this:
+PRINT_START (other variables) CHAMBER_MIN_TEMP=[chamber_minimal_temperature]
+
+Unlike the "Target" chamber temperature, this option does not emit any M141/M191 commands; it only exposes the \
+value to your custom G-code. It should not exceed the "Target" chamber temperature."""
+
+[temperature.nozzle]
+orca = "nozzle_temperature"
+type = "[int]"
+default = [200]
+min = 0
+max = 1500
+label = "Other layers"
+full_label = "Nozzle temperature"
+unit = "℃"
+per = "filament_variant"
+steps = ["tools"]
+harm = "heat"
+heats = "nozzle"
+tooltip = "Nozzle temperature after the first layer"
+
+[temperature.min_nozzle]
+orca = "nozzle_temperature_range_low"
+type = "[int]"
+default = [190]
+min = 0
+max = 1500
+label = "Min"
+unit = "℃"
+per = "filament_variant"
+steps = ["gcode"]
+harm = "heat"
+heats = "nozzle"
+
+[temperature.max_nozzle]
+orca = "nozzle_temperature_range_high"
+type = "[int]"
+default = [240]
+min = 0
+max = 1500
+label = "Max"
+unit = "℃"
+per = "filament_variant"
+steps = ["gcode"]
+harm = "heat"
+heats = "nozzle"
+
+[temperature.idle_nozzle]
+orca = "idle_temperature"
+type = "[int]"
+default = [0]
+min = 0
+max = 1500
+label = "Idle temperature"
+unit = "℃"
+per = "filament"
+steps = ["tools"]
+harm = "heat"
+heats = "nozzle"
+tooltip = """
+Nozzle temperature when the tool is currently not used in multi-tool setups. This is only used when 'Ooze \
+prevention' is active in Print Settings. Set to 0 to disable."""
+
+[temperature.preheat_change]
+orca = "filament_preheat_temperature_delta"
+type = "[float?]"
+default = [0]
+label = "Preheat temperature delta"
+unit = "℃"
+mode = "develop"
+per = "filament_variant"
+steps = ["tools"]
+harm = "heat"
+heats = "nozzle"
+tooltip = "Temperature delta applied during pre-heating before tool change."

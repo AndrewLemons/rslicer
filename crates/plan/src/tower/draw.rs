@@ -1,6 +1,6 @@
 //! The lines of the tower and the moves around a change of filament.
 
-use rslicer_config::enums::WipeTowerWallType;
+use rslicer_config::enums::PrimeTowerWall;
 use rslicer_gcode::{Cmd, Fan, Heater};
 use rslicer_geometry::glam::DVec2;
 use rslicer_geometry::{AreaOps, UNITS_PER_MM};
@@ -324,10 +324,10 @@ impl<'a> Painter<'a> {
                 pen.follow(&line, speed);
             }
         };
-        if row.is_first && settings.wall == WipeTowerWallType::Cone {
+        if row.is_first && settings.wall == PrimeTowerWall::Cone {
             // What the cone adds to the box is solid at the bed.
             let own = self.layout.body;
-            let inside = wall::Body { wall: WipeTowerWallType::Rectangle, ..own }
+            let inside = wall::Body { wall: PrimeTowerWall::Rectangle, ..own }
                 .outline(self.layout.span(row, settings.line), 0.0);
             let mut rest = outline.difference(&inside).offset(-spacing * UNITS_PER_MM);
             while !rest.is_empty() {

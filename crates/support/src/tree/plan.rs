@@ -17,7 +17,7 @@ impl Tree<'_> {
     pub fn plan(&self, nodes: &mut Vec<Vec<NodeId>>, forest: &mut Forest) -> Vec<TreeLayer> {
         let object = self.object.plan.layers();
         let mut layers = Vec::new();
-        if self.object.print.tower.independent_support_layer_height {
+        if self.object.print.support.independent_layer_height {
             let slicing = &self.object.slicing;
             let max_height = slicing.max_support_layer_height.unwrap_or(slicing.layer_height);
             let first = &object[0];

@@ -1,0 +1,369 @@
+# The walls of objects.
+
+[defaults]
+scope = "region"
+presets = ["process"]
+
+[wall.infill_first]
+orca = "is_infill_first"
+type = "bool"
+default = false
+label = "Print infill first"
+mode = "advanced"
+steps = ["gcode"]
+harm = "none"
+tooltip = """
+Order of wall/infill. When the tickbox is unchecked the walls are printed first, which works best in most cases.
+
+Printing infill first may help with extreme overhangs as the walls have the neighbouring infill to adhere to. \
+However, the infill will slightly push out the printed walls where it is attached to them, resulting in a worse \
+external surface finish. It can also cause the infill to shine through the external surfaces of the part."""
+
+[wall.precise_outer]
+orca = "precise_outer_wall"
+type = "bool"
+default = true
+label = "Precise wall"
+steps = ["walls"]
+harm = "none"
+tooltip = """
+Improve shell precision by adjusting outer wall spacing. This also improves layer consistency.
+
+Note: This option will be ignored for outer-inner or inner-outer-inner wall sequences."""
+
+[wall.single_on_top]
+orca = "only_one_wall_top"
+type = "bool"
+default = false
+label = "Only one wall on top surfaces"
+steps = ["walls"]
+harm = "none"
+tooltip = "Use only one wall on flat top surfaces, to give more space to the top infill pattern."
+
+[wall.single_on_top_threshold]
+orca = "min_width_top_surface"
+type = "float_or_percent"
+default = "300%"
+min = 0
+percent_above = 15
+ratio_over = "line_width.inner_wall"
+label = "One wall threshold"
+unit = "mm or %"
+mode = "advanced"
+steps = ["walls"]
+harm = "none"
+tooltip = """
+If a top surface has to be printed and it's partially covered by another layer, it won't be considered at a top \
+layer where its width is below this value. This can be useful to not let the 'one perimeter on top' trigger on \
+surface that should be covered only by perimeters. This value can be a mm or a % of the perimeter extrusion \
+width.
+
+Warning: If enabled, artifacts can be created if you have some thin features on the next layer, like letters. \
+Set this setting to 0 to remove these artifacts."""
+
+[wall.single_on_first_layer]
+orca = "only_one_wall_first_layer"
+type = "bool"
+default = false
+label = "Only one wall on first layer"
+steps = ["walls"]
+harm = "none"
+tooltip = "Use only one wall on first layer, to give more space to the bottom infill pattern."
+
+[wall.order]
+orca = "wall_sequence"
+type = "enum:WallSequence"
+default = "inner_outer"
+label = "Walls printing order"
+mode = "advanced"
+steps = ["walls"]
+choices = [
+    ["inner_outer", "Inner/Outer"],
+    ["outer_inner", "Outer/Inner"],
+    ["inner_outer_inner", "Inner/Outer/Inner"],
+]
+harm = "none"
+tooltip = """
+Print sequence of the internal (inner) and external (outer) walls.
+
+Use Inner/Outer for best overhangs. This is because the overhanging walls can adhere to a neighbouring perimeter \
+while printing. However, this option results in slightly reduced surface quality as the external perimeter is \
+deformed by being squashed to the internal perimeter.
+
+Use Inner/Outer/Inner for the best external surface finish and dimensional accuracy as the external wall is \
+printed undisturbed from an internal perimeter. However, overhang performance will reduce as there is no \
+internal perimeter to print the external wall against. This option requires a minimum of 3 walls to be effective \
+as it prints the internal walls from the 3rd perimeter onwards first, then the external perimeter and, finally, \
+the first internal perimeter. This option is recommended over the Outer/Inner option in most cases.
+
+Use Outer/Inner for the same external wall quality and dimensional accuracy benefits of Inner/Outer/Inner \
+option. However, the Z seams will appear less consistent as the first extrusion of a new layer starts on a \
+visible surface."""
+
+[wall.direction]
+orca = "wall_direction"
+type = "enum:WallDirection"
+default = "counterclockwise"
+label = "Wall loop direction"
+mode = "advanced"
+steps = ["walls"]
+choices = [
+    ["counterclockwise", "Counter clockwise"],
+    ["clockwise", "Clockwise"],
+]
+harm = "none"
+tooltip = """
+The direction which the contour wall loops are extruded when looking down from the top.
+Holes are printed in the opposite direction to the contour to maintain alignment with layers whose contour \
+polygons are incomplete and change direction, also partially forming the contour of a hole.
+
+This option will be disabled if spiral vase mode is enabled."""
+
+[wall.detect_overhang]
+orca = "detect_overhang_wall"
+type = "bool"
+default = true
+label = "Detect overhang walls"
+mode = "advanced"
+steps = ["walls"]
+harm = "none"
+tooltip = """
+This detects the overhang percentage relative to line width and uses a different speed to print. For 100% \
+overhang, bridging speed is used."""
+
+[wall.unsupported_last]
+orca = "unsupported_wall_last"
+type = "bool"
+default = false
+label = "Print unsupported walls last"
+mode = "advanced"
+steps = ["walls"]
+harm = "none"
+tooltip = """
+Wall loops that lie entirely in mid air are printed once something can hold them:
+they are extruded after the other walls of their island, innermost first, whatever the wall order is.
+A loop that only the bridges of this layer can anchor waits until those bridges are printed, while a loop \
+running alongside a supported wall keeps its place before the infill, which needs it as an anchor."""
+
+[wall.loops]
+orca = "wall_loops"
+type = "int"
+default = 2
+min = 0
+max = 1000
+label = "Wall loops"
+steps = ["walls", "support"]
+harm = "none"
+tooltip = "This is the number of walls per layer."
+
+[wall.alternate_extra]
+orca = "alternate_extra_wall"
+type = "bool"
+default = false
+label = "Alternate extra wall"
+mode = "advanced"
+steps = ["walls"]
+harm = "none"
+tooltip = """
+This setting adds an extra wall to every other layer. This way the infill gets wedged vertically between the \
+walls, resulting in stronger prints.
+
+When this option is enabled, the ensure vertical shell thickness option needs to be disabled.
+
+Using lightning infill together with this option is not recommended as there is limited infill to anchor the \
+extra perimeters to."""
+
+[wall.detect_thin]
+orca = "detect_thin_wall"
+type = "bool"
+default = false
+label = "Detect thin walls"
+mode = "advanced"
+steps = ["walls"]
+harm = "none"
+tooltip = """
+This detects thin walls which can’t contain two lines and uses a single line to print. It may not print as well \
+because it’s not a closed loop."""
+
+[wall.generator]
+orca = "wall_generator"
+type = "enum:WallGenerator"
+scope = "object"
+default = "arachne"
+label = "Wall generator"
+mode = "advanced"
+steps = ["slice"]
+choices = [
+    ["classic", "Classic"],
+    ["arachne", "Arachne"],
+]
+harm = "none"
+tooltip = """
+The classic wall generator produces walls with constant extrusion width and for very thin areas, gap-fill is \
+used. The Arachne engine produces walls with variable extrusion width."""
+
+[wall.transition_length]
+orca = "wall_transition_length"
+type = "percent"
+scope = "object"
+default = "100%"
+min = 0
+label = "Wall transition length"
+unit = "%"
+mode = "advanced"
+steps = ["slice"]
+harm = "none"
+tooltip = """
+When transitioning between different numbers of walls as the part becomes thinner, a certain amount of space is \
+allotted to split or join the wall segments. It's expressed as a percentage over nozzle diameter."""
+
+[wall.transition_filter]
+orca = "wall_transition_filter_deviation"
+type = "percent"
+scope = "object"
+default = "25%"
+min = 0
+label = "Wall transitioning filter margin"
+unit = "%"
+mode = "advanced"
+steps = ["slice"]
+harm = "none"
+tooltip = """
+Prevent transitioning back and forth between one extra wall and one less. This margin extends the range of \
+extrusion widths which follow to [Minimum wall width - margin, 2 * Minimum wall width + margin].
+
+Increasing this margin reduces the number of transitions, which reduces the number of extrusion starts/stops and \
+travel time. However, large extrusion width variation can lead to under- or overextrusion problems.
+
+It's expressed as a percentage over nozzle diameter."""
+
+[wall.transition_angle]
+orca = "wall_transition_angle"
+type = "float"
+scope = "object"
+default = 10
+min = 1
+max = 59
+label = "Wall transitioning threshold angle"
+unit = "°"
+mode = "advanced"
+steps = ["slice"]
+harm = "none"
+tooltip = """
+When to create transitions between even and odd numbers of walls. A wedge shape with an angle greater than this \
+setting will not have transitions and no walls will be printed in the center to fill the remaining space. \
+Reducing this setting reduces the number and length of these center walls, but may leave gaps or overextrude."""
+
+[wall.distribution_count]
+orca = "wall_distribution_count"
+type = "int"
+scope = "object"
+default = 1
+min = 1
+label = "Wall distribution count"
+mode = "advanced"
+steps = ["slice"]
+harm = "none"
+tooltip = """
+The number of walls, counted from the center, over which the variation needs to be spread. Lower values mean \
+that the outer walls don't change in width."""
+
+[wall.min_feature_size]
+orca = "min_feature_size"
+type = "percent"
+scope = "object"
+default = "25%"
+min = 0
+label = "Minimum feature size"
+unit = "%"
+mode = "advanced"
+steps = ["slice"]
+harm = "none"
+tooltip = """
+Minimum thickness of thin features. Model features that are thinner than this value will not be printed, while \
+features thicker than than this value will be widened to the minimum wall width. It's expressed as a percentage \
+over nozzle diameter."""
+
+[wall.min_length]
+orca = "min_length_factor"
+type = "float"
+scope = "object"
+default = 0.5
+min = 0
+max = 25
+label = "Minimum wall length"
+mode = "advanced"
+steps = ["slice"]
+harm = "none"
+tooltip = """
+Adjust this value to prevent short, unclosed walls from being printed, which could increase print time. The \
+value is a multiple of the wall width. Higher values remove more and longer walls.
+
+NOTE: Bottom and top surfaces will not be affected by this value to prevent visual gaps on the outside of the \
+model. Adjust 'One wall threshold' in the 'Walls and surfaces' settings below to adjust the sensitivity of what \
+is considered a top-surface. 'One wall threshold' is only visible if this setting is set above the default value \
+of 0.5, or if single-wall top surfaces is enabled."""
+
+[wall.max_resolution]
+orca = "wall_maximum_resolution"
+type = "float"
+scope = "object"
+default = 0.5
+min = 0.005
+max = 0.5
+label = "Maximum wall resolution"
+unit = "mm"
+mode = "expert"
+steps = ["slice"]
+harm = "none"
+tooltip = """
+This value determines the smallest wall line segment length in mm. The smaller you set this value, the more \
+accurate and precise the walls will be."""
+
+[wall.max_deviation]
+orca = "wall_maximum_deviation"
+type = "float"
+scope = "object"
+default = 0.025
+min = 0.005
+max = 0.05
+label = "Maximum wall deviation"
+unit = "mm"
+mode = "expert"
+steps = ["slice"]
+harm = "none"
+tooltip = """
+The maximum deviation allowed when reducing the resolution for the 'Maximum wall resolution' setting. If you \
+increase this, the print will be less accurate, but the G-code will be smaller. 'Maximum wall deviation' limits \
+'Maximum wall resolution', so if the two conflict, 'Maximum wall deviation' takes precedence."""
+
+[wall.min_first_layer_width]
+orca = "initial_layer_min_bead_width"
+type = "percent"
+scope = "object"
+default = "85%"
+min = 0
+label = "First layer minimum wall width"
+unit = "%"
+mode = "advanced"
+steps = ["walls"]
+harm = "none"
+tooltip = """
+The minimum wall width that should be used for the first layer is recommended to be set to the same size as the \
+nozzle. This adjustment is expected to enhance adhesion."""
+
+[wall.min_width]
+orca = "min_bead_width"
+type = "percent"
+scope = "object"
+default = "85%"
+min = 0
+label = "Minimum wall width"
+unit = "%"
+mode = "advanced"
+steps = ["slice"]
+harm = "none"
+tooltip = """
+Width of the wall that will replace thin features (according to the Minimum feature size) of the model. If the \
+Minimum wall width is thinner than the thickness of the feature, the wall will become as thick as the feature \
+itself. It's expressed as a percentage over nozzle diameter."""

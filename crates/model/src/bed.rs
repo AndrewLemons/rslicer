@@ -241,8 +241,8 @@ impl BuildVolume {
     /// Reads the build volume of a printer.
     // Orca: Plater.cpp::Plater::priv::set_bed_shape
     pub fn of(printer: &impl Lookup) -> Self {
-        let outline = Outline::new(&printer.get_or_default(keys::PRINTABLE_AREA));
-        let height = printer.get_or_default(keys::PRINTABLE_HEIGHT).max(0.0);
+        let outline = Outline::new(&printer.get_or_default(keys::BED_PRINTABLE_AREA));
+        let height = printer.get_or_default(keys::BED_PRINTABLE_HEIGHT).max(0.0);
         let areas = printer.get(keys::EXTRUDER_PRINTABLE_AREA).unwrap_or_default();
         let heights = printer.get(keys::EXTRUDER_PRINTABLE_HEIGHT).unwrap_or_default();
         let excluded = Exclusions::of(printer).all();

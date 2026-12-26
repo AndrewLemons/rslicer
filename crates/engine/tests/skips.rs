@@ -24,7 +24,7 @@ const PRINTERS: [&str; 4] = [BAMBU, KLIPPER, MARLIN, MARLIN_2];
 
 fn set(config: &mut DynamicConfig, settings: &[Setting]) {
     for (key, value) in settings {
-        config.set_text(OptionId::from_key(key).unwrap(), value).unwrap();
+        config.set_orca_text(OptionId::from_orca_name(key).unwrap(), value).unwrap();
     }
 }
 

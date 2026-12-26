@@ -1,0 +1,37 @@
+# Making outlines smaller or larger.
+
+[defaults]
+scope = "object"
+presets = ["process"]
+
+[xy_compensation.hole]
+orca = "xy_hole_compensation"
+type = "float"
+default = 0
+label = "X-Y hole compensation"
+unit = "mm"
+mode = "advanced"
+steps = ["slice"]
+# What grows or shrinks an outline takes room on the bed, and time that goes with the square of it.
+limits = [-100, 100]
+harm = "none"
+tooltip = """
+Holes in objects will expand or contract in the XY plane by the set value. Positive values make holes bigger and \
+negative values make holes smaller. This function is used to adjust sizes slightly when objects have assembly \
+issues."""
+
+[xy_compensation.contour]
+orca = "xy_contour_compensation"
+type = "float"
+default = 0
+label = "X-Y contour compensation"
+unit = "mm"
+mode = "advanced"
+steps = ["slice"]
+# What grows or shrinks an outline takes room on the bed, and time that goes with the square of it.
+limits = [-100, 100]
+harm = "none"
+tooltip = """
+Contours of objects will expand or contract in the XY plane by the set value. Positive values make contours \
+bigger and negative values make contours smaller. This function is used to adjust sizes slightly when objects \
+have assembly issues."""

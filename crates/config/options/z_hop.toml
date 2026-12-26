@@ -1,0 +1,94 @@
+# Lifting the nozzle for travel.
+
+[defaults]
+scope = "print"
+presets = ["printer"]
+
+[z_hop.height]
+orca = "z_hop"
+type = "[float]"
+default = [0.4]
+min = 0
+max = 5
+label = "Z-hop height"
+unit = "mm"
+per = "extruder_variant"
+steps = ["gcode"]
+harm = "collision"
+tooltip = """
+Whenever there is a retraction, the nozzle is lifted a little to create clearance between the nozzle and the \
+print. This prevents the nozzle from hitting the print when traveling more. Using spiral lines to lift Z can \
+prevent stringing."""
+
+[z_hop.type]
+orca = "z_hop_types"
+type = "[enum:LiftType]"
+default = ["slope"]
+label = "Z-hop type"
+mode = "advanced"
+per = "extruder_variant"
+steps = ["gcode"]
+choices = [
+    ["auto", "Auto"],
+    ["normal", "Normal"],
+    ["slope", "Slope"],
+    ["spiral", "Spiral"],
+]
+harm = "none"
+tooltip = "Type of Z-hop."
+
+[z_hop.slope_angle]
+orca = "travel_slope"
+type = "[float]"
+default = [3]
+min = 1
+max = 90
+label = "Traveling angle"
+unit = "°"
+mode = "advanced"
+per = "extruder_variant"
+steps = ["gcode"]
+harm = "none"
+tooltip = "Traveling angle for Slope and Spiral Z-hop type. Setting it to 90° results in Normal Lift."
+
+[z_hop.above]
+orca = "retract_lift_above"
+type = "[float]"
+default = [0]
+min = 0
+label = "Only lift Z above"
+unit = "mm"
+mode = "advanced"
+per = "extruder_variant"
+steps = ["gcode"]
+# Heights above which something begins or ends, which may be as high as the highest printer.
+limits = [0, 214700]
+harm = "none"
+tooltip = "If you set this to a positive value, Z lift will only take place above the specified absolute Z."
+
+[z_hop.below]
+orca = "retract_lift_below"
+type = "[float]"
+default = [0]
+min = 0
+label = "Only lift Z below"
+unit = "mm"
+mode = "advanced"
+per = "extruder_variant"
+steps = ["gcode"]
+# Heights above which something begins or ends, which may be as high as the highest printer.
+limits = [0, 214700]
+harm = "none"
+tooltip = "If you set this to a positive value, Z lift will only take place below the specified absolute Z."
+
+[z_hop.surfaces]
+orca = "retract_lift_enforce"
+type = "[enum:LiftSurfaces]"
+default = ["all"]
+label = "On surfaces"
+mode = "advanced"
+per = "extruder_variant"
+steps = ["gcode"]
+choices = [["all", "All Surfaces"], ["top", "Top Only"], ["bottom", "Bottom Only"], ["top_and_bottom", "Top and Bottom"]]
+harm = "none"
+tooltip = "Enforce Z-Hop behavior. This setting is impacted by the above settings (Only lift Z above/below)."

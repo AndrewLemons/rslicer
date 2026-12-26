@@ -139,8 +139,8 @@ impl<'a> Emitter<'a> {
             at.e = if s.resets_e { s.e } else { at.e + s.e };
             at.clock = [at.clock[0] + s.clock[0], at.clock[1] + s.clock[1]];
         }
-        let precise = config.output.high_precision_gcode;
-        let shows_progress = !config.output.disable_m73;
+        let precise = config.output.high_precision;
+        let shows_progress = !config.output.omit_remaining_time;
         let totals = [
             shows_progress.then_some(estimate.normal.time),
             estimate.silent.filter(|_| shows_progress).map(|t| t.time),
@@ -177,7 +177,7 @@ impl<'a> Emitter<'a> {
 
     /// Writes the file. Layers are formatted in parallel, some at a time, so little text is in memory at once.
     pub fn write(&self, out: &mut impl Write) -> io::Result<()> {
-        let mut out = Numbered::new(out, self.document.config.output.gcode_add_line_number);
+        let mut out = Numbered::new(out, self.document.config.output.line_numbers);
         let mut text = String::new();
         self.head(&mut text)?;
         out.write(&text)?;
@@ -255,11 +255,11 @@ impl<'a> Emitter<'a> {
             let numbers: Vec<String> = self.labels.numbers.iter().map(u32::to_string).collect();
             let _ = writeln!(out, "; model label id: {}", numbers.join(","));
         }
-        let filament = &d.config.filament;
+        let material = &d.config.material;
         let list =
             |values: &[f64]| values.iter().map(|v| general(*v).to_string()).collect::<Vec<_>>().join(",");
-        let _ = writeln!(out, "; filament_density: {}", list(&filament.filament_density));
-        let _ = writeln!(out, "; filament_diameter: {}", list(&filament.filament_diameter));
+        let _ = writeln!(out, "; filament_density: {}", list(&material.density));
+        let _ = writeln!(out, "; filament_diameter: {}", list(&material.diameter));
         let height = self.height.unwrap_or_else(|| printed().map(|l| l.z).fold(0.0, f64::max));
         let _ = writeln!(out, "; max_z_height: {}", fixed(height, 2));
         let filaments = d.statistics.filaments.iter().enumerate().filter(|(_, f)| f.total() > 0.0);
@@ -279,7 +279,7 @@ impl<'a> Emitter<'a> {
 
     fn settings(&self, out: &mut String) -> io::Result<()> {
         let d = &self.document;
-        let Some(settings) = d.settings.filter(|_| !d.config.output.gcode_skip_config_block) else {
+        let Some(settings) = d.settings.filter(|_| !d.config.output.omit_settings) else {
             return Ok(());
         };
         let mut block = Vec::new();
@@ -291,12 +291,12 @@ impl<'a> Emitter<'a> {
         out.push_str(&block[..end]);
         let _ = writeln!(out, "; first_layer_bed_temperature = {bed}");
         if !self.commands.bambu {
-            let area = settings.text(rslicer_config::keys::PRINTABLE_AREA).unwrap_or_default();
+            let area = settings.text(rslicer_config::keys::BED_PRINTABLE_AREA).unwrap_or_default();
             let _ = writeln!(out, "; bed_shape = {area}");
         }
         let _ = writeln!(out, "; first_layer_temperature = {nozzle}");
         if !self.commands.bambu {
-            let height = d.config.first_layer.initial_layer_print_height;
+            let height = d.config.layer.first_layer_height;
             let _ = writeln!(out, "; first_layer_height = {}", fixed(height, 3));
         }
         out.push_str(&block[end..]);

@@ -26,13 +26,13 @@ pub struct SpiralVase {
 
 impl SpiralVase {
     pub fn new(config: &PrintConfig) -> Self {
-        let spiral = &config.spiral;
-        let smoothing = spiral.spiral_mode_max_xy_smoothing.over(config.extruders.nozzle_diameter.at(0));
+        let spiral_vase = &config.spiral_vase;
+        let smoothing = spiral_vase.max_xy_smoothing.over(config.nozzle.diameter.at(0));
         Self {
-            min_length: mm_to_units_f64((2.0 * config.output.resolution).max(1e-4)),
-            smoothing: spiral.spiral_mode_smooth.then(|| mm_to_units_f64(smoothing)),
-            starting_flow: spiral.spiral_starting_flow_ratio,
-            finishing_flow: spiral.spiral_finishing_flow_ratio,
+            min_length: mm_to_units_f64((2.0 * config.slicing.resolution).max(1e-4)),
+            smoothing: spiral_vase.smooth.then(|| mm_to_units_f64(smoothing)),
+            starting_flow: spiral_vase.starting_flow_ratio,
+            finishing_flow: spiral_vase.finishing_flow_ratio,
             active: false,
             previous: None,
             last: Point::ZERO,
@@ -188,8 +188,8 @@ mod tests {
     #[test]
     fn rises_with_the_line() {
         let mut config = PrintConfig::default();
-        config.spiral.spiral_starting_flow_ratio = 0.0;
-        config.spiral.spiral_finishing_flow_ratio = 0.0;
+        config.spiral_vase.starting_flow_ratio = 0.0;
+        config.spiral_vase.finishing_flow_ratio = 0.0;
         let mut stage = SpiralVase::new(&config);
         let mut layers = stage.run(vase(4), false);
         layers.extend(stage.run(vec![], true));

@@ -420,7 +420,7 @@ impl Document {
     }
 
     pub fn bed_type(&self) -> enums::BedType {
-        self.project().get_or_default(keys::CURR_BED_TYPE)
+        self.project().get_or_default(keys::BED_TYPE)
     }
 
     /// How much to flush when a nozzle changes from one filament to another, before the multiplier, in mm³.
@@ -568,7 +568,7 @@ fn content_hash(paint: &Paint) -> u64 {
 fn hash_config(config: &DynamicConfig, h: &mut impl Hasher) {
     config.len().hash(h);
     for (id, value) in config.iter() {
-        id.def().key.hash(h);
+        id.path().hash(h);
         text::format_value(value).hash(h);
     }
 }

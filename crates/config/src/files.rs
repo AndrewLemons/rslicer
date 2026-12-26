@@ -59,7 +59,7 @@ pub struct Metadata {
 
 /// The contents of a JSON config.
 ///
-/// The parent preset is in the config itself, as [`keys::INHERITS`].
+/// The parent preset is in the config itself, as [`keys::BOOKKEEPING_INHERITS`].
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ConfigFile {
     pub meta: Metadata,
@@ -103,15 +103,15 @@ impl ConfigFile {
     pub fn to_json(&self) -> String {
         let mut fields = Map::new();
         let mut put = |key: &str, value: Json| fields.insert(key.to_owned(), value);
-        for (id, value) in self.config.iter().filter(|(id, _)| !id.is_connection()) {
-            let json = match (text::list_items(value), value) {
+        for (name, _, value) in public_settings(&self.config) {
+            let json = match (text::orca_items(value), value) {
                 (Some(items), _) => items.into(),
                 // Orca unescapes strings when it reads them but writes them raw, which costs it all backslashes.
                 // Escaping just those keeps line breaks readable and is understood by both.
                 (None, Value::Str(s)) => s.replace('\\', "\\\\").into(),
-                (None, value) => text::format_value(value).into(),
+                (None, value) => text::format_orca(value).into(),
             };
-            put(id.key(), json);
+            put(name, json);
         }
         let meta = &self.meta;
         put("name", meta.name.as_str().into());
@@ -203,6 +203,13 @@ fn flatten(items: &[Json]) -> Vec<Cow<'_, str>> {
         .collect()
 }
 
+/// The settings that Orca knows, without how to reach a printer.
+fn public_settings(config: &DynamicConfig) -> Vec<(&'static str, OptionId, &Value)> {
+    let mut settings = config.orca_settings();
+    settings.retain(|(_, id, _)| !id.is_connection());
+    settings
+}
+
 /// Reads `key = value` lines. Blank lines, `#` and `;` comments and `[sections]` are skipped.
 pub fn from_ini(text: &str) -> (DynamicConfig, LoadReport) {
     let mut loader = Loader::new();
@@ -216,15 +223,15 @@ pub fn from_ini(text: &str) -> (DynamicConfig, LoadReport) {
 
 /// Writes the format of [`from_ini`], without how to reach a printer.
 pub fn to_ini(config: &DynamicConfig) -> String {
-    let public = config.iter().filter(|(id, _)| !id.is_connection());
-    public.map(|(id, value)| format!("{id} = {}\n", text::format_value(value))).collect()
+    let settings = public_settings(config).into_iter();
+    settings.map(|(name, _, value)| format!("{name} = {}\n", text::format_orca(value))).collect()
 }
 
 /// G-code has the volumes that were flushed, next to the factors that are in them already. Slicing again must not apply
 /// those twice.
 fn undo_flush_multiplier(config: &mut DynamicConfig) {
     let (Some(matrix), Some(factors)) =
-        (config.get(keys::FLUSH_VOLUMES_MATRIX), config.get(keys::FLUSH_MULTIPLIER))
+        (config.get(keys::PROJECT_FLUSH_VOLUMES), config.get(keys::PROJECT_FLUSH_MULTIPLIER))
     else {
         return;
     };
@@ -232,7 +239,7 @@ fn undo_flush_multiplier(config: &mut DynamicConfig) {
     let per_nozzle = (matrix.len() / nozzles).max(1);
     let factor = |i: usize| Some(factors.at(i / per_nozzle)).filter(|f| *f > 0.0).unwrap_or(1.0);
     let volumes = matrix.iter().enumerate().map(|(i, v)| v / factor(i)).collect();
-    config.set(keys::FLUSH_VOLUMES_MATRIX, volumes);
+    config.set(keys::PROJECT_FLUSH_VOLUMES, volumes);
 }
 
 /// Reads the settings block of a G-code file.
@@ -301,47 +308,47 @@ impl<R: BufRead> Lines<R> {
 /// Options that stay out of G-code, as do all about connections: what only concerns presets, projects or printers.
 // Orca: GCode.cpp::GCode::append_full_config
 const NOT_IN_GCODE: &[OptionId] = &[
-    keys::BRIM_EARS.id,
-    keys::COMPATIBLE_PRINTERS.id,
-    keys::COMPATIBLE_PRINTS.id,
-    keys::COMPATIBLE_PRINTS_CONDITION.id,
-    keys::DERETRACT_SPEED_EXTRUDER_CHANGE.id,
-    keys::EXTRUDER_NOZZLE_COUNT.id,
-    keys::EXTRUDER_NOZZLE_VOLUME_TYPE.id,
-    keys::FARTHEST_POINT_TIMELAPSE.id,
-    keys::FILAMENT_DEV_VALUE_COUNT.id,
-    keys::FILAMENT_EXTRUDER_COMPATIBILITY.id,
-    keys::FILAMENT_FLUSH_TEMP_FAST.id,
-    keys::FILAMENT_MAX_TEMPERATURE_DROP_WHEN_EC.id,
-    keys::FILAMENT_MULTI_COLOUR.id,
-    keys::FIRST_LAYER_SEQUENCE_CHOICE.id,
-    keys::FLUSH_MULTIPLIER_FAST.id,
-    keys::HANDLE_HOTEND_AS_EXTRUDER.id,
-    keys::INHERITS.id,
-    keys::OTHER_LAYERS_SEQUENCE_CHOICE.id,
-    keys::PRESET_NAME.id,
-    keys::PRESET_NAMES.id,
-    keys::PRIME_VOLUME_MODE.id,
-    keys::SUPPORT_FAST_PURGE_MODE.id,
-    keys::TREE_SUPPORT_WITH_INFILL.id,
-    keys::FILAMENT_COLOUR_TYPE.id,
+    keys::BOOKKEEPING_BRIM_EARS.id,
+    keys::BOOKKEEPING_COMPATIBLE_PRINTERS.id,
+    keys::BOOKKEEPING_COMPATIBLE_PROCESSES.id,
+    keys::BOOKKEEPING_COMPATIBLE_PROCESSES_CONDITION.id,
+    keys::RETRACTION_EXTRUDER_CHANGE_DERETRACTION_SPEED.id,
+    keys::PROJECT_NOZZLE_COUNT.id,
+    keys::PROJECT_NOZZLE_FLOWS.id,
+    keys::TIMELAPSE_AT_FARTHEST_POINT.id,
+    keys::BOOKKEEPING_DRYING_VALUE_COUNT.id,
+    keys::MATERIAL_EXTRUDER_COMPATIBILITY.id,
+    keys::FLUSH_FAST_TEMPERATURE.id,
+    keys::PROJECT_MAX_TEMPERATURE_DROP_ON_EXTRUDER_CHANGE.id,
+    keys::PROJECT_FILAMENT_MULTI_COLORS.id,
+    keys::PROJECT_FIRST_LAYER_FILAMENT_ORDER_MODE.id,
+    keys::PROJECT_FLUSH_FAST_MULTIPLIER.id,
+    keys::PROJECT_HOTEND_AS_EXTRUDER.id,
+    keys::BOOKKEEPING_INHERITS.id,
+    keys::PROJECT_OTHER_LAYERS_FILAMENT_ORDER_MODE.id,
+    keys::BOOKKEEPING_PRESET_NAME.id,
+    keys::BOOKKEEPING_PRESET_NAMES.id,
+    keys::PROJECT_PRIME_VOLUME_MODE.id,
+    keys::CAPABILITIES_FAST_PURGE_MODE.id,
+    keys::BOOKKEEPING_TREE_SUPPORT_WITH_INFILL.id,
+    keys::PROJECT_FILAMENT_COLOR_TYPES.id,
 ];
 
 /// Writes the settings block that [`from_gcode`] reads. IMEX options are only written for IMEX printers.
 ///
 /// Orca: GCode.cpp::GCode::append_full_config
 pub fn write_gcode_block(config: &DynamicConfig, out: &mut impl Write) -> io::Result<()> {
-    let is_imex = config.get_or_default(keys::IS_IMEX);
-    let is_bambu = config.get_or_default(keys::PRINTER_MODEL).starts_with("Bambu Lab");
+    let is_imex = config.get_or_default(keys::INDEPENDENT_EXTRUDERS_ENABLED);
+    let is_bambu = config.get_or_default(keys::BOOKKEEPING_PRINTER_MODEL).starts_with("Bambu Lab");
     writeln!(out, "{BLOCK_START}")?;
-    for (id, value) in config.iter() {
+    for (name, id, value) in public_settings(config) {
         // Some firmware (Anycubic Kobra) scans the block for "bed_temperature" and shows the formula.
-        let is_hidden =
-            id.def().group == "imex" && !is_imex || id == keys::BED_TEMPERATURE_FORMULA.id && !is_bambu;
-        if value.is_nil() || is_hidden || id.is_connection() || NOT_IN_GCODE.contains(&id) {
+        let is_hidden = id.is_grouped_with(keys::INDEPENDENT_EXTRUDERS_ENABLED) && !is_imex
+            || id == keys::TEMPERATURE_BED_CHOICE.id && !is_bambu;
+        if value.is_nil() || is_hidden || NOT_IN_GCODE.contains(&id) {
             continue;
         }
-        writeln!(out, "; {id} = {}", text::format_value(value))?;
+        writeln!(out, "; {name} = {}", text::format_orca(value))?;
     }
     writeln!(out, "{BLOCK_END}")
 }
@@ -355,16 +362,18 @@ mod tests {
         let private: Vec<OptionId> = OptionId::all().filter(|id| id.is_connection()).collect();
         let mut file = ConfigFile::default();
         file.config.set(keys::WALL_LOOPS, 4);
-        private.iter().for_each(|id| file.config.set_text(*id, "hunter2").unwrap());
+        private.iter().for_each(|id| file.config.set_orca_text(*id, "hunter2").unwrap());
         assert!(!file.to_json().contains("hunter2") && !to_ini(&file.config).contains("hunter2"));
         let mut gcode = Vec::new();
         write_gcode_block(&file.config, &mut gcode).unwrap();
         assert!(!String::from_utf8(gcode).unwrap().contains("hunter2"));
 
-        let json: Map<String, Json> = private.iter().map(|id| (id.key().into(), "hunter2".into())).collect();
+        let json: Map<String, Json> =
+            private.iter().map(|id| (id.orca_name().unwrap().into(), "hunter2".into())).collect();
         let (read, _) = ConfigFile::from_json(&Json::Object(json).to_string()).unwrap();
         assert_eq!(read.config.iter().count(), 0);
-        let ini: String = private.iter().map(|id| format!("{id} = hunter2\n")).collect();
+        let ini: String =
+            private.iter().map(|id| format!("{} = hunter2\n", id.orca_name().unwrap())).collect();
         assert_eq!(from_ini(&ini).0.iter().count(), 0);
     }
 
@@ -377,7 +386,7 @@ mod tests {
         (0..MIN_GCODE_SETTINGS).for_each(|i| gcode += &format!("; unknown_{i} = 1\n"));
         gcode += BLOCK_END;
         let (config, _) = from_gcode(gcode.as_bytes()).unwrap();
-        let volumes = config.get(keys::FLUSH_VOLUMES_MATRIX).unwrap();
+        let volumes = config.get(keys::PROJECT_FLUSH_VOLUMES).unwrap();
         let expected = [0.0, 43.0 / 0.3, 187.0 / 0.3, 0.0, 0.0, 50.0, 60.0, 0.0];
         assert!(volumes.iter().zip(expected).all(|(a, b)| (a - b).abs() < 1e-9), "{volumes:?}");
     }

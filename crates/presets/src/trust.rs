@@ -16,7 +16,7 @@ use std::sync::Arc;
 
 use rslicer_config::names::visible;
 use rslicer_config::variants::is_filament_override;
-use rslicer_config::{DynamicConfig, Harm, Kind as Form, Lookup, OptionId, Value, keys, text};
+use rslicer_config::{DynamicConfig, Harm, Heats, Kind as Form, Lookup, OptionId, Value, keys, text};
 
 use crate::facts::{Conditions, Facts};
 use crate::file::EditError;
@@ -133,7 +133,7 @@ impl Danger {
     fn setting(&self) -> Option<OptionId> {
         match self {
             Self::Setting { id, .. } => Some(*id),
-            Self::Scripts { .. } => Some(keys::POST_PROCESS.id),
+            Self::Scripts { .. } => Some(keys::OUTPUT_POST_PROCESSING_SCRIPTS.id),
             _ => None,
         }
     }
@@ -211,8 +211,7 @@ impl Values {
     /// Adds what filaments have from the printer where they say nothing.
     fn or_printer(mut self, printer: &Self) -> Self {
         for id in OptionId::all().filter(|id| is_filament_override(*id)) {
-            let own = id.key().strip_prefix("filament_").and_then(OptionId::from_key);
-            let Some(own) = own.filter(|_| self.items(id).is_empty()) else { continue };
+            let Some(own) = id.def().overrides.filter(|_| self.items(id).is_empty()) else { continue };
             self.0.insert(id, printer.get(own).to_vec());
         }
         self
@@ -225,11 +224,11 @@ impl Values {
         let is_soft = ["PLA", "PVA", "BVOH", "TPU", "HIPS"].iter().any(|soft| name.starts_with(soft));
         let (nozzle, bed) = if is_soft { (220, 65) } else { (USUAL_NOZZLE, USUAL_BED) };
         let mut all = Self::default();
-        all.set(keys::FILAMENT_TYPE.id, vec![Arc::<str>::from(material)].into());
+        all.set(keys::MATERIAL_TYPE.id, vec![Arc::<str>::from(material)].into());
         for id in [
-            keys::NOZZLE_TEMPERATURE.id,
-            keys::NOZZLE_TEMPERATURE_INITIAL_LAYER.id,
-            keys::NOZZLE_TEMPERATURE_RANGE_HIGH.id,
+            keys::TEMPERATURE_NOZZLE.id,
+            keys::TEMPERATURE_FIRST_LAYER_NOZZLE.id,
+            keys::TEMPERATURE_MAX_NOZZLE.id,
         ] {
             all.set(id, vec![nozzle].into());
         }
@@ -239,24 +238,22 @@ impl Values {
 }
 
 fn is_bed_heat(id: OptionId) -> bool {
-    let key = id.key();
-    key.ends_with("_plate_temp") || key.ends_with("_plate_temp_initial_layer")
+    id.def().heats == Some(Heats::Bed)
 }
 
 /// Whether an option adds to a temperature, or takes from it.
 fn is_difference(id: OptionId) -> bool {
     [
-        keys::STANDBY_TEMPERATURE_DELTA.id,
-        keys::FILAMENT_PREHEAT_TEMPERATURE_DELTA.id,
-        keys::FILAMENT_MAX_TEMPERATURE_DROP_WHEN_EC.id,
-        keys::FILAMENT_COOLING_BEFORE_TOWER.id,
+        keys::OOZE_PREVENTION_TEMPERATURE_CHANGE.id,
+        keys::TEMPERATURE_PREHEAT_CHANGE.id,
+        keys::PROJECT_MAX_TEMPERATURE_DROP_ON_EXTRUDER_CHANGE.id,
+        keys::PRIME_TOWER_TEMPERATURE_DROP.id,
     ]
     .contains(&id)
 }
 
 fn is_nozzle_heat(id: OptionId) -> bool {
-    let is_elsewhere = is_bed_heat(id) || id.key().contains("chamber") || id.key().contains("_drying_");
-    id.harm() == Some(Harm::Heat) && !is_elsewhere && !is_difference(id)
+    id.def().heats == Some(Heats::Nozzle) && !is_difference(id)
 }
 
 /// The elements of a value as texts, without those that are not set.
@@ -294,8 +291,10 @@ fn extent(items: &[String]) -> Option<[f64; 4]> {
 fn room(id: OptionId, harm: Harm, low: f64, high: f64, base: &Values) -> (f64, f64) {
     const NONE: f64 = f64::NEG_INFINITY;
     const ANY: f64 = f64::INFINITY;
-    let key = id.key();
     let up_to = |most: f64| (NONE, most);
+    let is_one_of = |options: &[OptionId]| {
+        options.contains(&id) || id.def().overrides.is_some_and(|own| options.contains(&own))
+    };
     // A quarter, and something for what is usually switched off.
     let part = |value: f64| if value == 0.0 { 1.0 } else { 0.25 * value.abs() };
     let nearly = (low - part(low), high + part(high));
@@ -304,59 +303,83 @@ fn room(id: OptionId, harm: Harm, low: f64, high: f64, base: &Values) -> (f64, f
             up_to(base.highest(OptionId::all().filter(|id| is_bed_heat(*id))) + 20.0)
         }
         // Less than nothing makes it hotter.
-        Harm::Heat if id == keys::FILAMENT_COOLING_BEFORE_TOWER.id => (low.min(0.0) - 10.0, ANY),
+        Harm::Heat if id == keys::PRIME_TOWER_TEMPERATURE_DROP.id => (low.min(0.0) - 10.0, ANY),
         Harm::Heat if is_difference(id) => up_to(high.max(0.0) + 10.0),
-        Harm::Heat if key.contains("drying") => up_to(high.max(80.0) + 10.0),
-        Harm::Heat if key.contains("chamber") => up_to(high.max(45.0) + 15.0),
+        Harm::Heat if id.def().heats == Some(Heats::Drying) => up_to(high.max(80.0) + 10.0),
+        Harm::Heat if id.def().heats == Some(Heats::Chamber) => up_to(high.max(45.0) + 15.0),
         Harm::Heat => {
-            let usual =
-                base.highest([keys::NOZZLE_TEMPERATURE.id, keys::NOZZLE_TEMPERATURE_INITIAL_LAYER.id]);
-            up_to((usual + 30.0).max(base.highest([keys::NOZZLE_TEMPERATURE_RANGE_HIGH.id]) + 10.0))
+            let usual = base.highest([keys::TEMPERATURE_NOZZLE.id, keys::TEMPERATURE_FIRST_LAYER_NOZZLE.id]);
+            up_to((usual + 30.0).max(base.highest([keys::TEMPERATURE_MAX_NOZZLE.id]) + 10.0))
         }
-        Harm::Collision => match key {
-            "z_offset" => (low - 0.15, high + 0.5),
-            "initial_layer_print_height" => (low.min(0.1), high + 0.3),
-            "z_hop" | "filament_z_hop" => (0.0, (high * 1.5).max(2.0)),
-            "printable_height" | "extruder_printable_height" => up_to(high + 1.0),
-            // How far away the rod and what is around the nozzle are, and how much fits under them.
-            "extruder_clearance_radius" | "extruder_clearance_dist_to_rod" => (low * 0.95, ANY),
-            "extruder_clearance_height_to_rod" | "extruder_clearance_height_to_lid" | "nozzle_height" => {
-                up_to(high * 1.05)
-            }
-            _ => (low, high),
-        },
-        Harm::Limit => match key {
-            // Zero is no limit.
-            _ if key.starts_with("machine_max_") => {
-                (if low > 0.0 { f64::MIN_POSITIVE } else { NONE }, high * 1.1)
-            }
-            "retraction_length" | "filament_retraction_length" => (low.min(0.0), (high * 1.5).max(2.0)),
-            "retraction_speed"
-            | "deretraction_speed"
-            | "filament_retraction_speed"
-            | "filament_deretraction_speed"
-            | "deretract_speed_extruder_change" => up_to((high * 1.5).max(60.0)),
-            _ if key.contains("restart_extra") => (low - 0.5, high + 0.5),
-            "filament_retract_length_nc" => (low.min(0.0), (high * 1.25).max(20.0)),
-            _ if key.contains("retraction_distances") => (low.min(0.0), (high * 1.25).max(30.0)),
-            // Less does no harm.
-            _ => (low.min(0.0) - part(low), high + part(high)),
-        },
-        Harm::Cooling => match key {
-            "close_fan_the_first_x_layers" => up_to(high + 5.0),
-            "full_fan_speed_layer" => up_to(high + 10.0),
-            _ => (low - 40.0, ANY),
-        },
-        Harm::Other => match key {
-            "filament_diameter" => (low - 0.1, high + 0.1),
-            _ if key.ends_with("ironing_flow") => up_to((high * 1.25).max(50.0)),
-            "pressure_advance" => up_to(high + 0.1),
-            "filament_max_volumetric_speed" => (if low > 0.0 { f64::MIN_POSITIVE } else { NONE }, high * 1.5),
-            "filament_flush_volumetric_speed" => {
-                up_to(high.max(base.highest([keys::FILAMENT_MAX_VOLUMETRIC_SPEED.id])) * 1.5)
-            }
-            _ => nearly,
-        },
+        Harm::Collision if id == keys::BED_Z_OFFSET.id => (low - 0.15, high + 0.5),
+        Harm::Collision if id == keys::LAYER_FIRST_LAYER_HEIGHT.id => (low.min(0.1), high + 0.3),
+        Harm::Collision if is_one_of(&[keys::Z_HOP_HEIGHT.id]) => (0.0, (high * 1.5).max(2.0)),
+        Harm::Collision
+            if is_one_of(&[keys::BED_PRINTABLE_HEIGHT.id, keys::EXTRUDER_PRINTABLE_HEIGHT.id]) =>
+        {
+            up_to(high + 1.0)
+        }
+        // How far away the rod and what is around the nozzle are, and how much fits under them.
+        Harm::Collision if is_one_of(&[keys::CLEARANCE_RADIUS.id, keys::CLEARANCE_DISTANCE_TO_ROD.id]) => {
+            (low * 0.95, ANY)
+        }
+        Harm::Collision
+            if is_one_of(&[
+                keys::CLEARANCE_HEIGHT_TO_ROD.id,
+                keys::CLEARANCE_HEIGHT_TO_LID.id,
+                keys::NOZZLE_HEIGHT.id,
+            ]) =>
+        {
+            up_to(high * 1.05)
+        }
+        Harm::Collision => (low, high),
+        // Zero is no limit.
+        Harm::Limit if id.is_grouped_with(keys::LIMITS_MAX_SPEED_X) && id != keys::LIMITS_BED_MASS_Y.id => {
+            (if low > 0.0 { f64::MIN_POSITIVE } else { NONE }, high * 1.1)
+        }
+        Harm::Limit if is_one_of(&[keys::RETRACTION_LENGTH.id]) => (low.min(0.0), (high * 1.5).max(2.0)),
+        Harm::Limit
+            if is_one_of(&[
+                keys::RETRACTION_SPEED.id,
+                keys::RETRACTION_DERETRACTION_SPEED.id,
+                keys::RETRACTION_EXTRUDER_CHANGE_DERETRACTION_SPEED.id,
+            ]) =>
+        {
+            up_to((high * 1.5).max(60.0))
+        }
+        Harm::Limit
+            if is_one_of(&[
+                keys::RETRACTION_EXTRA_RESTART_LENGTH.id,
+                keys::RETRACTION_TOOL_CHANGE_EXTRA_RESTART_LENGTH.id,
+            ]) =>
+        {
+            (low - 0.5, high + 0.5)
+        }
+        Harm::Limit if id == keys::RETRACTION_HOTEND_CHANGE_LENGTH.id => {
+            (low.min(0.0), (high * 1.25).max(20.0))
+        }
+        Harm::Limit
+            if is_one_of(&[keys::RETRACTION_CUT_LENGTH.id, keys::RETRACTION_EXTRUDER_CHANGE_LENGTH.id]) =>
+        {
+            (low.min(0.0), (high * 1.25).max(30.0))
+        }
+        // Less does no harm.
+        Harm::Limit => (low.min(0.0) - part(low), high + part(high)),
+        Harm::Cooling if id == keys::FAN_OFF_FIRST_LAYERS.id => up_to(high + 5.0),
+        Harm::Cooling if id == keys::FAN_FULL_SPEED_LAYER.id => up_to(high + 10.0),
+        Harm::Cooling => (low - 40.0, ANY),
+        Harm::Other if id == keys::MATERIAL_DIAMETER.id => (low - 0.1, high + 0.1),
+        Harm::Other if is_one_of(&[keys::IRONING_FLOW.id, keys::SUPPORT_IRONING_FLOW.id]) => {
+            up_to((high * 1.25).max(50.0))
+        }
+        Harm::Other if id == keys::PRESSURE_ADVANCE_VALUE.id => up_to(high + 0.1),
+        Harm::Other if id == keys::FLOW_MAX_VOLUMETRIC_SPEED.id => {
+            (if low > 0.0 { f64::MIN_POSITIVE } else { NONE }, high * 1.5)
+        }
+        Harm::Other if id == keys::FLUSH_VOLUMETRIC_SPEED.id => {
+            up_to(high.max(base.highest([keys::FLOW_MAX_VOLUMETRIC_SPEED.id])) * 1.5)
+        }
+        Harm::Other => nearly,
         Harm::Gcode => (low, high),
     }
 }
@@ -380,7 +403,7 @@ fn beyond(id: OptionId, value: &Value, base: &Values) -> Option<Harm> {
     let is_fine = match id.def().kind {
         // Nothing of its own.
         _ if there.is_empty() && !matches!(value, Value::Strs(_)) => true,
-        _ if id == keys::PRINTABLE_AREA.id || id == keys::EXTRUDER_PRINTABLE_AREA.id => {
+        _ if id == keys::BED_PRINTABLE_AREA.id || id == keys::EXTRUDER_PRINTABLE_AREA.id => {
             match (extent(&there), extent(&known)) {
                 (Some(new), Some(old)) => {
                     let is_low = new[0] >= old[0] - 1.0 && new[1] >= old[1] - 1.0;
@@ -392,7 +415,14 @@ fn beyond(id: OptionId, value: &Value, base: &Values) -> Option<Harm> {
             }
         }
         // More of them are only a nuisance.
-        _ if id.key().contains("bed_exclude_") && id != keys::BED_EXCLUDE_VOLUME_MODE.id => {
+        _ if [
+            keys::BED_EXCLUDED_AREA.id,
+            keys::BED_EXCLUDED_VOLUMES.id,
+            keys::EXTRUDER_EXCLUDED_VOLUMES.id,
+            keys::PARALLEL_PRINTHEADS_EXCLUDED_AREAS.id,
+        ]
+        .contains(&id) =>
+        {
             known.iter().all(|item| item.trim().is_empty()) || is_same()
         }
         // Lines are made for one nozzle, so close is not enough.
@@ -417,7 +447,7 @@ fn beyond(id: OptionId, value: &Value, base: &Values) -> Option<Harm> {
 }
 
 fn danger(id: OptionId, value: &Value, base: &Values) -> Option<Danger> {
-    if id == keys::POST_PROCESS.id {
+    if id == keys::OUTPUT_POST_PROCESSING_SCRIPTS.id {
         let commands: Vec<_> =
             items(value).into_iter().filter(|command| !command.trim().is_empty()).collect();
         let known = base.items(id);
@@ -438,22 +468,22 @@ fn is_low_start(height: f64, usual_height: f64, offset: f64) -> bool {
 
 /// How much comes out of the nozzle is the product of settings, each of which may look fine by itself. These count for
 /// everything.
-const FLOW: [OptionId; 2] = [keys::FILAMENT_FLOW_RATIO.id, keys::PRINT_FLOW_RATIO.id];
+const FLOW: [OptionId; 2] = [keys::FLOW_RATIO.id, keys::FLOW_RATIO_OVERALL.id];
 
-/// And these for single features, if [`keys::SET_OTHER_FLOW_RATIOS`] is on.
+/// And these for single features, if [`keys::FLOW_RATIO_PER_FEATURE`] is on.
 const FEATURE_FLOW: [OptionId; 12] = [
-    keys::FIRST_LAYER_FLOW_RATIO.id,
-    keys::TOP_SOLID_INFILL_FLOW_RATIO.id,
-    keys::BOTTOM_SOLID_INFILL_FLOW_RATIO.id,
-    keys::OUTER_WALL_FLOW_RATIO.id,
-    keys::INNER_WALL_FLOW_RATIO.id,
-    keys::OVERHANG_FLOW_RATIO.id,
-    keys::SPARSE_INFILL_FLOW_RATIO.id,
-    keys::INTERNAL_SOLID_INFILL_FLOW_RATIO.id,
-    keys::GAP_FILL_FLOW_RATIO.id,
-    keys::SUPPORT_FLOW_RATIO.id,
-    keys::SUPPORT_INTERFACE_FLOW_RATIO.id,
-    keys::BRIM_FLOW_RATIO.id,
+    keys::FLOW_RATIO_FIRST_LAYER.id,
+    keys::FLOW_RATIO_TOP_SURFACE.id,
+    keys::FLOW_RATIO_BOTTOM_SURFACE.id,
+    keys::FLOW_RATIO_OUTER_WALL.id,
+    keys::FLOW_RATIO_INNER_WALL.id,
+    keys::FLOW_RATIO_OVERHANG.id,
+    keys::FLOW_RATIO_SPARSE_INFILL.id,
+    keys::FLOW_RATIO_INTERNAL_SOLID_INFILL.id,
+    keys::FLOW_RATIO_GAP_FILL.id,
+    keys::FLOW_RATIO_SUPPORT.id,
+    keys::FLOW_RATIO_SUPPORT_INTERFACE.id,
+    keys::FLOW_RATIO_BRIM.id,
 ];
 
 /// As much as for each setting by itself.
@@ -466,8 +496,8 @@ fn flow(ids: &[OptionId], own: &Values, base: &Values) -> Vec<(f64, OptionId)> {
 }
 
 fn process_flow(own: &Values, base: &Values) -> Vec<(f64, OptionId)> {
-    let mut parts = flow(&[keys::PRINT_FLOW_RATIO.id], own, base);
-    if own.get(keys::SET_OTHER_FLOW_RATIOS.id).contains(&Value::Bool(true)) {
+    let mut parts = flow(&[keys::FLOW_RATIO_OVERALL.id], own, base);
+    if own.get(keys::FLOW_RATIO_PER_FEATURE.id).contains(&Value::Bool(true)) {
         parts.extend(flow(&FEATURE_FLOW, own, base).into_iter().max_by(|a, b| a.0.total_cmp(&b.0)));
     }
     parts
@@ -630,13 +660,13 @@ fn combined_risks(all: &[Judged], found: &mut Vec<Risk>) {
         }
     };
 
-    let (height, offset) = (keys::INITIAL_LAYER_PRINT_HEIGHT.id, keys::Z_OFFSET.id);
+    let (height, offset) = (keys::LAYER_FIRST_LAYER_HEIGHT.id, keys::BED_Z_OFFSET.id);
     // The trusted offset is right, and there is none to compare with for unknown printers.
     let lowered = |one: &Judged| one.own.lowest(offset) - one.usual.lowest(offset);
     let printers = of(Kind::Printer).filter(|one| one.base.is_some());
     let lowest = printers.min_by(|a, b| lowered(a).total_cmp(&lowered(b)));
     let by = lowest.map_or(0.0, |one| lowered(one).min(0.0));
-    let usual_height = keys::INITIAL_LAYER_PRINT_HEIGHT.default_value();
+    let usual_height = keys::LAYER_FIRST_LAYER_HEIGHT.default_value();
     let mut is_low = lowest.is_some() && is_low_start(usual_height, usual_height, by);
     for one in of(Kind::Process) {
         if is_low_start(one.own.lowest(height), one.usual.lowest(height), by) {
@@ -648,7 +678,7 @@ fn combined_risks(all: &[Judged], found: &mut Vec<Risk>) {
         add(printer, offset, Harm::Collision, false);
     }
 
-    let ratio = keys::FILAMENT_FLOW_RATIO.id;
+    let ratio = keys::FLOW_RATIO.id;
     let fullest = of(Kind::Filament)
         .map(|one| (product(&flow(&[ratio], &one.own, &one.usual)), one))
         .max_by(|a, b| a.0.total_cmp(&b.0));
@@ -730,7 +760,7 @@ impl Libraries {
         let own = Values::of(&merge(&whole, &key.library, None));
         let usual = usual.unwrap_or_else(|| match kind {
             Kind::Filament => {
-                Values::stand_in(&own.items(keys::FILAMENT_TYPE.id).into_iter().next().unwrap_or_default())
+                Values::stand_in(&own.items(keys::MATERIAL_TYPE.id).into_iter().next().unwrap_or_default())
             }
             _ => Values::default(),
         });
@@ -958,7 +988,7 @@ impl Libraries {
                 }
                 let name = |key: &PresetKey| self.find(kind, key).map(|one| shown(&one.entry().name));
                 let is_filament = kind == Kind::Filament;
-                let material = own.items(keys::FILAMENT_TYPE.id).into_iter().next().filter(|_| is_filament);
+                let material = own.items(keys::MATERIAL_TYPE.id).into_iter().next().filter(|_| is_filament);
                 let hottest = if is_filament {
                     own.highest(own.0.keys().copied().filter(|id| is_nozzle_heat(*id)))
                 } else {
@@ -1013,7 +1043,7 @@ impl Libraries {
             let usual = match base {
                 Some(base) => self.resolve_all(Kind::Filament, &base, &trusted_facts)?,
                 None => {
-                    let material = own.items(keys::FILAMENT_TYPE.id).into_iter().next();
+                    let material = own.items(keys::MATERIAL_TYPE.id).into_iter().next();
                     Values::stand_in(&material.unwrap_or_default())
                 }
             };
@@ -1068,7 +1098,7 @@ impl Libraries {
                 part.combined(id, harm, is_up, &mut found);
             }
         };
-        let (height, offset) = (keys::INITIAL_LAYER_PRINT_HEIGHT.id, keys::Z_OFFSET.id);
+        let (height, offset) = (keys::LAYER_FIRST_LAYER_HEIGHT.id, keys::BED_Z_OFFSET.id);
         let own_height = project(&parts.process.own).lowest(height);
         let usual_height = parts.process.usual.lowest(height);
         let printer = &parts.printer;

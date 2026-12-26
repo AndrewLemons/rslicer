@@ -6,7 +6,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use common::{id, key, library};
-use rslicer_config::enums::{BedType, NozzleType, NozzleVolumeType};
+use rslicer_config::enums::{BedType, NozzleFlow, NozzleMaterial};
 use rslicer_config::variants::{Table, expand_to_extruders, select_filament_variants};
 use rslicer_config::{DynamicConfig, List, Lookup, OptionId, Per, Percent, Role, Setting, Value, keys};
 use rslicer_presets::{
@@ -123,7 +123,7 @@ fn every_nozzle_that_fits_has_a_slot() {
         assert_eq!(config.get(ids).unwrap()[..], [1, 1]);
         assert_eq!(names(config.get(slots).unwrap()), variants);
     }
-    assert_eq!(names(config.get(keys::EXTRUDER_VARIANT_LIST).unwrap()), [variants.join(",")]);
+    assert_eq!(names(config.get(keys::BOOKKEEPING_EXTRUDER_VARIANTS).unwrap()), [variants.join(",")]);
     assert_eq!(numbers(&config, "speed.inner_wall"), [300.0, 400.0]);
     assert_eq!(numbers(&config, "flow.max_volumetric_speed"), [21.0, 29.0]);
     // Normal and quiet mode for each.
@@ -133,7 +133,7 @@ fn every_nozzle_that_fits_has_a_slot() {
     let retraction = config.value(keys::FILAMENT_RETRACTION_LENGTH.id);
     assert_eq!(retraction, Some(&list(&[None, Some(0.4)])));
     assert_eq!(config.get(keys::NOZZLE_DIAMETER).unwrap()[..], [0.4]);
-    assert_eq!(config.get(keys::NOZZLE_VOLUME_TYPE).unwrap()[..], [NozzleVolumeType::Standard]);
+    assert_eq!(config.get(keys::NOZZLE_FLOW).unwrap()[..], [NozzleFlow::Standard]);
 }
 
 /// Checks that the slicer reads for every tool and filament what the presets have for what is installed.
@@ -180,7 +180,7 @@ fn the_slicer_picks_what_is_installed() {
     let (libraries, mut setup, _folder) = two();
     check_picks(&libraries.compose(&setup).unwrap(), &[1, 2, 1]);
     setup.printer.preset = key("any");
-    setup.project.set(keys::FILAMENT_MAP, [2, 1, 7].into());
+    setup.project.set(keys::PROJECT_FILAMENT_TO_EXTRUDER, [2, 1, 7].into());
     check_picks(&libraries.compose(&setup).unwrap(), &[2, 1, 1]);
 }
 
@@ -190,11 +190,11 @@ fn tools_differ() {
     let composition = libraries.compose(&setup).unwrap();
     let config = &composition.config;
     let variants = ["Direct Drive Standard", "Direct Drive High Flow", "Bowden Standard", "Bowden High Flow"];
-    assert_eq!(config.get(keys::PRINT_EXTRUDER_ID).unwrap()[..], [1, 1, 2, 2]);
-    assert_eq!(names(config.get(keys::PRINTER_EXTRUDER_VARIANT).unwrap()), variants);
+    assert_eq!(config.get(keys::BOOKKEEPING_PROCESS_VARIANT_EXTRUDERS).unwrap()[..], [1, 1, 2, 2]);
+    assert_eq!(names(config.get(keys::BOOKKEEPING_PRINTER_VARIANTS).unwrap()), variants);
     assert_eq!(config.get(keys::NOZZLE_DIAMETER).unwrap()[..], [0.4, 0.6]);
-    let (brass, steel) = (NozzleType::Brass, NozzleType::HardenedSteel);
-    assert_eq!(config.get(keys::NOZZLE_TYPE).unwrap()[..], [brass, brass, steel, steel]);
+    let (brass, steel) = (NozzleMaterial::Brass, NozzleMaterial::HardenedSteel);
+    assert_eq!(config.get(keys::NOZZLE_MATERIAL).unwrap()[..], [brass, brass, steel, steel]);
     assert_eq!(numbers(config, "retraction.length"), [0.8, 0.8, 3.0, 3.0]);
     assert_eq!(numbers(config, "speed.outer_wall"), [60.0, 60.0, 40.0, 40.0]);
     let speeds = [300.0, 300.0, 300.0, 300.0, 300.0, 100.0, 300.0, 100.0];
@@ -203,22 +203,23 @@ fn tools_differ() {
     assert_eq!((offsets[0].x, offsets[1].x, offsets.len()), (0.0, 25.0, 2));
 
     // Each filament is printed with the tool of its number, and begins with the nozzles of that.
-    assert_eq!(config.get(keys::FILAMENT_MAP).unwrap()[..], [1, 2, 1]);
-    let own = names(config.get(keys::FILAMENT_EXTRUDER_VARIANT).unwrap());
+    assert_eq!(config.get(keys::PROJECT_FILAMENT_TO_EXTRUDER).unwrap()[..], [1, 2, 1]);
+    let own = names(config.get(keys::BOOKKEEPING_FILAMENT_VARIANTS).unwrap());
     assert_eq!(own[..4], variants);
     assert_eq!(own[4..8], [variants[2], variants[3], variants[0], variants[1]]);
-    assert_eq!(config.get(keys::FILAMENT_SELF_INDEX).unwrap()[..], [1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3]);
+    assert_eq!(
+        config.get(keys::BOOKKEEPING_FILAMENT_INDICES).unwrap()[..],
+        [1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3]
+    );
     let temperatures = numbers(config, "temperature.nozzle");
     assert_eq!(temperatures[..8], [210.0, 230.0, 225.0, 230.0, 225.0, 230.0, 210.0, 230.0]);
     // One filament changer for each tool, and mixed nozzles have the usual one stand in.
     assert_eq!(config.get(keys::EXTRUDER_AMS_COUNT).unwrap().len(), 2);
     let mut setup = setup;
-    setup
-        .project
-        .set(keys::NOZZLE_VOLUME_TYPE, [NozzleVolumeType::Hybrid, NozzleVolumeType::HighFlow].into());
+    setup.project.set(keys::NOZZLE_FLOW, [NozzleFlow::Hybrid, NozzleFlow::High].into());
     let composition = libraries.compose(&setup).unwrap();
-    let types = composition.config.get(keys::NOZZLE_VOLUME_TYPE).unwrap();
-    assert_eq!(types[..], [NozzleVolumeType::Hybrid, NozzleVolumeType::HighFlow]);
+    let types = composition.config.get(keys::NOZZLE_FLOW).unwrap();
+    assert_eq!(types[..], [NozzleFlow::Hybrid, NozzleFlow::High]);
     assert_eq!(composition.printer.installed, [0, 3]);
 }
 
@@ -243,18 +244,18 @@ fn configurations_are_complete() {
         assert_eq!(value.and_then(Value::list_len), Some(slots), "{option}");
     }
     let names = [
-        "filament_self_index",
-        "filament_extruder_variant",
-        "print_extruder_id",
-        "print_extruder_variant",
-        "printer_extruder_id",
-        "printer_extruder_variant",
-        "extruder_variant_list",
-        "filament_dev_value_count",
-        "printer_model",
+        "bookkeeping.filament_indices",
+        "bookkeeping.filament_variants",
+        "bookkeeping.process_variant_extruders",
+        "bookkeeping.process_variants",
+        "bookkeeping.printer_variant_extruders",
+        "bookkeeping.printer_variants",
+        "bookkeeping.extruder_variants",
+        "bookkeeping.drying_value_count",
+        "bookkeeping.printer_model",
     ];
     let bookkeeping = config.ids().filter(|id| id.def().role == Role::Bookkeeping);
-    assert!(bookkeeping.into_iter().all(|id| names.contains(&id.key())));
+    assert!(bookkeeping.into_iter().all(|id| names.contains(&id.path())));
 }
 
 #[test]
@@ -295,7 +296,7 @@ fn g_code_knows_the_model_by_its_maker_and_name() {
     ] {
         let setup = Setup::new(key(printer), key("fine"), [key("pla")]);
         let config = libraries.compose(&setup).unwrap().config;
-        assert_eq!(&*config.get_or_default(keys::PRINTER_MODEL), expected);
+        assert_eq!(&*config.get_or_default(keys::BOOKKEEPING_PRINTER_MODEL), expected);
     }
 }
 
@@ -303,7 +304,7 @@ fn g_code_knows_the_model_by_its_maker_and_name() {
 fn another_nozzle_brings_its_values() {
     let (libraries, mut setup) = p1s();
     // The name has the maker in it already.
-    let model = libraries.compose(&setup).unwrap().config.get_or_default(keys::PRINTER_MODEL);
+    let model = libraries.compose(&setup).unwrap().config.get_or_default(keys::BOOKKEEPING_PRINTER_MODEL);
     assert_eq!(&*model, "Bambu Lab P1S");
     let height = |setup: &Setup| {
         let config = libraries.compose(setup).unwrap().config;
@@ -328,7 +329,7 @@ fn another_nozzle_brings_its_values() {
 #[test]
 fn edits_are_for_all_slots_or_for_each() {
     let (libraries, mut setup, _folder) = two();
-    let speed = keys::OUTER_WALL_SPEED.id;
+    let speed = keys::SPEED_OUTER_WALL.id;
     let limit = id("limits.max_speed.x");
     let mut compose = |edit: Value, on: OptionId| {
         let edits = if on == speed { &mut setup.process.edits } else { &mut setup.printer.edits };
@@ -353,7 +354,7 @@ fn edits_are_for_all_slots_or_for_each() {
 #[test]
 fn projects_go_before_presets_and_edits() {
     let (libraries, mut setup, _folder) = two();
-    let temperature = keys::NOZZLE_TEMPERATURE.id;
+    let temperature = keys::TEMPERATURE_NOZZLE.id;
     setup.filaments[2].edits.set_value(temperature, Value::Ints([Some(250)].into())).unwrap();
     setup.process.edits.set(keys::WALL_LOOPS, 4);
     let get = |setup: &Setup| {
@@ -371,30 +372,32 @@ fn projects_go_before_presets_and_edits() {
 fn projects_have_a_value_for_each_filament() {
     let (libraries, mut setup, _folder) = two();
     let config = libraries.compose(&setup).unwrap().config;
-    assert_eq!(names(config.get(keys::FILAMENT_COLOUR).unwrap()), [DEFAULT_COLOR; 3]);
-    assert_eq!(names(config.get(keys::FILAMENT_MULTI_COLOUR).unwrap()), [DEFAULT_COLOR; 3]);
-    assert_eq!(config.get(keys::FILAMENT_IS_MIXED).unwrap()[..], [false; 3]);
-    assert_eq!(config.get(keys::FLUSH_VOLUMES_VECTOR).unwrap()[..], [140.0; 6]);
-    assert_eq!(config.get(keys::FLUSH_VOLUMES_MATRIX).unwrap().len(), 2 * 9);
-    let factors = config.get(keys::FLUSH_MULTIPLIER).unwrap();
-    assert_eq!(factors[..], [keys::FLUSH_MULTIPLIER.default_value().at(0), 1.0]);
+    assert_eq!(names(config.get(keys::PROJECT_FILAMENT_COLORS).unwrap()), [DEFAULT_COLOR; 3]);
+    assert_eq!(names(config.get(keys::PROJECT_FILAMENT_MULTI_COLORS).unwrap()), [DEFAULT_COLOR; 3]);
+    assert_eq!(config.get(keys::MIXED_FILAMENT_ENABLED).unwrap()[..], [false; 3]);
+    assert_eq!(config.get(keys::PROJECT_FLUSH_LOAD_UNLOAD_VOLUMES).unwrap()[..], [140.0; 6]);
+    assert_eq!(config.get(keys::PROJECT_FLUSH_VOLUMES).unwrap().len(), 2 * 9);
+    let factors = config.get(keys::PROJECT_FLUSH_MULTIPLIER).unwrap();
+    assert_eq!(factors[..], [keys::PROJECT_FLUSH_MULTIPLIER.default_value().at(0), 1.0]);
 
-    setup.project.set(keys::FILAMENT_COLOUR, ["#000000", "#FFFFFF", "#FF0000"].map(Into::into).into());
-    setup.project.set(keys::FILAMENT_COLOUR_TYPE, ["0"].map(Into::into).into());
+    setup
+        .project
+        .set(keys::PROJECT_FILAMENT_COLORS, ["#000000", "#FFFFFF", "#FF0000"].map(Into::into).into());
+    setup.project.set(keys::PROJECT_FILAMENT_COLOR_TYPES, ["0"].map(Into::into).into());
     let config = libraries.compose(&setup).unwrap().config;
-    let volumes = config.get(keys::FLUSH_VOLUMES_MATRIX).unwrap();
+    let volumes = config.get(keys::PROJECT_FLUSH_VOLUMES).unwrap();
     assert!(volumes[1] > volumes[3], "white takes more after black than the other way round");
-    assert_eq!(names(config.get(keys::FILAMENT_COLOUR_TYPE).unwrap()), ["0", "1", "1"]);
+    assert_eq!(names(config.get(keys::PROJECT_FILAMENT_COLOR_TYPES).unwrap()), ["0", "1", "1"]);
     // Volumes that somebody edited stay, unless they are for another number of filaments.
     let mut own = volumes.to_vec();
     own[1] = 1.0;
-    setup.project.set(keys::FLUSH_VOLUMES_MATRIX, own.clone().into());
+    setup.project.set(keys::PROJECT_FLUSH_VOLUMES, own.clone().into());
     let volumes = |setup: &Setup| {
-        libraries.compose(setup).unwrap().config.get(keys::FLUSH_VOLUMES_MATRIX).unwrap().to_vec()
+        libraries.compose(setup).unwrap().config.get(keys::PROJECT_FLUSH_VOLUMES).unwrap().to_vec()
     };
     assert_eq!(volumes(&setup), own);
     setup.filaments.pop();
-    setup.project.remove(keys::FILAMENT_COLOUR);
+    setup.project.remove(keys::PROJECT_FILAMENT_COLORS);
     assert_eq!(volumes(&setup).len(), 2 * 4);
 }
 
@@ -405,43 +408,43 @@ fn drying_lists_are_counted() {
     let id = id("drying.ams.time");
     let default = id.default_value().list_len().unwrap();
     assert_eq!(config.value(id).and_then(Value::list_len), Some(4 + default));
-    let counts = names(config.get(keys::FILAMENT_DEV_VALUE_COUNT).unwrap());
-    assert!(counts.contains(&format!("{}:2,2,{default}", id.key())), "{counts:?}");
+    let counts = names(config.get(keys::BOOKKEEPING_DRYING_VALUE_COUNT).unwrap());
+    assert!(counts.contains(&format!("{}:2,2,{default}", id.orca_name().unwrap())), "{counts:?}");
 }
 
 #[test]
 fn contradictions_are_settled() {
     let (libraries, mut setup) = p1s();
     let edits = &mut setup.process.edits;
-    edits.set(keys::SPIRAL_MODE, true);
+    edits.set(keys::SPIRAL_VASE_ENABLED, true);
     edits.set(keys::WALL_LOOPS, 4);
-    edits.set(keys::RESOLUTION, 0.0);
-    edits.set(keys::SUPPORT_FILAMENT, 3);
-    edits.set(keys::OUTER_WALL_FILAMENT_ID, 3);
+    edits.set(keys::SLICING_RESOLUTION, 0.0);
+    edits.set(keys::FILAMENT_FOR_SUPPORT, 3);
+    edits.set(keys::FILAMENT_FOR_OUTER_WALL, 3);
     let config = libraries.compose(&setup).unwrap().config;
     assert_eq!(config.get(keys::WALL_LOOPS), Some(1));
     assert_eq!(config.get(keys::TOP_SHELL_LAYERS), Some(0));
     assert_eq!(config.get(keys::SPARSE_INFILL_DENSITY), Some(Percent(0.0)));
-    assert_eq!(config.get(keys::RETRACT_WHEN_CHANGING_LAYER).unwrap()[..], [false, false]);
-    assert_eq!(config.get(keys::RESOLUTION), Some(0.001));
+    assert_eq!(config.get(keys::RETRACTION_ON_LAYER_CHANGE).unwrap()[..], [false, false]);
+    assert_eq!(config.get(keys::SLICING_RESOLUTION), Some(0.001));
     // Filaments that are not there.
-    assert_eq!(config.get(keys::SUPPORT_FILAMENT), Some(1));
-    assert_eq!(config.get(keys::OUTER_WALL_FILAMENT_ID), Some(0));
+    assert_eq!(config.get(keys::FILAMENT_FOR_SUPPORT), Some(1));
+    assert_eq!(config.get(keys::FILAMENT_FOR_OUTER_WALL), Some(0));
 }
 
 #[test]
 fn the_plate_is_that_of_the_printer() {
     let (libraries, mut setup) = p1s();
-    let plate = |setup: &Setup| libraries.compose(setup).unwrap().config.get(keys::CURR_BED_TYPE).unwrap();
+    let plate = |setup: &Setup| libraries.compose(setup).unwrap().config.get(keys::BED_TYPE).unwrap();
     assert_eq!(plate(&setup), BedType::HighTemp, "it does not say");
     for name in ["Textured PEI Plate", "4"] {
-        setup.printer.edits.set(keys::DEFAULT_BED_TYPE, name.into());
+        setup.printer.edits.set(keys::BED_DEFAULT_TYPE, name.into());
         assert_eq!(plate(&setup), BedType::TexturedPei);
     }
-    setup.project.set(keys::CURR_BED_TYPE, BedType::Engineering);
+    setup.project.set(keys::BED_TYPE, BedType::Engineering);
     assert_eq!(plate(&setup), BedType::Engineering);
     let (libraries, setup, _folder) = two();
-    let plate = libraries.compose(&setup).unwrap().config.get(keys::CURR_BED_TYPE).unwrap();
+    let plate = libraries.compose(&setup).unwrap().config.get(keys::BED_TYPE).unwrap();
     assert_eq!(plate, BedType::Cool, "the usual one does not go with the printer");
 }
 
@@ -456,20 +459,20 @@ fn layers(trace: &Trace) -> Vec<String> {
 #[test]
 fn values_are_traced() {
     let (libraries, mut setup) = p1s();
-    setup.process.edits.set_value(keys::INNER_WALL_SPEED.id, list(&[None, Some(410.0)])).unwrap();
+    setup.process.edits.set_value(keys::SPEED_INNER_WALL.id, list(&[None, Some(410.0)])).unwrap();
     setup.project.set(keys::WALL_LOOPS, 5);
     setup.process.edits.set(keys::WALL_LOOPS, 3);
     let composition = libraries.compose(&setup).unwrap();
     let last = |trace: &Trace| trace.layers.last().unwrap().value.clone();
 
-    let high = composition.trace(keys::INNER_WALL_SPEED.id, 1).unwrap();
+    let high = composition.trace(keys::SPEED_INNER_WALL.id, 1).unwrap();
     assert_eq!(high.preset, Some(&key("bambu/standard-0.20")));
-    assert_eq!(high.place.unwrap().nozzle_flow, NozzleVolumeType::HighFlow);
+    assert_eq!(high.place.unwrap().nozzle_flow, NozzleFlow::High);
     let sources = layers(&high);
     assert_eq!(sources.len(), 5, "{sources:?}");
     assert!(sources[1].starts_with("rslicer:bambu/base:") && sources[4] == "Edit", "{sources:?}");
     assert_eq!(last(&high), list(&[Some(410.0)]));
-    let standard = composition.trace(keys::INNER_WALL_SPEED.id, 0).unwrap();
+    let standard = composition.trace(keys::SPEED_INNER_WALL.id, 0).unwrap();
     assert_eq!((layers(&standard).len(), last(&standard)), (3, list(&[Some(300.0)])));
 
     let loops = composition.trace(keys::WALL_LOOPS.id, 9).unwrap();
@@ -482,43 +485,45 @@ fn values_are_traced() {
     // What is installed, what follows from others, and what only projects have.
     let nozzle = composition.trace(keys::NOZZLE_DIAMETER.id, 0).unwrap();
     assert!(matches!(&nozzle.layers[1].source, Source::Preset(origin) if origin.scope.is_none()));
-    let plate = composition.trace(keys::CURR_BED_TYPE.id, 0).unwrap();
+    let plate = composition.trace(keys::BED_TYPE.id, 0).unwrap();
     assert_eq!((plate.preset, layers(&plate)), (None, vec!["Default".into(), "Computed".into()]));
-    assert_eq!(composition.trace(keys::INNER_WALL_SPEED.id, 2), None);
-    assert_eq!(composition.trace(keys::PRINTER_MODEL.id, 0), None);
+    assert_eq!(composition.trace(keys::SPEED_INNER_WALL.id, 2), None);
+    assert_eq!(composition.trace(keys::BOOKKEEPING_PRINTER_MODEL.id, 0), None);
 }
 
 /// The last layer is what is sliced, for everything.
 #[test]
 fn traces_end_with_the_value() {
     let (libraries, mut setup, _folder) = two();
-    setup.filaments[1].edits.set(keys::FILAMENT_DENSITY, [1.3].into());
-    setup.project.set(keys::FILAMENT_COLOUR, ["#000000", "#FFFFFF", "#FF0000"].map(Into::into).into());
+    setup.filaments[1].edits.set(keys::MATERIAL_DENSITY, [1.3].into());
+    setup
+        .project
+        .set(keys::PROJECT_FILAMENT_COLORS, ["#000000", "#FFFFFF", "#FF0000"].map(Into::into).into());
     let composition = libraries.compose(&setup).unwrap();
     let mut computed = Vec::new();
     for (id, value) in composition.config.iter().filter(|(id, _)| id.is_setting()) {
         let mut index = 0;
         while let Some(trace) = composition.trace(id, index).filter(|_| index < 100) {
             let last = trace.layers.last().unwrap();
-            let is_whole = last.value == *value || id.key().starts_with("filament_dev_");
+            let is_whole = last.value == *value || id.is_grouped_with(keys::DRYING_AMS_TIME);
             assert!(is_whole || last.value == value.select([index]), "{id}");
-            if last.source == Source::Computed && !computed.contains(&id.key()) {
-                computed.push(id.key());
+            if last.source == Source::Computed && !computed.contains(&id.path()) {
+                computed.push(id.path());
             }
             index += if value.is_list() { 1 } else { 100 };
         }
         assert!(index > 0 || value.list_len() == Some(0), "{id}");
     }
     let expected = [
-        "extruder_ams_count",
-        "filament_map",
-        "filament_multi_colour",
-        "filament_nozzle_map",
-        "flush_multiplier",
-        "flush_volumes_matrix",
-        "flush_volumes_vector",
+        "extruder.ams_count",
         // Only spelled in another way.
-        "thumbnails",
+        "output.thumbnails",
+        "project.filament_multi_colors",
+        "project.filament_to_extruder",
+        "project.filament_to_nozzle",
+        "project.flush_load_unload_volumes",
+        "project.flush_multiplier",
+        "project.flush_volumes",
     ];
     assert_eq!(computed, expected);
 }

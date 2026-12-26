@@ -1,0 +1,99 @@
+# Bridges over sparse infill.
+
+[defaults]
+scope = "object"
+presets = ["process"]
+
+[internal_bridge.direction]
+orca = "internal_bridge_angle"
+type = "float"
+scope = "region"
+default = 0
+min = 0
+max = 180
+label = "Internal bridge infill direction"
+unit = "°"
+mode = "advanced"
+steps = ["shells"]
+harm = "none"
+tooltip = """
+Internal Bridging angle override.
+If left to zero, the bridging angle will be calculated automatically for each specific bridge.
+Otherwise the provided angle will be used according to:
+ - The absolute coordinates
+ - The absolute coordinates + Model rotation: If Align directions to model is enabled
+ - The optimal automatic angle + this value: If 'Relative Bridge Angle' is enabled
+
+Use 180° for zero absolute angle."""
+
+[internal_bridge.density]
+orca = "internal_bridge_density"
+type = "percent"
+default = "100%"
+min = 10
+max = 125
+label = "Internal bridge density"
+unit = "%"
+mode = "advanced"
+steps = ["shells"]
+harm = "none"
+tooltip = """
+Controls the density (spacing) of internal bridge lines.
+Internal bridges act as intermediate support between sparse infill and top solid infill and can strongly affect \
+top surface quality.
+
+- Higher than 100% density (Recommended Max 125%):
+  - Pros: Improves internal bridge strength and support under top layers, reducing sagging and improving \
+top-surface finish.
+  - Cons: Increases material use and print time; excessive density may cause overextrusion and internal \
+stresses.
+
+- Lower than 100% density (Min 10%):
+  - Pros: Can reduce pillowing and improve cooling (more airflow through the bridge), and may speed up printing.
+  - Cons: May reduce internal support, increasing the risk of sagging and top surface defects.
+
+This option works particularly well when combined with the second internal bridge over infill option to improve \
+bridging further before solid infill is extruded."""
+
+[internal_bridge.thick]
+orca = "thick_internal_bridges"
+type = "bool"
+default = true
+label = "Thick internal bridges"
+mode = "advanced"
+steps = ["walls"]
+harm = "none"
+tooltip = """
+If enabled, internal bridge extrusion uses a line height equal to the nozzle diameter.
+This increases internal bridge strength and reliability when printed over sparse infill, but may worsen \
+appearance.
+If disabled, internal bridges may look better but can be less reliable over sparse infill."""
+
+[internal_bridge.filter]
+orca = "dont_filter_internal_bridges"
+type = "enum:InternalBridgeFilter"
+default = "full"
+label = "Filter out small internal bridges"
+mode = "advanced"
+steps = ["shells"]
+choices = [
+    ["full", "Filter"],
+    ["limited", "Limited filtering"],
+    ["none", "No filtering"],
+]
+harm = "none"
+tooltip = """
+This option can help reduce pillowing on top surfaces in heavily slanted or curved models.
+By default, small internal bridges are filtered out and the internal solid infill is printed directly over the \
+sparse infill. This works well in most cases, speeding up printing without too much compromise on top surface \
+quality.
+However, in heavily slanted or curved models, especially where too low a sparse infill density is used, this may \
+result in curling of the unsupported solid infill, causing pillowing.
+Enabling limited filtering or no filtering will print internal bridge layer over slightly unsupported internal \
+solid infill. The options below control the sensitivity of the filtering, i.e. they control where internal \
+bridges are created:
+1. Filter - enables this option. This is the default behavior and works well in most cases
+2. Limited filtering - creates internal bridges on heavily slanted surfaces while avoiding unnecessary bridges. \
+This works well for most difficult models
+3. No filtering - creates internal bridges on every potential internal overhang. This option is useful for \
+heavily slanted top surface models; however, in most cases, it creates too many unnecessary bridges."""

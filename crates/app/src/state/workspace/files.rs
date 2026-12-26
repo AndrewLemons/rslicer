@@ -245,7 +245,7 @@ impl Workspace {
                 let matching = colors.map(|colors| Matching::new(origin.name(), colors, self));
                 let objects = matching.as_ref().map_or(objects, Matching::objects);
                 let units: Vec<_> = objects.iter().map(edit::guess_unit).collect();
-                let turn = self.config().get_or_default(keys::PREFERRED_ORIENTATION).to_radians();
+                let turn = self.config().get_or_default(keys::BED_PREFERRED_ORIENTATION).to_radians();
                 let known = self.risks_of_objects();
                 let ids = self.place(turned(objects, turn), at);
                 self.look_at_models(&known);
@@ -678,8 +678,8 @@ pub(super) fn thumbnails(
     document: &Document,
     plate: PlateId,
 ) -> Option<String> {
-    let format = print.settings.get_or_default(keys::THUMBNAILS_FORMAT);
-    let wanted = parse_thumbnails(&print.settings.get_or_default(keys::THUMBNAILS), format)
+    let format = print.settings.get_or_default(keys::OUTPUT_THUMBNAIL_FORMAT);
+    let wanted = parse_thumbnails(&print.settings.get_or_default(keys::OUTPUT_THUMBNAILS), format)
         .inspect_err(|error| tracing::warn!(%error, "no pictures for the printer"))
         .ok()?;
     let sizes: Vec<_> = wanted.iter().map(|t| [t.width.max(1.0) as u32, t.height.max(1.0) as u32]).collect();

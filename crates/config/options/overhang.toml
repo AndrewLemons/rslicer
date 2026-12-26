@@ -1,0 +1,111 @@
+# Walls that stick out.
+
+[defaults]
+scope = "region"
+presets = ["process"]
+
+[overhang.extra_walls]
+orca = "extra_perimeters_on_overhangs"
+type = "bool"
+default = false
+label = "Extra perimeters on overhangs"
+mode = "advanced"
+steps = ["walls"]
+harm = "none"
+tooltip = "Create additional perimeter paths over steep overhangs and areas where bridges cannot be anchored."
+
+[overhang.reversal.enabled]
+orca = "overhang_reverse"
+type = "bool"
+default = false
+label = "Reverse on even"
+full_label = "Overhang reversal"
+mode = "advanced"
+steps = ["walls"]
+harm = "none"
+tooltip = """
+Extrude perimeters that have a part over an overhang in the reverse direction on even layers. This alternating \
+pattern can drastically improve steep overhangs.
+
+This setting can also help reduce part warping due to the reduction of stresses in the part walls."""
+
+[overhang.reversal.inner_walls_only]
+orca = "overhang_reverse_internal_only"
+type = "bool"
+default = false
+label = "Reverse only internal perimeters"
+full_label = "Reverse only internal perimeters"
+mode = "advanced"
+steps = ["walls"]
+harm = "none"
+tooltip = """
+Apply the reverse perimeters logic only on internal perimeters.
+
+This setting greatly reduces part stresses as they are now distributed in alternating directions. This should \
+reduce part warping while also maintaining external wall quality. This feature can be very useful for warp prone \
+material, like ABS/ASA, and also for elastic filaments, like TPU and Silk PLA. It can also help reduce warping \
+on floating regions over supports.
+
+For this setting to be the most effective, it is recommended to set the Reverse Threshold to 0 so that all \
+internal walls print in alternating directions on even layers irrespective of their overhang degree."""
+
+[overhang.reversal.threshold]
+orca = "overhang_reverse_threshold"
+type = "float_or_percent"
+default = "50%"
+min = 0
+percent_above = 20
+ratio_over = "line_width.default"
+label = "Reverse threshold"
+full_label = "Overhang reversal threshold"
+unit = "mm or %"
+mode = "advanced"
+steps = ["walls"]
+harm = "none"
+tooltip = """
+Number of mm the overhang need to be for the reversal to be considered useful. Can be a % of the perimeter \
+width.
+Value 0 enables reversal on every even layers regardless.
+When Detect overhang wall is not enabled, this option is ignored and reversal happens on every even layers \
+regardless."""
+
+[overhang.make_printable.enabled]
+orca = "make_overhang_printable"
+type = "bool"
+default = false
+label = "Make overhangs printable"
+mode = "advanced"
+steps = ["slice"]
+harm = "none"
+tooltip = "Modify the geometry to print overhangs without support material."
+
+[overhang.make_printable.max_angle]
+orca = "make_overhang_printable_angle"
+type = "float"
+scope = "object"
+default = 55
+min = 0
+max = 90
+label = "Make overhangs printable - Maximum angle"
+unit = "°"
+mode = "advanced"
+steps = ["slice"]
+harm = "none"
+tooltip = """
+Maximum angle of overhangs to allow after making more steep overhangs printable.90° will not change the model at \
+all and allow any overhang, while 0 will replace all overhangs with conical material."""
+
+[overhang.make_printable.max_hole_area]
+orca = "make_overhang_printable_hole_size"
+type = "float"
+scope = "object"
+default = 0
+min = 0
+label = "Make overhangs printable - Hole area"
+unit = "mm²"
+mode = "advanced"
+steps = ["slice"]
+harm = "none"
+tooltip = """
+Maximum area of a hole in the base of the model before it's filled by conical material. A value of 0 will fill \
+all the holes in the model base."""

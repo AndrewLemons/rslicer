@@ -68,10 +68,9 @@ pub fn apply_colors(
     let outlines = outlines(phases, &layers)?;
     let mut sides = sides::divide(phases, context, object, &brush, &outlines)?;
 
-    let slicing = &context.config.slicing;
-    let (depth, key_depth) =
-        (slicing.mmu_segmented_region_max_width, slicing.mmu_segmented_region_interlocking_depth);
-    if (depth > 0.0 || key_depth > 0.0) && !slicing.interlocking_beam {
+    let multi_material = &context.config.multi_material;
+    let (depth, key_depth) = (multi_material.max_region_width, multi_material.region_interlocking_depth);
+    if (depth > 0.0 || key_depth > 0.0) && !context.config.interlocking.enabled {
         // Every other layer reaches in deeper, which holds the colours together.
         sides = phases.layers(80..81, sides, |layer, areas| {
             let depth = if layer.0 % 2 == 0 && key_depth != 0.0 { key_depth } else { depth };
@@ -97,20 +96,20 @@ pub fn apply_fuzzy_skin(
     layers: Vec<Regions>,
 ) -> Result<(Vec<Regions>, bool), SliceError> {
     let brush = Brush::new(object, vec![1], |p| &p.fuzzy_skin);
-    let is_off = |r: &rslicer_print::RegionContext| r.config.fuzzy.fuzzy_skin == FuzzySkin::Disabled;
+    let is_off = |r: &rslicer_print::RegionContext| r.config.fuzzy_skin.walls == FuzzySkin::Disabled;
     if brush.parts.is_empty() || context.regions.iter().all(is_off) {
         return Ok((layers, false));
     }
     let outlines = outlines(phases, &layers)?;
     let sides = sides::divide(phases, context, object, &brush, &outlines)?;
     // Only outer walls are fuzzy.
-    let height = context.config.slicing.layer_height;
+    let height = context.config.layer.height;
     let mut depth = 0.0f64;
     for region in context.region_ids() {
         let role = FlowRole::OuterWall;
         let nozzle = context.tools.nozzle(context.filament(region, role)).diameter;
-        let width = context.region(region).walls.outer_wall_line_width;
-        let width = role.resolve_width(width, context.config.slicing.line_width, nozzle);
+        let width = context.region(region).line_width.outer_wall;
+        let width = role.resolve_width(width, context.config.line_width.default, nozzle);
         depth = depth.max(rslicer_print::Flow::new(width, height, nozzle)?.width());
     }
     let work = layers.into_iter().zip(sides).collect();

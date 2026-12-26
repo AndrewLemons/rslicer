@@ -69,40 +69,40 @@ impl Filler<'_> {
     // Orca: Fill.cpp::Layer::choose_ironing_extruder
     fn ironing(&self, layer: LayerId, region: RegionId) -> Option<Recipe> {
         let config = self.object.region(region);
-        let (ironing, shells) = (&config.ironing, &config.shells);
-        let spiral = self.object.print.spiral.spiral_mode;
-        let has_top = shells.top_shell_layers > 0 || spiral && shells.bottom_shell_layers > 1;
-        let wanted = match ironing.ironing_type {
+        let (ironing, top_surface) = (&config.ironing, &config.top_surface);
+        let spiral = self.object.print.spiral_vase.enabled;
+        let has_top = config.top_shell.layers > 0 || spiral && config.bottom_shell.layers > 1;
+        let wanted = match ironing.r#type {
             IroningType::None => false,
-            IroningType::AllTop => has_top,
+            IroningType::Top => has_top,
             IroningType::Topmost => has_top && layer.index() + 1 == self.object.plan.len(),
-            IroningType::AllSolid => true,
+            IroningType::Solid => true,
         };
         if !wanted {
             return None;
         }
-        let filament = self.object.tools.filament(shells.top_surface_filament_id);
+        let filament = self.object.tools.filament(config.filament_for.top_surface);
         let own = filament.index();
-        let flow = ironing.filament_ironing_flow.at(own).unwrap_or(ironing.ironing_flow);
-        let spacing = ironing.filament_ironing_spacing.at(own).unwrap_or(ironing.ironing_spacing);
-        let inset = ironing.filament_ironing_inset.at(own).unwrap_or(ironing.ironing_inset);
-        let has_direction = shells.top_layer_direction >= 0.0;
+        let flow = config.filament.ironing.flow.at(own).unwrap_or(ironing.flow);
+        let spacing = config.filament.ironing.line_spacing.at(own).unwrap_or(ironing.line_spacing);
+        let inset = config.filament.ironing.inset.at(own).unwrap_or(ironing.inset);
+        let has_direction = top_surface.direction >= 0.0;
         let angles = &self.regions[region.index()].solid_angles;
-        let base = if ironing.ironing_angle_fixed {
+        let base = if ironing.fixed_direction {
             0.0
         } else if has_direction {
-            shells.top_layer_direction.to_radians()
+            top_surface.direction.to_radians()
         } else {
             angles.at(layer.index())
         };
         Some(Recipe {
             filament,
-            pattern: ironing.ironing_pattern,
+            pattern: ironing.pattern,
             spacing: spacing.max(MIN_SPACING),
-            height: self.object.config.slicing.layer_height * flow.fraction(),
-            speed: ironing.filament_ironing_speed.at(own).unwrap_or(ironing.ironing_speed),
-            angle: base + ironing.ironing_angle.to_radians() + self.rotation_of(region),
-            fixed_angle: ironing.ironing_angle_fixed || has_direction || angles.is_fixed(),
+            height: self.object.config.layer.height * flow.fraction(),
+            speed: config.filament.ironing.speed.at(own).unwrap_or(ironing.speed),
+            angle: base + ironing.direction.to_radians() + self.rotation_of(region),
+            fixed_angle: ironing.fixed_direction || has_direction || angles.is_fixed(),
             inset: if inset == 0.0 { 0.5 * self.object.tools.nozzle(filament).diameter } else { inset },
         })
     }
@@ -111,9 +111,8 @@ impl Filler<'_> {
     fn to_iron(&self, region: RegionId, exposed: &Surfaces, surfaces: &Surfaces) -> MultiPolygon {
         use SurfaceKind::{Bottom, Internal, InternalBridge, InternalSolid, Top, Void};
         let config = self.object.region(region);
-        let shells = &config.shells;
-        let everything = config.ironing.ironing_type == IroningType::AllSolid;
-        let is_solid = config.infill.sparse_infill_density.0 > SOLID;
+        let everything = config.ironing.r#type == IroningType::Solid;
+        let is_solid = config.sparse_infill.density.0 > SOLID;
         let completely = everything
             && !surfaces.region(region).any(|(surface, _)| match surface.kind {
                 Internal => !is_solid,
@@ -123,10 +122,10 @@ impl Filler<'_> {
         if completely {
             return exposed.region(region).map(|(_, area)| area).collect();
         }
-        let has_top = shells.top_shell_layers > 0 || self.object.print.spiral.spiral_mode;
+        let has_top = config.top_shell.layers > 0 || self.object.print.spiral_vase.enabled;
         let outer = exposed.region(region).filter(|(surface, _)| match surface.kind {
             Top => has_top,
-            Bottom => everything && shells.bottom_shell_layers > 0,
+            Bottom => everything && config.bottom_shell.layers > 0,
             _ => false,
         });
         let inner = surfaces.region(region).filter(|(s, _)| everything && s.kind == InternalSolid);
@@ -157,7 +156,7 @@ impl Filler<'_> {
         let config = self.object.region(region);
         let span = &self.object.plan[layer];
         let spacing = recipe.spacing * UNITS_PER_MM;
-        let resolution = self.object.print.output.resolution * UNITS_PER_MM;
+        let resolution = self.object.print.slicing.resolution * UNITS_PER_MM;
         let request = Request {
             area,
             pattern: match recipe.pattern {
@@ -191,7 +190,7 @@ impl Filler<'_> {
             resolution,
             nozzle: self.nozzle,
             gap: 0.0,
-            config: &config.infill,
+            config: &config.sparse_infill,
         };
         let mut filled = Filled::default();
         patterns::fill(&request, scratch, &mut filled);

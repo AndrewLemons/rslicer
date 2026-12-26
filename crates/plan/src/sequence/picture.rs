@@ -8,7 +8,8 @@ use std::collections::VecDeque;
 use std::fmt::Write;
 use std::ops::Range;
 
-use rslicer_config::enums::{LiftType, PrinterStructure, TimelapseMode};
+use rslicer_config::enums::{Kinematics, LiftType, TimelapseMode};
+use rslicer_config::keys;
 use rslicer_gcode::emit;
 use rslicer_gcode::variables::TimeLapse;
 use rslicer_geometry::{Point, UNITS_PER_MM};
@@ -47,17 +48,17 @@ pub(super) enum Moment {
 impl Printer<'_> {
     /// Whether pictures are taken where the nozzle is farthest from the camera.
     fn looks_for_farthest(&self) -> bool {
-        let output = &self.input.config.output;
-        output.farthest_point_timelapse
-            && output.timelapse_type == TimelapseMode::Traditional
-            && output.printer_structure != PrinterStructure::I3
+        let timelapse = &self.input.config.timelapse;
+        timelapse.at_farthest_point
+            && timelapse.r#type == TimelapseMode::Traditional
+            && self.input.config.motion.kinematics != Kinematics::I3
     }
 
     // Orca: GCode.cpp::GCode::process_layer
     pub(super) fn takes_picture_between_lines(&self) -> bool {
         let print = &self.input.config;
-        let wants = self.bambu || !print.templates.time_lapse_gcode.is_empty();
-        let moves_bed = print.output.printer_structure == PrinterStructure::I3 && !print.spiral.spiral_mode;
+        let wants = self.bambu || !print.gcode.timelapse.is_empty();
+        let moves_bed = print.motion.kinematics == Kinematics::I3 && !print.spiral_vase.enabled;
         wants && (moves_bed || self.input.tools.nozzles().len() > 1)
     }
 
@@ -231,7 +232,7 @@ impl Printer<'_> {
     /// Whether the printer can leave out changes of filament for objects that are skipped.
     pub(super) fn names_flushes(&self) -> bool {
         let count: usize = self.input.objects.iter().map(|o| o.copies.len()).sum();
-        self.bambu && self.input.config.flush.support_object_skip_flush && count <= MAX_OBJECTS
+        self.bambu && self.input.config.capabilities.object_skips_flush && count <= MAX_OBJECTS
     }
 
     /// The numbers of the copies that some visits print, in order.
@@ -269,8 +270,8 @@ impl Writer<'_> {
         event: &TimeLapse,
         around: Option<&(String, String)>,
     ) -> Result<(), SliceError> {
-        let source = &self.input.config.templates.time_lapse_gcode;
-        let text = self.render("time_lapse_gcode", source, event)?;
+        let source = &self.input.config.gcode.timelapse;
+        let text = self.render(keys::GCODE_TIMELAPSE.id, source, event)?;
         if let Some((start, _)) = around {
             self.nozzle.layer_mut().push_text(start.trim_end());
         }

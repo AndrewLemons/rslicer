@@ -366,24 +366,24 @@ fn stand_in(
     let nozzles = saved.get(keys::NOZZLE_DIAMETER).filter(|nozzles| !nozzles.is_empty())?;
     saved.get(keys::LAYER_HEIGHT)?;
     if let Section::Printer(section) = &mut preset.section {
-        saved.get(keys::PRINTABLE_AREA).filter(|area| area.len() >= 3)?;
-        section.model = saved.get(keys::PRINTER_MODEL).map(|model| clean_name(&model));
+        saved.get(keys::BED_PRINTABLE_AREA).filter(|area| area.len() >= 3)?;
+        section.model = saved.get(keys::BOOKKEEPING_PRINTER_MODEL).map(|model| clean_name(&model));
         section.tools = Some(nozzles.len() as u32);
         section.nozzles = nozzles.to_vec();
         section.nozzles.sort_by(f64::total_cmp);
         section.nozzles.dedup();
         section.installed.nozzle = nozzles.to_vec();
-        section.installed.nozzle_flow = words(saved, keys::NOZZLE_VOLUME_TYPE.id);
+        section.installed.nozzle_flow = words(saved, keys::NOZZLE_FLOW.id);
 
         // The slots of each tool say which nozzles it can have, and what they are made of.
-        let tools: List<i32> = saved.get(keys::PRINTER_EXTRUDER_ID).unwrap_or_default();
-        let variants = saved.get(keys::PRINTER_EXTRUDER_VARIANT).unwrap_or_default();
-        let materials = words(saved, keys::NOZZLE_TYPE.id);
+        let tools: List<i32> = saved.get(keys::BOOKKEEPING_PRINTER_VARIANT_EXTRUDERS).unwrap_or_default();
+        let variants = saved.get(keys::BOOKKEEPING_PRINTER_VARIANTS).unwrap_or_default();
+        let materials = words(saved, keys::NOZZLE_MATERIAL.id);
         for tool in 1..=nozzles.len().min(MAX_FILAMENTS) as u32 {
             let slots =
                 || tools.iter().zip(0..).filter(|(one, _)| **one == tool as i32).map(|(_, slot)| slot);
             let flows = slots().filter_map(|slot: usize| nozzle_type_of(variants.get(slot)?));
-            let flows: Vec<_> = flows.map(|flow| EnumValue::new(flow).canonical().to_owned()).collect();
+            let flows: Vec<_> = flows.map(|flow| EnumValue::new(flow).name().to_owned()).collect();
             section
                 .installed
                 .nozzle_material
@@ -405,11 +405,11 @@ fn stand_in(
         Place::Filament(slot) => Some(slot),
         _ => None,
     };
-    let owners: List<i32> = saved.get(keys::FILAMENT_SELF_INDEX).unwrap_or_default();
+    let owners: List<i32> = saved.get(keys::BOOKKEEPING_FILAMENT_INDICES).unwrap_or_default();
     let count = setup.filaments.len();
     let mut edits = DynamicConfig::new();
     let is_derived =
-        |id| [keys::NOZZLE_DIAMETER.id, keys::NOZZLE_VOLUME_TYPE.id, keys::NOZZLE_TYPE.id].contains(&id);
+        |id| [keys::NOZZLE_DIAMETER.id, keys::NOZZLE_FLOW.id, keys::NOZZLE_MATERIAL.id].contains(&id);
     for (id, value) in saved.iter().filter(|(id, _)| id.is_setting() && id.is_in(kind) && !is_derived(*id)) {
         // Lists as a whole are joined too. Which part is whose is only known if there is one value for each.
         if slot.is_some() && id.def().holds() == Holds::List && value.list_len() != Some(count) {
@@ -452,5 +452,5 @@ fn stand_in(
 /// The words of a list of choices.
 fn words(config: &DynamicConfig, id: OptionId) -> Vec<String> {
     let Some(Value::Enums(list)) = config.value(id) else { return Vec::new() };
-    list.iter().filter_map(|value| Some(value.as_ref()?.canonical().to_owned())).collect()
+    list.iter().filter_map(|value| Some(value.as_ref()?.name().to_owned())).collect()
 }

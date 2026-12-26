@@ -19,48 +19,48 @@ use crate::profiles::{Choice, Selection};
 
 /// What Orca's configurations say about presets instead of the print. Only its importer and exporter care.
 const BOOKKEEPING: [OptionId; 17] = [
-    keys::PRINTER_VARIANT.id,
-    keys::PRINTER_SETTINGS_ID.id,
-    keys::PRINT_SETTINGS_ID.id,
-    keys::FILAMENT_SETTINGS_ID.id,
-    keys::FILAMENT_IDS.id,
-    keys::INHERITS.id,
-    keys::INHERITS_GROUP.id,
-    keys::DIFFERENT_SETTINGS_TO_SYSTEM.id,
-    keys::COMPATIBLE_PRINTERS.id,
-    keys::COMPATIBLE_PRINTERS_CONDITION.id,
-    keys::COMPATIBLE_PRINTS.id,
-    keys::COMPATIBLE_PRINTS_CONDITION.id,
-    keys::PRINT_COMPATIBLE_PRINTERS.id,
-    keys::COMPATIBLE_MACHINE_EXPRESSION_GROUP.id,
-    keys::COMPATIBLE_PROCESS_EXPRESSION_GROUP.id,
-    keys::DEFAULT_PRINT_PROFILE.id,
-    keys::DEFAULT_FILAMENT_PROFILE.id,
+    keys::BOOKKEEPING_PRINTER_NOZZLE.id,
+    keys::BOOKKEEPING_PRINTER_PRESET.id,
+    keys::BOOKKEEPING_PROCESS_PRESET.id,
+    keys::BOOKKEEPING_FILAMENT_PRESETS.id,
+    keys::BOOKKEEPING_FILAMENT_IDS.id,
+    keys::BOOKKEEPING_INHERITS.id,
+    keys::BOOKKEEPING_INHERITS_ALL.id,
+    keys::BOOKKEEPING_CHANGED_SETTINGS.id,
+    keys::BOOKKEEPING_COMPATIBLE_PRINTERS.id,
+    keys::BOOKKEEPING_COMPATIBLE_PRINTERS_CONDITION.id,
+    keys::BOOKKEEPING_COMPATIBLE_PROCESSES.id,
+    keys::BOOKKEEPING_COMPATIBLE_PROCESSES_CONDITION.id,
+    keys::BOOKKEEPING_PROCESS_COMPATIBLE_PRINTERS.id,
+    keys::BOOKKEEPING_COMPATIBLE_PRINTERS_EXPRESSIONS.id,
+    keys::BOOKKEEPING_COMPATIBLE_PROCESSES_EXPRESSIONS.id,
+    keys::BOOKKEEPING_DEFAULT_PROCESS.id,
+    keys::BOOKKEEPING_DEFAULT_FILAMENTS.id,
 ];
 
 /// What the new library says elsewhere, in `runs_gcode_of` and `nozzle_flows` of the printer, and what each slot of the
 /// lists was, which no longer matters once those of the mounted nozzles are picked.
 const MOVED: [OptionId; 9] = [
-    keys::DEFAULT_NOZZLE_VOLUME_TYPE.id,
-    keys::EXTRUDER_VARIANT_LIST.id,
-    keys::UPWARD_COMPATIBLE_MACHINE.id,
-    keys::PRINTER_EXTRUDER_ID.id,
-    keys::PRINTER_EXTRUDER_VARIANT.id,
-    keys::PRINT_EXTRUDER_ID.id,
-    keys::PRINT_EXTRUDER_VARIANT.id,
-    keys::FILAMENT_SELF_INDEX.id,
-    keys::FILAMENT_EXTRUDER_VARIANT.id,
+    keys::BOOKKEEPING_DEFAULT_NOZZLE_FLOWS.id,
+    keys::BOOKKEEPING_EXTRUDER_VARIANTS.id,
+    keys::BOOKKEEPING_UPWARD_COMPATIBLE_PRINTERS.id,
+    keys::BOOKKEEPING_PRINTER_VARIANT_EXTRUDERS.id,
+    keys::BOOKKEEPING_PRINTER_VARIANTS.id,
+    keys::BOOKKEEPING_PROCESS_VARIANT_EXTRUDERS.id,
+    keys::BOOKKEEPING_PROCESS_VARIANTS.id,
+    keys::BOOKKEEPING_FILAMENT_INDICES.id,
+    keys::BOOKKEEPING_FILAMENT_VARIANTS.id,
 ];
 
 /// How a printer is reached is up to the user's own printer in the new model.
-const CONNECTION: [OptionId; 2] = [keys::HOST_TYPE.id, keys::PRINTER_AGENT.id];
+const CONNECTION: [OptionId; 2] = [keys::CONNECTION_HOST_TYPE.id, keys::CONNECTION_AGENT.id];
 
 /// Decisions of the conversion that show in whole configurations.
 const DECISIONS: [(OptionId, Deviation); 4] = [
-    (keys::NOZZLE_TYPE.id, Deviation::NozzleMaterial),
-    (keys::PRINTER_MODEL.id, Deviation::WrongModel),
-    (keys::DEFAULT_BED_TYPE.id, Deviation::PlateOfModel),
-    (keys::NOZZLE_VOLUME_TYPE.id, Deviation::FlowOfModel),
+    (keys::NOZZLE_MATERIAL.id, Deviation::NozzleMaterial),
+    (keys::BOOKKEEPING_PRINTER_MODEL.id, Deviation::WrongModel),
+    (keys::BED_DEFAULT_TYPE.id, Deviation::PlateOfModel),
+    (keys::NOZZLE_FLOW.id, Deviation::FlowOfModel),
 ];
 
 /// What was compared.
@@ -168,9 +168,9 @@ pub fn prove(
             if let Some((_, deviation)) = decision {
                 *proof.decisions.entry(*deviation).or_default() += 1;
             } else if CONNECTION.contains(&id) {
-                *proof.connections.entry(id.key()).or_default() += 1;
+                *proof.connections.entry(id.path()).or_default() += 1;
             } else {
-                proof.differences.entry(id.key()).or_insert((0, example)).0 += 1;
+                proof.differences.entry(id.path()).or_insert((0, example)).0 += 1;
             }
         }
     }
@@ -247,7 +247,7 @@ fn compare(
     let mut old = Selection::new(printer, choice(Kind::Process, case.process)?, filaments);
     let flows = case.flows.iter().zip(&machine.flows).map(|(flow, flows)| nozzle_of(flows[*flow]));
     let flows: List<_> = flows.collect();
-    old.project.set(keys::NOZZLE_VOLUME_TYPE, flows.clone());
+    old.project.set(keys::NOZZLE_FLOW, flows.clone());
     old.use_default_bed();
     old.update_flush_volumes();
 
@@ -260,21 +260,21 @@ fn compare(
     let mut setup = Setup::new(new.key(&entry.id)?, key(Kind::Process, case.process)?, filaments);
     setup.printer.installed = installed(entry, &super::check::section(new, entry)?);
     if setup.printer.installed.nozzle_flow.is_empty() {
-        let words = flows.iter().map(|flow| EnumValue::new(*flow).canonical().to_owned());
+        let words = flows.iter().map(|flow| EnumValue::new(*flow).name().to_owned());
         setup.printer.installed.nozzle_flow = words.collect();
     }
     if let Some(map) = &case.map {
         let map: List<i32> = map.iter().copied().collect();
-        old.project.set(keys::FILAMENT_MAP, map.clone());
-        setup.project.set(keys::FILAMENT_MAP, map);
+        old.project.set(keys::PROJECT_FILAMENT_TO_EXTRUDER, map.clone());
+        setup.project.set(keys::PROJECT_FILAMENT_TO_EXTRUDER, map);
     }
     let mut new = new.libraries.compose(&setup)?.config;
     let mut old = old.full_config();
     correct_misprints(&mut old);
 
-    let map = new.get_or_default(keys::FILAMENT_MAP);
-    let is_mapped = old.get_or_default(keys::FILAMENT_MAP) != map;
-    old.set(keys::FILAMENT_MAP, map);
+    let map = new.get_or_default(keys::PROJECT_FILAMENT_TO_EXTRUDER);
+    let is_mapped = old.get_or_default(keys::PROJECT_FILAMENT_TO_EXTRUDER) != map;
+    old.set(keys::PROJECT_FILAMENT_TO_EXTRUDER, map);
     // The lists have slots for nozzles that are not mounted, and which ones is up to each preset of Orca. This leaves what
     // the slicer reads.
     for config in [&mut new, &mut old] {

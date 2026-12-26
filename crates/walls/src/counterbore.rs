@@ -14,7 +14,7 @@ const MARGIN: f64 = 1.0;
 /// turn along with the model, by `rotation` in radians.
 // Orca: PerimeterGenerator.cpp::PerimeterGenerator::process_no_bridge
 pub fn split(cx: &Context<'_>, areas: MultiPolygon, rotation: f64) -> (MultiPolygon, MultiPolygon) {
-    let mode = cx.config.walls.counterbore_hole_bridging;
+    let mode = cx.config.bridge.counterbore_holes;
     let below = cx.below.map(AreaIndex::area);
     let Some(below) = below.filter(|below| mode != CounterboreBridging::None && !below.is_empty()) else {
         return (areas, MultiPolygon::new());
@@ -40,9 +40,9 @@ pub fn split(cx: &Context<'_>, areas: MultiPolygon, rotation: f64) -> (MultiPoly
         let mut bridgeable = Vec::new();
         for part in wide.iter() {
             let detector = BridgeDetector::new(&part, &support, spacing / 4.0);
-            let fixed = cx.config.shells.bridge_angle.to_radians();
-            let turn = if cx.config.infill.align_infill_direction_to_model { rotation } else { 0.0 };
-            let angle = if fixed > 0.0 && !cx.config.shells.relative_bridge_angle {
+            let fixed = cx.config.bridge.direction.to_radians();
+            let turn = if cx.config.sparse_infill.align_to_model { rotation } else { 0.0 };
+            let angle = if fixed > 0.0 && !cx.config.bridge.relative_direction {
                 Some(fixed + turn).filter(|&angle| detector.is_bridgeable(angle))
             } else {
                 detector.best_angle()

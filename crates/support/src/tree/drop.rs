@@ -58,7 +58,7 @@ impl Tree<'_> {
     ) -> Result<(), SliceError> {
         let avoidance = &self.avoidance(self.reachable(layers, nodes, forest))?;
         let parts: OnceLock<Vec<MultiPolygon>> = OnceLock::new();
-        let walls = f64::from(self.object.config.support.tree_support_wall_count.max(1));
+        let walls = f64::from(self.object.config.support.wall_count.max(1));
         for i in (1..layers.len()).rev() {
             self.job.check()?;
             if nodes[i].is_empty() {

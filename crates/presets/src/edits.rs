@@ -142,7 +142,7 @@ pub(crate) fn installed(
     };
     let words = |values: Vec<Value>| -> Vec<String> {
         let word = |value: Value| match value {
-            Value::Enums(list) => list.first()?.as_ref().map(|one| one.canonical().to_owned()),
+            Value::Enums(list) => list.first()?.as_ref().map(|one| one.name().to_owned()),
             _ => None,
         };
         values.into_iter().filter_map(word).collect()

@@ -75,21 +75,21 @@ pub fn validate(config: &impl Lookup, check_spiral: bool) -> Vec<Invalid> {
 
     for id in [
         keys::LAYER_HEIGHT.id,
-        keys::INITIAL_LAYER_PRINT_HEIGHT.id,
-        keys::BRIDGE_FLOW.id,
-        keys::INTERNAL_BRIDGE_FLOW.id,
-        keys::EXTRUDER_CLEARANCE_RADIUS.id,
-        keys::EXTRUDER_CLEARANCE_HEIGHT_TO_ROD.id,
-        keys::EXTRUDER_CLEARANCE_HEIGHT_TO_LID.id,
+        keys::LAYER_FIRST_LAYER_HEIGHT.id,
+        keys::FLOW_RATIO_BRIDGE.id,
+        keys::FLOW_RATIO_INTERNAL_BRIDGE.id,
+        keys::CLEARANCE_RADIUS.id,
+        keys::CLEARANCE_HEIGHT_TO_ROD.id,
+        keys::CLEARANCE_HEIGHT_TO_LID.id,
         keys::NOZZLE_HEIGHT.id,
-        keys::FILAMENT_FLOW_RATIO.id,
+        keys::FLOW_RATIO.id,
     ] {
         if numbers(config.value(id)).iter().any(|v| *v <= 0.0) {
             fail(id, bad(id));
         }
     }
     for (id, min) in
-        [(keys::FILAMENT_DIAMETER.id, 1.0), (keys::NOZZLE_DIAMETER.id, 0.005), (keys::SKIRT_HEIGHT.id, 0.0)]
+        [(keys::MATERIAL_DIAMETER.id, 1.0), (keys::NOZZLE_DIAMETER.id, 0.005), (keys::SKIRT_LAYERS.id, 0.0)]
     {
         if numbers(config.value(id)).iter().any(|v| *v < min) {
             fail(id, bad(id));
@@ -101,7 +101,7 @@ pub fn validate(config: &impl Lookup, check_spiral: bool) -> Vec<Invalid> {
         keys::SPARSE_INFILL_PATTERN.id,
         keys::TOP_SURFACE_PATTERN.id,
         keys::BOTTOM_SURFACE_PATTERN.id,
-        keys::INTERNAL_SOLID_INFILL_PATTERN.id,
+        keys::SOLID_INFILL_PATTERN.id,
         keys::GCODE_FLAVOR.id,
     ] {
         if let Some(Value::Enum(v)) = config.value(id)
@@ -113,28 +113,28 @@ pub fn validate(config: &impl Lookup, check_spiral: bool) -> Vec<Invalid> {
 
     check_exclusions(config, &mut fail);
 
-    if config.get(keys::USE_FIRMWARE_RETRACTION) == Some(true) {
+    if config.get(keys::RETRACTION_BY_FIRMWARE) == Some(true) {
         use GcodeFlavor::*;
         let known =
             [Klipper, Smoothie, RepRapSprinter, RepRapFirmware, MarlinLegacy, Marlin2, Machinekit, Repetier];
         if config.get(keys::GCODE_FLAVOR).is_some_and(|f| !known.contains(&f)) {
-            fail(keys::USE_FIRMWARE_RETRACTION.id, Reason::FlavorWithoutRetraction);
+            fail(keys::RETRACTION_BY_FIRMWARE.id, Reason::FlavorWithoutRetraction);
         }
     }
 
-    if check_spiral && config.get(keys::SPIRAL_MODE) == Some(true) {
+    if check_spiral && config.get(keys::SPIRAL_VASE_ENABLED) == Some(true) {
         for (id, allowed) in [
             (keys::WALL_LOOPS.id, 1.0),
             (keys::SPARSE_INFILL_DENSITY.id, 0.0),
             (keys::TOP_SHELL_LAYERS.id, 0.0),
-            (keys::ENFORCE_SUPPORT_LAYERS.id, 0.0),
+            (keys::SUPPORT_ENFORCED_LAYERS.id, 0.0),
         ] {
             if numbers(config.value(id)).iter().any(|v| *v != allowed) {
                 fail(id, Reason::NotWithSpiral(config.value(id).map(text::format_value).unwrap_or_default()));
             }
         }
-        if config.get(keys::ENABLE_SUPPORT) == Some(true) {
-            fail(keys::ENABLE_SUPPORT.id, Reason::NotWithSpiral("1".into()));
+        if config.get(keys::SUPPORT_ENABLED) == Some(true) {
+            fail(keys::SUPPORT_ENABLED.id, Reason::NotWithSpiral("1".into()));
         }
     }
 
@@ -171,12 +171,12 @@ fn out_of_range(id: OptionId, value: &Value) -> Option<Reason> {
 pub fn misprint(id: OptionId, number: f64) -> Option<f64> {
     let known = [
         // Cubicon: as if the most were 255, like in `M106`.
-        (keys::DURING_PRINT_EXHAUST_FAN_SPEED.id, 255.0, 100.0),
-        (keys::COMPLETE_PRINT_EXHAUST_FAN_SPEED.id, 255.0, 100.0),
+        (keys::EXHAUST_FAN_DURING_PRINT_SPEED.id, 255.0, 100.0),
+        (keys::EXHAUST_FAN_ON_COMPLETION_SPEED.id, 255.0, 100.0),
         // Generic TPU for E3NG and VIRTU.
         (keys::FAN_MAX_SPEED.id, 1000.0, 100.0),
         // Generic ABS for the Prusa CORE One INDX: how much it shrinks instead of what is left, as `filament_shrink` has it.
-        (keys::FILAMENT_SHRINKAGE_COMPENSATION_Z.id, 0.22, 99.78),
+        (keys::MATERIAL_SHRINKAGE_Z.id, 0.22, 99.78),
     ];
     known.iter().find(|(known, wrong, _)| *known == id && *wrong == number).map(|(.., right)| *right)
 }
@@ -208,18 +208,18 @@ pub fn correct_misprints(config: &mut DynamicConfig) -> Vec<(OptionId, String, S
 
 fn check_exclusions(config: &impl Lookup, fail: &mut impl FnMut(OptionId, Reason)) {
     let exclusions = Exclusions::of(config);
-    let height = config.get_or_default(keys::PRINTABLE_HEIGHT);
+    let height = config.get_or_default(keys::BED_PRINTABLE_HEIGHT);
     let is_bad = |text: &Arc<str>| !are_valid_volumes(text, height);
-    let mode = config.get_or_default(keys::BED_EXCLUDE_VOLUME_MODE);
+    let mode = config.get_or_default(keys::BED_EXCLUDED_VOLUME_MODE);
     if mode == BedExcludeVolumeMode::PerExtruder {
-        let volumes = config.get(keys::EXTRUDER_BED_EXCLUDE_VOLUMES).unwrap_or_default();
+        let volumes = config.get(keys::EXTRUDER_EXCLUDED_VOLUMES).unwrap_or_default();
         if exclusions.has_volumes() && volumes.iter().any(is_bad) {
-            fail(keys::EXTRUDER_BED_EXCLUDE_VOLUMES.id, Reason::ExcludedVolumes);
+            fail(keys::EXTRUDER_EXCLUDED_VOLUMES.id, Reason::ExcludedVolumes);
         }
         return;
     }
-    if config.get(keys::BED_EXCLUDE_VOLUMES).as_ref().is_some_and(is_bad) {
-        fail(keys::BED_EXCLUDE_VOLUMES.id, Reason::ExcludedVolumes);
+    if config.get(keys::BED_EXCLUDED_VOLUMES).as_ref().is_some_and(is_bad) {
+        fail(keys::BED_EXCLUDED_VOLUMES.id, Reason::ExcludedVolumes);
     }
     let offsets = config.get(keys::EXTRUDER_OFFSET).map_or(0, |l| l.len());
     let nozzles = config.get(keys::NOZZLE_DIAMETER).map_or(0, |l| l.len());
@@ -242,27 +242,27 @@ fn check_line_widths(config: &impl Lookup, fail: &mut impl FnMut(OptionId, Reaso
         _ => 0.0,
     };
     for id in [
-        keys::OUTER_WALL_LINE_WIDTH.id,
-        keys::INNER_WALL_LINE_WIDTH.id,
-        keys::SPARSE_INFILL_LINE_WIDTH.id,
-        keys::INTERNAL_SOLID_INFILL_LINE_WIDTH.id,
-        keys::TOP_SURFACE_LINE_WIDTH.id,
-        keys::SUPPORT_LINE_WIDTH.id,
-        keys::INITIAL_LAYER_LINE_WIDTH.id,
-        keys::SKIN_INFILL_LINE_WIDTH.id,
-        keys::SKELETON_INFILL_LINE_WIDTH.id,
+        keys::LINE_WIDTH_OUTER_WALL.id,
+        keys::LINE_WIDTH_INNER_WALL.id,
+        keys::LINE_WIDTH_SPARSE_INFILL.id,
+        keys::LINE_WIDTH_INTERNAL_SOLID_INFILL.id,
+        keys::LINE_WIDTH_TOP_SURFACE.id,
+        keys::LINE_WIDTH_SUPPORT.id,
+        keys::LINE_WIDTH_FIRST_LAYER.id,
+        keys::SPARSE_INFILL_SKIN_LINE_WIDTH.id,
+        keys::SPARSE_INFILL_SKELETON_LINE_WIDTH.id,
     ] {
         if width(id) > MAX_WIDTH_TO_NOZZLE * largest {
             fail(id, Reason::LineTooWide(width(id)));
         }
     }
     // Percentages are of the nozzle that prints the bridge.
-    let bridge = match config.value(keys::BRIDGE_LINE_WIDTH.id) {
+    let bridge = match config.value(keys::LINE_WIDTH_BRIDGE.id) {
         Some(Value::FloatOrPercent(v)) => v.over(smallest),
         _ => 0.0,
     };
     if bridge > smallest {
-        fail(keys::BRIDGE_LINE_WIDTH.id, Reason::BridgeWiderThanNozzle(bridge));
+        fail(keys::LINE_WIDTH_BRIDGE.id, Reason::BridgeWiderThanNozzle(bridge));
     }
 }
 

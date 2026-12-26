@@ -9,7 +9,7 @@ use crate::keys;
 /// Orca: PrintConfig.cpp::min_object_distance
 pub fn min_object_distance(config: &impl Lookup) -> f64 {
     const LAYER_BY_LAYER: f64 = 6.0;
-    match (config.get(keys::EXTRUDER_CLEARANCE_RADIUS), config.get(keys::PRINT_SEQUENCE)) {
+    match (config.get(keys::CLEARANCE_RADIUS), config.get(keys::SEQUENCE_MODE)) {
         (Some(clearance), Some(PrintSequence::ByObject)) => clearance.max(LAYER_BY_LAYER),
         (Some(_), Some(PrintSequence::ByLayer)) => LAYER_BY_LAYER,
         _ => 0.0,
@@ -19,11 +19,11 @@ pub fn min_object_distance(config: &impl Lookup) -> f64 {
 /// Orca: PrintConfig.cpp::has_skirt
 pub fn has_skirt(config: &impl Lookup) -> bool {
     let is_positive = |key| config.get(key).is_some_and(|v: i32| v > 0);
-    is_positive(keys::SKIRT_HEIGHT) && is_positive(keys::SKIRT_LOOPS) || has_draft_shield(config)
+    is_positive(keys::SKIRT_LAYERS) && is_positive(keys::SKIRT_LOOPS) || has_draft_shield(config)
 }
 
 fn has_draft_shield(config: &impl Lookup) -> bool {
-    config.get(keys::DRAFT_SHIELD).is_some_and(|s| s != DraftShield::Disabled)
+    config.get(keys::SKIRT_DRAFT_SHIELD).is_some_and(|s| s != DraftShield::Disabled)
 }
 
 /// How far the skirt reaches from the objects, to the outside of its outermost loop.
@@ -39,7 +39,7 @@ pub fn skirt_reach(config: &impl Lookup) -> f64 {
     }
     let nozzles = config.get(keys::NOZZLE_DIAMETER).filter(|n| !n.is_empty());
     let nozzle = nozzles.map_or(0.4, |n| n.iter().copied().fold(0.0, f64::max));
-    let width = [keys::INITIAL_LAYER_LINE_WIDTH, keys::LINE_WIDTH]
+    let width = [keys::LINE_WIDTH_FIRST_LAYER, keys::LINE_WIDTH_DEFAULT]
         .iter()
         .filter_map(|key| config.get(*key))
         .map(|width| width.over(nozzle))
@@ -54,10 +54,10 @@ pub fn skirt_reach(config: &impl Lookup) -> f64 {
 ///
 /// Orca: PrintConfig.cpp::DynamicPrintConfig::get_filament_type
 pub fn filament_type(config: &impl Lookup, filament: usize, preset_id: Option<&str>) -> (String, String) {
-    let types = config.get(keys::FILAMENT_TYPE).unwrap_or_default();
+    let types = config.get(keys::MATERIAL_TYPE).unwrap_or_default();
     let Some(base) = types.get(filament).or(types.first()) else { return Default::default() };
     let is_support =
-        config.get(keys::FILAMENT_IS_SUPPORT).filter(|l| !l.is_empty()).is_some_and(|l| l.at(filament));
+        config.get(keys::MATERIAL_FOR_SUPPORT).filter(|l| !l.is_empty()).is_some_and(|l| l.at(filament));
     let known = match (preset_id, &**base) {
         _ if !is_support => None,
         (Some("GFS00"), _) => Some("PLA"),
@@ -137,8 +137,8 @@ pub struct LayerSequence {
 ///
 /// Orca: ParameterUtils.cpp::get_other_layers_print_sequence
 pub fn layer_sequences(config: &impl Lookup) -> Vec<LayerSequence> {
-    let groups = config.get_or_default(keys::OTHER_LAYERS_PRINT_SEQUENCE_NUMS).max(0) as usize;
-    let list = config.get_or_default(keys::OTHER_LAYERS_PRINT_SEQUENCE);
+    let groups = config.get_or_default(keys::PROJECT_OTHER_LAYERS_FILAMENT_ORDER_COUNT).max(0) as usize;
+    let list = config.get_or_default(keys::PROJECT_OTHER_LAYERS_FILAMENT_ORDER);
     if groups == 0 || list.is_empty() {
         return Vec::new();
     }
@@ -157,8 +157,8 @@ pub fn set_layer_sequences(config: &mut DynamicConfig, sequences: &[LayerSequenc
     let flat = sequences
         .iter()
         .flat_map(|s| [s.first_layer, s.last_layer].into_iter().chain(s.filaments.iter().copied()));
-    config.set(keys::OTHER_LAYERS_PRINT_SEQUENCE_NUMS, sequences.len() as i32);
-    config.set(keys::OTHER_LAYERS_PRINT_SEQUENCE, flat.collect());
+    config.set(keys::PROJECT_OTHER_LAYERS_FILAMENT_ORDER_COUNT, sequences.len() as i32);
+    config.set(keys::PROJECT_OTHER_LAYERS_FILAMENT_ORDER, flat.collect());
 }
 
 /// The input shapers that firmware knows, by the names its G-code uses.

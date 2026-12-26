@@ -244,12 +244,12 @@ mod tests {
         let lengths = Value::Floats([Some(0.7), None].into());
         config.set_value(keys::FILAMENT_RETRACTION_LENGTH.id, lengths).unwrap();
         config.set(keys::SPARSE_INFILL_DENSITY, Percent(20.0));
-        config.set(keys::FILAMENT_COLOUR, ["#FF0000".into()].into());
-        config.set(keys::PRINTER_SETTINGS_ID, "no setting".into());
+        config.set(keys::PROJECT_FILAMENT_COLORS, ["#FF0000".into()].into());
+        config.set(keys::BOOKKEEPING_PRINTER_PRESET, "no setting".into());
         let (text, read) = there_and_back(&config);
         assert!(text.contains("[printer.retraction]\nlength = 0.5\n"), "{text}");
         assert!(text.contains("length = { each = [0.7, \"printer\"] }"), "{text}");
-        config.remove(keys::PRINTER_SETTINGS_ID);
+        config.remove(keys::BOOKKEEPING_PRINTER_PRESET);
         assert_eq!(read, config);
     }
 

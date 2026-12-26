@@ -1,0 +1,141 @@
+# Moving over the line that was just printed while retracting.
+
+[defaults]
+scope = "region"
+presets = ["process"]
+
+[wipe.role_based_speed]
+orca = "role_based_wipe_speed"
+type = "bool"
+default = true
+label = "Role based wipe speed"
+mode = "advanced"
+steps = ["walls"]
+harm = "none"
+tooltip = """
+The wipe speed is determined by the speed of the current extrusion role. e.g. if a wipe action is executed \
+immediately following an outer wall extrusion, the speed of the outer wall extrusion will be utilized for the \
+wipe action."""
+
+[wipe.on_loops]
+orca = "wipe_on_loops"
+type = "bool"
+default = false
+label = "Wipe on loops"
+mode = "advanced"
+steps = ["walls"]
+harm = "none"
+tooltip = """
+To minimize the visibility of the seam in a closed loop extrusion, a small inward movement is executed before \
+the extruder leaves the loop."""
+
+[wipe.inward.enabled]
+orca = "wipe_inward"
+type = "bool"
+default = false
+label = "Wipe inward"
+mode = "expert"
+steps = ["gcode"]
+harm = "none"
+tooltip = """
+Applies only to external walls, including hole boundaries. Moves the hot nozzle toward the inner walls during \
+wiping to reduce reheating of freshly printed plastic and seam marks.
+
+Especially useful at layer heights below 0.1 mm, where wipe marks are more visible.
+
+Uses the regular wipe where the outer wall has no adjacent inner wall, such as in single-wall areas, or if no \
+supported inward path can be found, for example at tight corners or seam gaps."""
+
+[wipe.inward.distance]
+orca = "wipe_inward_distance"
+type = "float_or_percent"
+default = "50%"
+min = 0
+max = 100
+percent_above = 2
+ratio_over = "line_width.outer_wall"
+label = "Wipe inward distance"
+unit = "mm or %"
+mode = "expert"
+steps = ["gcode"]
+harm = "none"
+tooltip = """
+The distance the wipe path is shifted away from the external perimeter, specified in millimeters or as a \
+percentage of the actual outer-wall extrusion width.
+
+For example, 50% shifts the path by half of the outer-wall width. The effective offset is limited by both the \
+actual outer-wall width and the available spacing to the adjacent wall, so values above 100% or an equivalent \
+absolute distance have no additional effect. Set to 0 to disable the offset.
+
+With Outer/Inner or Inner/Outer/Inner wall order, the offset is limited to 50% of the actual outer-wall width \
+because the adjacent inner wall is printed after the outer wall. This also applies to equivalent distances \
+specified in millimeters."""
+
+[wipe.before_outer_wall]
+orca = "wipe_before_external_loop"
+type = "bool"
+default = false
+label = "Wipe before external loop"
+mode = "advanced"
+steps = ["gcode"]
+harm = "none"
+tooltip = """
+To minimize visibility of potential overextrusion at the start of an external perimeter when printing with \
+Outer/Inner or Inner/Outer/Inner wall print order, the de-retraction is performed slightly on the inside from \
+the start of the external perimeter. That way any potential over extrusion is hidden from the outside surface.
+
+This is useful when printing with Outer/Inner or Inner/Outer/Inner wall print order as in these modes it is more \
+likely an external perimeter is printed immediately after a de-retraction move."""
+
+[wipe.speed]
+orca = "wipe_speed"
+type = "float_or_percent"
+default = "80%"
+min = 0
+ratio_over = "speed.travel"
+label = "Wipe speed"
+unit = "mm/s or %"
+mode = "advanced"
+steps = ["walls"]
+harm = "none"
+tooltip = """
+The wipe speed is determined by the speed setting specified in this configuration. If the value is expressed as \
+a percentage (e.g. 80%), it will be calculated based on the travel speed setting above. The default value for \
+this parameter is 80%."""
+
+[wipe.enabled]
+orca = "wipe"
+type = "[bool]"
+scope = "print"
+presets = ["printer"]
+default = [false]
+label = "Wipe while retracting"
+mode = "advanced"
+per = "extruder_variant"
+steps = ["gcode"]
+harm = "none"
+tooltip = """
+This moves the nozzle along the last extrusion path when retracting to clean any leaked material on the nozzle. \
+This can minimize blobs when printing a new part after traveling."""
+
+[wipe.distance]
+orca = "wipe_distance"
+type = "[float]"
+scope = "print"
+presets = ["printer"]
+default = [1]
+min = 0
+label = "Wipe distance"
+unit = "mm"
+mode = "advanced"
+per = "extruder_variant"
+steps = ["gcode"]
+harm = "none"
+tooltip = """
+Describe how long the nozzle will move along the last path when retracting.
+
+Depending on how long the wipe operation lasts, how fast and long the extruder/filament retraction settings are, \
+a retraction move may be needed to retract the remaining filament.
+
+Setting a value in the retract amount before wipe setting below will perform any excess retraction before the \
+wipe, else it will be performed after."""

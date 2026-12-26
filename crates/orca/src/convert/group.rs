@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use rslicer_config::enums::NozzleType;
+use rslicer_config::enums::NozzleMaterial;
 
 use super::corpus::{Corpus, Machine, Row, names_in};
 use super::model::Flow;
@@ -32,7 +32,7 @@ pub struct Member {
     /// For presets that stand for a type of nozzle, while Orca's lists do not tell it apart from others.
     pub flow: Option<Flow>,
     /// For presets that share printer, size and type of the nozzle with another one, but not what it is made of.
-    pub material: Option<NozzleType>,
+    pub material: Option<NozzleMaterial>,
 }
 
 /// A filament or process of the new library.
@@ -236,7 +236,7 @@ pub fn families(corpus: &Corpus, kind: Kind, report: &mut Report) -> Result<Vec<
     let defaults: BTreeSet<String> = {
         let mut names = BTreeSet::new();
         for machine in corpus.machines.iter().filter(|_| kind == Kind::Process) {
-            names.extend(machine.preset.resolve()?.text(rslicer_config::keys::DEFAULT_PRINT_PROFILE));
+            names.extend(machine.preset.resolve()?.text(rslicer_config::keys::BOOKKEEPING_DEFAULT_PROCESS));
         }
         names
     };
@@ -430,5 +430,5 @@ fn agree(corpus: &Corpus, kind: Kind, a: usize, b: usize, machine: usize) -> boo
 
 /// The names in a list of Orca's printer presets that say which printers' G-code they can run.
 pub fn runs_gcode_of(machine: &Machine) -> Result<Vec<String>, PackError> {
-    Ok(names_in(&machine.preset.resolve()?, rslicer_config::keys::UPWARD_COMPATIBLE_MACHINE))
+    Ok(names_in(&machine.preset.resolve()?, rslicer_config::keys::BOOKKEEPING_UPWARD_COMPATIBLE_PRINTERS))
 }

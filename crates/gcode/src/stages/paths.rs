@@ -94,13 +94,10 @@ struct Scratch {
 
 impl Paths {
     pub fn new(config: &PrintConfig) -> Result<Self, FlowModelError> {
-        let output = &config.output;
         Ok(Self {
-            tolerance: mm_to_units_f64(output.resolution),
-            arcs: if config.spiral.spiral_mode { ArcFitting::Disabled } else { output.enable_arc_fitting },
-            flow: FlowModel::parse(
-                output.small_area_infill_flow_compensation_model.as_slice().iter().map(|s| &**s),
-            )?,
+            tolerance: mm_to_units_f64(config.slicing.resolution),
+            arcs: if config.spiral_vase.enabled { ArcFitting::Disabled } else { config.output.arc_fitting },
+            flow: FlowModel::parse(config.small_area_flow.model.as_slice().iter().map(|s| &**s))?,
         })
     }
 
@@ -225,7 +222,7 @@ mod tests {
 
     fn run(layer: Layer, edit: impl FnOnce(&mut PrintConfig)) -> Layer {
         let mut config = PrintConfig::default();
-        config.output.resolution = 0.01;
+        config.slicing.resolution = 0.01;
         edit(&mut config);
         Paths::new(&config).unwrap().run(vec![layer], true).remove(0)
     }
@@ -250,12 +247,12 @@ mod tests {
         let line = Line { feature: Feature::OuterWall, ..Line::default() };
         let before = layer(&points, line);
         let total = filament(&before);
-        let after = run(before, |c| c.output.enable_arc_fitting = ArcFitting::Enabled);
+        let after = run(before, |c| c.output.arc_fitting = ArcFitting::Enabled);
         assert_eq!(after.moves(), 2, "{:?}", after.ops);
         assert!((filament(&after) / total - 1.0).abs() < 1e-3);
         let sparse = |feature| {
             let before = layer(&points, Line { feature, ..Line::default() });
-            run(before, |c| c.output.enable_arc_fitting = ArcFitting::SparseInfill).moves()
+            run(before, |c| c.output.arc_fitting = ArcFitting::SparseInfill).moves()
         };
         assert_eq!(sparse(Feature::SparseInfill), 2);
         assert!(sparse(Feature::OuterWall) > 5);
@@ -265,8 +262,7 @@ mod tests {
     fn eases_short_lines() {
         let line = Line { flags: LineFlags::EASE_SHORT, ..Line::default() };
         let model = |c: &mut PrintConfig| {
-            c.output.small_area_infill_flow_compensation_model =
-                ["0,0", "1,0.5", "10,1"].map(Into::into).into_iter().collect();
+            c.small_area_flow.model = ["0,0", "1,0.5", "10,1"].map(Into::into).into_iter().collect();
         };
         let after = run(layer(&[[0.0, 0.0], [1.0, 0.0], [1.0, 20.0]], line), model);
         assert!((filament(&after) - 0.03 * 20.5).abs() < 1e-4);

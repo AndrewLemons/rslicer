@@ -48,7 +48,7 @@ fn parse_one(item: &str, default: ThumbnailFormat) -> Result<Thumbnail, Thumbnai
     let format = if format.is_empty() {
         default
     } else {
-        ThumbnailFormat::from_name(&format.to_ascii_uppercase())
+        ThumbnailFormat::from_orca_name(&format.to_ascii_uppercase())
             .ok_or_else(|| ThumbnailError::UnknownFormat(item.to_owned()))?
     };
     Ok(Thumbnail { width, height, format })
@@ -58,7 +58,7 @@ fn parse_one(item: &str, default: ThumbnailFormat) -> Result<Thumbnail, Thumbnai
 pub fn format_thumbnails(list: &[Thumbnail]) -> String {
     let items = list
         .iter()
-        .map(|t| format!("{}x{}/{}", text::number(t.width), text::number(t.height), t.format.name()));
+        .map(|t| format!("{}x{}/{}", text::number(t.width), text::number(t.height), t.format.orca_name()));
     items.collect::<Vec<_>>().join(", ")
 }
 

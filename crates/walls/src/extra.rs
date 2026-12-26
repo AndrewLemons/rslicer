@@ -24,7 +24,7 @@ pub fn over_overhangs(
     if overhangs.is_empty() {
         return Default::default();
     }
-    let reach = (MARGIN * UNITS_PER_MM).min(spacing * f64::from(cx.config.walls.wall_loops + 1));
+    let reach = (MARGIN * UNITS_PER_MM).min(spacing * f64::from(cx.config.wall.loops + 1));
     let anchors = area.intersection(&below);
     let infill = anchors.difference(&overhangs.offset_with(reach + 0.1 * width, Join::Square));
     let below = SegmentTree::from(&below);

@@ -132,7 +132,7 @@ fn plate(volume: &BuildVolume) -> arrange::Plate {
 fn options(job: &SliceRequest) -> arrange::Options {
     let config = &*job.config;
     let skirt = queries::skirt_reach(config);
-    let by_object = (config.get_or_default(keys::PRINT_SEQUENCE) == PrintSequence::ByObject).then(|| {
+    let by_object = (config.get_or_default(keys::SEQUENCE_MODE) == PrintSequence::ByObject).then(|| {
         let room = SequentialClearance::of(config, skirt);
         arrange::Clearance {
             radius: room.distance(false),
@@ -146,7 +146,7 @@ fn options(job: &SliceRequest) -> arrange::Options {
     arrange::Options {
         skirt,
         by_object,
-        center: config.get_or_default(keys::BEST_OBJECT_POS),
+        center: config.get_or_default(keys::BED_BEST_OBJECT_POSITION),
         max_height: if job.volume.height > 0.0 { job.volume.height } else { f64::INFINITY },
         ..arrange::Options::default()
     }
@@ -155,10 +155,10 @@ fn options(job: &SliceRequest) -> arrange::Options {
 /// The side that the air of the auxiliary fan comes from. `None` if the printer has none, or does not say where it is.
 // Orca: OrientJob.cpp::OrientJob::get_orient_mesh
 pub fn cooling(config: &DynamicConfig) -> Option<DVec2> {
-    if !config.get_or_default(keys::AUXILIARY_FAN) {
+    if !config.get_or_default(keys::CAPABILITIES_AUXILIARY_FAN) {
         return None;
     }
-    match config.get_or_default(keys::FAN_DIRECTION) {
+    match config.get_or_default(keys::AUXILIARY_FAN_SIDE) {
         FanDirection::Undefined => None,
         FanDirection::Right => Some(DVec2::X),
         FanDirection::Left | FanDirection::Both => Some(DVec2::NEG_X),

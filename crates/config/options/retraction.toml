@@ -1,0 +1,248 @@
+# Pulling the filament back for travel.
+
+[defaults]
+scope = "print"
+presets = ["printer"]
+
+[retraction.reduce_in_infill]
+orca = "reduce_infill_retraction"
+type = "bool"
+default = false
+label = "Reduce infill retraction"
+mode = "advanced"
+presets = ["process"]
+steps = ["gcode"]
+harm = "none"
+tooltip = """
+Don't retract when the travel is entirely within an infill area. That means the oozing can't been seen. This can \
+reduce times of retraction for complex model and save printing time, but make slicing and G-code generating \
+slower.
+
+Note that Z-hop is also not performed in areas where retraction is skipped."""
+
+[retraction.min_travel]
+orca = "retraction_minimum_travel"
+type = "[float]"
+default = [2]
+label = "Travel distance threshold"
+unit = "mm"
+mode = "advanced"
+per = "extruder_variant"
+steps = ["gcode"]
+harm = "none"
+tooltip = "Only trigger retraction when the travel distance is longer than this threshold."
+
+[retraction.before_wipe]
+orca = "retract_before_wipe"
+type = "[percent]"
+default = ["100%"]
+label = "Retract amount before wipe"
+unit = "%"
+mode = "advanced"
+per = "extruder_variant"
+steps = ["gcode"]
+harm = "none"
+tooltip = "This is the length of fast retraction before a wipe, relative to retraction length."
+
+[retraction.after_wipe]
+orca = "retract_after_wipe"
+type = "[percent]"
+default = ["0%"]
+label = "Retract amount after wipe"
+unit = "%"
+mode = "expert"
+per = "extruder_variant"
+steps = ["gcode"]
+harm = "none"
+tooltip = """
+This is the length of fast retraction after wipe, relative to retraction length.
+The value will be clamped by 100% minus the retract amount before the wipe value."""
+
+[retraction.on_layer_change]
+orca = "retract_when_changing_layer"
+type = "[bool]"
+default = [false]
+label = "Retract on layer change"
+mode = "advanced"
+per = "extruder_variant"
+steps = ["gcode"]
+harm = "none"
+tooltip = "This forces a retraction on layer changes."
+
+[retraction.length]
+orca = "retraction_length"
+type = "[float]"
+default = [0.8]
+label = "Length"
+full_label = "Retraction Length"
+unit = "mm"
+per = "extruder_variant"
+steps = ["gcode"]
+harm = "limit"
+tooltip = """
+Some amount of material in extruder is pulled back to avoid ooze during long travel. Set zero to disable \
+retraction."""
+
+[retraction.cut.enabled]
+orca = "long_retractions_when_cut"
+type = "[bool]"
+default = [false]
+label = "Long retraction when cut (beta)"
+mode = "develop"
+per = "extruder_variant"
+steps = ["gcode"]
+harm = "limit"
+tooltip = """
+Experimental feature: Retracting and cutting off the filament at a longer distance during changes to minimize \
+purge. While this reduces flush significantly, it may also raise the risk of nozzle clogs or other printing \
+problems."""
+
+[retraction.cut.length]
+orca = "retraction_distances_when_cut"
+type = "[float]"
+default = [18]
+# Orca: 10 to 18, which its interface does not check. Presets have 0 where nothing is cut, and 30 for the Creality K2.
+min = 0
+max = 50
+label = "Retraction distance when cut"
+mode = "develop"
+per = "extruder_variant"
+steps = ["gcode"]
+harm = "limit"
+tooltip = "Experimental feature: Retraction length before cutting off during filament change."
+
+[retraction.extruder_change.enabled]
+orca = "long_retractions_when_ec"
+type = "[bool?]"
+default = [false]
+label = "Long retraction when extruder change"
+mode = "advanced"
+presets = ["filament"]
+per = "filament_variant"
+steps = ["tools"]
+harm = "limit"
+
+[retraction.extruder_change.length]
+orca = "retraction_distances_when_ec"
+type = "[float?]"
+default = [10]
+min = 0
+max = 10
+label = "Retraction distance when extruder change"
+unit = "mm"
+mode = "advanced"
+presets = ["filament"]
+per = "filament_variant"
+steps = ["tools"]
+harm = "limit"
+
+[retraction.tool_change.length]
+orca = "retract_length_toolchange"
+type = "[float]"
+default = [10]
+label = "Retraction Length (Toolchange)"
+unit = "mm"
+mode = "advanced"
+per = "extruder_variant"
+steps = ["gcode"]
+harm = "limit"
+tooltip = """
+When retraction is triggered before changing tool, filament is pulled back by the specified amount (the length \
+is measured on raw filament, before it enters the extruder)."""
+
+[retraction.extra_restart_length]
+orca = "retract_restart_extra"
+type = "[float]"
+default = [0]
+label = "Extra length on restart"
+unit = "mm"
+mode = "advanced"
+per = "extruder_variant"
+steps = ["gcode"]
+harm = "limit"
+tooltip = """
+When the retraction is compensated after the travel move, the extruder will push this additional amount of \
+filament. This setting is rarely needed."""
+
+[retraction.tool_change.extra_restart_length]
+orca = "retract_restart_extra_toolchange"
+type = "[float]"
+default = [0]
+label = "Extra length on restart (Toolchange)"
+unit = "mm"
+mode = "advanced"
+per = "extruder_variant"
+steps = ["gcode"]
+harm = "limit"
+tooltip = """
+When the retraction is compensated after changing tool, the extruder will push this additional amount of \
+filament."""
+
+[retraction.speed]
+orca = "retraction_speed"
+type = "[float]"
+default = [30]
+label = "Retraction speed"
+full_label = "Retraction speed"
+unit = "mm/s"
+mode = "advanced"
+per = "extruder_variant"
+steps = ["gcode"]
+limits = [0, 1000]
+harm = "limit"
+tooltip = "Speed for retracting filament from the nozzle."
+
+[retraction.deretraction_speed]
+orca = "deretraction_speed"
+type = "[float]"
+default = [0]
+label = "Deretraction speed"
+full_label = "Deretraction speed"
+unit = "mm/s"
+mode = "advanced"
+per = "extruder_variant"
+steps = ["gcode"]
+limits = [0, 1000]
+harm = "limit"
+tooltip = "Speed for reloading filament into the nozzle. Zero means same speed of retraction."
+
+[retraction.by_firmware]
+orca = "use_firmware_retraction"
+type = "bool"
+default = false
+label = "Use firmware retraction"
+mode = "advanced"
+steps = ["gcode"]
+harm = "gcode"
+tooltip = """
+This experimental setting uses G10 and G11 commands to have the firmware handle the retraction. This is only \
+supported in recent Marlin."""
+
+[retraction.hotend_change.length]
+orca = "filament_retract_length_nc"
+type = "[float?]"
+presets = ["filament"]
+default = [10]
+min = 0
+max = 18
+label = "length when change hotend"
+unit = "mm"
+mode = "develop"
+per = "filament_variant"
+steps = ["tools"]
+harm = "limit"
+tooltip = """
+When this retraction value is modified, it will be used as the amount of filament retracted inside the hotend \
+before changing hotends."""
+
+[retraction.extruder_change.deretraction_speed]
+orca = "deretract_speed_extruder_change"
+type = "[float?]"
+scope = "none"
+default = [0]
+label = "Deretraction speed (extruder change)"
+unit = "mm/s"
+mode = "develop"
+unread = "facts"
+harm = "limit"
+tooltip = "Speed for reloading filament into the nozzle when switching extruder."

@@ -81,7 +81,8 @@ impl Workspace {
 
     /// The printer that the G-code on show is for, if it says so.
     pub fn sliced_for(&self) -> String {
-        let settings = self.sliced_with().map(|s| s.get_or_default(keys::PRINTER_MODEL).to_string());
+        let settings =
+            self.sliced_with().map(|s| s.get_or_default(keys::BOOKKEEPING_PRINTER_MODEL).to_string());
         match settings {
             // The printer of a project can call itself anything.
             Some(_) if !self.is_viewing() => self.printer_model(),
@@ -100,7 +101,7 @@ impl Workspace {
         let need = |used: &engine::FilamentUse| Need {
             slot: used.slot,
             material: settings
-                .map(|s| s.get_or_default(keys::FILAMENT_TYPE).at(used.slot).to_string())
+                .map(|s| s.get_or_default(keys::MATERIAL_TYPE).at(used.slot).to_string())
                 .unwrap_or_default(),
             color: colors.get(used.slot).copied().unwrap_or([128; 3]),
             grams: used.grams,
@@ -249,14 +250,11 @@ impl Workspace {
         let setting_id =
             facts.first().and_then(|facts| bambu::setting_id(libraries, Kind::Filament, filament, facts));
         Ok(SlotFilament {
-            material: part.settings.get_or_default(keys::FILAMENT_TYPE).at(0).to_string(),
+            material: part.settings.get_or_default(keys::MATERIAL_TYPE).at(0).to_string(),
             color: [r, g, b, 255],
             preset_id: bambu::code(libraries, Kind::Filament, filament).unwrap_or_default(),
             setting_id: setting_id.unwrap_or_default(),
-            nozzle_range: (
-                celsius(keys::NOZZLE_TEMPERATURE_RANGE_LOW),
-                celsius(keys::NOZZLE_TEMPERATURE_RANGE_HIGH),
-            ),
+            nozzle_range: (celsius(keys::TEMPERATURE_MIN_NOZZLE), celsius(keys::TEMPERATURE_MAX_NOZZLE)),
         })
     }
 

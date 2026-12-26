@@ -184,7 +184,23 @@ fn parse_list<T>(text: &str, nullable: bool, parse: impl Fn(&str) -> Option<T>) 
 
 /// Parses the text form of an option's value. `None` if it is malformed.
 pub fn parse_value(def: &OptionDef, text: &str) -> Option<Value> {
+    parse_own(def.kind, def.is_list, def.nullable, text)
+}
+
+/// As [`parse_value`], with choices as Orca spells them.
+pub fn parse_orca(def: &OptionDef, text: &str) -> Option<Value> {
     parse_typed(def.kind, def.is_list, def.nullable, text)
+}
+
+/// As [`parse_typed`], with choices in our spelling.
+pub(crate) fn parse_own(kind: Kind, is_list: bool, nullable: bool, text: &str) -> Option<Value> {
+    let Kind::Enum(info) = kind else { return parse_typed(kind, is_list, nullable, text) };
+    let choice = |text: &str| EnumValue::from_name(info, text.trim());
+    match is_list {
+        true if text.trim().is_empty() => Some(Value::Enums(List::Empty)),
+        true => parse_list(text, nullable, choice).map(Value::Enums),
+        false => choice(text).map(Value::Enum),
+    }
 }
 
 pub(crate) fn parse_typed(kind: Kind, is_list: bool, nullable: bool, text: &str) -> Option<Value> {
@@ -198,7 +214,7 @@ pub(crate) fn parse_typed(kind: Kind, is_list: bool, nullable: bool, text: &str)
             Kind::FloatOrPercent => Value::FloatOrPercent(parse_float_or_percent(text)?),
             Kind::Point => Value::Point(parse_point(text.trim(), &[',', 'x', ' '])?),
             Kind::String => Value::Str(unescape(text)?.into()),
-            Kind::Enum(info) => Value::Enum(EnumValue::from_name(info, text.trim())?),
+            Kind::Enum(info) => Value::Enum(EnumValue::from_orca_name(info, text.trim())?),
             Kind::Points => return None,
         });
     }
@@ -235,7 +251,7 @@ pub(crate) fn parse_typed(kind: Kind, is_list: bool, nullable: bool, text: &str)
         Kind::Float => Value::Floats(parse_list(text, nullable, parse_number)?),
         Kind::Percent => Value::Percents(parse_list(text, nullable, |t| parse_number(t).map(Percent))?),
         Kind::FloatOrPercent => Value::FloatsOrPercents(parse_list(text, nullable, parse_float_or_percent)?),
-        Kind::Enum(info) => Value::Enums(parse_list(text, nullable, |t| EnumValue::from_name(info, t))?),
+        Kind::Enum(info) => Value::Enums(parse_list(text, nullable, |t| EnumValue::from_orca_name(info, t))?),
         Kind::Point | Kind::Points | Kind::String => unreachable!("handled above"),
     })
 }
@@ -268,15 +284,23 @@ fn nullable_items<T: Copy, S: Into<String>>(list: &[Option<T>], text: impl Fn(T)
     list.iter().map(|v| v.map_or_else(|| NIL.to_owned(), |v| text(v).into())).collect()
 }
 
-/// The text of every element of a list, unquoted, as JSON files store them. `None` for scalars.
+/// The text of every element of a list, unquoted. `None` for scalars.
 pub fn list_items(value: &Value) -> Option<Vec<String>> {
+    match value {
+        Value::Enums(list) => Some(nullable_items(list, EnumValue::name)),
+        value => orca_items(value),
+    }
+}
+
+/// As [`list_items`], with choices as Orca spells them.
+pub fn orca_items(value: &Value) -> Option<Vec<String>> {
     Some(match value {
         Value::Bools(v) => nullable_items(v, bool_text),
         Value::Ints(v) => nullable_items(v, |v| v.to_string()),
         Value::Floats(v) => nullable_items(v, number),
         Value::Percents(v) => nullable_items(v, |v| percent_text(v.0)),
         Value::FloatsOrPercents(v) => nullable_items(v, amount_text),
-        Value::Enums(v) => nullable_items(v, EnumValue::name),
+        Value::Enums(v) => nullable_items(v, EnumValue::orca_name),
         Value::Points(v) => v.iter().map(|p| point_text(p, 'x')).collect(),
         Value::Strs(v) => v.iter().map(|s| s.to_string()).collect(),
         Value::PointGroups(v) => v.iter().map(|g| join_points(g)).collect(),
@@ -295,6 +319,15 @@ fn join_points(points: &[DVec2]) -> String {
 /// The text form of a value, on one line.
 pub fn format_value(value: &Value) -> String {
     match value {
+        Value::Enum(choice) => choice.name().into(),
+        Value::Enums(list) => nullable_items(list, EnumValue::name).join(","),
+        value => format_orca(value),
+    }
+}
+
+/// As [`format_value`], with choices as Orca spells them.
+pub fn format_orca(value: &Value) -> String {
+    match value {
         Value::Bool(v) => bool_text(*v).into(),
         Value::Int(v) => v.to_string(),
         Value::Float(v) => number(*v),
@@ -302,10 +335,10 @@ pub fn format_value(value: &Value) -> String {
         Value::FloatOrPercent(v) => amount_text(*v),
         Value::Point(v) => point_text(v, ','),
         Value::Str(v) => escape(v).into_owned(),
-        Value::Enum(v) => v.name().into(),
+        Value::Enum(v) => v.orca_name().into(),
         Value::Strs(v) => join_strings(v),
-        Value::PointGroups(_) => list_items(value).unwrap_or_default().join("#"),
-        _ => list_items(value).unwrap_or_default().join(","),
+        Value::PointGroups(_) => orca_items(value).unwrap_or_default().join("#"),
+        _ => orca_items(value).unwrap_or_default().join(","),
     }
 }
 
@@ -317,14 +350,14 @@ mod tests {
     fn outlines_have_a_limited_number_of_points() {
         let points =
             |count: usize| (0..count).map(|i| format!("{i}x{}", i % 7)).collect::<Vec<_>>().join(",");
-        for id in [crate::keys::PRINTABLE_AREA.id, crate::keys::BED_EXCLUDE_AREA.id] {
-            assert!(parse_value(id.def(), &points(1000)).is_some());
-            assert!(parse_value(id.def(), &points(1001)).is_none());
+        for id in [crate::keys::BED_PRINTABLE_AREA.id, crate::keys::BED_EXCLUDED_AREA.id] {
+            assert!(parse_orca(id.def(), &points(1000)).is_some());
+            assert!(parse_orca(id.def(), &points(1001)).is_none());
         }
         let own = crate::keys::EXTRUDER_PRINTABLE_AREA.id;
-        assert!(parse_value(own.def(), &[points(1000), points(4)].join("#")).is_some());
-        assert!(parse_value(own.def(), &[points(1001), points(4)].join("#")).is_none());
-        assert!(parse_value(own.def(), &vec!["0x0,1x1,1x0"; 65].join("#")).is_none());
+        assert!(parse_orca(own.def(), &[points(1000), points(4)].join("#")).is_some());
+        assert!(parse_orca(own.def(), &[points(1001), points(4)].join("#")).is_none());
+        assert!(parse_orca(own.def(), &vec!["0x0,1x1,1x0"; 65].join("#")).is_none());
     }
 
     #[test]

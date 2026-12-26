@@ -45,8 +45,8 @@ impl Shape {
         if snug {
             return Self::Snug { line };
         }
-        let spacing = mm_to_units_f64(object.support.support_base_pattern_spacing) + line;
-        Self::Grid { spacing: spacing.round(), line, angle: object.support.support_angle.to_radians() }
+        let spacing = mm_to_units_f64(object.support.pattern_spacing) + line;
+        Self::Grid { spacing: spacing.round(), line, angle: object.support.direction.to_radians() }
     }
 
     /// Spreads `area`, which does not overlap `obstacle`, over the cells it touches, as far as it gets without crossing

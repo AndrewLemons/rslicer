@@ -3,7 +3,7 @@
 use std::f64::consts::{FRAC_PI_2, FRAC_PI_3};
 
 use rslicer_config::enums::{AdaptiveInfillMode, InfillPattern, SurfaceCenter, SurfaceFillOrder};
-use rslicer_config::region::Infill;
+use rslicer_config::region::SparseInfill;
 use rslicer_geometry::{
     AreaOps, EPSILON, ExPolygon, ExPolygonRef, Keep, MultiPolygon, Pieces, Point, PointsExt, Rect,
     ThickPolyline, Workspace, mm_to_units_f64,
@@ -82,7 +82,7 @@ pub(crate) struct Request<'a> {
     /// Between the ends of a loop.
     pub gap: f64,
     /// Settings of single patterns.
-    pub config: &'a Infill,
+    pub config: &'a SparseInfill,
 }
 
 /// The lines of a filled area.
@@ -123,10 +123,10 @@ impl Request<'_> {
 
     /// How the pattern grows inwards, given the frequency of its waves for a density.
     pub fn growth(&self, frequency: impl Fn(f64) -> f64) -> Growth {
-        let interior = self.config.adaptive_infill_interior_density.fraction().max(0.01);
+        let interior = self.config.adaptive.interior_density.fraction().max(0.01);
         Growth {
             ratio: frequency(interior) / frequency(self.density),
-            gradient: self.config.adaptive_infill_gradient,
+            gradient: self.config.adaptive.gradient,
         }
     }
 
@@ -204,7 +204,7 @@ pub(crate) fn fill(request: &Request<'_>, scratch: &mut Scratch, filled: &mut Fi
         P::ZigZag => return steady(request, 0.0, scratch, out),
         P::CrossZag | P::LockedZag => {
             // Even and odd layers shift to opposite sides.
-            let shift = mm_to_units_f64(request.config.infill_shift_step) * f64::from(request.layer / 2);
+            let shift = mm_to_units_f64(request.config.shift_step) * f64::from(request.layer / 2);
             return steady(
                 request,
                 if request.layer.is_multiple_of(2) { -shift } else { shift },
@@ -252,7 +252,7 @@ pub(crate) fn fill_narrow(request: &Request<'_>, scratch: &mut Scratch, filled: 
 /// Zigzags that lie on top of each other on all layers, or `shift` apart.
 fn steady(request: &Request<'_>, shift: f64, scratch: &mut Scratch, out: &mut Lines) -> f64 {
     let style = straight::Style::Steady { shift };
-    if !request.config.symmetric_infill_y_axis {
+    if !request.config.symmetric_y {
         return straight::by_lines(request, style, scratch, out);
     }
     let (mut area, x) = (request.area.to_owned(), request.center().x);
@@ -307,8 +307,8 @@ fn lightning(request: &Request<'_>, scratch: &mut Scratch, out: &mut Lines) {
 /// The skin and the core of an area, which overlap to lock into each other.
 // Orca: FillRectilinear.cpp::FillLockedZag::fill_surface_locked_zag
 pub(crate) fn skin_and_core(request: &Request<'_>) -> [MultiPolygon; 2] {
-    let inside = request.area.offset(-mm_to_units_f64(request.config.skin_infill_depth));
-    let core = inside.offset(mm_to_units_f64(request.config.infill_lock_depth)).intersection(&request.area);
+    let inside = request.area.offset(-mm_to_units_f64(request.config.skin.depth));
+    let core = inside.offset(mm_to_units_f64(request.config.skin.lock_depth)).intersection(&request.area);
     [request.area.difference(&inside), core]
 }
 

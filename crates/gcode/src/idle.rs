@@ -35,7 +35,7 @@ struct Rest {
 /// ops take no time, and `times` stay in step with `layers`.
 // Orca: GCodeProcessor.cpp::PreCoolingInjector
 pub fn rest_idle(config: &PrintConfig, layers: &mut [Layer], times: &mut [LayerTimes]) {
-    if !config.temperature.enable_pre_heating || config.extruders.nozzle_diameter.len() < 2 {
+    if !config.nozzle.preheating || config.nozzle.diameter.len() < 2 {
         return;
     }
     let planner = Planner { config, layers, times, edits: layers.iter().map(|_| vec![]).collect() };
@@ -56,7 +56,7 @@ impl Planner<'_> {
         let Some(first) = layers.iter().position(|l| l.section == Section::Layer) else {
             return self.edits;
         };
-        let extruders = self.config.extruders.nozzle_diameter.len();
+        let extruders = self.config.nozzle.diameter.len();
         let waiting = Rest { from: (first, 0), since: 0.0, celsius: WAITING, filament: None };
         let mut rests = vec![Some(waiting); extruders];
         let mut tool = layers[first].start.tool;
@@ -110,20 +110,23 @@ impl Planner<'_> {
     }
 
     fn temperature(&self, filament: u16, is_first_layer: bool) -> f64 {
-        let t = &self.config.temperature;
-        let list = if is_first_layer { &t.nozzle_temperature_initial_layer } else { &t.nozzle_temperature };
+        let list = if is_first_layer {
+            &self.config.temperature.first_layer_nozzle
+        } else {
+            &self.config.temperature.nozzle
+        };
         list.at(filament.into()).into()
     }
 
     /// Lets a nozzle cool as far as it can be hot again at `to`, which is at `until` seconds.
     fn warm_up(&mut self, rest: Rest, to: Place, until: f64, next: u16, is_first_layer: bool) {
-        let t = &self.config.temperature;
+        let nozzle = &self.config.nozzle;
         let extruder = extruder_of(self.config, next.into());
         let rate = |rate: f64| if rate > 0.0 { rate } else { 1.0 };
-        let cooling = rate(t.hotend_cooling_rate.at(extruder));
-        let heating = rate(t.hotend_heating_rate.at(extruder));
+        let cooling = rate(nozzle.cooling_rate.at(extruder));
+        let heating = rate(nozzle.heating_rate.at(extruder));
         // The printer does the rest while it changes. The first layer gets no such help, as it has to stick.
-        let delta = if is_first_layer { 0.0 } else { t.filament_preheat_temperature_delta.at(next.into()) };
+        let delta = if is_first_layer { 0.0 } else { self.config.temperature.preheat_change.at(next.into()) };
         let target = self.temperature(next, is_first_layer) - delta;
         let (now, gap) = (rest.celsius, until - rest.since);
         let low = (now * heating + target * cooling - gap * cooling * heating) / (cooling + heating);
@@ -143,7 +146,7 @@ impl Planner<'_> {
         } else if target <= now {
             return self.cool(&rest, target, next);
         }
-        let racks = self.config.extruders.extruder_max_nozzle_count.at(extruder) > 1;
+        let racks = self.config.extruder.max_nozzle_count.at(extruder) > 1;
         // Not if the objects that need the filament are skipped
         let condition = format!("M632 S{next}{} W\n", if racks { " N R" } else { "" });
         let command = self.command(extruder, target, "Multi extruder pre heating");
@@ -159,7 +162,7 @@ impl Planner<'_> {
     }
 
     fn command(&self, extruder: usize, celsius: f64, why: &str) -> String {
-        let physical = self.config.extruders.physical_extruder_map.get(extruder).copied();
+        let physical = self.config.extruder.physical_map.get(extruder).copied();
         let physical = physical.unwrap_or(extruder as i32);
         // `N0` marks what slicers add.
         format!("M400\nM104 T{physical} S{celsius:.0} N0 ;{why}\n")

@@ -59,17 +59,17 @@ pub fn compensate(
     layers: Vec<Regions>,
     ignore_growth: bool,
 ) -> Result<Vec<Compensated>, SliceError> {
-    let slicing = &context.config.slicing;
+    let (xy_compensation, elephant_foot) = (&context.config.xy_compensation, &context.config.elephant_foot);
     let growth = if ignore_growth {
         Growth::default()
     } else {
         Growth {
-            contour: mm_to_units_f64(slicing.xy_contour_compensation),
-            hole: mm_to_units_f64(slicing.xy_hole_compensation),
+            contour: mm_to_units_f64(xy_compensation.contour),
+            hole: mm_to_units_f64(xy_compensation.hole),
         }
     };
-    let foot = if context.slicing.raft.is_none() { slicing.elefant_foot_compensation.max(0.0) } else { 0.0 };
-    let foot_layers = slicing.elefant_foot_compensation_layers;
+    let foot = if context.slicing.raft.is_none() { elephant_foot.compensation.max(0.0) } else { 0.0 };
+    let foot_layers = elephant_foot.layers;
     phases.layers(85..95, layers, |layer, regions| {
         let part = 1.0 - f64::from(layer.0) / f64::from(foot_layers.max(1));
         let foot = if foot_layers > 0 { mm_to_units_f64(foot * part.max(0.0)) } else { 0.0 };
@@ -127,7 +127,7 @@ fn several(
     let mut islands = None;
     if foot > 0.0 || !growth.inwards().is_none() {
         let outline = if foot > 0.0 {
-            let gap = mm_to_units_f64(1.5 * context.config.slicing.slice_closing_radius);
+            let gap = mm_to_units_f64(1.5 * context.config.slicing.gap_closing_radius);
             let whole = merged(context, &regions, gap).offset(-gap);
             islands = Some(ordered(&whole));
             compensate_elephant_foot(&whole, foot_width(context, layer)?, foot)

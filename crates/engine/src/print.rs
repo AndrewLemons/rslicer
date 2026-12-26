@@ -231,19 +231,19 @@ pub(crate) fn sequence_input(
 /// of the printer.
 fn for_templates(settings: &Arc<DynamicConfig>) -> Arc<DynamicConfig> {
     let most = |key: Key<List<f64>>| settings.get_or_default(key).at(0);
-    let printing = most(keys::MACHINE_MAX_ACCELERATION_EXTRUDING);
-    let travel = printing.max(most(keys::MACHINE_MAX_ACCELERATION_TRAVEL));
+    let printing = most(keys::LIMITS_MAX_ACCELERATION_EXTRUDING);
+    let travel = printing.max(most(keys::LIMITS_MAX_ACCELERATION_TRAVEL));
     let mut capped = settings.clone();
     for key in [
-        keys::DEFAULT_ACCELERATION,
-        keys::INITIAL_LAYER_ACCELERATION,
-        keys::OUTER_WALL_ACCELERATION,
-        keys::INNER_WALL_ACCELERATION,
-        keys::TOP_SURFACE_ACCELERATION,
-        keys::TRAVEL_ACCELERATION,
+        keys::ACCELERATION_DEFAULT,
+        keys::ACCELERATION_FIRST_LAYER,
+        keys::ACCELERATION_OUTER_WALL,
+        keys::ACCELERATION_INNER_WALL,
+        keys::ACCELERATION_TOP_SURFACE,
+        keys::ACCELERATION_TRAVEL,
     ] {
         let own = settings.get_or_default(key);
-        let limit = if key.id.key().contains("travel") { travel } else { printing };
+        let limit = if key.id == keys::ACCELERATION_TRAVEL.id { travel } else { printing };
         if limit > 0.0 && own.iter().any(|value| *value > limit) {
             let own: List<f64> = own.iter().map(|value| value.min(limit)).collect();
             Arc::make_mut(&mut capped).set(key, own);
@@ -258,7 +258,7 @@ fn for_templates(settings: &Arc<DynamicConfig>) -> Arc<DynamicConfig> {
 // Orca: GCode.cpp::GCode::set_object_info, assign_object_label_ids, get_instance_name
 fn labels(snapshot: &Snapshot, plate: &Plate) -> Vec<Vec<ObjectLabel>> {
     let output = &plate.print.output;
-    let tolerance = output.exclude_object_tolerance * UNITS_PER_MM;
+    let tolerance = output.exclude_object.tolerance * UNITS_PER_MM;
     let mut count = 0;
     let of_object = |(id, object): (usize, &crate::PrintObject)| {
         let name = &snapshot.objects[object.source].name;
@@ -268,7 +268,7 @@ fn labels(snapshot: &Snapshot, plate: &Plate) -> Vec<Vec<ObjectLabel>> {
             count += 1;
             let at = at.to_mm();
             ObjectLabel {
-                comment: if output.gcode_label_objects {
+                comment: if output.label_objects {
                     format!("{name} id:{id} copy {copy}")
                 } else {
                     String::new()
@@ -309,7 +309,7 @@ fn variables(snapshot: &Snapshot, plate: &Plate) -> PrintVariables {
     let first = snapshot.objects.first().map(|o| o.name.to_string()).unwrap_or_default();
     let base = first.rsplit_once('.').map_or(&*first, |(base, _)| base).to_owned();
     let preset = |name: Option<Arc<str>>| name.unwrap_or_default().to_string();
-    let filaments = plate.config.get(keys::FILAMENT_SETTINGS_ID).unwrap_or_default();
+    let filaments = plate.config.get(keys::BOOKKEEPING_FILAMENT_PRESETS).unwrap_or_default();
     let scale = |object: &crate::Object| {
         let matrix = object.instances.first().map(|i| i.matrix3).unwrap_or_default();
         let [x, y, z] = [matrix.x_axis, matrix.y_axis, matrix.z_axis].map(|axis| {
@@ -330,9 +330,9 @@ fn variables(snapshot: &Snapshot, plate: &Plate) -> PrintVariables {
             "{:04}{:02}{:02}-{:02}{:02}{:02}",
             t.year, t.month, t.day, t.hour, t.minute, t.second
         ),
-        print_preset: preset(plate.config.get(keys::PRINT_SETTINGS_ID)),
+        print_preset: preset(plate.config.get(keys::BOOKKEEPING_PROCESS_PRESET)),
         filament_preset: preset(filaments.first().cloned()),
-        printer_preset: preset(plate.config.get(keys::PRINTER_SETTINGS_ID)),
+        printer_preset: preset(plate.config.get(keys::BOOKKEEPING_PRINTER_PRESET)),
         plate_name: plate_name.to_string(),
         plate_number: format!("{plate_number:02}"),
         model_name: base.clone(),
@@ -459,7 +459,7 @@ impl Print {
 
     /// The name for the file that the settings ask for.
     pub fn file_name(&self) -> Result<String, rslicer_gcode::variables::FailedTemplate> {
-        let format = self.settings.get_or_default(keys::FILENAME_FORMAT);
+        let format = self.settings.get_or_default(keys::OUTPUT_FILENAME_FORMAT);
         let statistics = FileStatistics::new(&self.estimate, &self.statistics, &self.config);
         file_name(&format, &*self.settings, &self.variables, &statistics)
     }
@@ -477,36 +477,37 @@ fn compact(mut layer: Layer) -> Layer {
 fn written_settings(plate: &Plate, tools: &ToolPlan, objects: &[Arc<ObjectContext>]) -> DynamicConfig {
     let mut settings = (*plate.config).clone();
     if plate.is_bambu {
-        settings.set(keys::FILAMENT_MAP, tools.filament_map().into_iter().collect());
+        settings.set(keys::PROJECT_FILAMENT_TO_EXTRUDER, tools.filament_map().into_iter().collect());
     }
-    let slots: List<i32> = settings.get_or_default(keys::FILAMENT_MAP).iter().map(|tool| tool - 1).collect();
-    settings.set(keys::FILAMENT_MAP_2, slots.clone());
-    settings.set(keys::FILAMENT_NOZZLE_MAP, slots);
+    let slots: List<i32> =
+        settings.get_or_default(keys::PROJECT_FILAMENT_TO_EXTRUDER).iter().map(|tool| tool - 1).collect();
+    settings.set(keys::PROJECT_FILAMENT_TO_EXTRUDER_2, slots.clone());
+    settings.set(keys::PROJECT_FILAMENT_TO_NOZZLE, slots);
     let count = plate.tools.filament_count();
-    let volumes = settings.get_or_default(keys::FILAMENT_VOLUME_MAP);
-    settings.set(keys::FILAMENT_VOLUME_MAP, (0..count).map(|i| volumes.at(i)).collect());
+    let volumes = settings.get_or_default(keys::PROJECT_FILAMENT_TO_NOZZLE_FLOW);
+    settings.set(keys::PROJECT_FILAMENT_TO_NOZZLE_FLOW, (0..count).map(|i| volumes.at(i)).collect());
     complete_groups(&mut settings, count);
     let has_scarf =
-        |o: &ObjectContext| o.regions.iter().any(|r| r.config.seam.seam_slope_type != ScarfSeam::None);
-    settings.set(keys::HAS_SCARF_JOINT_SEAM, objects.iter().any(|o| has_scarf(o)));
+        |o: &ObjectContext| o.regions.iter().any(|r| r.config.seam.scarf.walls != ScarfSeam::None);
+    settings.set(keys::PROJECT_HAS_SCARF_SEAM, objects.iter().any(|o| has_scarf(o)));
     // Viewers show filaments in these colours.
-    settings.set(keys::EXTRUDER_COLOUR, settings.get_or_default(keys::FILAMENT_COLOUR));
+    settings.set(keys::EXTRUDER_COLOR, settings.get_or_default(keys::PROJECT_FILAMENT_COLORS));
     // The volumes that are purged, not those before the factors of the nozzles.
-    let matrix = settings.get_or_default(keys::FLUSH_VOLUMES_MATRIX);
-    let factors = settings.get_or_default(keys::FLUSH_MULTIPLIER);
+    let matrix = settings.get_or_default(keys::PROJECT_FLUSH_VOLUMES);
+    let factors = settings.get_or_default(keys::PROJECT_FLUSH_MULTIPLIER);
     let per_nozzle = (matrix.len() / settings.get_or_default(keys::NOZZLE_DIAMETER).len().max(1)).max(1);
     let scaled = matrix.iter().enumerate().map(|(i, v)| (v * factors.at(i / per_nozzle)).round());
-    settings.set(keys::FLUSH_VOLUMES_MATRIX, scaled.collect::<List<f64>>());
+    settings.set(keys::PROJECT_FLUSH_VOLUMES, scaled.collect::<List<f64>>());
     settings
 }
 
 /// Programs that read projects back expect an entry for the process, each filament and the printer.
 pub(crate) fn complete_groups(settings: &mut DynamicConfig, count: usize) {
     for (key, len) in [
-        (keys::COMPATIBLE_MACHINE_EXPRESSION_GROUP, count + 2),
-        (keys::COMPATIBLE_PROCESS_EXPRESSION_GROUP, count),
-        (keys::DIFFERENT_SETTINGS_TO_SYSTEM, count + 2),
-        (keys::INHERITS_GROUP, count + 2),
+        (keys::BOOKKEEPING_COMPATIBLE_PRINTERS_EXPRESSIONS, count + 2),
+        (keys::BOOKKEEPING_COMPATIBLE_PROCESSES_EXPRESSIONS, count),
+        (keys::BOOKKEEPING_CHANGED_SETTINGS, count + 2),
+        (keys::BOOKKEEPING_INHERITS_ALL, count + 2),
     ] {
         let list = settings.get_or_default(key);
         settings.set(key, (0..len).map(|i| list.get(i).cloned().unwrap_or_default()).collect());
@@ -529,8 +530,8 @@ fn line_widths(plate: &Plate, objects: &[Arc<ObjectContext>]) -> Vec<LineWidths>
     let context = ObjectContext { regions, slicing, ..(**first).clone() };
     let widths = context.region_ids().filter_map(|region| {
         let width = |role| context.flow_with_height(region, role, LayerId(1), height).ok().map(|f| f.width());
-        let first_width = plate.print.first_layer.initial_layer_line_width;
-        let first_height = plate.print.first_layer.initial_layer_print_height;
+        let first_width = plate.print.line_width.first_layer;
+        let first_height = plate.print.layer.first_layer_height;
         let on_bed =
             || context.flow_with_height(region, FlowRole::InnerWall, LayerId::FIRST, first_height).ok();
         Some(LineWidths {
@@ -554,14 +555,14 @@ fn line_widths(plate: &Plate, objects: &[Arc<ObjectContext>]) -> Vec<LineWidths>
 // Orca: GCode.cpp::GCode::_do_export, get_highest_bed_temperature
 fn first_layer_temperatures(plate: &Plate, tools: &ToolPlan, first: FilamentId) -> [i32; 2] {
     let config = &*plate.config;
-    let bed = bed_temperatures(config.get_or_default(keys::CURR_BED_TYPE)).map_or(0, |(key, _)| {
+    let bed = bed_temperatures(config.get_or_default(keys::BED_TYPE)).map_or(0, |(key, _)| {
         let of = |f: FilamentId| config.get_or_default(key).at(f.index());
-        match config.get_or_default(keys::BED_TEMPERATURE_FORMULA) {
+        match config.get_or_default(keys::TEMPERATURE_BED_CHOICE) {
             BedTemperatureFormula::HighestTemperature => tools.on_bed().map(of).max().unwrap_or_default(),
             _ => of(first),
         }
     });
-    [bed, config.get_or_default(keys::NOZZLE_TEMPERATURE_INITIAL_LAYER).at(first.index())]
+    [bed, config.get_or_default(keys::TEMPERATURE_FIRST_LAYER_NOZZLE).at(first.index())]
 }
 
 #[cfg(test)]
@@ -571,12 +572,12 @@ mod tests {
     #[test]
     fn templates_get_no_more_than_the_printer_allows() {
         let mut settings = DynamicConfig::defaults();
-        settings.set(keys::MACHINE_MAX_ACCELERATION_EXTRUDING, vec![20_000.0].into());
-        settings.set(keys::DEFAULT_ACCELERATION, vec![100_000.0, 500.0].into());
-        settings.set(keys::OUTER_WALL_ACCELERATION, vec![5000.0].into());
+        settings.set(keys::LIMITS_MAX_ACCELERATION_EXTRUDING, vec![20_000.0].into());
+        settings.set(keys::ACCELERATION_DEFAULT, vec![100_000.0, 500.0].into());
+        settings.set(keys::ACCELERATION_OUTER_WALL, vec![5000.0].into());
         let seen = for_templates(&settings.into());
-        assert_eq!(seen.get(keys::DEFAULT_ACCELERATION), Some(vec![20_000.0, 500.0].into()));
-        assert_eq!(seen.get(keys::OUTER_WALL_ACCELERATION), Some(vec![5000.0].into()));
+        assert_eq!(seen.get(keys::ACCELERATION_DEFAULT), Some(vec![20_000.0, 500.0].into()));
+        assert_eq!(seen.get(keys::ACCELERATION_OUTER_WALL), Some(vec![5000.0].into()));
     }
 
     #[test]

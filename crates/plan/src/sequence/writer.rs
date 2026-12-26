@@ -1,5 +1,5 @@
-use rslicer_config::CustomGcodeKind;
 use rslicer_config::enums::{InfillPattern, LiftSurfaces, LiftType};
+use rslicer_config::{CustomGcodeKind, OptionId, keys};
 use rslicer_gcode::variables::{Event, MachineVariables, RoleChange, Templates};
 use rslicer_gcode::{Cmd, Line, LineFlags, MAX_CUSTOM, Mark};
 use rslicer_geometry::{Point, Segment, UNITS_PER_MM, Vector, mm_to_units, units_to_mm};
@@ -130,7 +130,7 @@ impl<'a> Writer<'a> {
     }
 
     fn machine(&self) -> MachineVariables {
-        let densities = &self.input.config.filament.filament_density;
+        let densities = &self.input.config.material.density;
         let weight = |(f, volume): (usize, &f64)| volume * densities.at(f) * 0.001;
         let extruded_weight: Vec<f64> = self.extruded.iter().enumerate().map(weight).collect();
         MachineVariables {
@@ -157,22 +157,32 @@ impl<'a> Writer<'a> {
     }
 
     /// Fills in a template without adding its G-code.
-    pub fn render<E: Event>(&mut self, name: &str, source: &str, event: &E) -> Result<String, SliceError> {
+    pub fn render<E: Event>(
+        &mut self,
+        template: OptionId,
+        source: &str,
+        event: &E,
+    ) -> Result<String, SliceError> {
         if source.is_empty() {
             return Ok(String::new());
         }
         self.check_custom()?;
         let (machine, filament) = (self.machine(), self.filament());
         let mut tracked = self.nozzle.tracked();
-        let text = self.templates.render(name, source, event, &machine, &mut tracked, filament);
+        let text = self.templates.render(template, source, event, &machine, &mut tracked, filament);
         let text = text.map_err(|error| self.failed(error))?;
         self.nozzle.set_tracked(&tracked);
         Ok(text)
     }
 
     /// Fills in a template and adds its G-code.
-    pub fn custom<E: Event>(&mut self, name: &str, source: &str, event: &E) -> Result<(), SliceError> {
-        let text = self.render(name, source, event)?;
+    pub fn custom<E: Event>(
+        &mut self,
+        template: OptionId,
+        source: &str,
+        event: &E,
+    ) -> Result<(), SliceError> {
+        let text = self.render(template, source, event)?;
         self.nozzle.custom(&text);
         Ok(())
     }
@@ -182,17 +192,15 @@ impl<'a> Writer<'a> {
     pub fn insert(&mut self, index: usize) -> Result<(), SliceError> {
         let input = self.input;
         let item = &input.custom_gcode.items[index];
-        let templates = &input.config.templates;
+        let gcode = &input.config.gcode;
         match item.kind {
             CustomGcodeKind::Unknown => return Ok(()),
             CustomGcodeKind::Pause => self.nozzle.push(Cmd::Mark(Mark::Pause)),
             _ => self.nozzle.push(Cmd::Mark(Mark::CustomGcode)),
         }
         match item.kind {
-            CustomGcodeKind::Pause => self.custom("machine_pause_gcode", &templates.machine_pause_gcode, &()),
-            CustomGcodeKind::Template => {
-                self.custom("template_custom_gcode", &templates.template_custom_gcode, &())
-            }
+            CustomGcodeKind::Pause => self.custom(keys::GCODE_PAUSE.id, &gcode.pause, &()),
+            CustomGcodeKind::Template => self.custom(keys::GCODE_CUSTOM.id, &gcode.custom, &()),
             CustomGcodeKind::Custom => {
                 self.check_custom()?;
                 self.nozzle.custom(&item.extra);
@@ -250,8 +258,8 @@ impl<'a> Writer<'a> {
                 return None;
             }
             let hidden = !role.is_wall()
-                && self.input.config.retraction.reduce_infill_retraction
-                && site.settings.region.infill.sparse_infill_density.0 > 0.0
+                && self.input.config.retraction.reduce_in_infill
+                && site.settings.region.sparse_infill.density.0 > 0.0
                 && !site.is_support
                 && site.layer.is_some_and(|layer| around.hides(object, layer, way));
             if hidden {
@@ -262,7 +270,7 @@ impl<'a> Writer<'a> {
             return Some(motion.lift_kind);
         }
         // Rise at once where the start of the travel could hit something, and on the way otherwise.
-        let highest = self.input.config.retraction.z_hop.iter().copied().fold(0.0, f64::max);
+        let highest = self.input.config.z_hop.height.iter().copied().fold(0.0, f64::max);
         let rising = highest / motion.lift_slope.tan() * UNITS_PER_MM;
         let (a, b) = (way[0], way[1]);
         let end = if a.distance(b) > rising { a.lerp(b, rising / a.distance(b)) } else { b };
@@ -276,7 +284,7 @@ impl<'a> Writer<'a> {
         let motion = self.nozzle.motion();
         let retracts = purpose == Purpose::FilamentChange
             || motion.retraction[0] > 0.0
-            || self.input.config.retraction.use_firmware_retraction;
+            || self.input.config.retraction.by_firmware;
         let on_top = matches!(self.last_main_role, Some(Role::TopSurface | Role::Ironing));
         retracts
             && match motion.lift_surfaces {
@@ -297,15 +305,16 @@ impl<'a> Writer<'a> {
         now: bool,
         next: Option<Role>,
     ) {
-        let seam = &site.region.seam;
-        let wipe_speed = match seam.role_based_wipe_speed {
+        let wipe = &site.region.wipe;
+        let wipe_speed = match wipe.role_based_speed {
             true => f64::from(self.nozzle.state().feedrate) / 60.0,
-            false => seam.wipe_speed.over(self.nozzle.motion().travel_speed),
+            false => wipe.speed.over(self.nozzle.motion().travel_speed),
         };
         // Hilbert curves start right where the last one ended.
-        let shells = &site.region.shells;
-        let continues = self.is_first_layer && shells.bottom_surface_pattern == InfillPattern::HilbertCurve
-            || next == Some(Role::TopSurface) && shells.top_surface_pattern == InfillPattern::HilbertCurve;
+        let continues = self.is_first_layer
+            && site.region.bottom_surface.pattern == InfillPattern::HilbertCurve
+            || next == Some(Role::TopSurface)
+                && site.region.top_surface.pattern == InfillPattern::HilbertCurve;
         let lift = self.may_lift(purpose).then_some(kind);
         self.nozzle.retract(Retraction { purpose, lift, lift_now: now, wipe_speed, rest: !continues });
     }
@@ -380,21 +389,21 @@ impl<'a> Writer<'a> {
         if last == Some(role) {
             return Ok(());
         }
-        let templates = &self.input.config.templates;
-        let of_filament = templates.filament_change_extrusion_role_gcode.at(self.filament());
+        let gcode = &self.input.config.gcode;
+        let of_filament = gcode.filament_role_change.at(self.filament());
         let sources = [
-            ("change_extrusion_role_gcode", &templates.change_extrusion_role_gcode),
-            ("filament_change_extrusion_role_gcode", &of_filament),
-            ("process_change_extrusion_role_gcode", &templates.process_change_extrusion_role_gcode),
+            (keys::GCODE_ROLE_CHANGE.id, &gcode.role_change),
+            (keys::GCODE_FILAMENT_ROLE_CHANGE.id, &of_filament),
+            (keys::GCODE_PROCESS_ROLE_CHANGE.id, &gcode.process_role_change),
         ];
-        for (name, source) in sources.into_iter().filter(|(_, source)| !source.is_empty()) {
+        for (template, source) in sources.into_iter().filter(|(_, source)| !source.is_empty()) {
             let event = RoleChange {
                 layer_num: self.layer + 1,
                 layer_z: self.layer_z,
                 extrusion_role: role_name(Some(role)).into(),
                 last_extrusion_role: role_name(last).into(),
             };
-            self.custom(name, source, &event)?;
+            self.custom(template, source, &event)?;
         }
         Ok(())
     }

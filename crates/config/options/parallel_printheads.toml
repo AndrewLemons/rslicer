@@ -1,0 +1,32 @@
+# Several heads that print the same.
+
+[defaults]
+scope = "print"
+presets = ["printer"]
+
+[parallel_printheads.count]
+orca = "parallel_printheads_count"
+type = "int"
+default = 1
+min = 1
+max = 4
+label = "Parallel printheads count"
+mode = "advanced"
+steps = ["slice"]
+unread = "template"
+harm = "collision"
+tooltip = "Set the number of parallel printheads for machines like OrangeStorm Giga printer."
+
+[parallel_printheads.excluded_areas]
+orca = "parallel_printheads_bed_exclude_areas"
+form = "outline"
+type = "[string]"
+default = []
+label = "Parallel printheads bed exclude areas"
+mode = "advanced"
+steps = ["slice"]
+unread = "inert"
+harm = "collision"
+tooltip = """
+Ordered list of bed exclude areas by parallel printhead count. Item 1 applies to one printhead, item 2 to two \
+printheads, and so on. Leave an item empty for no excluded area."""

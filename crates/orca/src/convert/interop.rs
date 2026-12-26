@@ -201,7 +201,7 @@ fn read_facts(table: &dyn TableLike) -> Result<Facts, InteropError> {
     let id = |value: &Value| value.as_str().map(|id| Id(id.into()));
     let nozzle = |value: &Value| value.as_float().map(super::corpus::micrometres);
     let material = |value: &Value| {
-        let known = <rslicer_config::enums::NozzleType as rslicer_config::ConfigEnum>::INFO.canonical;
+        let known = <rslicer_config::enums::NozzleMaterial as rslicer_config::ConfigEnum>::INFO.names;
         known.iter().copied().find(|word| Some(*word) == value.as_str())
     };
     Ok(Facts {

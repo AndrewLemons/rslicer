@@ -72,9 +72,9 @@ pub enum Note {
     #[error("the condition `{0}` was left out")]
     Condition(String),
     #[error("`{0}` is the path of a file and was left out")]
-    File(&'static str),
+    File(OptionId),
     #[error("`{0}` tells how to reach a printer and was left out")]
-    Connection(&'static str),
+    Connection(OptionId),
     #[error("`{0}` is no setting that is known here")]
     UnknownSetting(String),
     #[error("`{id}` cannot be `{value}`")]
@@ -428,19 +428,19 @@ fn restore(
         |name: &String| find(Kind::Filament, name).map(|found| found.key.into()).or_else(|| usual.clone());
     let filaments: Vec<_> = used.filaments.iter().filter_map(filament).collect();
     if !filaments.is_empty() {
-        let colors: List<std::sync::Arc<str>> = used.project.get_or_default(keys::FILAMENT_COLOUR);
+        let colors: List<std::sync::Arc<str>> = used.project.get_or_default(keys::PROJECT_FILAMENT_COLORS);
         let color = |index: usize| colors.get(index).filter(|color| !color.is_empty()).cloned();
         let count = filaments.len();
         setup.filaments = filaments;
         setup.project.set(
-            keys::FILAMENT_COLOUR,
+            keys::PROJECT_FILAMENT_COLORS,
             (0..count).map(|index| color(index).unwrap_or_else(|| DEFAULT_COLOR.into())).collect(),
         );
     }
     libraries.adapt(&mut setup, printer)?;
     // Volumes for other numbers of filaments and nozzles cannot be used. The composition fills in those that belong.
     if let Ok(composition) = libraries.compose(&setup) {
-        for (id, value) in used.project.iter().filter(|(id, _)| *id != keys::FILAMENT_COLOUR.id) {
+        for (id, value) in used.project.iter().filter(|(id, _)| *id != keys::PROJECT_FILAMENT_COLORS.id) {
             if value.list_len() == composition.config.value(id).and_then(Value::list_len) {
                 _ = setup.project.set_value(id, value.clone());
             }
@@ -525,9 +525,9 @@ mod tests {
 
     /// The value that a preset has for some nozzle.
     fn value(libraries: &Libraries, kind: Kind, key: &PresetKey, facts: &Facts, setting: &str) -> String {
-        let id = OptionId::from_key(setting).unwrap();
+        let id = OptionId::from_orca_name(setting).unwrap();
         let config = libraries.chain(kind, key).unwrap().resolve(facts);
-        config.text(id).unwrap_or_else(|| "unset".into())
+        config.orca_text(id).unwrap_or_else(|| "unset".into())
     }
 
     const PLA: &str = r#"{"type": "filament", "name": "My PLA", "from": "User", "inherits": "Bambu PLA Basic @BBL P1S 0.4 nozzle",
@@ -547,9 +547,9 @@ mod tests {
         assert!(preset.offered_for.as_ref().unwrap().iter().all(|table| !table.printer.is_empty()));
         // Only what is different: the flow ratio is that of the vendor with this nozzle, but not with the other one that the
         // file says nothing about. Orca takes the first value for that too.
-        let keys: Vec<_> = preset.settings.iter().map(|one| one.id.key()).collect();
-        assert!(keys.contains(&"nozzle_temperature") && keys.contains(&"filament_cost"), "{keys:?}");
-        assert!(!keys.contains(&"filament_max_volumetric_speed"));
+        let keys: Vec<_> = preset.settings.iter().map(|one| one.id.path()).collect();
+        assert!(keys.contains(&"temperature.nozzle") && keys.contains(&"material.price"), "{keys:?}");
+        assert!(!keys.contains(&"flow.max_volumetric_speed"));
 
         let own = OwnLibrary::open(folder.path().join("my"), &mut libraries).unwrap();
         let saved: Vec<_> = import.save(&own, &mut libraries).into_iter().map(Result::unwrap).collect();
@@ -587,9 +587,9 @@ mod tests {
         let [garage, fast] = &*import.presets else { panic!("{:?}", import.presets) };
         assert_eq!(garage.name, "Garage");
         for note in [
-            Note::File("bed_custom_model"),
-            Note::Connection("print_host"),
-            Note::Connection("printhost_apikey"),
+            Note::File(keys::BOOKKEEPING_BED_MODEL.id),
+            Note::Connection(keys::CONNECTION_ADDRESS.id),
+            Note::Connection(keys::CONNECTION_API_KEY.id),
             Note::UnknownSetting("nonsense".into()),
         ] {
             assert!(garage.notes.contains(&note), "{:?} lack {note:?}", garage.notes);
@@ -681,7 +681,7 @@ mod tests {
         let last = import.last.unwrap();
         assert_eq!(last.printer.preset, *printer);
         assert_eq!(last.filaments.len(), 2);
-        assert_eq!(&*last.project.get(keys::FILAMENT_COLOUR).unwrap()[1], "#445566");
+        assert_eq!(&*last.project.get(keys::PROJECT_FILAMENT_COLORS).unwrap()[1], "#445566");
         assert!(libraries.compose(&last).is_ok());
     }
 }

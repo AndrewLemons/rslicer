@@ -1,0 +1,57 @@
+# Holes as polygons, so that they come out in size.
+
+[defaults]
+scope = "region"
+presets = ["process"]
+
+[polyhole.enabled]
+orca = "hole_to_polyhole"
+type = "bool"
+default = false
+label = "Convert holes to polyholes"
+mode = "advanced"
+steps = ["slice"]
+harm = "none"
+tooltip = """
+Search for almost-circular holes that span more than one layer and convert the geometry to polyholes. Use the \
+nozzle size and the (biggest) diameter to compute the polyhole.
+See http://hydraraptor.blogspot.com/2011/02/polyholes.html"""
+
+[polyhole.threshold]
+orca = "hole_to_polyhole_threshold"
+type = "float_or_percent"
+default = "0.01"
+percent_above = 10
+label = "Polyhole detection margin"
+unit = "mm or %"
+mode = "advanced"
+steps = ["slice"]
+harm = "none"
+tooltip = """
+Maximum defection of a point to the estimated radius of the circle.
+As cylinders are often exported as triangles of varying size, points may not be on the circle circumference. \
+This setting allows you some leeway to broaden the detection.
+In mm or in % of the radius."""
+
+[polyhole.twisted]
+orca = "hole_to_polyhole_twisted"
+type = "bool"
+default = true
+label = "Polyhole twist"
+mode = "advanced"
+steps = ["slice"]
+harm = "none"
+tooltip = "Rotate the polyhole every layer."
+
+[polyhole.max_edges]
+orca = "hole_to_polyhole_max_edges"
+type = "int"
+default = 50
+min = 3
+label = "Maximum Polyhole edge count"
+mode = "expert"
+steps = ["slice"]
+harm = "none"
+tooltip = """
+Maximum number of polyhole edges
+This setting limits the amount of edges a polyhole can have"""

@@ -97,20 +97,20 @@ struct Stretch {
 impl AdaptiveAdvance {
     /// `None` if no filament asks for it.
     pub fn new(config: &PrintConfig) -> Result<Option<Self>, StageError> {
-        let f = &config.filament;
-        let filaments = (0..f.filament_diameter.len())
+        let pressure_advance = &config.pressure_advance;
+        let filaments = (0..config.material.diameter.len())
             .map(|i| {
-                if !f.adaptive_pressure_advance.at(i) || !f.enable_pressure_advance.at(i) {
+                if !pressure_advance.adaptive.enabled.at(i) || !pressure_advance.enabled.at(i) {
                     return Ok(None);
                 }
-                let model = AdvanceModel::parse(&f.adaptive_pressure_advance_model.at(i))
+                let model = AdvanceModel::parse(&pressure_advance.adaptive.model.at(i))
                     .map_err(|source| StageError::Advance { filament: i, source })?;
-                let bridges = f.adaptive_pressure_advance_bridges.at(i);
+                let bridges = pressure_advance.adaptive.bridge_value.at(i);
                 Ok(model.map(|model| Filament {
                     model,
-                    within_lines: f.adaptive_pressure_advance_overhangs.at(i),
+                    within_lines: pressure_advance.adaptive.within_features.at(i),
                     bridges: (bridges > EPSILON).then_some(bridges),
-                    area: FRAC_PI_4 * f.filament_diameter.at(i).powi(2),
+                    area: FRAC_PI_4 * config.material.diameter.at(i).powi(2),
                 }))
             })
             .collect::<Result<Vec<_>, StageError>>()?;
@@ -260,13 +260,13 @@ mod tests {
     /// Values for lines given by their feature and the speeds of their moves in mm/s.
     fn values(within_lines: bool, lines: &[(Feature, &[f32])]) -> Vec<f32> {
         let mut config = PrintConfig::default();
-        let f = &mut config.filament;
-        f.filament_diameter = List::from(vec![1.75]);
-        f.enable_pressure_advance = List::from(vec![true]);
-        f.adaptive_pressure_advance = List::from(vec![true]);
-        f.adaptive_pressure_advance_model = List::from(vec!["0.05,0,1000\n0.03,10,1000".into()]);
-        f.adaptive_pressure_advance_overhangs = List::from(vec![within_lines]);
-        f.adaptive_pressure_advance_bridges = List::from(vec![0.01]);
+        let pressure_advance = &mut config.pressure_advance;
+        config.material.diameter = List::from(vec![1.75]);
+        pressure_advance.enabled = List::from(vec![true]);
+        pressure_advance.adaptive.enabled = List::from(vec![true]);
+        pressure_advance.adaptive.model = List::from(vec!["0.05,0,1000\n0.03,10,1000".into()]);
+        pressure_advance.adaptive.within_features = List::from(vec![within_lines]);
+        pressure_advance.adaptive.bridge_value = List::from(vec![0.01]);
         let mut layer = Layer::new(Section::Layer, 1, 0.4, 0.2, State::default());
         let (mut x, kind) = (0.0, MoveKind::Extrude);
         for (feature, speeds) in lines {

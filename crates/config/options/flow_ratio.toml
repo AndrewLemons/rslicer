@@ -1,0 +1,275 @@
+# Factors for the flow of single features.
+
+[defaults]
+scope = "region"
+presets = ["process"]
+
+[flow_ratio.top_surface]
+orca = "top_solid_infill_flow_ratio"
+type = "[float?]"
+default = [1]
+min = 0
+max = 2
+label = "Top surface flow ratio"
+mode = "advanced"
+per = "process_variant"
+steps = ["gcode"]
+harm = "other"
+tooltip = """
+This factor affects the amount of material for top solid infill. You can decrease it slightly to have smooth \
+surface finish.
+
+The actual top surface flow used is calculated by multiplying this value with the filament flow ratio, and if \
+set, the object's flow ratio."""
+
+[flow_ratio.bottom_surface]
+orca = "bottom_solid_infill_flow_ratio"
+type = "float"
+default = 1
+min = 0
+max = 2
+label = "Bottom surface flow ratio"
+mode = "advanced"
+steps = ["gcode"]
+harm = "other"
+tooltip = """
+This factor affects the amount of material for bottom solid infill.
+
+The actual bottom solid infill flow used is calculated by multiplying this value with the filament flow ratio, \
+and if set, the object's flow ratio."""
+
+[flow_ratio.first_layer]
+orca = "first_layer_flow_ratio"
+type = "float"
+default = 1
+min = 0
+max = 2
+label = "First layer flow ratio"
+mode = "advanced"
+steps = ["gcode"]
+harm = "other"
+tooltip = """
+This factor affects the amount of material on the first layer for the extrusion path roles listed in this \
+section.
+
+For the first layer, the actual flow ratio for each path role (does not affect brims and skirts) will be \
+multiplied by this value."""
+
+[flow_ratio.outer_wall]
+orca = "outer_wall_flow_ratio"
+type = "float"
+default = 1
+min = 0
+max = 2
+label = "Outer wall flow ratio"
+mode = "advanced"
+steps = ["gcode"]
+harm = "other"
+tooltip = """
+This factor affects the amount of material for outer walls.
+
+The actual outer wall flow used is calculated by multiplying this value by the filament flow ratio, and if set, \
+the object's flow ratio."""
+
+[flow_ratio.inner_wall]
+orca = "inner_wall_flow_ratio"
+type = "float"
+default = 1
+min = 0
+max = 2
+label = "Inner wall flow ratio"
+mode = "advanced"
+steps = ["gcode"]
+harm = "other"
+tooltip = """
+This factor affects the amount of material for inner walls.
+
+The actual inner wall flow used is calculated by multiplying this value by the filament flow ratio, and if set, \
+the object's flow ratio."""
+
+[flow_ratio.overhang]
+orca = "overhang_flow_ratio"
+type = "float"
+default = 1
+min = 0
+max = 2
+label = "Overhang flow ratio"
+mode = "advanced"
+steps = ["gcode"]
+harm = "other"
+tooltip = """
+This factor affects the amount of material for overhangs.
+
+The actual overhang flow used is calculated by multiplying this value by the filament flow ratio, and if set, \
+the object's flow ratio."""
+
+[flow_ratio.sparse_infill]
+orca = "sparse_infill_flow_ratio"
+type = "float"
+default = 1
+min = 0
+max = 2
+label = "Sparse infill flow ratio"
+mode = "advanced"
+steps = ["infill"]
+harm = "other"
+tooltip = """
+This factor affects the amount of material for sparse infill.
+
+The actual sparse infill flow used is calculated by multiplying this value by the filament flow ratio, and if \
+set, the object's flow ratio."""
+
+[flow_ratio.internal_solid_infill]
+orca = "internal_solid_infill_flow_ratio"
+type = "float"
+default = 1
+min = 0
+max = 2
+label = "Internal solid infill flow ratio"
+mode = "advanced"
+steps = ["gcode"]
+harm = "other"
+tooltip = """
+This factor affects the amount of material for internal solid infill.
+
+The actual internal solid infill flow used is calculated by multiplying this value by the filament flow ratio, \
+and if set, the object's flow ratio."""
+
+[flow_ratio.gap_fill]
+orca = "gap_fill_flow_ratio"
+type = "float"
+default = 1
+min = 0
+max = 2
+label = "Gap fill flow ratio"
+mode = "advanced"
+steps = ["gcode"]
+harm = "other"
+tooltip = """
+This factor affects the amount of material for filling the gaps.
+
+The actual gap filling flow used is calculated by multiplying this value by the filament flow ratio, and if set, \
+the object's flow ratio."""
+
+[flow_ratio.overall]
+orca = "print_flow_ratio"
+type = "float"
+default = 1
+min = 0.01
+max = 2
+label = "Flow ratio"
+mode = "advanced"
+steps = ["gcode"]
+harm = "other"
+tooltip = """
+The material may have volumetric change after switching between molten and crystalline states. This setting \
+changes all extrusion flow of this filament in G-code proportionally. The recommended value range is between \
+0.95 and 1.05. You may be able to tune this value to get a nice flat surface if there is slight overflow or \
+underflow.
+
+The final object flow ratio is this value multiplied by the filament flow ratio."""
+
+[flow_ratio.bridge]
+orca = "bridge_flow"
+type = "float"
+default = 1
+min = 0
+max = 2
+label = "Bridge flow ratio"
+mode = "advanced"
+steps = ["walls", "support"]
+harm = "other"
+tooltip = """
+This value governs the thickness of the external (visible) bridge layer.
+Values above 1.0: Increase the amount of material while maintaining line spacing. This can improve line contact \
+and strength.
+Values below 1.0: Reduce the amount of material while adjusting line spacing to maintain contact. This can \
+improve sagging.
+
+The actual bridge flow used is calculated by multiplying this value with the filament flow ratio, and if set, \
+the object's flow ratio."""
+
+[flow_ratio.internal_bridge]
+orca = "internal_bridge_flow"
+type = "float"
+default = 1
+min = 0
+max = 2
+label = "Internal bridge flow ratio"
+mode = "advanced"
+steps = ["walls"]
+harm = "other"
+tooltip = """
+This value governs the thickness of the internal bridge layer. This is the first layer over sparse infill so \
+increasing it may increase strength and upper layer quality.
+Values above 1.0: Increase the amount of material while maintaining line spacing. This can improve line contact \
+and strength.
+Values below 1.0: Reduce the amount of material while adjusting line spacing to maintain contact. This can \
+improve sagging.
+
+The actual bridge flow used is calculated by multiplying this value with the filament flow ratio, and if set, \
+the object's flow ratio."""
+
+[flow_ratio.support]
+orca = "support_flow_ratio"
+type = "float"
+scope = "object"
+default = 1
+min = 0
+max = 2
+label = "Support flow ratio"
+mode = "advanced"
+steps = ["gcode"]
+harm = "other"
+tooltip = """
+This factor affects the amount of material for support.
+
+The actual support flow used is calculated by multiplying this value by the filament flow ratio, and if set, the \
+object's flow ratio."""
+
+[flow_ratio.support_interface]
+orca = "support_interface_flow_ratio"
+type = "float"
+scope = "object"
+default = 1
+min = 0
+max = 2
+label = "Support interface flow ratio"
+mode = "advanced"
+steps = ["gcode"]
+harm = "other"
+tooltip = """
+This factor affects the amount of material for the support interface.
+
+The actual support interface flow used is calculated by multiplying this value by the filament flow ratio, and \
+if set, the object's flow ratio."""
+
+[flow_ratio.brim]
+orca = "brim_flow_ratio"
+type = "float"
+scope = "object"
+default = 1
+min = 0
+max = 2
+label = "Brim flow ratio"
+mode = "advanced"
+steps = ["gcode"]
+harm = "other"
+tooltip = """
+This factor affects the amount of material for brims.
+
+The actual brim flow used is calculated by multiplying this value by the filament flow ratio, and if set, the \
+object's flow ratio.
+
+Note: The resulting value will not be affected by the first-layer flow ratio."""
+
+[flow_ratio.per_feature]
+orca = "set_other_flow_ratios"
+type = "bool"
+scope = "object"
+default = false
+label = "Set other flow ratios"
+mode = "advanced"
+steps = ["infill"]
+harm = "none"
+tooltip = "Change flow ratios for other extrusion path types."

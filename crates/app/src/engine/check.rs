@@ -129,13 +129,13 @@ pub fn check(job: &SliceRequest) -> Vec<Problem> {
             let text = format!("“{}” floats {:.1} mm above the plate.", object.name, bounds.min.z);
             problems.push(about(Severity::Warning, text, Some(Fix::DropToPlate)));
         }
-        if !job.is_on(Some(object), keys::ENABLE_SUPPORT.id) && !job.is_trial() {
+        if !job.is_on(Some(object), keys::SUPPORT_ENABLED.id) && !job.is_trial() {
             let area = overhang(object, &copy.transform, f64::from(threshold_angle(job, object)));
             if area > OVERHANG_AREA {
                 let text = format!("“{}” has steep overhangs and no supports.", object.name);
                 problems.push(Problem {
-                    setting: Some(keys::ENABLE_SUPPORT.id),
-                    ..about(Severity::Warning, text, Some(Fix::TurnOn(keys::ENABLE_SUPPORT.id)))
+                    setting: Some(keys::SUPPORT_ENABLED.id),
+                    ..about(Severity::Warning, text, Some(Fix::TurnOn(keys::SUPPORT_ENABLED.id)))
                 });
             }
         }
@@ -156,7 +156,7 @@ pub fn check(job: &SliceRequest) -> Vec<Problem> {
             fix: Some(Fix::Arrange),
         });
     }
-    if job.config.get_or_default(keys::PRINT_SEQUENCE) == PrintSequence::ByObject {
+    if job.config.get_or_default(keys::SEQUENCE_MODE) == PrintSequence::ByObject {
         let room = SequentialClearance::of(&*job.config, rslicer_config::queries::skirt_reach(&*job.config));
         for clash in sequence_clashes(document, job.plate, &job.config, &room) {
             let (id, text) = match clash {
@@ -179,7 +179,7 @@ pub fn check(job: &SliceRequest) -> Vec<Problem> {
                 severity: Severity::Error,
                 text,
                 object: Some(id),
-                setting: Some(keys::PRINT_SEQUENCE.id),
+                setting: Some(keys::SEQUENCE_MODE.id),
                 fix: Some(Fix::Arrange),
             });
         }
@@ -191,7 +191,7 @@ pub fn check(job: &SliceRequest) -> Vec<Problem> {
             text: "Pauses and other insertions between layers are left out while objects are printed one after the other."
                 .into(),
             object: None,
-            setting: Some(keys::PRINT_SEQUENCE.id),
+            setting: Some(keys::SEQUENCE_MODE.id),
             fix: None,
         });
     }
@@ -284,7 +284,7 @@ mod tests {
         assert_eq!(found[0].severity, Severity::Error);
         assert_eq!(found[0].fix, Some(Fix::Arrange));
         assert!(found.iter().any(|p| p.fix == Some(Fix::DropToPlate)));
-        assert!(found.iter().any(|p| p.fix == Some(Fix::TurnOn(keys::ENABLE_SUPPORT.id))));
+        assert!(found.iter().any(|p| p.fix == Some(Fix::TurnOn(keys::SUPPORT_ENABLED.id))));
     }
 
     #[test]
@@ -306,10 +306,10 @@ mod tests {
         let is_left_out = |p: &Document| {
             problems(p.clone())
                 .iter()
-                .any(|p| p.text.contains("left out") && p.setting == Some(keys::PRINT_SEQUENCE.id))
+                .any(|p| p.text.contains("left out") && p.setting == Some(keys::SEQUENCE_MODE.id))
         };
         assert!(!is_left_out(&p));
-        p.setup.as_mut().unwrap().edit().process.edits.set(keys::PRINT_SEQUENCE, PrintSequence::ByObject);
+        p.setup.as_mut().unwrap().edit().process.edits.set(keys::SEQUENCE_MODE, PrintSequence::ByObject);
         assert!(is_left_out(&p));
         let second = p.objects[1].id;
         p.remove_object(second);

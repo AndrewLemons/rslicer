@@ -2,17 +2,31 @@
 //!
 //! # The option table
 //!
-//! `options/**/*.toml` defines each option once: type, default, limits, texts for the interface, the presets that store
-//! it, and the slicing [`Step`]s that read it. The build script compiles the files into
+//! `options/<group>.toml` defines each option once: type, default, limits, texts for the interface, the presets that store
+//! it, the slicing [`Step`]s that read it, why nothing reads it ([`Unread`]), and what a stranger's value could do
+//! ([`Harm`]). The build script compiles the files into
 //!
 //! * [`OptionDef`]s, for code that handles options generically (interface, files, command line);
 //! * [`keys`], constants that pair an option with the Rust type of its value;
 //! * [`RegionConfig`], [`ObjectConfig`] and [`PrintConfig`], plain structs for the slicing engine.
 //!
-//! Options have two names. `retraction.length`, the [name](OptionDef::name), is ours: files, the interface, the command line
-//! and templates use it. `retraction_length`, the [key](OptionDef::key), is Orca's: it stays valid in templates and is what
-//! code that reads or writes Orca's files uses. The constants in [`keys`] and the fields of the typed configs still follow
-//! the key. Choices also have two spellings, see [`EnumInfo`].
+//! # Names
+//!
+//! An option has one name, `group.name` or `group.part.name`, and everything else follows from that:
+//!
+//! | | |
+//! |-|-|
+//! | [name](OptionDef::name) | `retraction.length`: in our files, the interface, templates and the command line |
+//! | [path](OptionDef::path) | the header in the option table. It is the name, except that what filaments [override](OptionDef::overrides) has `filament.` in front: `filament.retraction.length`. No two options share it. |
+//! | constant | the path in capitals with `_`: [`keys::RETRACTION_LENGTH`], [`keys::FILAMENT_RETRACTION_LENGTH`] |
+//! | field | the path within the config of its scope: `print_config.retraction.length`, `region_config.seam.scarf.steps`. Part of a group can be in one config and the rest in another, so each config has its own struct for a group. A word that Rust claims is written raw: `r#type`. |
+//!
+//! `bookkeeping.*` are no settings, but what Orca needs to keep its presets, and `connection.*` is how to reach a printer;
+//! see [`Role`].
+//!
+//! Orca calls the options something else. [`OptionId::orca_name`] and [`OptionId::from_orca_name`] are for its files, for
+//! settings in G-code that other programs read, and for templates written for it; nothing else should need them. In the same
+//! way, a choice has a [name](ConfigEnum::name) and an [`orca_name`](ConfigEnum::orca_name).
 //!
 //! ```
 //! use rslicer_config::{OptionId, PresetKind, keys};
@@ -20,7 +34,8 @@
 //! // Filaments can override the retraction of the printer. There are two options, but one name.
 //! assert_eq!(OptionId::from_name("retraction.length"), Some(keys::RETRACTION_LENGTH.id));
 //! let for_filament = OptionId::from_name_in(PresetKind::Filament, "retraction.length").unwrap();
-//! assert_eq!(for_filament.key(), "filament_retraction_length");
+//! assert_eq!(for_filament.path(), "filament.retraction.length");
+//! assert_eq!(for_filament.orca_name(), Some("filament_retraction_length"));
 //! assert_eq!(for_filament.def().overrides, Some(keys::RETRACTION_LENGTH.id));
 //! // Other presets have no place for it.
 //! assert_eq!(OptionId::from_name_in(PresetKind::Process, "retraction.length"), None);
@@ -46,7 +61,7 @@
 //!
 //! let old = RegionConfig::default();
 //! let new = RegionConfig::from_lookup(&overrides);
-//! assert_eq!(new.walls.wall_loops, 4);
+//! assert_eq!(new.wall.loops, 4);
 //! assert!(new.changed_steps(&old).contains(Step::Walls));
 //! assert!(!new.changed_steps(&old).contains(Step::Slice));
 //! ```
@@ -107,10 +122,10 @@ pub use cli::{CliError, CliGroup, CliOption, CommandLine};
 pub use custom_gcode::{CustomGcode, CustomGcodeItem, CustomGcodeKind, ToolMode};
 pub use dynamic::{Defaults, DynamicConfig, Layers, Lookup, SetError};
 pub use files::{ConfigFile, FileError, Metadata};
-pub use harm::Harm;
+pub use harm::{Harm, Heats};
 pub use load::{LoadReport, Loader, Problem};
 pub use option::{
-    Choice, Editor, Form, Key, Kind, Mode, OptionDef, OptionId, Per, PresetKind, Presets, Role, Scope,
+    Choice, Editor, Form, Key, Kind, Mode, OptionDef, OptionId, Per, PresetKind, Presets, Role, Scope, groups,
 };
 pub use schema::SCHEMA;
 pub use settings::{Derived, Field, Group, Groups, Settings};

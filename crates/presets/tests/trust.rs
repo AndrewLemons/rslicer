@@ -270,17 +270,17 @@ fn the_offset_of_the_users_own_printer_is_right() {
 #[test]
 fn flow_is_the_product_of_many_settings() {
     let home = Home::new();
-    let option = |key: &str| OptionId::from_key(key).unwrap();
+    let option = |key: &str| OptionId::from_name(key).unwrap();
     let config = |pairs: &[(&str, f64)]| -> DynamicConfig {
         pairs.iter().map(|(key, value)| (option(key), (*value).into())).collect()
     };
     let with = |pairs: &[(&str, f64)], own: &[(&str, f64)]| {
         let mut setup = setup();
         setup.process.edits = config(pairs);
-        setup.process.edits.set_value(keys::SET_OTHER_FLOW_RATIOS.id, true.into()).unwrap();
+        setup.process.edits.set_value(keys::FLOW_RATIO_PER_FEATURE.id, true.into()).unwrap();
         let of = |found: Vec<Risk>| {
             let ids = found.into_iter().map(|risk| match risk.danger {
-                Danger::Setting { id, .. } => id.key(),
+                Danger::Setting { id, .. } => id.path(),
                 other => panic!("{other:?}"),
             });
             ids.collect::<Vec<_>>()
@@ -288,10 +288,10 @@ fn flow_is_the_product_of_many_settings() {
         let all = of(home.libraries.setup_risks(&setup, &[]).unwrap().found);
         (all, of(home.libraries.overlay_risks(&setup, &[], &[&config(own)]).unwrap()))
     };
-    let (print, wall) = (("print_flow_ratio", 1.2), ("inner_wall_flow_ratio", 1.2));
+    let (print, wall) = (("flow_ratio.overall", 1.2), ("flow_ratio.inner_wall", 1.2));
     assert_eq!(with(&[print], &[]), (vec![], vec![]));
-    assert_eq!(with(&[print, wall], &[]).0, ["print_flow_ratio", "inner_wall_flow_ratio"]);
-    assert_eq!(with(&[print], &[wall]), (vec![], vec!["inner_wall_flow_ratio"]));
+    assert_eq!(with(&[print, wall], &[]).0, ["flow_ratio.overall", "flow_ratio.inner_wall"]);
+    assert_eq!(with(&[print], &[wall]), (vec![], vec!["flow_ratio.inner_wall"]));
     assert_eq!(with(&[], &[wall]), (vec![], vec![]));
 }
 
@@ -300,19 +300,19 @@ fn less_than_no_cooling_is_heat() {
     let home = Home::new();
     let found = |by: f64| {
         let mut setup = setup();
-        let option = keys::FILAMENT_COOLING_BEFORE_TOWER.id;
+        let option = keys::PRIME_TOWER_TEMPERATURE_DROP.id;
         setup.filaments[0].edits.set_value(option, vec![by].into()).unwrap();
         let found = home.libraries.setup_risks(&setup, &[]).unwrap().found;
         found
             .iter()
             .map(|risk| match &risk.danger {
-                Danger::Setting { id, harm, .. } => (id.key(), *harm),
+                Danger::Setting { id, harm, .. } => (id.path(), *harm),
                 other => panic!("{other:?}"),
             })
             .collect::<Vec<_>>()
     };
     assert_eq!(found(20.0), []);
-    assert_eq!(found(-180.0), [("filament_cooling_before_tower", Harm::Heat)]);
+    assert_eq!(found(-180.0), [("prime_tower.temperature_drop", Harm::Heat)]);
 }
 
 #[test]
@@ -360,7 +360,7 @@ fn projects_give_way_to_the_users_printer() {
     // What does no harm stays.
     assert_eq!(setup.printer.edits.value(id("retraction.length")), Some(&vec![1.0].into()));
     assert_eq!(setup.filaments[0].preset, of("f"));
-    assert_eq!(setup.filaments[0].edits.value(keys::NOZZLE_TEMPERATURE.id), Some(&vec![210].into()));
+    assert_eq!(setup.filaments[0].edits.value(keys::TEMPERATURE_NOZZLE.id), Some(&vec![210].into()));
 }
 
 #[test]

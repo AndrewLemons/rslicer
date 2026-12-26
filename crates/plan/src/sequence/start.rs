@@ -1,7 +1,7 @@
 //! What comes before the first layer, between objects and after the last layer.
 
-use rslicer_config::PrintConfig;
 use rslicer_config::enums::{BedTemperatureFormula, GcodeFlavor, LiftType, PowerLossRecovery};
+use rslicer_config::{PrintConfig, keys};
 use rslicer_gcode::variables::{MachineEnd, PrintVariables};
 use rslicer_gcode::{Cmd, Fan, Feature, Heater, Line, LineFlags, ObjectLabel, emit};
 use rslicer_geometry::glam::DVec2;
@@ -76,9 +76,9 @@ impl Footprint {
         }
         let mut hull = convex_hull(points.iter().copied());
         let skirt = &input.config.skirt;
-        if skirt.skirt_height > 0 && input.skirts.is_empty() {
+        if skirt.layers > 0 && input.skirts.is_empty() {
             // Room for a skirt without loops. Probing the bed a little beyond the print does no harm.
-            let around = hull.offset_with(skirt.skirt_distance * UNITS_PER_MM, ROUND);
+            let around = hull.offset_with(skirt.distance * UNITS_PER_MM, ROUND);
             hull = convex_hull(around.points().iter().copied());
         }
         let all = if points.is_empty() { Rect::new(Point::ZERO, Point::ZERO) } else { hull.bounds() };
@@ -98,9 +98,9 @@ pub(super) fn variables(input: &Input, layers: &[PrintLayer<'_>]) -> PrintVariab
     let print = &*input.config;
     let (t, bed, plan) = (&print.temperature, &print.bed, &*input.plan);
     let count = input.tools.filament_count();
-    let bambu = print.output.printer_model.starts_with("Bambu Lab");
+    let bambu = print.bookkeeping.printer_model.starts_with("Bambu Lab");
     let used = &plan.filaments;
-    let is_support = |f: &FilamentId| print.filament.filament_is_support.at(f.index());
+    let is_support = |f: &FilamentId| print.material.for_support.at(f.index());
     let initial = plan.first_filament().unwrap_or_default();
     let mut order = plan.visits().map(|v| v.filament);
     let plain = order.find(|f| !is_support(f)).unwrap_or(initial);
@@ -117,7 +117,7 @@ pub(super) fn variables(input: &Input, layers: &[PrintLayer<'_>]) -> PrintVariab
         // Firmware may number extruders in another way.
         let mut physical = vec![0; by_tool.len()];
         for (tool, &first) in by_tool.iter().enumerate() {
-            let to = usize::try_from(print.extruders.physical_extruder_map.at(tool)).ok();
+            let to = usize::try_from(print.extruder.physical_map.at(tool)).ok();
             if let Some(slot) = to.and_then(|to| physical.get_mut(to)) {
                 *slot = first;
             }
@@ -136,12 +136,13 @@ pub(super) fn variables(input: &Input, layers: &[PrintLayer<'_>]) -> PrintVariab
         Some(&first) => area.iter().fold((first, first), |(a, b), p| (a.min(*p), b.max(*p))),
         None => (DVec2::ZERO, DVec2::ZERO),
     };
-    let margin = bed.adaptive_bed_mesh_margin;
-    let (mesh_min, mesh_max) = (bed.bed_mesh_min.max(min - margin), bed.bed_mesh_max.min(max + margin));
-    let probes = ((mesh_max - mesh_min) / bed.bed_mesh_probe_distance.max(DVec2::ONE)).ceil();
+    let mesh = &print.bed_mesh;
+    let margin = mesh.adaptive_margin;
+    let (mesh_min, mesh_max) = (mesh.min.max(min - margin), mesh.max.min(max + margin));
+    let probes = ((mesh_max - mesh_min) / mesh.probe_distance.max(DVec2::ONE)).ceil();
     let mut probes = [probes.x, probes.y].map(|n| (n as i32 + 1).max(3));
-    let mesh = if probes[0] * probes[1] <= 6 { "lagrange" } else { "bicubic" };
-    if mesh == "bicubic" && print.output.gcode_flavor == GcodeFlavor::Klipper {
+    let algorithm = if probes[0] * probes[1] <= 6 { "lagrange" } else { "bicubic" };
+    if algorithm == "bicubic" && print.gcode.flavor == GcodeFlavor::Klipper {
         // Klipper interpolates between four points on each axis.
         probes = probes.map(|n| n.max(4));
     }
@@ -155,9 +156,9 @@ pub(super) fn variables(input: &Input, layers: &[PrintLayer<'_>]) -> PrintVariab
         |list: &rslicer_config::List<i32>| used.iter().map(|f| list.at(f.index())).max().unwrap_or(0);
     let (flush_volumetric_speeds, flush_temperatures) = flushing(input);
     let (pull, filaments) = (&print.retraction, || 0..input.tools.filament_count());
-    let fan = &print.cooling;
     let head_zone = {
-        let zone: Vec<Point> = bed.head_wrap_detect_zone.iter().map(|&p| Point::from_mm(p)).collect();
+        let zone: Vec<Point> =
+            print.clumping_detection.head_zone.iter().map(|&p| Point::from_mm(p)).collect();
         let objects =
             input.objects.iter().flat_map(|o| o.copies.iter().map(|c| o.context.bounds.translated(c.shift)));
         zone.len() >= 3 && objects.into_iter().any(|b| b.intersects(Rect::from_points(zone.iter().copied())))
@@ -197,46 +198,41 @@ pub(super) fn variables(input: &Input, layers: &[PrintLayer<'_>]) -> PrintVariab
             .collect(),
         nozzle_volume_types: nozzles
             .iter()
-            .map(|n| rslicer_config::ConfigEnum::name(n.volume).to_owned())
+            .map(|n| rslicer_config::ConfigEnum::orca_name(n.volume).to_owned())
             .collect(),
-        curr_bed_type: rslicer_config::ConfigEnum::name(bed.curr_bed_type).to_owned(),
+        curr_bed_type: rslicer_config::ConfigEnum::orca_name(bed.r#type).to_owned(),
         bed_temperature: list(bed_other),
         bed_temperature_initial_layer: list(bed_first),
         bed_temperature_initial_layer_single: bed_temperature(input, bed_first, &first_layer, initial),
-        first_layer_temperature: list(&t.nozzle_temperature_initial_layer),
-        temperature: list(&t.nozzle_temperature),
-        chamber_temperature: list(&t.chamber_temperature),
-        chamber_minimal_temperature: list(&t.chamber_minimal_temperature),
-        overall_chamber_temperature: highest(&t.chamber_temperature),
+        first_layer_temperature: list(&t.first_layer_nozzle),
+        temperature: list(&t.nozzle),
+        chamber_temperature: list(&t.chamber),
+        chamber_minimal_temperature: list(&t.min_chamber),
+        overall_chamber_temperature: highest(&t.chamber),
         min_vitrification_temperature: used
             .iter()
-            .map(|f| t.temperature_vitrification.at(f.index()))
+            .map(|f| t.softening.at(f.index()))
             .min()
             .unwrap_or(i32::MAX),
         hold_chamber_temp_for_flat_print: max_z > 0.0 && max_z < FLAT_HEIGHT && footprint.area > FLAT_AREA,
-        is_all_bbl_filament: used
-            .iter()
-            .all(|f| &*print.filament.filament_vendor.at(f.index()) == "Bambu Lab"),
-        has_tpu_in_first_layer: first_layer
-            .iter()
-            .any(|f| &*print.filament.filament_type.at(f.index()) == "TPU"),
-        max_additional_fan: highest(&fan.additional_cooling_fan_speed),
-        during_print_exhaust_fan_speed_num: fan
-            .during_print_exhaust_fan_speed
+        is_all_bbl_filament: used.iter().all(|f| &*print.material.vendor.at(f.index()) == "Bambu Lab"),
+        has_tpu_in_first_layer: first_layer.iter().any(|f| &*print.material.r#type.at(f.index()) == "TPU"),
+        max_additional_fan: highest(&print.auxiliary_fan.speed),
+        during_print_exhaust_fan_speed_num: print
+            .exhaust_fan
+            .during_print_speed
             .iter()
             .map(|&v| (f64::from(v) / 100.0 * 255.0) as i32)
             .collect(),
-        retract_length: print.retraction.retraction_length.as_slice().to_vec(),
+        retract_length: print.retraction.length.as_slice().to_vec(),
         outer_wall_volumetric_speed: outer_wall_flow(input, plain),
         flush_volumetric_speeds,
         flush_temperatures,
-        long_retractions_when_cut: filaments().map(|f| pull.long_retractions_when_cut.at(f)).collect(),
-        retraction_distances_when_cut: filaments()
-            .map(|f| pull.retraction_distances_when_cut.at(f))
-            .collect(),
-        long_retractions_when_ec: filaments().map(|f| pull.long_retractions_when_ec.at(f)).collect(),
-        retraction_distances_when_ec: filaments().map(|f| pull.retraction_distances_when_ec.at(f)).collect(),
-        first_layer_height: print.first_layer.initial_layer_print_height,
+        long_retractions_when_cut: filaments().map(|f| pull.cut.enabled.at(f)).collect(),
+        retraction_distances_when_cut: filaments().map(|f| pull.cut.length.at(f)).collect(),
+        long_retractions_when_ec: filaments().map(|f| pull.extruder_change.enabled.at(f)).collect(),
+        retraction_distances_when_ec: filaments().map(|f| pull.extruder_change.length.at(f)).collect(),
+        first_layer_height: print.layer.first_layer_height,
         max_print_height: bed.printable_height as i32,
         max_print_z: max_z.ceil() as i32,
         print_bed_min: bed_min,
@@ -251,8 +247,8 @@ pub(super) fn variables(input: &Input, layers: &[PrintLayer<'_>]) -> PrintVariab
         adaptive_bed_mesh_min: mesh_min,
         adaptive_bed_mesh_max: mesh_max,
         bed_mesh_probe_count: probes.to_vec(),
-        bed_mesh_algo: mesh.to_owned(),
-        imex_mode: if print.imex.is_imex { PRIMARY.to_owned() } else { String::new() },
+        bed_mesh_algo: algorithm.to_owned(),
+        imex_mode: if print.independent_extruders.enabled { PRIMARY.to_owned() } else { String::new() },
         imex_mode_index: primary_mode(print).map_or(0, |(index, _)| index as i32),
         imex_mode_gcode: primary_mode(print).map(|(_, gcode)| gcode.to_owned()).unwrap_or_default(),
         ..input.variables.clone()
@@ -265,9 +261,9 @@ const PRIMARY: &str = "primary";
 /// The number of that mode and the G-code that switches to it, which matters if the last print used another one.
 // Orca: IMEXHelpers.cpp::find_imex_mode
 fn primary_mode(print: &PrintConfig) -> Option<(usize, &str)> {
-    let imex = Some(&print.imex).filter(|imex| imex.is_imex)?;
-    let index = imex.imex_mode_names.iter().position(|name| **name == *PRIMARY)?;
-    Some((index, imex.imex_mode_gcodes.get(index).map_or("", |gcode| gcode)))
+    let imex = Some(&print.independent_extruders).filter(|imex| imex.enabled)?;
+    let index = imex.mode_names.iter().position(|name| **name == *PRIMARY)?;
+    Some((index, imex.mode_gcode.get(index).map_or("", |gcode| gcode)))
 }
 
 /// mm³/s for outer walls with the settings of the first object.
@@ -275,14 +271,14 @@ fn primary_mode(print: &PrintConfig) -> Option<(usize, &str)> {
 fn outer_wall_flow(input: &Input, filament: FilamentId) -> f64 {
     let Some(context) = input.objects.first().map(|o| &o.context) else { return 0.0 };
     let (region, nozzle) = (&context.regions[0].config, input.tools.nozzle(filament).diameter);
-    let width = match region.walls.outer_wall_line_width.over(nozzle) {
-        0.0 => context.config.slicing.line_width.over(nozzle),
+    let width = match region.line_width.outer_wall.over(nozzle) {
+        0.0 => context.config.line_width.default.over(nozzle),
         width => width,
     };
     let width = if width == 0.0 { nozzle } else { width };
-    let area = Flow::new(width, context.config.slicing.layer_height, nozzle).map_or(0.0, |f| f.area());
-    let speed = region.speed.outer_wall_speed.at(input.tools.tool(filament).index());
-    (speed * area).min(input.config.filament.filament_max_volumetric_speed.at(filament.index()))
+    let area = Flow::new(width, context.config.layer.height, nozzle).map_or(0.0, |f| f.area());
+    let speed = region.speed.outer_wall.at(input.tools.tool(filament).index());
+    (speed * area).min(input.config.flow.max_volumetric_speed.at(filament.index()))
 }
 
 fn bed_temperature(
@@ -291,7 +287,7 @@ fn bed_temperature(
     used: &[FilamentId],
     first: FilamentId,
 ) -> i32 {
-    match input.config.temperature.bed_temperature_formula {
+    match input.config.temperature.bed_choice {
         BedTemperatureFormula::HighestTemperature => {
             used.iter().map(|f| list.at(f.index())).max().unwrap_or(0).max(0)
         }
@@ -328,22 +324,22 @@ impl Printer<'_> {
     // Orca: GCode.cpp::GCode::_print_first_layer_extruder_temperatures
     fn heat_nozzles(&mut self, first: FilamentId, text: &str, wait: bool) {
         let sets = sets_temperature(text, 104, 109)
-            || self.input.config.output.gcode_flavor == GcodeFlavor::RepRapFirmware
+            || self.input.config.gcode.flavor == GcodeFlavor::RepRapFirmware
                 && text.lines().any(|l| l.trim_start().starts_with("G10 ") && l.contains('S'));
         if sets {
             self.heated.insert(self.input.tools.tool(first).0);
             return;
         }
-        let t = &self.input.config.temperature;
-        let single = self.input.config.filament_change.single_extruder_multi_material;
+        let temperature = &self.input.config.temperature;
+        let single = self.input.config.multi_material.single_extruder;
         for &filament in &self.input.plan.filaments {
             if single && filament != first {
                 continue;
             }
-            let mut celsius = t.nozzle_temperature_initial_layer.at(filament.index());
+            let mut celsius = temperature.first_layer_nozzle.at(filament.index());
             if self.prevents_ooze() && filament != first {
-                celsius = match t.idle_temperature.at(filament.index()) {
-                    0 => celsius + t.standby_temperature_delta,
+                celsius = match temperature.idle_nozzle.at(filament.index()) {
+                    0 => celsius + self.input.config.ooze_prevention.temperature_change,
                     idle => idle,
                 };
             }
@@ -357,14 +353,14 @@ impl Printer<'_> {
     // Orca: GCode.cpp::GCode::process_layer
     pub fn leave_first_layer(&mut self) {
         let input = self.input;
-        let t = &input.config.temperature;
-        let one_by_one = input.config.filament_change.single_extruder_multi_material || self.prevents_ooze();
+        let temperature = &input.config.temperature;
+        let one_by_one = input.config.multi_material.single_extruder || self.prevents_ooze();
         for &filament in &input.plan.filaments {
             if one_by_one && filament.index() != self.writer.filament() {
                 continue;
             }
-            let celsius = t.nozzle_temperature.at(filament.index());
-            if celsius > 0 && celsius != t.nozzle_temperature_initial_layer.at(filament.index()) {
+            let celsius = temperature.nozzle.at(filament.index());
+            if celsius > 0 && celsius != temperature.first_layer_nozzle.at(filament.index()) {
                 self.set_temperature(filament, celsius, false);
             }
         }
@@ -372,7 +368,7 @@ impl Printer<'_> {
         let on_bed: Vec<_> = input.plan.on_bed().collect();
         let celsius = bed_temperature(input, bed_temperatures(input)[1], &on_bed, first);
         // Macros of Klipper can heat to anything.
-        let is_klipper = input.config.output.gcode_flavor == GcodeFlavor::Klipper;
+        let is_klipper = input.config.gcode.flavor == GcodeFlavor::Klipper;
         if is_klipper || self.writer.nozzle.state().bed != celsius as f32 {
             self.set_bed(celsius, false);
         }
@@ -380,25 +376,25 @@ impl Printer<'_> {
 
     /// The fan that cleans the air, at the highest speed that a filament asks for. `done` is after the print.
     fn filter_air(&mut self, done: bool) {
-        let fan = &self.input.config.cooling;
+        let exhaust_fan = &self.input.config.exhaust_fan;
         let (on, speeds) = match done {
-            false => (&fan.activate_air_filtration_during_print, &fan.during_print_exhaust_fan_speed),
-            true => (&fan.activate_air_filtration_on_completion, &fan.complete_print_exhaust_fan_speed),
+            false => (&exhaust_fan.during_print, &exhaust_fan.during_print_speed),
+            true => (&exhaust_fan.on_completion, &exhaust_fan.on_completion_speed),
         };
         let used = self.input.plan.filaments.iter().map(|f| f.index());
-        let wanted = used.filter(|&f| fan.activate_air_filtration.at(f) && on.at(f)).map(|f| speeds.at(f));
-        if let Some(speed) = wanted.max().filter(|_| fan.support_air_filtration) {
+        let wanted = used.filter(|&f| exhaust_fan.enabled.at(f) && on.at(f)).map(|f| speeds.at(f));
+        if let Some(speed) = wanted.max().filter(|_| self.input.config.capabilities.air_filtration) {
             self.writer.nozzle.push(Cmd::Fan(Fan::Exhaust, speed as f32));
         }
     }
 
     /// Highest temperature that the filaments want for the chamber, if they and the printer control it.
     fn chamber_temperature(&self) -> Option<i32> {
-        let t = &self.input.config.temperature;
+        let temperature = &self.input.config.temperature;
         let used = || self.input.plan.filaments.iter().map(|f| f.index());
-        let controls =
-            t.support_chamber_temp_control && used().any(|f| t.activate_chamber_temp_control.at(f));
-        used().map(|f| t.chamber_temperature.at(f)).max().filter(|&c| controls && c > 0)
+        let controls = self.input.config.capabilities.chamber_temperature_control
+            && used().any(|f| temperature.control_chamber.at(f));
+        used().map(|f| temperature.chamber.at(f)).max().filter(|&c| controls && c > 0)
     }
 
     fn set_chamber(&mut self, celsius: i32, wait: bool) {
@@ -418,14 +414,13 @@ impl Printer<'_> {
         }
         let variables = self.filament_variables(first);
         self.writer.templates.set_filament(&variables);
-        if print.cooling.auxiliary_fan && print.cooling.close_fan_the_first_x_layers.at(first.index()) != 0 {
+        if print.capabilities.auxiliary_fan && print.fan.off_first_layers.at(first.index()) != 0 {
             self.writer.nozzle.push(Cmd::Fan(Fan::Part, 0.0));
             self.writer.nozzle.push(Cmd::Fan(Fan::Auxiliary, 0.0));
         }
-        let templates = &print.templates;
         self.writer.nozzle.set_filament(first.index());
-        let text = self.writer.render("machine_start_gcode", &templates.machine_start_gcode, &())?;
-        if print.output.gcode_flavor != GcodeFlavor::Klipper {
+        let text = self.writer.render(keys::GCODE_START.id, &print.gcode.start, &())?;
+        if print.gcode.flavor != GcodeFlavor::Klipper {
             self.heat_bed(first_layer, first, &text, true);
             self.heat_nozzles(first, &text, false);
         }
@@ -435,11 +430,11 @@ impl Printer<'_> {
             self.set_chamber(celsius, true);
         }
         if let Some((_, gcode)) = primary_mode(print).filter(|(_, gcode)| !gcode.is_empty()) {
-            let text = self.writer.render("imex_mode_gcode", gcode, &())?;
+            let text = self.writer.render(keys::INDEPENDENT_EXTRUDERS_MODE_GCODE.id, gcode, &())?;
             self.writer.nozzle.custom(&text);
         }
         self.writer.nozzle.custom(&text);
-        if print.temperature.enable_pre_heating {
+        if print.nozzle.preheating {
             self.writer.nozzle.custom("; MACHINE_START_GCODE_END");
         }
         self.writer.nozzle.lose_position();
@@ -448,20 +443,20 @@ impl Printer<'_> {
             .filter(|f| f.index() < input.tools.filament_count());
 
         if self.bambu {
-            let is_support = |f: FilamentId| print.filament.filament_is_support.at(f.index());
+            let is_support = |f: FilamentId| print.material.for_support.at(f.index());
             let mut order = input.plan.visits().map(|v| v.filament);
             let plain = order.find(|f| !is_support(*f)).unwrap_or(first);
             self.writer.nozzle.set_filament(plain.index());
             let event = self.switch_event(plain);
-            let source = templates.filament_start_gcode.at(plain.index());
-            self.writer.custom("filament_start_gcode", &source, &event)?;
+            let source = print.gcode.filament_start.at(plain.index());
+            self.writer.custom(keys::GCODE_FILAMENT_START.id, &source, &event)?;
             self.writer.nozzle.layer_mut().push_text(&format!(";VT{}", first.0));
             self.set_pressure_advance(plain);
             self.heat_nozzles(first, &text, true);
         }
         self.filter_air(false);
         self.writer.nozzle.custom(&emit::preamble(print));
-        self.writer.nozzle.start_at(mm_to_units(print.first_layer.z_offset));
+        self.writer.nozzle.start_at(mm_to_units(print.bed.z_offset));
         if !self.bambu || self.writer.nozzle.filament() != Some(first.index()) {
             self.writer.nozzle.unload();
             match input.tower.as_deref().filter(|t| !t.priming.is_empty()) {
@@ -482,8 +477,8 @@ impl Printer<'_> {
         let print = &*input.config;
         let Some(visit) = first_layer.tools.visits.first() else { return Ok(()) };
         let filament = visit.filament;
-        if print.output.enable_power_loss_recovery == PowerLossRecovery::Enable && self.left_first_layer {
-            self.power_loss_recovery(PowerLossRecovery::Disable);
+        if print.output.power_loss_recovery == PowerLossRecovery::Enabled && self.left_first_layer {
+            self.power_loss_recovery(PowerLossRecovery::Disabled);
         }
         self.left_first_layer = false;
         let settings = self.settings_of(Some(first_layer));
@@ -499,7 +494,7 @@ impl Printer<'_> {
                 }
                 self.writer.flushed_for = Some(self.set_of(&here));
             }
-            let z = print.first_layer.initial_layer_print_height;
+            let z = print.layer.first_layer_height;
             self.change_filament(filament, visit.change.as_ref(), z, None, None)?;
         }
         let above = self.writer.nozzle.safe_z().max(self.writer.nozzle.state().z);
@@ -512,8 +507,8 @@ impl Printer<'_> {
         self.writer.goes_straight = true;
 
         self.writer.templates.set_object(index as i32);
-        let source = &print.templates.printing_by_object_gcode;
-        let text = self.writer.render("printing_by_object_gcode", source, &())?;
+        let source = &print.gcode.between_objects;
+        let text = self.writer.render(keys::GCODE_BETWEEN_OBJECTS.id, source, &())?;
         self.heat_bed(first_layer, filament, &text, false);
         self.heat_nozzles(filament, &text, false);
         self.writer.nozzle.custom(&text);
@@ -525,8 +520,8 @@ impl Printer<'_> {
     pub fn finish(&mut self) -> Result<(), SliceError> {
         let input = self.input;
         let print = &*input.config;
-        if self.left_first_layer && print.output.enable_power_loss_recovery == PowerLossRecovery::Enable {
-            self.power_loss_recovery(PowerLossRecovery::Disable);
+        if self.left_first_layer && print.output.power_loss_recovery == PowerLossRecovery::Enabled {
+            self.power_loss_recovery(PowerLossRecovery::Disabled);
         }
         let is_out = self.unload_at_tower();
         let settings = self.settings_of(None);
@@ -541,21 +536,21 @@ impl Printer<'_> {
         }
         self.writer.write_labels();
         self.writer.nozzle.push(Cmd::Fan(Fan::Part, 0.0));
-        if print.cooling.auxiliary_fan {
+        if print.capabilities.auxiliary_fan {
             self.writer.nozzle.push(Cmd::Fan(Fan::Auxiliary, 0.0));
         }
         if self.bambu {
             self.writer.nozzle.layer_mut().push_text("M981 S0 P20000 ; close spaghetti detector");
         }
         self.custom_line();
-        if print.temperature.enable_pre_heating {
+        if print.nozzle.preheating {
             // The time of what follows does not count, such as minutes of cleaning the air.
             self.writer.nozzle.custom("; MACHINE_END_GCODE_START");
         }
 
-        let templates = &print.templates;
+        let gcode = &print.gcode;
         let current = FilamentId::from_index(self.writer.filament());
-        let ended: Vec<FilamentId> = match print.filament_change.single_extruder_multi_material {
+        let ended: Vec<FilamentId> = match print.multi_material.single_extruder {
             true => vec![current],
             false => (0..input.tools.filament_count()).map(FilamentId::from_index).collect(),
         };
@@ -566,8 +561,8 @@ impl Printer<'_> {
             event.current_extruder_id = Some(variables.current_extruder_id);
             event.current_nozzle_id = Some(variables.current_nozzle_id);
             self.writer.custom(
-                "filament_end_gcode",
-                &templates.filament_end_gcode.at(filament.index()),
+                keys::GCODE_FILAMENT_END.id,
+                &gcode.filament_end.at(filament.index()),
                 &event,
             )?;
         }
@@ -578,7 +573,7 @@ impl Printer<'_> {
             max_layer_z: last.max_layer_z,
             filament_extruder_id: last.filament_extruder_id,
         };
-        self.writer.custom("machine_end_gcode", &templates.machine_end_gcode, &event)?;
+        self.writer.custom(keys::GCODE_END.id, &gcode.end, &event)?;
         self.writer.nozzle.custom(emit::postamble(print));
         tracing::debug!(bytes = self.writer.nozzle.custom_size(), "custom G-code");
         if self.chamber_temperature().is_some() {

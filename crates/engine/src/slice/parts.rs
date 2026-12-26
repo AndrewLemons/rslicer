@@ -68,13 +68,12 @@ pub fn slice_regions(
         let part_zs: Vec<f32> = wanted.iter().map(|layer| zs[*layer]).collect();
         let mut params = slice_params(context);
         params.transform = object.part_transform(part);
-        if context.print.spiral.spiral_mode && object.object.parts[part].kind == PartKind::Solid {
+        if context.print.spiral_vase.enabled && object.object.parts[part].kind == PartKind::Solid {
             let first = plan.ranges.iter().flat_map(|r| &r.members).find(|m| m.part == part);
-            let shells = &context.region(first.and_then(|m| m.region).unwrap_or_default()).shells;
-            let layers = usize::try_from(shells.bottom_shell_layers).unwrap_or(0);
+            let bottom_shell = &context.region(first.and_then(|m| m.region).unwrap_or_default()).bottom_shell;
+            let layers = usize::try_from(bottom_shell.layers).unwrap_or(0);
             // The solid bottom of a vase needs its holes.
-            let thick =
-                part_zs.partition_point(|z| f64::from(*z) < shells.bottom_shell_thickness - EPSILON_MM);
+            let thick = part_zs.partition_point(|z| f64::from(*z) < bottom_shell.thickness - EPSILON_MM);
             params.first_layers = Some((layers.max(thick), params.mode));
             params.mode = SliceMode::LargestContour;
         }
@@ -115,13 +114,13 @@ pub fn slice_regions(
 fn slice_params(context: &ObjectContext) -> SliceParams {
     let slicing = &context.config.slicing;
     SliceParams {
-        mode: match slicing.slicing_mode {
+        mode: match slicing.mode {
             SlicingMode::Regular => SliceMode::Regular,
             SlicingMode::EvenOdd => SliceMode::EvenOdd,
             SlicingMode::CloseHoles => SliceMode::CloseHoles,
         },
-        closing_radius: slicing.slice_closing_radius,
-        resolution: if context.print.output.resolution <= 0.001 { 0.0 } else { RESOLUTION },
+        closing_radius: slicing.gap_closing_radius,
+        resolution: if context.print.slicing.resolution <= 0.001 { 0.0 } else { RESOLUTION },
         ..SliceParams::default()
     }
 }

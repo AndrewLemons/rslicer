@@ -1,8 +1,7 @@
 //! Works out how each surface is filled, and puts those that are filled alike together.
 
-use rslicer_config::RegionConfig;
 use rslicer_config::enums::{AdaptiveInfillMode, InfillPattern, SurfaceFillOrder};
-use rslicer_config::region::Infill;
+use rslicer_config::region::SparseInfill;
 use rslicer_geometry::{AreaOps, MultiPolygon, UNITS_PER_MM};
 use rslicer_print::{
     FilamentId, Flow, FlowError, FlowRole, LayerId, ObjectContext, RegionId, Role, Surface, SurfaceKind,
@@ -24,22 +23,22 @@ pub(crate) struct RegionPlan {
 
 impl RegionPlan {
     pub fn new(object: &ObjectContext, region: RegionId) -> Result<Self, FlowError> {
-        let RegionConfig { infill, shells, .. } = object.region(region);
-        let height = object.config.slicing.layer_height;
+        let config = object.region(region);
+        let height = object.config.layer.height;
         // The second layer stands for all but the first one, which has a line width of its own.
         let flow = object.flow_with_height(region, FlowRole::SparseInfill, LayerId(1), height)?;
         Ok(Self {
             sparse_angles: Angles::new(
                 object,
-                shells,
-                infill.infill_direction,
-                &infill.sparse_infill_rotate_template,
+                config,
+                config.sparse_infill.direction,
+                &config.sparse_infill.rotation_template,
             ),
             solid_angles: Angles::new(
                 object,
-                shells,
-                shells.solid_infill_direction,
-                &shells.solid_infill_rotate_template,
+                config,
+                config.solid_infill.direction,
+                &config.solid_infill.rotation_template,
             ),
             sparse_spacing: flow.spacing(),
         })
@@ -80,7 +79,7 @@ pub(crate) struct Recipe<'a> {
     /// From 0 to 1.
     pub smoothing: f64,
     /// All that sparse patterns depend on.
-    pub sparse: Option<&'a Infill>,
+    pub sparse: Option<&'a SparseInfill>,
     // What the G-code makes of the role depends on the region.
     filament: FilamentId,
     speed: f64,
@@ -166,7 +165,7 @@ pub(crate) fn group<'a>(
             continue;
         }
         let mut narrow = None;
-        if object.config.surfaces.detect_narrow_internal_solid_infill
+        if object.config.solid_infill.detect_narrow
             && group.recipe.role == Role::SolidInfill
             && let Some((wide, rest)) =
                 narrow::split(&group.recipe, object.plan.number_from_bed(layer), &group.area)
@@ -198,8 +197,8 @@ fn recipe<'a>(
 ) -> Result<Option<Recipe<'a>>, FlowError> {
     use InfillPattern as P;
     let config = object.region(region);
-    let RegionConfig { infill, shells, speed, flow: ratios, .. } = config;
-    let options = &object.config.surfaces;
+    let (speed, ratios) = (&config.speed, &config.flow_ratio);
+    let internal_bridge = &object.config.internal_bridge;
     let number = object.plan.number_from_bed(layer);
 
     let kind = surface.kind;
@@ -209,20 +208,20 @@ fn recipe<'a>(
         SurfaceKind::Internal => (
             Role::SparseInfill,
             FlowRole::SparseInfill,
-            infill.sparse_infill_pattern,
-            infill.sparse_infill_density.fraction(),
+            config.sparse_infill.pattern,
+            config.sparse_infill.density.fraction(),
         ),
         SurfaceKind::Top => (
             Role::TopSurface,
             FlowRole::TopSurface,
-            shells.top_surface_pattern,
-            shells.top_surface_density.fraction(),
+            config.top_surface.pattern,
+            config.top_surface.density.fraction(),
         ),
         _ if is_bridge => {
-            let monotonic = matches!(shells.top_surface_pattern, P::Monotonic | P::MonotonicLine);
+            let monotonic = matches!(config.top_surface.pattern, P::Monotonic | P::MonotonicLine);
             let (role, density) = match kind {
-                SurfaceKind::InternalBridge => (Role::InternalBridge, options.internal_bridge_density),
-                _ => (Role::Bridge, shells.bridge_density),
+                SurfaceKind::InternalBridge => (Role::InternalBridge, internal_bridge.density),
+                _ => (Role::Bridge, config.bridge.density),
             };
             (
                 role,
@@ -234,13 +233,13 @@ fn recipe<'a>(
         SurfaceKind::Bottom | SurfaceKind::BottomBridge => (
             Role::BottomSurface,
             FlowRole::SolidInfill,
-            shells.bottom_surface_pattern,
-            shells.bottom_surface_density.fraction(),
+            config.bottom_surface.pattern,
+            config.bottom_surface.density.fraction(),
         ),
         SurfaceKind::InternalSolid | SurfaceKind::InternalBridge => (
             Role::SolidInfill,
             FlowRole::SolidInfill,
-            shells.internal_solid_infill_pattern,
+            config.solid_infill.pattern,
             solid_density(object, number),
         ),
     };
@@ -252,8 +251,8 @@ fn recipe<'a>(
 
     let flow = if is_bridge {
         let thick = match kind {
-            SurfaceKind::InternalBridge => options.thick_internal_bridges,
-            _ => options.thick_bridges,
+            SurfaceKind::InternalBridge => internal_bridge.thick,
+            _ => object.config.bridge.thick,
         };
         object.bridging_flow(region, flow_role, layer, thick)?
     } else {
@@ -263,14 +262,14 @@ fn recipe<'a>(
     let has_center =
         matches!(pattern, P::Concentric | P::SpiralInset | P::ArchimedeanChords | P::OctagramSpiral);
     let order = match role {
-        Role::TopSurface if has_center => shells.top_surface_fill_order,
-        Role::BottomSurface if has_center => shells.bottom_surface_fill_order,
+        Role::TopSurface if has_center => config.top_surface.fill_order,
+        Role::BottomSurface if has_center => config.bottom_surface.fill_order,
         _ => SurfaceFillOrder::Default,
     };
 
     let own_direction = match role {
-        Role::TopSurface => shells.top_layer_direction,
-        _ if kind.is_bottom() => shells.bottom_layer_direction,
+        Role::TopSurface => config.top_surface.direction,
+        _ if kind.is_bottom() => config.bottom_surface.direction,
         _ => -1.0,
     };
     let (angle, fixed_angle) = if is_sparse {
@@ -281,29 +280,29 @@ fn recipe<'a>(
         (plan.solid_angles.at(layer.index()), plan.solid_angles.is_fixed())
     };
 
-    let multiline = if is_sparse { infill.fill_multiline.max(1) as u32 } else { 1 };
+    let multiline = if is_sparse { config.sparse_infill.line_count.max(1) as u32 } else { 1 };
     let spacing = if is_sparse { plan.sparse_spacing } else { flow.spacing() };
     let (anchor, anchor_max) = if is_sparse {
-        let max = infill.infill_anchor_max.over(spacing);
-        (infill.infill_anchor.over(spacing).min(max), max)
+        let max = config.sparse_infill.max_anchor_length.over(spacing);
+        (config.sparse_infill.anchor_length.over(spacing).min(max), max)
     } else {
         // As long as it takes.
         (1000.0, 1000.0)
     };
 
     let filament = object.tools.filament(match role {
-        Role::TopSurface => shells.top_surface_filament_id,
-        Role::BottomSurface => shells.bottom_surface_filament_id,
-        Role::SparseInfill => infill.sparse_infill_filament_id,
-        _ => shells.internal_solid_filament_id,
+        Role::TopSurface => config.filament_for.top_surface,
+        Role::BottomSurface => config.filament_for.bottom_surface,
+        Role::SparseInfill => config.filament_for.sparse_infill,
+        _ => config.filament_for.internal_solid_infill,
     });
     let tool = object.tools.tool(filament).index();
     let speed = match role {
-        Role::Bridge => speed.bridge_speed.at(tool),
-        Role::InternalBridge => speed.internal_bridge_speed.at(tool).over(speed.bridge_speed.at(tool)),
-        Role::SparseInfill => speed.sparse_infill_speed.at(tool),
-        Role::TopSurface => speed.top_surface_speed.at(tool),
-        Role::SolidInfill => speed.internal_solid_infill_speed.at(tool),
+        Role::Bridge => speed.bridge.at(tool),
+        Role::InternalBridge => speed.internal_bridge.at(tool).over(speed.bridge.at(tool)),
+        Role::SparseInfill => speed.sparse_infill.at(tool),
+        Role::TopSurface => speed.top_surface.at(tool),
+        Role::SolidInfill => speed.internal_solid_infill.at(tool),
         _ => 0.0,
     };
 
@@ -317,28 +316,28 @@ fn recipe<'a>(
         multiline,
         anchor: anchor * UNITS_PER_MM,
         anchor_max: anchor_max * UNITS_PER_MM,
-        angle: angle + if infill.align_infill_direction_to_model { rotation } else { 0.0 },
+        angle: angle + if config.sparse_infill.align_to_model { rotation } else { 0.0 },
         fixed_angle,
         bridge_angle: surface.bridge_angle.map(f64::from),
         thickness: u32::from(surface.layers.max(1)),
         order,
         narrow: false,
-        separated: shells.separated_infills && is_separable(pattern) && !is_surface,
+        separated: config.solid_infill.center_per_part && is_separable(pattern) && !is_surface,
         adaptive: if is_sparse && is_gradable(pattern) {
-            infill.adaptive_infill_mode
+            config.sparse_infill.adaptive.mode
         } else {
             AdaptiveInfillMode::Disabled
         },
         smoothing: if is_sparse && can_smooth(pattern, multiline) {
-            infill.sparse_infill_smooth_factor.fraction()
+            config.sparse_infill.smoothing.fraction()
         } else {
             0.0
         },
-        sparse: is_sparse.then_some(infill),
+        sparse: is_sparse.then_some(&config.sparse_infill),
         filament,
         speed,
-        flow_ratio: if is_sparse && options.set_other_flow_ratios {
-            ratios.sparse_infill_flow_ratio
+        flow_ratio: if is_sparse && object.config.flow_ratio.per_feature {
+            ratios.sparse_infill
         } else {
             1.0
         },
@@ -347,9 +346,9 @@ fn recipe<'a>(
 
 /// Solid layers right above the first one can be a bit sparser, so that they do not add to the elephant foot.
 fn solid_density(object: &ObjectContext, number: u32) -> f64 {
-    let slicing = &object.config.slicing;
-    let layers = slicing.elefant_foot_compensation_layers.max(0) as u32;
-    let first = slicing.elefant_foot_layers_density.fraction();
+    let elephant_foot = &object.config.elephant_foot;
+    let layers = elephant_foot.layers.max(0) as u32;
+    let first = elephant_foot.density.fraction();
     if (1..=layers).contains(&number) {
         1.0 - (1.0 - first) * f64::from(layers - (number - 1)) / f64::from(layers)
     } else {

@@ -71,7 +71,7 @@ impl Tree<'_> {
                     self.make_floor(layers, i, tops.as_slice(), &mut areas);
                 }
                 if i == 0 && self.hybrid && self.object.slicing.raft.is_none() {
-                    let expansion = mm_to_units_f64(self.object.config.support.raft_first_layer_expansion);
+                    let expansion = mm_to_units_f64(self.object.config.raft.first_layer_expansion);
                     let index = AreaIndex::new(&areas.columns);
                     let (columns, rest): (Vec<ExPolygonRef>, Vec<ExPolygonRef>) =
                         areas.base.iter().partition(|a| meets(a, &index));
@@ -97,7 +97,7 @@ impl Tree<'_> {
             })?
             .into_vec();
 
-        let pattern = self.object.config.support.support_base_pattern;
+        let pattern = self.object.config.support.pattern;
         let fill_all = !matches!(pattern, SupportPattern::Default | SupportPattern::Hollow);
         let fill_columns = self.hybrid && pattern == SupportPattern::Default;
         if !fill_all && !fill_columns {
@@ -313,10 +313,10 @@ impl Tree<'_> {
             return circle.merged();
         }
         let support = &self.object.config.support;
-        let foot = if support.tree_support_auto_brim {
+        let foot = if support.tree.auto_brim {
             MIN_FOOT.max((node.radius + node.depth / node.radius * 0.5).min(MAX_FOOT) - node.radius)
         } else {
-            support.tree_support_brim_width
+            support.tree.brim_width
         };
         circle.offset_with(mm_to_units_f64(foot), ROUND)
     }

@@ -1,11 +1,11 @@
 //! Orca: tests/libslic3r/test_config_variant_expansion.cpp, test_nozzle_volume_type.cpp, test_parameter_utils.cpp
 
-use rslicer_config::enums::{ExtruderType, NozzleVolumeType};
+use rslicer_config::enums::{ExtruderType, NozzleFlow};
 use rslicer_config::variants::{self, Columns, Machine, Slot, Table};
 use rslicer_config::{ConfigEnum, ConfigFile, DynamicConfig, Lookup, OptionId, files, keys};
 
 use ExtruderType::{Bowden, DirectDrive};
-use NozzleVolumeType::{E3dHighFlow, ExtraHighFlow, HighFlow, Hybrid, Standard, TpuHighFlow};
+use NozzleFlow::{E3dHigh, ExtraHigh, High, Hybrid, Standard, TpuHigh};
 
 const STD: &str = "Direct Drive Standard";
 const HF: &str = "Direct Drive High Flow";
@@ -14,7 +14,7 @@ const HF: &str = "Direct Drive High Flow";
 fn config(entries: &[(&str, &str)]) -> DynamicConfig {
     let mut config = DynamicConfig::new();
     for (key, value) in entries {
-        config.set_text(OptionId::from_key(key).unwrap(), value).unwrap();
+        config.set_orca_text(OptionId::from_orca_name(key).unwrap(), value).unwrap();
     }
     config
 }
@@ -24,7 +24,7 @@ fn quoted(names: &[&str]) -> String {
 }
 
 fn text(config: &DynamicConfig, key: &str) -> String {
-    config.text(OptionId::from_key(key).unwrap()).unwrap()
+    config.orca_text(OptionId::from_orca_name(key).unwrap()).unwrap()
 }
 
 /// Two extruders, of which the second holds standard and high flow nozzles.
@@ -48,13 +48,13 @@ fn with_process_columns(mut config: DynamicConfig) -> DynamicConfig {
 
 #[test]
 fn variant_names() {
-    assert_eq!(variants::variant_name(DirectDrive, E3dHighFlow).unwrap(), "Direct Drive E3D High Flow");
-    assert_eq!(variants::variant_name(Bowden, ExtraHighFlow).unwrap(), "Bowden Extra High Flow");
+    assert_eq!(variants::variant_name(DirectDrive, E3dHigh).unwrap(), "Direct Drive E3D High Flow");
+    assert_eq!(variants::variant_name(Bowden, ExtraHigh).unwrap(), "Bowden Extra High Flow");
     for (name, expected) in [
         ("Direct Drive Standard", Some(Standard)),
-        ("Direct Drive TPU High Flow", Some(TpuHighFlow)),
-        ("Bowden E3D High Flow", Some(E3dHighFlow)),
-        ("Direct Drive  High Flow ", Some(HighFlow)),
+        ("Direct Drive TPU High Flow", Some(TpuHigh)),
+        ("Bowden E3D High Flow", Some(E3dHigh)),
+        ("Direct Drive  High Flow ", Some(High)),
         (" Bowden Standard", Some(Standard)),
         ("Unknown Extruder", None),
         ("", None),
@@ -63,9 +63,9 @@ fn variant_names() {
     ] {
         assert_eq!(variants::nozzle_type_of(name), expected, "{name}");
     }
-    assert_eq!(E3dHighFlow.wire_id(), 5);
-    assert_eq!(NozzleVolumeType::from_wire_id(6), Some(ExtraHighFlow));
-    assert_eq!(NozzleVolumeType::from_wire_id(4), None);
+    assert_eq!(E3dHigh.wire_id(), 5);
+    assert_eq!(NozzleFlow::from_wire_id(6), Some(ExtraHigh));
+    assert_eq!(NozzleFlow::from_wire_id(4), None);
     assert_eq!(
         text(&config(&[("nozzle_volume_type", "Standard,E3D High Flow")]), "nozzle_volume_type"),
         "Standard,E3D High Flow"
@@ -81,11 +81,11 @@ fn supported_nozzles() {
         ]))
     };
     let machine = list(&format!("{STD},{HF}"));
-    assert_eq!(machine.supported_nozzles(0), Some(vec![Standard, HighFlow, E3dHighFlow]));
-    assert_eq!(machine.supported_nozzles(1), Some(vec![Standard, HighFlow]));
+    assert_eq!(machine.supported_nozzles(0), Some(vec![Standard, High, E3dHigh]));
+    assert_eq!(machine.supported_nozzles(1), Some(vec![Standard, High]));
     assert_eq!(machine.supported_nozzles(2), None);
     let machine = list(&format!("{STD},Direct Drive Extra High Flow"));
-    assert_eq!(machine.supported_nozzles(1), Some(vec![Standard, ExtraHighFlow]));
+    assert_eq!(machine.supported_nozzles(1), Some(vec![Standard, ExtraHigh]));
 }
 
 #[test]
@@ -93,7 +93,7 @@ fn different_variants() {
     let machine = |diameters: &str, variants: &[&str]| {
         let mut config = config(&[("nozzle_diameter", diameters)]);
         if !variants.is_empty() {
-            config.set_text(keys::EXTRUDER_VARIANT_LIST.id, &quoted(variants)).unwrap();
+            config.set_text(keys::BOOKKEEPING_EXTRUDER_VARIANTS.id, &quoted(variants)).unwrap();
         }
         let machine = Machine::new(&config);
         (machine.extruder_count(), machine.has_different_variants())
@@ -108,13 +108,13 @@ fn slots_of_mixed_extruders() {
     let nozzles = |stats: &str| {
         let mut config =
             config(&[("nozzle_diameter", "0.4,0.4"), ("nozzle_volume_type", "Standard,High Flow")]);
-        config.set_text(keys::EXTRUDER_NOZZLE_STATS.id, stats).unwrap();
+        config.set_text(keys::NOZZLE_INVENTORY.id, stats).unwrap();
         Machine::new(&config).slots().iter().map(|s| (s.extruder, s.nozzle)).collect::<Vec<_>>()
     };
-    assert_eq!(nozzles("Standard#1"), [(0, Standard), (1, HighFlow)]);
-    assert_eq!(nozzles("Standard#1;High Flow#1"), [(0, Standard), (1, HighFlow)]);
+    assert_eq!(nozzles("Standard#1"), [(0, Standard), (1, High)]);
+    assert_eq!(nozzles("Standard#1;High Flow#1"), [(0, Standard), (1, High)]);
     // Sorted by type, whatever the order in the text.
-    assert_eq!(nozzles("Standard#3;High Flow#3|Standard#3"), [(0, Standard), (1, Standard), (1, HighFlow)]);
+    assert_eq!(nozzles("Standard#3;High Flow#3|Standard#3"), [(0, Standard), (1, Standard), (1, High)]);
     assert_eq!(nozzles("Standard#3;High Flow#3|junk|Other#1|Standard#x").len(), 3);
 }
 
@@ -146,18 +146,18 @@ fn expansion_to_extruders() {
     assert_eq!(variants::expand_to_extruders(&mut config), [0, 2, 3]);
     assert_eq!(text(&config, "outer_wall_speed"), "30,50,500");
     assert_eq!(text(&config, "print_extruder_id"), "1,2,2");
-    assert_eq!(config.get(keys::PRINT_EXTRUDER_VARIANT).unwrap()[2].as_ref(), HF);
+    assert_eq!(config.get(keys::BOOKKEEPING_PROCESS_VARIANTS).unwrap()[2].as_ref(), HF);
     assert_eq!(text(&config, "machine_max_speed_x"), "100,50,120,60,130,65");
     assert_eq!(text(&config, "retraction_length"), "0.8,0.8,0.8");
 
     // An extruder whose nozzles are not listed keeps its slot.
     let mut config = with_process_columns(hybrid_printer());
-    config.set_text(keys::EXTRUDER_NOZZLE_STATS.id, "\"\";Standard#3|High Flow#3").unwrap();
+    config.set_text(keys::NOZZLE_INVENTORY.id, "\"\";Standard#3|High Flow#3").unwrap();
     assert_eq!(variants::expand_to_extruders(&mut config), [0, 2, 3]);
 
     let mut config = with_process_columns(hybrid_printer());
-    config.remove(keys::EXTRUDER_NOZZLE_STATS);
-    config.set_text(keys::NOZZLE_VOLUME_TYPE.id, "Standard,High Flow").unwrap();
+    config.remove(keys::NOZZLE_INVENTORY);
+    config.set_text(keys::NOZZLE_FLOW.id, "standard,high").unwrap();
     assert_eq!(variants::expand_to_extruders(&mut config), [0, 3]);
     assert_eq!(text(&config, "outer_wall_speed"), "30,500");
 }
@@ -215,11 +215,11 @@ fn filaments_take_the_variant_of_their_nozzle() {
 
     // Without mixed nozzles the extruder decides alone. Short lists repeat their first value.
     let mut plain = hybrid_printer();
-    plain.remove(keys::EXTRUDER_NOZZLE_STATS);
-    plain.set_text(keys::NOZZLE_VOLUME_TYPE.id, "Standard,High Flow").unwrap();
+    plain.remove(keys::NOZZLE_INVENTORY);
+    plain.set_text(keys::NOZZLE_FLOW.id, "standard,high").unwrap();
     let mut config = with_filaments(plain, "1,2", "1,0");
-    config.set_text(keys::FILAMENT_COOLING_BEFORE_TOWER.id, "10").unwrap();
-    config.set_text(keys::FILAMENT_RAMMING_VOLUMETRIC_SPEED.id, "-1,-2").unwrap();
+    config.set_text(keys::PRIME_TOWER_TEMPERATURE_DROP.id, "10").unwrap();
+    config.set_text(keys::RAMMING_EXTRUDER_CHANGE_VOLUMETRIC_SPEED.id, "-1,-2").unwrap();
     variants::select_filament_variants(&mut config, &[]);
     assert_eq!(speeds(&config), "12,21");
     assert_eq!(text(&config, "filament_cooling_before_tower"), "10,10");
@@ -230,7 +230,7 @@ fn filaments_take_the_variant_of_their_nozzle() {
 fn filaments_moved_between_nozzles_get_several_slots() {
     let mut config = with_filaments(hybrid_printer(), "1,2", "0,0");
     let slot = |extruder, nozzle| Slot { extruder, extruder_type: DirectDrive, nozzle };
-    let uses = [vec![slot(0, Standard), slot(1, HighFlow)], vec![]];
+    let uses = [vec![slot(0, Standard), slot(1, High)], vec![]];
     assert_eq!(variants::select_filament_variants(&mut config, &uses), [0, 2, 1]);
     assert_eq!(text(&config, "filament_max_volumetric_speed"), "12,20,13");
     assert_eq!(text(&config, "filament_self_index"), "1,1,2");
@@ -266,7 +266,7 @@ fn filaments_with_several_variants_on_a_plain_printer() {
 #[test]
 fn a_filament_preset_is_reduced_to_one_variant() {
     let mut printer = hybrid_printer();
-    printer.set_text(keys::EXTRUDER_TYPE.id, "Direct Drive,Bowden").unwrap();
+    printer.set_text(keys::EXTRUDER_TYPE.id, "direct_drive,bowden").unwrap();
     let preset = config(&[
         ("filament_extruder_variant", &quoted(&[STD, HF, "Bowden Standard", "Bowden High Flow"])),
         ("fan_max_speed", "15,60,20,80"),
@@ -277,9 +277,9 @@ fn a_filament_preset_is_reduced_to_one_variant() {
         text(&preset, "fan_max_speed")
     };
     assert_eq!(speed(1, Standard), "20");
-    assert_eq!(speed(1, HighFlow), "80");
+    assert_eq!(speed(1, High), "80");
     // The first extruder has standard nozzles only.
-    assert_eq!(speed(0, HighFlow), "15");
+    assert_eq!(speed(0, High), "15");
 }
 
 #[test]
@@ -301,7 +301,7 @@ fn unset_filament_overrides_come_from_the_extruder() {
 
 #[test]
 fn object_overrides_follow_the_preset_table() {
-    let id = keys::OUTER_WALL_SPEED.id;
+    let id = keys::SPEED_OUTER_WALL.id;
     let value = |text: &str| config(&[("outer_wall_speed", text)]).value(id).unwrap().clone();
     let apply = |over: &str| variants::apply_override(id, &value("30,50,500"), &value(over), &[0, 2, 3]);
     assert_eq!(apply("42"), value("42,42,42"));
@@ -312,18 +312,18 @@ fn object_overrides_follow_the_preset_table() {
 fn stretching_a_printer() {
     let mut printer = DynamicConfig::defaults();
     let speeds = |printer: &DynamicConfig| text(printer, "machine_max_speed_x");
-    printer.set_text(keys::MACHINE_MAX_SPEED_X.id, "500,200").unwrap();
+    printer.set_text(keys::LIMITS_MAX_SPEED_X.id, "500,200").unwrap();
     variants::set_extruder_count(&mut printer, 3);
-    assert_eq!(printer.get(keys::PRINTER_EXTRUDER_VARIANT).unwrap().len(), 3);
+    assert_eq!(printer.get(keys::BOOKKEEPING_PRINTER_VARIANTS).unwrap().len(), 3);
     assert_eq!(printer.get(keys::NOZZLE_DIAMETER).unwrap().len(), 3);
     assert_eq!(speeds(&printer), "500,200,500,500,500,500");
 
-    printer.set_text(keys::MACHINE_MAX_SPEED_X.id, "500,200,400,150,300,100").unwrap();
+    printer.set_text(keys::LIMITS_MAX_SPEED_X.id, "500,200,400,150,300,100").unwrap();
     variants::set_extruder_count(&mut printer, 2);
     assert_eq!(speeds(&printer), "500,200,400,150");
 
     let both = format!("{STD},{HF}");
-    printer.set_text(keys::EXTRUDER_VARIANT_LIST.id, &quoted(&[&both, &both])).unwrap();
+    printer.set_text(keys::BOOKKEEPING_EXTRUDER_VARIANTS.id, &quoted(&[&both, &both])).unwrap();
     variants::set_extruder_count(&mut printer, 2);
     assert_eq!(speeds(&printer), "500,200,400,150,500,500,500,500");
     assert_eq!(text(&printer, "printer_extruder_id"), "1,1,2,2");
@@ -371,9 +371,9 @@ fn saved_configs_follow_their_base() {
         ("inner_wall_speed", "7,8"),
     ]);
     let mut base = with_process_columns(DynamicConfig::new());
-    base.set_text(keys::INNER_WALL_SPEED.id, "1,2,3,4").unwrap();
+    base.set_text(keys::SPEED_INNER_WALL.id, "1,2,3,4").unwrap();
     let ids: Vec<_> = saved.ids().collect();
-    let changed = |id| id == keys::OUTER_WALL_SPEED.id;
+    let changed = |id| id == keys::SPEED_OUTER_WALL.id;
     variants::refresh_from_base(&mut saved, &base, ids, changed, Table::Process);
     assert_eq!(text(&saved, "outer_wall_speed"), "31,31,51,51");
     assert_eq!(text(&saved, "inner_wall_speed"), "1,2,3,4");
@@ -382,7 +382,7 @@ fn saved_configs_follow_their_base() {
 
 #[test]
 fn inherited_slots_are_stored_unset() {
-    let id = keys::MACHINE_MAX_SPEED_X.id;
+    let id = keys::LIMITS_MAX_SPEED_X.id;
     let value = |text: &str| config(&[("machine_max_speed_x", text)]).value(id).unwrap().clone();
     let stored = variants::unset_inherited(id, &value("500,200,400,150"), &value("500,200,400,100"));
     assert_eq!(rslicer_config::text::format_value(&stored), "nil,nil,400,150");
@@ -420,8 +420,8 @@ fn drying_options_are_joined() {
     variants::collect_drying_options(&mut full, &[&two, &none], |_| false);
     assert_eq!(text(&full, limits), "1;0;");
 
-    variants::collect_drying_options(&mut full, &[&one, &two], |id| id.key() == heat);
-    let mut counts = full.get(keys::FILAMENT_DEV_VALUE_COUNT).unwrap().to_vec();
+    variants::collect_drying_options(&mut full, &[&one, &two], |id| id.orca_name() == Some(heat));
+    let mut counts = full.get(keys::BOOKKEEPING_DRYING_VALUE_COUNT).unwrap().to_vec();
     counts.sort();
     assert_eq!(
         counts.iter().map(|c| &**c).collect::<Vec<_>>(),
@@ -441,7 +441,7 @@ fn mixed_filament_settings_are_resized() {
     assert_eq!(text(&config, "filament_mixed_gradient"), "0,0,0");
     variants::resize_mixed_filaments(&mut config, 2, 4);
     assert_eq!(text(&config, "filament_is_mixed"), "0,0,0,0");
-    assert_eq!(config.get(keys::FILAMENT_MIXED_COMPONENTS).unwrap()[2].as_ref(), "");
+    assert_eq!(config.get(keys::MIXED_FILAMENT_COMPONENTS).unwrap()[2].as_ref(), "");
 }
 
 #[test]
@@ -450,7 +450,7 @@ fn filament_tables_are_completed() {
         let mut config =
             config(&[("filament_self_index", ids), ("filament_extruder_variant", &quoted(names))]);
         variants::complete_filament_table(&mut config, count);
-        config.get(keys::FILAMENT_EXTRUDER_VARIANT).unwrap().to_vec()
+        config.get(keys::BOOKKEEPING_FILAMENT_VARIANTS).unwrap().to_vec()
     };
     assert_eq!(complete("1,2", &[STD], 2).len(), 2);
     assert_eq!(complete("1", &[HF], 3).len(), 1);
@@ -472,5 +472,5 @@ fn single_values_in_files_reach_every_filament_variant() {
 #[test]
 fn hybrid_is_not_a_variant() {
     assert_eq!(variants::variant_name(DirectDrive, Hybrid), None);
-    assert_eq!(Hybrid.name(), "Hybrid");
+    assert_eq!(Hybrid.orca_name(), "Hybrid");
 }

@@ -286,18 +286,16 @@ impl Writer<'_> {
     fn support_speed(chain: ChainRef<'_>, site: &Site<'_>) -> Option<f64> {
         let role = chain.path_at(0).role();
         let settings = &site.settings;
-        let speeds = &settings.region.speed;
-        let is_short =
-            chain.length() <= speeds.small_support_perimeter_threshold.at(settings.tool) * TAU * UNITS_PER_MM;
+        let is_short = chain.length()
+            <= settings.region.speed.small_support_wall_threshold.at(settings.tool) * TAU * UNITS_PER_MM;
         if !role.is_support() || !is_short {
             return None;
         }
-        let support = &settings.object.support;
         let base = match role {
-            Role::SupportInterface => support.support_interface_speed.at(settings.tool),
-            _ => support.support_speed.at(settings.tool),
+            Role::SupportInterface => settings.object.speed.support_interface.at(settings.tool),
+            _ => settings.object.speed.support.at(settings.tool),
         };
-        let speed = speeds.small_support_perimeter_speed.at(settings.tool);
+        let speed = settings.region.speed.small_support_wall.at(settings.tool);
         let speed = if speed.number() == 0.0 { base * 0.5 } else { speed.over(base) };
         (speed > 0.0).then_some(speed)
     }
@@ -316,10 +314,8 @@ impl Writer<'_> {
         }
         let points = chain.points();
         let (first, last) = (points[0], points[points.len() - 1]);
-        let is_tree = matches!(
-            site.settings.object.support.support_type,
-            SupportType::TreeAuto | SupportType::TreeManual
-        );
+        let is_tree =
+            matches!(site.settings.object.support.r#type, SupportType::TreeAuto | SupportType::TreeManual);
         let far = LEFT_END * UNITS_PER_MM;
         if chain.path_count() == 1 && is_tree && chain.path_at(0).role().is_support() {
             if first.distance(last) <= far {
@@ -356,9 +352,9 @@ impl Writer<'_> {
         let &RingPlan { wall, supported, walls, speed, start } = plan;
         let settings = site.settings;
         let (region, n) = (settings.region, settings.tool);
-        let seam = &region.seam;
+        let (seam, wipe) = (&region.seam, &region.wipe);
         let hole = buf.chain().info().hole;
-        let is_spiral = settings.print.spiral.spiral_mode;
+        let is_spiral = settings.print.spiral_vase.enabled;
         let nozzle_mm = settings.nozzle_diameter;
         let nozzle = nozzle_mm * UNITS_PER_MM;
 
@@ -367,7 +363,7 @@ impl Writer<'_> {
             Ring::new(&points[..points.len() - 1]).is_ccw()
         };
         if is_spiral && !hole {
-            let wants_ccw = region.walls.wall_direction == WallDirection::CounterClockwise;
+            let wants_ccw = region.wall.direction == WallDirection::CounterClockwise;
             if is_ccw(buf) != wants_ccw {
                 buf.reverse();
             }
@@ -389,23 +385,23 @@ impl Writer<'_> {
 
         let role = buf.chain().path_at(0).role();
         let length = buf.chain().length();
-        let gap = seam.seam_gap.over(nozzle_mm) * UNITS_PER_MM;
-        let in_scope = match seam.seam_slope_type {
+        let gap = seam.gap.over(nozzle_mm) * UNITS_PER_MM;
+        let in_scope = match seam.scarf.walls {
             ScarfSeam::None => false,
-            ScarfSeam::External => !hole,
-            ScarfSeam::All => true,
+            ScarfSeam::Contour => !hole,
+            ScarfSeam::ContourAndHole => true,
         };
-        let is_wall = role == Role::OuterWall || role == Role::InnerWall && seam.seam_slope_inner_walls;
+        let is_wall = role == Role::OuterWall || role == Role::InnerWall && seam.scarf.inner_walls;
         let is_first = settings.layer == 0 && !settings.over_raft;
-        let mut scarfs = in_scope && is_wall && !is_spiral && !settings.print.belt.belt_printer && !is_first;
-        if scarfs && seam.seam_slope_conditional {
-            let angle = f64::from(seam.scarf_angle_threshold) / 180.0 * PI;
+        let mut scarfs = in_scope && is_wall && !is_spiral && !settings.print.belt.enabled && !is_first;
+        if scarfs && seam.scarf.conditional {
+            let angle = f64::from(seam.scarf.angle_threshold) / 180.0 * PI;
             scarfs = buf.is_smooth(angle, nozzle);
-            let threshold = seam.scarf_overhang_threshold.fraction();
+            let threshold = seam.scarf.overhang_threshold.fraction();
             if threshold > 0.0 {
                 let width = match role {
-                    Role::OuterWall => region.walls.outer_wall_line_width.over(nozzle_mm),
-                    _ => region.walls.inner_wall_line_width.over(nozzle_mm),
+                    Role::OuterWall => region.line_width.outer_wall.over(nozzle_mm),
+                    _ => region.line_width.inner_wall.over(nozzle_mm),
                 };
                 scarfs &= overhang < threshold * width;
             }
@@ -418,11 +414,11 @@ impl Writer<'_> {
             }
         }
 
-        let small = region.speed.small_perimeter_threshold.at(n) * TAU * UNITS_PER_MM;
+        let small = region.speed.small_wall_threshold.at(n) * TAU * UNITS_PER_MM;
         let mut wall_speed = speed;
         if speed.is_none() && length <= small {
-            let outer = region.speed.outer_wall_speed.at(n);
-            let own = region.speed.small_perimeter_speed.at(n);
+            let outer = region.speed.outer_wall.at(n);
+            let own = region.speed.small_wall.at(n);
             let own = if own.number() == 0.0 { outer * 0.5 } else { own.over(outer) };
             wall_speed = (own > 0.0).then_some(own);
         }
@@ -430,7 +426,7 @@ impl Writer<'_> {
         let beside = walls.filter(|walls| {
             role == Role::OuterWall && walls.walls.len() > 1 && buf.chain().points().len() > 2
         });
-        if seam.wipe_before_external_loop
+        if wipe.before_outer_wall
             && let Some(walls) = beside
             && let Some(beside) = beside_start(buf, nozzle, walls, hole, ccw)
         {
@@ -440,14 +436,13 @@ impl Writer<'_> {
         let mut wipe_from = 0;
         if scarfs {
             let height = f64::from(buf.chain().path_at(0).style().height);
-            let start = seam.seam_slope_start_height;
+            let start = seam.scarf.start_height;
             let ratio = if start.is_percent() { start.over(1.0) } else { start.number() / height };
-            let full =
-                if seam.seam_slope_entire_loop { length } else { seam.seam_slope_min_length * UNITS_PER_MM };
+            let full = if seam.scarf.entire_loop { length } else { seam.scarf.min_length * UNITS_PER_MM };
             let ramp = full.min(length);
             let params = ScarfParams {
                 length: ramp,
-                max_segment: ramp / f64::from(seam.seam_slope_steps.max(1)),
+                max_segment: ramp / f64::from(seam.scarf.steps.max(1)),
                 start_ratio: if ratio >= 1.0 { MAX_START_RATIO } else { ratio },
                 gap,
             };
@@ -463,13 +458,13 @@ impl Writer<'_> {
         let chain = buf.chain();
         let skipped: usize = chain.paths().take(wipe_from).map(|p| p.points().len() - 1).sum();
         let outer = chain.paths().find(|p| p.role() == Role::OuterWall);
-        let inward = outer.filter(|_| seam.wipe_inward && self.nozzle.motion().wipe_distance > 0.0);
+        let inward = outer.filter(|_| wipe.inward.enabled && self.nozzle.motion().wipe_distance > 0.0);
         let inward = inward.and_then(|path| {
             let width = f64::from(path.style().width);
             // Unless inner walls come first, only the inner half of this one is there to wipe over.
-            let sequence = region.walls.wall_sequence;
+            let sequence = region.wall.order;
             let most = if sequence == WallSequence::InnerOuter { width } else { 0.5 * width };
-            let offset = seam.wipe_inward_distance.over(width).min(most) * UNITS_PER_MM;
+            let offset = wipe.inward.distance.over(width).min(most) * UNITS_PER_MM;
             inward_wipe(buf, walls?, offset, nozzle.max(width * UNITS_PER_MM), hole, ccw)
         });
         match inward {
@@ -478,9 +473,9 @@ impl Writer<'_> {
         }
 
         let ends_outside = chain.path_at(chain.path_count() - 1).role() == Role::OuterWall;
-        if seam.wipe_on_loops
+        if wipe.on_loops
             && ends_outside
-            && region.walls.wall_loops > 1
+            && region.wall.loops > 1
             && site.layer.is_some()
             && let Some(inside) = inside_seam(buf, nozzle, hole, ccw)
         {

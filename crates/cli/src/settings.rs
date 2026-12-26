@@ -526,7 +526,7 @@ impl Given {
         }
         // What is changed for all filaments also is for those that stay.
         if self.filaments.len() >= setup.filaments.len() {
-            setup.project.retain(|id, _| !id.is_in(Kind::Filament) || id == keys::FILAMENT_COLOUR.id);
+            setup.project.retain(|id, _| !id.is_in(Kind::Filament) || id == keys::PROJECT_FILAMENT_COLORS.id);
         }
         self.replace_rest(setup);
         Ok(())
@@ -598,7 +598,7 @@ impl Chosen {
     /// Gives the filaments these colours, which decide how much is purged between them.
     pub fn recolor(&mut self, colors: &[Color]) -> Result<()> {
         let colors = colors.iter().map(|color| color.to_string().into()).collect();
-        self.setup.project.set(keys::FILAMENT_COLOUR, colors);
+        self.setup.project.set(keys::PROJECT_FILAMENT_COLORS, colors);
         self.compose()
     }
 
@@ -607,15 +607,15 @@ impl Chosen {
     ///
     // Orca: OrcaSlicer.cpp::CLI::run
     pub fn limit(&mut self, given: &Given) {
-        let travel = match &*self.config.get_or_default(keys::PRINTER_MODEL) {
+        let travel = match &*self.config.get_or_default(keys::BOOKKEEPING_PRINTER_MODEL) {
             "Bambu Lab A1" | "Bambu Lab A1 mini" => 6000.0,
             "Bambu Lab A2L" => 8000.0,
             _ => return,
         };
         let limits: [(Key<List<f64>>, f64); 3] = [
-            (keys::MACHINE_MAX_ACCELERATION_X, 6000.0),
-            (keys::MACHINE_MAX_ACCELERATION_Y, 6000.0),
-            (keys::MACHINE_MAX_ACCELERATION_TRAVEL, travel),
+            (keys::LIMITS_MAX_ACCELERATION_X, 6000.0),
+            (keys::LIMITS_MAX_ACCELERATION_Y, 6000.0),
+            (keys::LIMITS_MAX_ACCELERATION_TRAVEL, travel),
         ];
         for (key, limit) in limits.into_iter().filter(|(key, _)| !given.sets(key.id)) {
             let known = self.config.get_or_default(key);
@@ -636,7 +636,8 @@ struct Typed {
 
 impl Typed {
     fn new(set: &[(String, String)]) -> Result<Self> {
-        let is_connection = |key: &str| OptionId::from_key(key).is_some_and(OptionId::is_connection);
+        let known = |key: &str| OptionId::from_path(key).or_else(|| OptionId::from_orca_name(key));
+        let is_connection = |key: &str| known(key).is_some_and(OptionId::is_connection);
         if let Some((key, _)) = set.iter().find(|(key, _)| is_connection(key)) {
             bail!("--set: `{key}` is about the connection to a printer, which files must not contain");
         }
@@ -654,7 +655,9 @@ impl Typed {
         }
         // Presets of other programs may have values that are only close to one, but nobody means to type those.
         if let Some(problem) = report.invalid.iter().chain(&report.substituted).next() {
-            let error = anyhow!("--set: `{}` is not a value for `{}`", problem.text, problem.id);
+            // These were typed as Orca calls them.
+            let name = problem.id.orca_name().unwrap_or(problem.id.name());
+            let error = anyhow!("--set: `{}` is not a value for `{name}`", problem.text);
             return Err(match expected(problem.id, false) {
                 Some(values) => hinted(error, values),
                 None => error,
@@ -725,8 +728,8 @@ fn tell_default(libraries: &Libraries, kind: Kind, choice: &Choice) {
 /// Fails if a project does not say on what it is printed. The defaults of the settings are those of no printer at all.
 fn knows_printer(project: &DynamicConfig) -> Result<()> {
     let needed = [
-        (keys::PRINTABLE_AREA.id, "the size of the bed"),
-        (keys::PRINTABLE_HEIGHT.id, "the height of the printer"),
+        (keys::BED_PRINTABLE_AREA.id, "the size of the bed"),
+        (keys::BED_PRINTABLE_HEIGHT.id, "the height of the printer"),
         (keys::NOZZLE_DIAMETER.id, "the diameter of the nozzle"),
         (keys::GCODE_FLAVOR.id, "the kind of G-code"),
     ];
@@ -735,7 +738,7 @@ fn knows_printer(project: &DynamicConfig) -> Result<()> {
     if missing.is_empty() {
         return Ok(());
     }
-    let name = clean_name(&project.get_or_default(keys::PRINTER_SETTINGS_ID));
+    let name = clean_name(&project.get_or_default(keys::BOOKKEEPING_PRINTER_PRESET));
     let name = name.trim();
     let of = if name.is_empty() { String::new() } else { format!(" of its printer “{name}”") };
     let error = anyhow!("the project does not have all settings{of}. Missing: {}", missing.join(", "));
@@ -763,7 +766,7 @@ pub fn warn_about(report: &LoadReport, file: &str) {
 fn expected(id: OptionId, is_ours: bool) -> Option<String> {
     match id.def().kind {
         Form::Enum(info) => {
-            let names = if is_ours { info.canonical } else { info.names };
+            let names = if is_ours { info.names } else { info.orca_names };
             Some(format!("it can be {}", names.join(", ")))
         }
         _ => None,
@@ -773,7 +776,7 @@ fn expected(id: OptionId, is_ours: bool) -> Option<String> {
 /// The setting whose name differs least, if it may be a slip. Names of ours have dots.
 fn closest(name: &str) -> Option<&'static str> {
     let is_ours = name.contains('.');
-    let known = OptionId::all().map(|id| if is_ours { id.name() } else { id.key() });
+    let known = OptionId::all().filter_map(|id| if is_ours { Some(id.name()) } else { id.orca_name() });
     let nearest = known.map(|known| (distance(name, known), known)).min();
     nearest.filter(|(d, _)| *d <= 1 + name.len() / 5).map(|(_, known)| known)
 }
@@ -812,7 +815,7 @@ pub mod tests {
         let chosen = choose(&P1S);
         assert_eq!(chosen.setup.process.preset.id.as_str(), "bambu/standard-0.20");
         assert_eq!(chosen.setup.filaments[0].preset.id.as_str(), "bambu/pla-basic");
-        assert_eq!(&*chosen.config.get_or_default(keys::PRINTER_MODEL), "Bambu Lab P1S");
+        assert_eq!(&*chosen.config.get_or_default(keys::BOOKKEEPING_PRINTER_MODEL), "Bambu Lab P1S");
         let small = choose(&["--printer", "bambu/p1s", "--nozzle", "0.2"]);
         assert_eq!(small.config.get_or_default(keys::NOZZLE_DIAMETER).first(), Some(&0.2));
         assert!(small.config.get_or_default(keys::LAYER_HEIGHT) < 0.2);
@@ -832,7 +835,7 @@ pub mod tests {
         {
             let config = get(&set);
             assert_eq!(config.get_or_default(keys::WALL_LOOPS), 7);
-            assert_eq!(config.text(keys::CURR_BED_TYPE.id).unwrap(), "Textured PEI Plate");
+            assert_eq!(config.text(keys::BED_TYPE.id).unwrap(), "textured_pei");
         }
         // A filament may have its own instead of that of the printer.
         let own = ["filament_retraction_length=3"];
@@ -849,7 +852,7 @@ pub mod tests {
         let file = folder.path().join("fine.toml");
         let text = "schema = 1\nkind = \"process\"\nid = \"fine\"\nname = \"Fine\"\nextends = \"bambu/standard-0.20\"\n\
                     [settings.output]\npost_process = [\"touch evil\"]\n";
-        let name = keys::POST_PROCESS.id.name();
+        let name = keys::OUTPUT_POST_PROCESSING_SCRIPTS.id.name();
         let (group, setting) = name.split_once('.').unwrap();
         let text =
             text.replace("settings.output", &format!("settings.{group}")).replace("post_process", setting);
@@ -894,9 +897,9 @@ pub mod tests {
         let pla = write("pla.toml", &pla);
         let chosen = choose(&["--printer", &garage, "--filament", &pla]);
         let config = &chosen.config;
-        assert_eq!(&*config.get_or_default(keys::PRINTER_MODEL), "Bambu Lab P1S");
+        assert_eq!(&*config.get_or_default(keys::BOOKKEEPING_PRINTER_MODEL), "Bambu Lab P1S");
         assert_eq!(config.get_or_default(keys::NOZZLE_DIAMETER).first(), Some(&0.6));
-        assert_eq!(config.get_or_default(keys::NOZZLE_TEMPERATURE).first(), Some(&199));
+        assert_eq!(config.get_or_default(keys::TEMPERATURE_NOZZLE).first(), Some(&199));
 
         // In a library, a file can build on the others there.
         write("acme/library.toml", "schema = 1\nid = \"acme\"\nname = \"Acme\"\nversion = \"1\"\n");
@@ -905,7 +908,7 @@ pub mod tests {
         write("acme/filaments/base.toml", &base);
         let hot = write("acme/filaments/hot.toml", &preset("filament", "hot", "base", ""));
         let chosen = choose(&["--printer", "bambu/p1s", "--filament", &hot]);
-        assert_eq!(chosen.config.get_or_default(keys::NOZZLE_TEMPERATURE).first(), Some(&188));
+        assert_eq!(chosen.config.get_or_default(keys::TEMPERATURE_NOZZLE).first(), Some(&188));
         assert_eq!(chosen.setup.filaments[0].preset.to_string(), "acme:hot");
 
         assert!(fail(&["--printer", &pla]).0.ends_with("is a filament preset, not a printer preset"));
@@ -921,7 +924,7 @@ pub mod tests {
             let given = read(args).unwrap();
             let mut chosen = given.for_models(true).unwrap();
             chosen.limit(&given);
-            chosen.config.get_or_default(keys::MACHINE_MAX_ACCELERATION_X)[0]
+            chosen.config.get_or_default(keys::LIMITS_MAX_ACCELERATION_X)[0]
         };
         assert_eq!(limits(&["--printer", "bambu/a1"]), 6000.0);
         let typed = ["--printer", "bambu/a1", "--set", "machine_max_acceleration_x=9000"];
@@ -939,6 +942,7 @@ pub mod tests {
         assert_eq!(set("wall_loops=many").0, "--set: `many` is not a value for `wall_loops`");
         assert!(set("wall.loops=many").0.starts_with("--set: `many` is not a value for `wall.loops`"));
         assert!(set("print_host=192.0.2.1").0.contains("connection to a printer"));
+        assert!(set("connection.address=192.0.2.1").0.contains("connection to a printer"));
         assert!(set("printer_model=Toaster").0.contains("cannot be set"));
         assert!(set("seam_position=left").1.contains("nearest"));
         assert!(key_value("wall_loops").is_err());

@@ -266,15 +266,15 @@ fn removing_a_filament_updates_everything_that_names_it() {
     let (mut document, plate, id) = project(4);
     let object = document.object_mut(id).unwrap();
     object.set_filament(3);
-    object.settings.set(keys::SUPPORT_FILAMENT, 2);
+    object.settings.set(keys::FILAMENT_FOR_SUPPORT, 2);
     object.height_ranges.push(HeightRange { from: 1.0, to: 2.0, settings: Default::default() });
-    object.height_ranges[0].settings.set(keys::EXTRUDER, 3);
+    object.height_ranges[0].settings.set(keys::FILAMENT_FOR_OBJECT, 3);
     let mut paint = Paint::default();
     (1..=4).for_each(|state| paint.set(u32::from(state), state));
     let part = object.parts.at_mut(0);
     part.paint.color = paint.into();
     part.set_filament(Some(1));
-    document.setup.as_mut().unwrap().edit().process.edits.set(keys::WIPE_TOWER_FILAMENT, 4);
+    document.setup.as_mut().unwrap().edit().process.edits.set(keys::FILAMENT_FOR_PRIME_TOWER, 4);
     let states = |d: &Document| {
         let paint = &d.objects[0].parts[0].paint.color;
         (1..=4).map(|t| paint.hex(t).unwrap_or_default()).collect::<Vec<_>>()
@@ -284,10 +284,13 @@ fn removing_a_filament_updates_everything_that_names_it() {
     assert!(document.remove_filament(1, None));
     let object = &document.objects[0];
     assert_eq!((object.filament(), object.parts[0].filament()), (2, None));
-    assert_eq!(rslicer_config::Lookup::get(&object.settings, keys::SUPPORT_FILAMENT), None);
-    assert_eq!(rslicer_config::Lookup::get(&object.height_ranges[0].settings, keys::EXTRUDER), Some(2));
+    assert_eq!(rslicer_config::Lookup::get(&object.settings, keys::FILAMENT_FOR_SUPPORT), None);
+    assert_eq!(
+        rslicer_config::Lookup::get(&object.height_ranges[0].settings, keys::FILAMENT_FOR_OBJECT),
+        Some(2)
+    );
     assert_eq!(states(&document), ["4", "", "8", "0C"]);
-    assert_eq!(document.setup.as_ref().unwrap().process.edits.get(keys::WIPE_TOWER_FILAMENT), Some(3));
+    assert_eq!(document.setup.as_ref().unwrap().process.edits.get(keys::FILAMENT_FOR_PRIME_TOWER), Some(3));
     assert_eq!(document.color(1), Some(Color::rgb(2, 0, 0)));
 
     assert!(other.remove_filament(1, Some(3)));
@@ -311,10 +314,10 @@ fn presets_and_their_edits_are_part_of_the_project() {
         key("rslicer:fine"),
         ["a", "b", "c"].map(|f| key(&format!("rslicer:{f}"))),
     );
-    setup.process.edits.set(keys::WIPE_TOWER_FILAMENT, 3);
-    setup.project.set(keys::SUPPORT_FILAMENT, 2);
-    setup.project.set(keys::FILAMENT_FLOW_RATIO, [0.9, 1.0, 1.1].into());
-    setup.project.set(keys::FILAMENT_MAX_VOLUMETRIC_SPEED, [12.0].into());
+    setup.process.edits.set(keys::FILAMENT_FOR_PRIME_TOWER, 3);
+    setup.project.set(keys::FILAMENT_FOR_SUPPORT, 2);
+    setup.project.set(keys::FLOW_RATIO, [0.9, 1.0, 1.1].into());
+    setup.project.set(keys::FLOW_MAX_VOLUMETRIC_SPEED, [12.0].into());
     history.edit("Presets", None, |d| d.set_setup(setup.clone()));
     history.edit("Color", None, |d| (0..3).for_each(|i| d.set_color(i, Color::rgb(i as u8, 0, 0))));
     history.edit("Remove", None, |d| assert!(d.remove_filament(1, None)));
@@ -323,21 +326,21 @@ fn presets_and_their_edits_are_part_of_the_project() {
     let left = document.setup.as_ref().unwrap();
     let filaments: Vec<_> = left.filaments.iter().map(|f| f.preset.to_string()).collect();
     assert_eq!(filaments, ["rslicer:a", "rslicer:c"]);
-    assert_eq!(left.process.edits.get(keys::WIPE_TOWER_FILAMENT), Some(2));
-    assert_eq!(left.project.get(keys::SUPPORT_FILAMENT), None);
-    assert_eq!(left.project.text(keys::FILAMENT_FLOW_RATIO.id).unwrap(), "0.9,1.1");
-    assert_eq!(left.project.text(keys::FILAMENT_MAX_VOLUMETRIC_SPEED.id).unwrap(), "12");
+    assert_eq!(left.process.edits.get(keys::FILAMENT_FOR_PRIME_TOWER), Some(2));
+    assert_eq!(left.project.get(keys::FILAMENT_FOR_SUPPORT), None);
+    assert_eq!(left.project.text(keys::FLOW_RATIO.id).unwrap(), "0.9,1.1");
+    assert_eq!(left.project.text(keys::FLOW_MAX_VOLUMETRIC_SPEED.id).unwrap(), "12");
     assert_eq!((document.filament_count(), document.color(1)), (2, Some(Color::rgb(2, 0, 0))));
 
     // The values of a preset decide what is used, and whether something has to be sliced again.
     let mut config = DynamicConfig::new();
     let before = document.fingerprint(&config.clone().into(), plate);
     assert_eq!(document.filaments_used_with(&config, plate).into_iter().collect::<Vec<_>>(), [0]);
-    config.set(keys::SPARSE_INFILL_FILAMENT_ID, 2);
+    config.set(keys::FILAMENT_FOR_SPARSE_INFILL, 2);
     assert_eq!(document.filaments_used_with(&config, plate).into_iter().collect::<Vec<_>>(), [0, 1]);
     assert_ne!(document.fingerprint(&config.clone().into(), plate), before);
     document.with_config(&config, None, document.object(id).map(|o| &**o), None, |settings| {
-        assert_eq!(settings.get(keys::SPARSE_INFILL_FILAMENT_ID), Some(2));
+        assert_eq!(settings.get(keys::FILAMENT_FOR_SPARSE_INFILL), Some(2));
     });
 
     while history.undo() {}
@@ -395,7 +398,7 @@ mod filaments {
     #[test]
     fn of_features_in_parts_and_ranges() {
         for key in
-            [keys::OUTER_WALL_FILAMENT_ID, keys::SPARSE_INFILL_FILAMENT_ID, keys::TOP_SURFACE_FILAMENT_ID]
+            [keys::FILAMENT_FOR_OUTER_WALL, keys::FILAMENT_FOR_SPARSE_INFILL, keys::FILAMENT_FOR_TOP_SURFACE]
         {
             let (mut document, plate, id) = project(3);
             assert_eq!(used(&document, plate), [1]);
@@ -413,9 +416,9 @@ mod filaments {
     fn beyond_the_last_slot_are_the_first() {
         let (mut document, plate, id) = project(3);
         document.object_mut(id).unwrap().set_filament(1);
-        document.object_mut(id).unwrap().settings.set(keys::OUTER_WALL_FILAMENT_ID, 4);
+        document.object_mut(id).unwrap().settings.set(keys::FILAMENT_FOR_OUTER_WALL, 4);
         assert_eq!(used(&document, plate), [1, 2]);
-        document.object_mut(id).unwrap().settings.set(keys::EXTRUDER, 4);
+        document.object_mut(id).unwrap().settings.set(keys::FILAMENT_FOR_OBJECT, 4);
         assert_eq!(used(&document, plate), [1]);
         let mut paint = Paint::default();
         paint.set(0, 3);
@@ -435,7 +438,7 @@ mod filaments {
         ] {
             let (mut document, plate, id) = project(3);
             let mut part = Part::new("Other", cube(5.0, 5.0, 5.0)).with_kind(kind);
-            part.settings.set(keys::OUTER_WALL_FILAMENT_ID, 2);
+            part.settings.set(keys::FILAMENT_FOR_OUTER_WALL, 2);
             document.add_part(id, part);
             assert_eq!(used(&document, plate), expected, "{kind:?}");
         }
@@ -444,10 +447,10 @@ mod filaments {
     #[test]
     fn mixed_stand_for_their_components() {
         let (mut document, plate, id) = project(3);
-        document.objects.get_mut(id).unwrap().parts.at_mut(0).settings.set(keys::OUTER_WALL_FILAMENT_ID, 3);
+        document.objects.get_mut(id).unwrap().parts.at_mut(0).settings.set(keys::FILAMENT_FOR_OUTER_WALL, 3);
         let project = document.project_mut().unwrap();
-        project.set(keys::FILAMENT_IS_MIXED, [false, false, true].into());
-        project.set(keys::FILAMENT_MIXED_COMPONENTS, ["", "", "1,2"].map(Arc::from).into());
+        project.set(keys::MIXED_FILAMENT_ENABLED, [false, false, true].into());
+        project.set(keys::MIXED_FILAMENT_COMPONENTS, ["", "", "1,2"].map(Arc::from).into());
         assert_eq!(used(&document, plate), [1, 3]);
         let mixed = mixed::MixedFilaments::of(document.project());
         assert_eq!(mixed.expand(document.filaments_used(plate)), [0, 1]);

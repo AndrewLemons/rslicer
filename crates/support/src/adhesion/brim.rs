@@ -22,11 +22,11 @@ const RESOLUTION: f64 = 1250.0;
 // Orca: Print.hpp::PrintObject::has_brim
 pub fn has_brim(object: &ObjectContext, has_ears: bool) -> bool {
     let brim = &object.config.brim;
-    let wants = match brim.brim_type {
+    let wants = match brim.r#type {
         BrimType::None => false,
         BrimType::Auto => true,
         BrimType::Painted => has_ears,
-        _ => brim.brim_width > 0.0,
+        _ => brim.width > 0.0,
     };
     wants && object.slicing.raft.is_none()
 }
@@ -138,7 +138,7 @@ pub fn areas(job: &Job, plate: &Plate<'_>) -> Result<Vec<Area>, SliceError> {
 
 /// Neighbors that are printed one after another do not share a brim.
 fn combines(plate: &Plate<'_>) -> bool {
-    plate.print.skirt.combine_brims && plate.print.sequence.print_sequence != PrintSequence::ByObject
+    plate.print.brim.combine && plate.print.sequence.mode != PrintSequence::ByObject
 }
 
 fn translated(area: &MultiPolygon, by: Vector) -> MultiPolygon {
@@ -151,13 +151,14 @@ fn translated(area: &MultiPolygon, by: Vector) -> MultiPolygon {
 // Orca: Print.cpp::Print::get_extruder_printable_polygons, bed_exclusion_footprints
 fn off_limits(plate: &Plate<'_>, object: &ObjectContext, line: &Line) -> MultiPolygon {
     let tool = object.tools.tool(filament(object)).index();
-    let bed = &plate.print.bed;
     let outline = |points: &[rslicer_geometry::glam::DVec2]| {
         points.iter().map(|p| Point::from_mm(*p)).collect::<Polygon>()
     };
-    let own = bed.extruder_printable_area.get(tool).map(|a| &a[..]).filter(|a| a.len() >= 3);
+    let own = plate.print.extruder.printable_area.get(tool).map(|a| &a[..]).filter(|a| a.len() >= 3);
     let mut out = Vec::new();
-    for printable in [Some(&bed.printable_area[..]).filter(|a| a.len() >= 3), own].into_iter().flatten() {
+    for printable in
+        [Some(&plate.print.bed.printable_area[..]).filter(|a| a.len() >= 3), own].into_iter().flatten()
+    {
         let printable = outline(printable).merged();
         out.push(printable.offset(30.0 * UNITS_PER_MM).difference(&printable));
     }
@@ -183,22 +184,21 @@ fn base(object: &PlacedObject<'_>, spacing: f64) -> Base {
     let empty = MultiPolygon::new();
     let raw = object.islands.get(LayerId::FIRST).map_or(&empty, |l| l.areas());
     let raw = if context.slicing.raft.is_some() { &empty } else { raw };
-    let compensation = &context.config.slicing;
-    let follows = brim.brim_use_efc_outline
-        && compensation.elefant_foot_compensation > 0.0
-        && compensation.elefant_foot_compensation_layers > 0;
+    let elephant_foot = &context.config.elephant_foot;
+    let follows =
+        brim.follow_compensated_outline && elephant_foot.compensation > 0.0 && elephant_foot.layers > 0;
     let compensated = || {
         object.outlines.get(LayerId::FIRST).map(|o| o.all().closed(f64::from(EPSILON))).unwrap_or_default()
     };
     let outline = if follows { &compensated() } else { raw };
 
-    let gap = mm_to_units_f64(brim.brim_object_gap);
-    let kind = if has_brim(context, !object.ears.is_empty()) { brim.brim_type } else { BrimType::None };
+    let gap = mm_to_units_f64(brim.gap);
+    let kind = if has_brim(context, !object.ears.is_empty()) { brim.r#type } else { BrimType::None };
     let has_ears = matches!(kind, BrimType::Ears | BrimType::Painted);
     let outer = has_ears
         || matches!(kind, BrimType::Outer | BrimType::OuterAndInner | BrimType::Auto | BrimType::LeadingEdge);
     let inner =
-        matches!(kind, BrimType::Inner | BrimType::OuterAndInner) || has_ears && !brim.brim_ears_outer_only;
+        matches!(kind, BrimType::Inner | BrimType::OuterAndInner) || has_ears && !brim.ears.outer_only;
 
     let mut taken = Vec::new();
     for island in outline.iter() {
@@ -275,8 +275,8 @@ fn widths(
 ) -> Vec<(usize, Width)> {
     let even = |width: f64| (width / spacing / 2.0 + 1e-6).floor() * spacing * 2.0;
     let brim = &object.context.config.brim;
-    if brim.brim_type != BrimType::Auto {
-        let width = even(mm_to_units_f64(brim.brim_width));
+    if brim.r#type != BrimType::Auto {
+        let width = even(mm_to_units_f64(brim.width));
         return (0..outline.len()).map(|i| (i, Width { around: width, within: width })).collect();
     }
     let mut out = Vec::new();
@@ -315,12 +315,12 @@ fn corners(brim: &rslicer_config::object::Brim, rings: &MultiPolygon, radius: f6
     if radius <= 0.0 {
         return MultiPolygon::new();
     }
-    let min_turn = (180.0 - brim.brim_ears_max_angle) / 180.0 * PI;
+    let min_turn = (180.0 - brim.ears.max_angle) / 180.0 * PI;
     let mut discs = Vec::new();
     for ring in rings.rings() {
         let mut ring = ring.to_polygon();
-        if brim.brim_ears_detection_length > 0.0 {
-            let simple = ring.simplified(mm_to_units_f64(brim.brim_ears_detection_length));
+        if brim.ears.detection_radius > 0.0 {
+            let simple = ring.simplified(mm_to_units_f64(brim.ears.detection_radius));
             // Fewer corners than a square has are not simplified any more.
             if simple.len() >= 4 {
                 ring = simple;
@@ -346,7 +346,7 @@ fn ears_by_island(
     follows: bool,
 ) -> Vec<MultiPolygon> {
     let mut discs: Vec<Vec<Polygon>> = vec![Vec::new(); outline.len()];
-    if object.context.config.brim.brim_type == BrimType::Painted {
+    if object.context.config.brim.r#type == BrimType::Painted {
         for &Ear { center, radius } in object.ears {
             // The outline may have moved away from under the ear.
             let own = raw.iter().find(|i| i.contains(center)).filter(|_| follows);
@@ -388,7 +388,7 @@ pub fn brims(plate: &Plate<'_>, areas: Vec<Area>) -> Result<Vec<Brim>, SliceErro
         let area = match all[..] {
             [one] => one.clone(),
             _ => {
-                let gap = mm_to_units_f64(plate.print.output.resolution).max(f64::from(EPSILON));
+                let gap = mm_to_units_f64(plate.print.slicing.resolution).max(f64::from(EPSILON));
                 all.offset_twice(gap, -gap, ROUND)
             }
         };

@@ -79,10 +79,9 @@ impl<'a> Context<'a> {
         let span = &object.plan[layer];
         let outer = object.flow(region, FlowRole::OuterWall, layer)?;
         let inner = object.flow(region, FlowRole::InnerWall, layer)?;
-        let thick = object.config.surfaces.thick_bridges;
+        let thick = object.config.bridge.thick;
         let filament = object.filament(region, FlowRole::OuterWall);
-        let output = &object.print.output;
-        let detail = if output.enable_arc_fitting == ArcFitting::Enabled && !fuzzy { 0.2 } else { 1.0 };
+        let detail = if object.print.output.arc_fitting == ArcFitting::Enabled && !fuzzy { 0.2 } else { 1.0 };
         Ok(Self {
             object,
             config,
@@ -99,9 +98,9 @@ impl<'a> Context<'a> {
             inner,
             solid_spacing: object.flow(region, FlowRole::SolidInfill, layer)?.spacing() * UNITS_PER_MM,
             nozzle: object.tools.nozzle(filament).diameter * UNITS_PER_MM,
-            gap_fill: config.speed.gap_infill_speed.at(object.tools.tool(filament).index()) > 0.0,
+            gap_fill: config.speed.gap_fill.at(object.tools.tool(filament).index()) > 0.0,
             spiral: is_spiral(object, config, layer),
-            resolution: output.resolution * detail * UNITS_PER_MM,
+            resolution: object.print.slicing.resolution * detail * UNITS_PER_MM,
             below,
             above,
         })
@@ -109,38 +108,36 @@ impl<'a> Context<'a> {
 
     /// The number of walls around an island.
     pub fn wall_count(&self) -> u32 {
-        let (walls, shells) = (&self.config.walls, &self.config.shells);
-        let mut count = u32::try_from(walls.wall_loops).unwrap_or(0);
-        if walls.alternate_extra_wall
+        let wall = &self.config.wall;
+        let mut count = u32::try_from(wall.loops).unwrap_or(0);
+        if wall.alternate_extra
             && self.number % 2 == 1
             && !self.spiral
-            && self.config.infill.sparse_infill_density.0 > 0.0
+            && self.config.sparse_infill.density.0 > 0.0
         {
             count += 1;
         }
-        if self.layer == LayerId::FIRST && walls.only_one_wall_first_layer && shells.bottom_shell_layers > 0 {
+        if self.layer == LayerId::FIRST && wall.single_on_first_layer && self.config.bottom_shell.layers > 0 {
             count = 1;
         }
         if self.above.is_none() && self.one_wall_on_top() { count.min(1) } else { count }
     }
 
     pub fn one_wall_on_top(&self) -> bool {
-        self.config.walls.only_one_wall_top && self.config.shells.top_shell_layers > 0
+        self.config.wall.single_on_top && self.config.top_shell.layers > 0
     }
 
     /// Whether top surfaces are solid and reach under the walls, so that these need not go all around them.
     // Orca: PerimeterGenerator.cpp::top_fill_replaces_inner_walls
     pub fn top_replaces_walls(&self) -> bool {
-        let shells = &self.config.shells;
-        shells.top_shell_layers > 0
-            && shells.top_surface_density.0 > 0.0
-            && shells.top_surface_expansion > 0.0
+        let top_surface = &self.config.top_surface;
+        self.config.top_shell.layers > 0 && top_surface.density.0 > 0.0 && top_surface.expansion > 0.0
     }
 
     /// Whether outer walls keep their distance to the next ones, instead of overlapping them.
     pub fn precise(&self) -> bool {
-        let walls = &self.config.walls;
-        walls.precise_outer_wall && walls.wall_sequence == WallSequence::InnerOuter
+        let wall = &self.config.wall;
+        wall.precise_outer && wall.order == WallSequence::InnerOuter
     }
 
     /// Whether a brim is attached to the outer walls, which are then printed first.
@@ -148,14 +145,14 @@ impl<'a> Context<'a> {
     pub fn outer_first_for_brim(&self) -> bool {
         let brim = &self.object.config.brim;
         let outside =
-            matches!(brim.brim_type, BrimType::Outer | BrimType::OuterAndInner | BrimType::LeadingEdge);
-        self.number == 0 && brim.brim_width > 0.0 && outside
+            matches!(brim.r#type, BrimType::Outer | BrimType::OuterAndInner | BrimType::LeadingEdge);
+        self.number == 0 && brim.width > 0.0 && outside
     }
 
     /// Overlap of infill and walls: sparse infill or the lowest layer's, and that of top surfaces.
     pub fn overlaps(&self, base: f64) -> (f64, f64) {
-        let shell = self.config.shells.top_bottom_infill_wall_overlap.of(base);
-        let sparse = self.config.infill.infill_wall_overlap.of(base);
+        let shell = self.config.solid_infill.wall_overlap.of(base);
+        let sparse = self.config.sparse_infill.wall_overlap.of(base);
         (if self.above.is_none() || self.layer == LayerId::FIRST { shell } else { sparse }, shell)
     }
 }
@@ -163,15 +160,15 @@ impl<'a> Context<'a> {
 /// Whether the walls of a layer are one line that rises steadily.
 // Orca: LayerRegion.cpp::LayerRegion::make_perimeters
 pub fn is_spiral(object: &ObjectContext, config: &RegionConfig, layer: LayerId) -> bool {
-    let shells = &config.shells;
-    object.print.spiral.spiral_mode
-        && i64::from(layer.0) >= i64::from(shells.bottom_shell_layers)
-        && object.plan[layer].print_z >= shells.bottom_shell_thickness - 1e-4
+    let bottom_shell = &config.bottom_shell;
+    object.print.spiral_vase.enabled
+        && i64::from(layer.0) >= i64::from(bottom_shell.layers)
+        && object.plan[layer].print_z >= bottom_shell.thickness - 1e-4
 }
 
 /// The variable-width generator is chosen and usable.
 pub fn is_variable(config: &ObjectConfig, spiral: bool) -> bool {
-    config.beads.wall_generator == WallGenerator::Arachne && !spiral
+    config.wall.generator == WallGenerator::Arachne && !spiral
 }
 
 /// What of a layer is wide enough to be printed.
@@ -179,9 +176,9 @@ pub fn is_variable(config: &ObjectConfig, spiral: bool) -> bool {
 pub fn printable(object: &ObjectContext, islands: &MultiPolygon) -> MultiPolygon {
     let nozzle = object.tools.nozzles().iter().map(|n| n.diameter).fold(f64::INFINITY, f64::min);
     let mut min_width = nozzle / 3.0;
-    if object.config.beads.wall_generator == WallGenerator::Arachne {
-        let feature = object.config.beads.min_feature_size.of(nozzle);
-        min_width = if object.print.spiral.spiral_mode { min_width.min(feature) } else { feature };
+    if object.config.wall.generator == WallGenerator::Arachne {
+        let feature = object.config.wall.min_feature_size.of(nozzle);
+        min_width = if object.print.spiral_vase.enabled { min_width.min(feature) } else { feature };
     }
     islands.opened(min_width / 2.0 * UNITS_PER_MM)
 }

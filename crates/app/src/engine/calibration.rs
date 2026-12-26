@@ -45,7 +45,7 @@ pub fn is_bowden(config: &DynamicConfig, filament: usize) -> bool {
 /// The extruder that prints with a filament.
 fn extruder(config: &DynamicConfig, filament: usize) -> usize {
     let nozzles = config.get_or_default(keys::NOZZLE_DIAMETER).len();
-    let is_shared = config.get_or_default(keys::SINGLE_EXTRUDER_MULTI_MATERIAL);
+    let is_shared = config.get_or_default(keys::MULTI_MATERIAL_SINGLE_EXTRUDER);
     if is_shared || filament >= nozzles { 0 } else { filament }
 }
 
@@ -101,40 +101,40 @@ pub fn value_text(kind: Calibration, value: f64) -> String {
 
 /// What would spoil every test. They need each layer to be as high as they say, and only the filament that they are for.
 const NEUTRAL: [(OptionId, &str); 34] = [
-    (keys::ENABLE_SUPPORT.id, "0"),
-    (keys::ENFORCE_SUPPORT_LAYERS.id, "0"),
+    (keys::SUPPORT_ENABLED.id, "0"),
+    (keys::SUPPORT_ENFORCED_LAYERS.id, "0"),
     (keys::RAFT_LAYERS.id, "0"),
-    (keys::SPIRAL_MODE.id, "0"),
-    (keys::PRINT_SEQUENCE.id, "by layer"),
-    (keys::PRECISE_Z_HEIGHT.id, "0"),
-    (keys::ZAA_ENABLED.id, "0"),
+    (keys::SPIRAL_VASE_ENABLED.id, "0"),
+    (keys::SEQUENCE_MODE.id, "by_layer"),
+    (keys::LAYER_PRECISE_Z.id, "0"),
+    (keys::Z_CONTOURING_ENABLED.id, "0"),
     (keys::SLICING_MODE.id, "regular"),
-    (keys::FUZZY_SKIN.id, "disabled_fuzzy"),
-    (keys::IRONING_TYPE.id, "no ironing"),
-    (keys::SEAM_SLOPE_TYPE.id, "none"),
-    (keys::ALTERNATE_EXTRA_WALL.id, "0"),
-    (keys::STAGGERED_INNER_SEAMS.id, "0"),
-    (keys::OVERHANG_REVERSE.id, "0"),
-    (keys::MAKE_OVERHANG_PRINTABLE.id, "0"),
-    (keys::INTERLOCKING_BEAM.id, "0"),
-    (keys::DRAFT_SHIELD.id, "disabled"),
-    (keys::ENABLE_PRIME_TOWER.id, "0"),
-    (keys::ENABLE_WRAPPING_DETECTION.id, "0"),
-    (keys::TIMELAPSE_TYPE.id, "0"),
-    (keys::RESONANCE_AVOIDANCE.id, "0"),
-    (keys::MAX_VOLUMETRIC_EXTRUSION_RATE_SLOPE.id, "0"),
-    (keys::FILAMENT_ADAPTIVE_VOLUMETRIC_SPEED.id, "0"),
-    (keys::SET_OTHER_FLOW_RATIOS.id, "0"),
-    (keys::SMALL_AREA_INFILL_FLOW_COMPENSATION.id, "0"),
-    (keys::SPARSE_INFILL_FILAMENT_ID.id, "0"),
-    (keys::INTERNAL_SOLID_FILAMENT_ID.id, "0"),
-    (keys::TOP_SURFACE_FILAMENT_ID.id, "0"),
-    (keys::BOTTOM_SURFACE_FILAMENT_ID.id, "0"),
-    (keys::OUTER_WALL_FILAMENT_ID.id, "0"),
-    (keys::INNER_WALL_FILAMENT_ID.id, "0"),
-    (keys::FIRST_LAYER_PRINT_SEQUENCE.id, "0"),
-    (keys::OTHER_LAYERS_PRINT_SEQUENCE_NUMS.id, "0"),
-    (keys::CALIB_FLOWRATE_TOPINFILL_SPECIAL_ORDER.id, "0"),
+    (keys::FUZZY_SKIN_WALLS.id, "disabled"),
+    (keys::IRONING_TYPE.id, "none"),
+    (keys::SEAM_SCARF_WALLS.id, "none"),
+    (keys::WALL_ALTERNATE_EXTRA.id, "0"),
+    (keys::SEAM_STAGGERED_INNER.id, "0"),
+    (keys::OVERHANG_REVERSAL_ENABLED.id, "0"),
+    (keys::OVERHANG_MAKE_PRINTABLE_ENABLED.id, "0"),
+    (keys::INTERLOCKING_ENABLED.id, "0"),
+    (keys::SKIRT_DRAFT_SHIELD.id, "disabled"),
+    (keys::PRIME_TOWER_ENABLED.id, "0"),
+    (keys::CLUMPING_DETECTION_ENABLED.id, "0"),
+    (keys::TIMELAPSE_TYPE.id, "traditional"),
+    (keys::RESONANCE_AVOIDANCE_ENABLED.id, "0"),
+    (keys::EXTRUSION_RATE_SMOOTHING_MAX_SLOPE.id, "0"),
+    (keys::FLOW_ADAPTIVE_VOLUMETRIC_SPEED.id, "0"),
+    (keys::FLOW_RATIO_PER_FEATURE.id, "0"),
+    (keys::SMALL_AREA_FLOW_ENABLED.id, "0"),
+    (keys::FILAMENT_FOR_SPARSE_INFILL.id, "0"),
+    (keys::FILAMENT_FOR_INTERNAL_SOLID_INFILL.id, "0"),
+    (keys::FILAMENT_FOR_TOP_SURFACE.id, "0"),
+    (keys::FILAMENT_FOR_BOTTOM_SURFACE.id, "0"),
+    (keys::FILAMENT_FOR_OUTER_WALL.id, "0"),
+    (keys::FILAMENT_FOR_INNER_WALL.id, "0"),
+    (keys::PROJECT_FIRST_LAYER_FILAMENT_ORDER.id, "0"),
+    (keys::PROJECT_OTHER_LAYERS_FILAMENT_ORDER_COUNT.id, "0"),
+    (keys::TOP_SURFACE_CALIBRATION_ORDER.id, "0"),
 ];
 
 /// A plate in the making.
@@ -167,7 +167,7 @@ pub(super) fn plate(kind: Calibration, wish: Wish, job: &SliceRequest) -> Calibr
     for (id, text) in NEUTRAL {
         draft.set(id, text);
     }
-    draft.shape.set(keys::EXTRUDER, slot as i32 + 1);
+    draft.shape.set(keys::FILAMENT_FOR_OBJECT, slot as i32 + 1);
     let (mut objects, step, values) = match kind {
         Calibration::Temperature => draft.temperature(),
         Calibration::FlowRate => draft.flow_rate(wish.is_fine),
@@ -207,12 +207,12 @@ impl Draft<'_> {
         let height = rounded(height);
         self.height = height;
         self.set(keys::LAYER_HEIGHT.id, height);
-        self.set(keys::INITIAL_LAYER_PRINT_HEIGHT.id, height);
+        self.set(keys::LAYER_FIRST_LAYER_HEIGHT.id, height);
     }
 
     /// The highest layer up to a share of the nozzle that the printer allows.
     fn layer(&self, share: f64) -> f64 {
-        let most = self.config.get_or_default(keys::MAX_LAYER_HEIGHT);
+        let most = self.config.get_or_default(keys::LAYER_MAX_HEIGHT);
         let most = most.at(extruder(self.config, self.slot));
         let height = self.nozzle * share;
         if most > 0.0 { height.min(most) } else { height }
@@ -235,15 +235,15 @@ impl Draft<'_> {
             (keys::SPARSE_INFILL_DENSITY.id, "0"),
             (keys::TOP_SHELL_LAYERS.id, "0"),
             (keys::BOTTOM_SHELL_LAYERS.id, "0"),
-            (keys::DETECT_THIN_WALL.id, "0"),
+            (keys::WALL_DETECT_THIN.id, "0"),
             (keys::BRIM_WIDTH.id, "5"),
-            (keys::BRIM_OBJECT_GAP.id, "0"),
+            (keys::BRIM_GAP.id, "0"),
             (keys::BRIM_TYPE.id, brim),
             // Speeds are what is tested.
-            (keys::SLOW_DOWN_FOR_LAYER_COOLING.id, "0"),
-            (keys::SLOW_DOWN_LAYERS.id, "0"),
-            (keys::ENABLE_OVERHANG_SPEED.id, "0"),
-            (keys::SLOWDOWN_FOR_CURLED_PERIMETERS.id, "0"),
+            (keys::COOLING_SLOW_DOWN.id, "0"),
+            (keys::SPEED_SLOW_LAYERS.id, "0"),
+            (keys::SPEED_OVERHANG_ENABLED.id, "0"),
+            (keys::SPEED_OVERHANG_SLOW_CURLED_WALLS.id, "0"),
         ] {
             self.set(id, text);
         }
@@ -274,8 +274,8 @@ impl Draft<'_> {
 
     /// The flow that the filament and the process ask for, by which all lines get more or less plastic.
     fn ratio(&self) -> f64 {
-        let own = self.own(keys::FILAMENT_FLOW_RATIO.id);
-        (if own > 0.0 { own } else { 1.0 }) * self.config.get_or_default(keys::PRINT_FLOW_RATIO)
+        let own = self.own(keys::FLOW_RATIO.id);
+        (if own > 0.0 { own } else { 1.0 }) * self.config.get_or_default(keys::FLOW_RATIO_OVERALL)
     }
 
     /// The speed at which a line takes a flow in mm³/s.
@@ -292,9 +292,8 @@ impl Draft<'_> {
         const GAP: f64 = 30.0;
         const DEEP: f64 = 10.0;
         let of = |id: OptionId| self.own(id).round() as i32;
-        let usual = of(keys::NOZZLE_TEMPERATURE.id);
-        let (low, high) =
-            (of(keys::NOZZLE_TEMPERATURE_RANGE_LOW.id), of(keys::NOZZLE_TEMPERATURE_RANGE_HIGH.id));
+        let usual = of(keys::TEMPERATURE_NOZZLE.id);
+        let (low, high) = (of(keys::TEMPERATURE_MIN_NOZZLE.id), of(keys::TEMPERATURE_MAX_NOZZLE.id));
         let (low, high) = if low > 0 && high > low { (low, high) } else { (usual - 20, usual + 20) };
 
         self.set_layer_height(self.layer(0.5));
@@ -308,10 +307,10 @@ impl Draft<'_> {
         let high = high.min((usual + steps / 2 * STEP).max(low + (steps - 1) * STEP));
         let values: Vec<i32> = (0..steps).map(|i| high - STEP * i).collect();
 
-        self.set(keys::NOZZLE_TEMPERATURE.id, high);
-        self.set(keys::NOZZLE_TEMPERATURE_INITIAL_LAYER.id, high);
+        self.set(keys::TEMPERATURE_NOZZLE.id, high);
+        self.set(keys::TEMPERATURE_FIRST_LAYER_NOZZLE.id, high);
         for (id, text) in
-            [(keys::BRIM_TYPE.id, "outer_only"), (keys::BRIM_WIDTH.id, "5"), (keys::BRIM_OBJECT_GAP.id, "0")]
+            [(keys::BRIM_TYPE.id, "outer"), (keys::BRIM_WIDTH.id, "5"), (keys::BRIM_GAP.id, "0")]
         {
             self.set(id, text);
         }
@@ -352,9 +351,9 @@ impl Draft<'_> {
         const LAYERS: f64 = 10.0;
         const GAP: f64 = 5.0;
         let step = if is_fine { 0.01 } else { 0.05 };
-        let own = self.own(keys::FILAMENT_FLOW_RATIO.id);
+        let own = self.own(keys::FLOW_RATIO.id);
         let (own, others) =
-            (if own > 0.0 { own } else { 1.0 }, self.config.get_or_default(keys::PRINT_FLOW_RATIO));
+            (if own > 0.0 { own } else { 1.0 }, self.config.get_or_default(keys::FLOW_RATIO_OVERALL));
         let values = (-4..=4).map(|i| rounded(own * (1.0 + step * f64::from(i))));
         let values: Vec<f64> = values.collect();
 
@@ -362,10 +361,10 @@ impl Draft<'_> {
         let line = rounded(self.nozzle * 1.2);
         for (id, text) in [
             (keys::WALL_LOOPS.id, "1"),
-            (keys::ONLY_ONE_WALL_TOP.id, "1"),
-            (keys::MIN_WIDTH_TOP_SURFACE.id, "100%"),
-            (keys::THICK_INTERNAL_BRIDGES.id, "0"),
-            (keys::ENABLE_EXTRA_BRIDGE_LAYER.id, "disabled"),
+            (keys::WALL_SINGLE_ON_TOP.id, "1"),
+            (keys::WALL_SINGLE_ON_TOP_THRESHOLD.id, "100%"),
+            (keys::INTERNAL_BRIDGE_THICK.id, "0"),
+            (keys::BRIDGE_EXTRA_LAYER.id, "disabled"),
             (keys::INTERNAL_BRIDGE_DENSITY.id, "100%"),
             (keys::SPARSE_INFILL_DENSITY.id, "35%"),
             (keys::SPARSE_INFILL_PATTERN.id, "rectilinear"),
@@ -373,33 +372,33 @@ impl Draft<'_> {
             (keys::TOP_SHELL_LAYERS.id, "5"),
             (keys::BOTTOM_SHELL_THICKNESS.id, "0"),
             (keys::TOP_SHELL_THICKNESS.id, "0"),
-            (keys::DETECT_THIN_WALL.id, "1"),
-            (keys::FILTER_OUT_GAP_FILL.id, "0"),
-            (keys::GAP_FILL_TARGET.id, "nowhere"),
-            (keys::INFILL_DIRECTION.id, "45"),
+            (keys::WALL_DETECT_THIN.id, "1"),
+            (keys::GAP_FILL_MIN_LENGTH.id, "0"),
+            (keys::GAP_FILL_SURFACES.id, "nowhere"),
+            (keys::SPARSE_INFILL_DIRECTION.id, "45"),
             (keys::SOLID_INFILL_DIRECTION.id, "135"),
-            (keys::ALIGN_INFILL_DIRECTION_TO_MODEL.id, "1"),
-            (keys::SEPARATED_INFILLS.id, "0"),
-            (keys::TOP_SOLID_INFILL_FLOW_RATIO.id, "1"),
+            (keys::SPARSE_INFILL_ALIGN_TO_MODEL.id, "1"),
+            (keys::SOLID_INFILL_CENTER_PER_PART.id, "0"),
+            (keys::FLOW_RATIO_TOP_SURFACE.id, "1"),
             // Lines from two directions meet, where too much plastic shows and can be felt.
-            (keys::TOP_SURFACE_PATTERN.id, "archimedeanchords"),
-            (keys::CENTER_OF_SURFACE_PATTERN.id, "each_surface"),
+            (keys::TOP_SURFACE_PATTERN.id, "archimedean_chords"),
+            (keys::SOLID_INFILL_PATTERN_CENTER.id, "each_surface"),
             (keys::TOP_SURFACE_FILL_ORDER.id, "default"),
-            (keys::CALIB_FLOWRATE_TOPINFILL_SPECIAL_ORDER.id, "1"),
-            (keys::REDUCE_CROSSING_WALL.id, "1"),
+            (keys::TOP_SURFACE_CALIBRATION_ORDER.id, "1"),
+            (keys::TRAVEL_AVOID_CROSSING_WALLS.id, "1"),
             // Tiles must not grow together.
-            (keys::BRIM_TYPE.id, "no_brim"),
+            (keys::BRIM_TYPE.id, "none"),
         ] {
             self.set(id, text);
         }
-        self.set(keys::TOP_SURFACE_LINE_WIDTH.id, line);
-        self.set(keys::INTERNAL_SOLID_INFILL_LINE_WIDTH.id, line);
+        self.set(keys::LINE_WIDTH_TOP_SURFACE.id, line);
+        self.set(keys::LINE_WIDTH_INTERNAL_SOLID_INFILL.id, line);
         // The filament's limit would slow down only the tiles with the most flow, and speed changes how a surface looks.
-        let limit = self.own(keys::FILAMENT_MAX_VOLUMETRIC_SPEED.id);
+        let limit = self.own(keys::FLOW_MAX_VOLUMETRIC_SPEED.id);
         if limit > 0.0 {
             // A little below it, as lengths are rounded in the file.
             let most = 0.97 * self.speed(limit, line) / (1.0 + 4.0 * step);
-            for key in [keys::INTERNAL_SOLID_INFILL_SPEED, keys::TOP_SURFACE_SPEED] {
+            for key in [keys::SPEED_INTERNAL_SOLID_INFILL, keys::SPEED_TOP_SURFACE] {
                 let speed = self.config.get_or_default(key).at(0);
                 self.set(key.id, speed.min(most).floor().max(1.0));
             }
@@ -425,7 +424,7 @@ impl Draft<'_> {
                 number,
             ];
             let mut object = Object::new(format!("Flow {label}%"), parts);
-            object.settings.set(keys::PRINT_FLOW_RATIO, rounded(others * value / own));
+            object.settings.set(keys::FLOW_RATIO_OVERALL, rounded(others * value / own));
             (object, Some(DVec2::new(column * (side + GAP), row * (deep + GAP))))
         };
         (values.iter().enumerate().map(tile).collect(), 0.0, values)
@@ -445,17 +444,17 @@ impl Draft<'_> {
         // At least three layers for each value.
         let tall = (3.0 * self.height).ceil().max(1.0);
 
-        self.hollow(2, "outer_only");
+        self.hollow(2, "outer");
         self.set(keys::SEAM_POSITION.id, "back");
-        self.set(keys::ENABLE_PRESSURE_ADVANCE.id, "0");
-        self.set(keys::ADAPTIVE_PRESSURE_ADVANCE.id, "0");
+        self.set(keys::PRESSURE_ADVANCE_ENABLED.id, "0");
+        self.set(keys::PRESSURE_ADVANCE_ADAPTIVE_ENABLED.id, "0");
         // Corners tell more, the faster the walls are.
-        let fast = self.config.get_or_default(keys::OUTER_WALL_SPEED).at(0).max(100.0);
-        let limit = self.own(keys::FILAMENT_MAX_VOLUMETRIC_SPEED.id);
+        let fast = self.config.get_or_default(keys::SPEED_OUTER_WALL).at(0).max(100.0);
+        let limit = self.own(keys::FLOW_MAX_VOLUMETRIC_SPEED.id);
         let usual = self.nozzle * 1.125;
         let speed = if limit > 0.0 { fast.min(self.speed(limit, usual)) } else { fast };
-        self.set(keys::OUTER_WALL_SPEED.id, speed.floor().max(1.0));
-        self.set(keys::INNER_WALL_SPEED.id, speed.floor().max(1.0));
+        self.set(keys::SPEED_OUTER_WALL.id, speed.floor().max(1.0));
+        self.set(keys::SPEED_INNER_WALL.id, speed.floor().max(1.0));
         let drive = extruder(self.config, self.slot);
         for (i, value) in values.iter().enumerate() {
             let command = pressure_advance(self.config, drive, *value);
@@ -490,7 +489,7 @@ impl Draft<'_> {
         self.set_layer_height(self.layer(0.8));
 
         // What the profile says is where to look, whatever the nozzle and the hotend.
-        let usual = self.own(keys::FILAMENT_MAX_VOLUMETRIC_SPEED.id);
+        let usual = self.own(keys::FLOW_MAX_VOLUMETRIC_SPEED.id);
         let usual = if (0.2..=100.0).contains(&usual) { usual } else { 12.0 * self.nozzle / 0.4 };
         let most = (2.0 * usual).min(self.fastest(size.x) / self.speed(1.0, line));
         let first = (0.3 * usual).min(most / 4.0);
@@ -503,22 +502,22 @@ impl Draft<'_> {
         let values: Vec<f64> = (0..count).map(|i| rounded((from + i as f64) * step)).collect();
 
         self.hollow(1, "outer_and_inner");
-        self.set(keys::SPIRAL_MODE.id, "1");
-        self.set(keys::SPIRAL_STARTING_FLOW_RATIO.id, "1");
+        self.set(keys::SPIRAL_VASE_ENABLED.id, "1");
+        self.set(keys::SPIRAL_VASE_STARTING_FLOW_RATIO.id, "1");
         // The last step would thin out like a hotend that is too slow.
-        self.set(keys::SPIRAL_FINISHING_FLOW_RATIO.id, "1");
-        self.set(keys::OUTER_WALL_LINE_WIDTH.id, line);
-        self.set(keys::FILAMENT_MAX_VOLUMETRIC_SPEED.id, usual.max(200.0));
+        self.set(keys::SPIRAL_VASE_FINISHING_FLOW_RATIO.id, "1");
+        self.set(keys::LINE_WIDTH_OUTER_WALL.id, line);
+        self.set(keys::FLOW_MAX_VOLUMETRIC_SPEED.id, usual.max(200.0));
         let mut wall = block("Wall", [size.x, size.y, TALL * count as f64], [0.0; 3]);
         wall.name = "Wall".into();
         let mut wall = Object::new("Maximum flow", [wall]);
-        let lists = self.config.value(keys::OUTER_WALL_SPEED.id).and_then(|v| v.list_len()).unwrap_or(1);
+        let lists = self.config.value(keys::SPEED_OUTER_WALL.id).and_then(|v| v.list_len()).unwrap_or(1);
         let range = |(i, value): (usize, &f64)| {
             let mut settings = DynamicConfig::new();
             // Ranges have a layer height of their own, whether they change it or not.
             settings.set(keys::LAYER_HEIGHT, self.height);
             let speed = rounded(self.speed(*value, line));
-            settings.set(keys::OUTER_WALL_SPEED, std::iter::repeat_n(speed, lists.max(1)).collect());
+            settings.set(keys::SPEED_OUTER_WALL, std::iter::repeat_n(speed, lists.max(1)).collect());
             HeightRange { from: i as f64 * TALL, to: (i + 1) as f64 * TALL, settings }
         };
         wall.height_ranges = values.iter().enumerate().map(range).collect();
@@ -529,18 +528,18 @@ impl Draft<'_> {
     fn fastest(&self, length: f64) -> f64 {
         let at = |key: Key<List<f64>>| self.config.get_or_default(key).at(0);
         let limit = |value: f64| if value > 0.0 { value } else { f64::INFINITY };
-        let own = at(keys::OUTER_WALL_ACCELERATION);
-        let acceleration = limit(if own > 0.0 { own } else { at(keys::DEFAULT_ACCELERATION) })
-            .min(limit(at(keys::MACHINE_MAX_ACCELERATION_EXTRUDING)))
-            .min(limit(at(keys::MACHINE_MAX_ACCELERATION_X)));
+        let own = at(keys::ACCELERATION_OUTER_WALL);
+        let acceleration = limit(if own > 0.0 { own } else { at(keys::ACCELERATION_DEFAULT) })
+            .min(limit(at(keys::LIMITS_MAX_ACCELERATION_EXTRUDING)))
+            .min(limit(at(keys::LIMITS_MAX_ACCELERATION_X)));
         // A third of the line may go into getting there and stopping.
         let reached = (acceleration * length / 3.0).sqrt();
         let filament =
-            std::f64::consts::PI * (self.config.get_or_default(keys::FILAMENT_DIAMETER).at(0) / 2.0).powi(2);
+            std::f64::consts::PI * (self.config.get_or_default(keys::MATERIAL_DIAMETER).at(0) / 2.0).powi(2);
         // The way of the nozzle for each mm of filament.
-        let geared = self.speed(filament, self.nozzle * 1.75) * limit(at(keys::MACHINE_MAX_SPEED_E));
-        limit(at(keys::MACHINE_MAX_SPEED_X))
-            .min(limit(at(keys::MACHINE_MAX_SPEED_Y)))
+        let geared = self.speed(filament, self.nozzle * 1.75) * limit(at(keys::LIMITS_MAX_SPEED_E));
+        limit(at(keys::LIMITS_MAX_SPEED_X))
+            .min(limit(at(keys::LIMITS_MAX_SPEED_Y)))
             .min(reached)
             .min(geared)
             .min(1000.0)
@@ -564,10 +563,10 @@ impl Draft<'_> {
             ];
             shapes::revolve(&profile, SIDES, 0.0)
         };
-        self.set(keys::BRIM_TYPE.id, "no_brim");
+        self.set(keys::BRIM_TYPE.id, "none");
         // Otherwise with the layers of the profile, as parts will be.
-        let first = self.config.get_or_default(keys::INITIAL_LAYER_PRINT_HEIGHT);
-        self.set(keys::INITIAL_LAYER_PRINT_HEIGHT.id, rounded(first.min(self.layer(0.75))));
+        let first = self.config.get_or_default(keys::LAYER_FIRST_LAYER_HEIGHT);
+        self.set(keys::LAYER_FIRST_LAYER_HEIGHT.id, rounded(first.min(self.layer(0.75))));
         let square = self.square().min(0.8);
         let pitch = width("0.05") as f64 * square + 4.0;
         let pitch = pitch.max(2.0 * RADIUS + 6.0);
@@ -631,7 +630,7 @@ fn temperature(config: &DynamicConfig, celsius: i32) -> String {
 // Orca: GCodeWriter.cpp::GCodeWriter::set_pressure_advance
 fn pressure_advance(config: &DynamicConfig, drive: usize, value: f64) -> String {
     match config.get_or_default(keys::GCODE_FLAVOR) {
-        _ if config.get_or_default(keys::PRINTER_MODEL).starts_with("Bambu Lab") => {
+        _ if config.get_or_default(keys::BOOKKEEPING_PRINTER_MODEL).starts_with("Bambu Lab") => {
             format!("M900 K{value} L1000 M10")
         }
         GcodeFlavor::Klipper => format!("SET_PRESSURE_ADVANCE ADVANCE={value}"),

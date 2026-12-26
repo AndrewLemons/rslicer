@@ -1,0 +1,393 @@
+# What Orca keeps beside the settings of its presets. In ours, other places say it: see docs/PRESETS.md.
+
+[defaults]
+scope = "none"
+presets = ["project"]
+
+[bookkeeping.printer_variant_extruders]
+orca = "printer_extruder_id"
+type = "[int]"
+scope = "print"
+default = [1]
+label = "Printer extruder id"
+presets = ["printer"]
+per = "extruder_variant"
+steps = ["slice"]
+cli = false
+harm = "none"
+tooltip = "Printer extruder id."
+
+[bookkeeping.printer_variants]
+orca = "printer_extruder_variant"
+type = "[string]"
+scope = "print"
+default = ["Direct Drive Standard"]
+label = "Printer's extruder variant"
+presets = ["printer"]
+per = "extruder_variant"
+steps = ["slice"]
+cli = false
+is_name = true
+harm = "none"
+tooltip = "Printer's extruder variant."
+
+[bookkeeping.process_variant_extruders]
+orca = "print_extruder_id"
+type = "[int]"
+scope = "print"
+default = [1]
+label = "Print extruder id"
+presets = ["process"]
+per = "process_variant"
+steps = ["slice"]
+cli = false
+harm = "none"
+tooltip = "Print extruder id."
+
+[bookkeeping.process_variants]
+orca = "print_extruder_variant"
+type = "[string]"
+scope = "print"
+default = ["Direct Drive Standard"]
+label = "Print's extruder variant"
+presets = ["process"]
+per = "process_variant"
+steps = ["slice"]
+cli = false
+is_name = true
+harm = "none"
+tooltip = "Print's extruder variant."
+
+[bookkeeping.filament_variants]
+orca = "filament_extruder_variant"
+type = "[string]"
+scope = "print"
+default = ["Direct Drive Standard"]
+label = "Filament's extruder variant"
+presets = ["filament"]
+per = "filament_variant"
+steps = ["slice"]
+cli = false
+is_name = true
+harm = "none"
+tooltip = "Filament's extruder variant."
+
+[bookkeeping.filament_indices]
+orca = "filament_self_index"
+type = "[int]"
+scope = "print"
+default = [1]
+label = "Filament self index"
+per = "filament_variant"
+steps = ["slice"]
+cli = false
+limits = [-1, 64]
+harm = "none"
+tooltip = "Filament self index."
+
+[bookkeeping.filament_ids]
+orca = "filament_ids"
+type = "[string]"
+scope = "print"
+default = []
+per = "filament"
+steps = ["gcode"]
+cli = false
+is_name = true
+harm = "none"
+
+[bookkeeping.bed_texture]
+orca = "bed_custom_texture"
+type = "string"
+scope = "print"
+presets = ["printer"]
+default = ""
+label = "Bed custom texture"
+mode = "advanced"
+steps = []
+editor = "single_line"
+unread = "workspace"
+harm = "other"
+
+[bookkeeping.bed_model]
+orca = "bed_custom_model"
+type = "string"
+scope = "print"
+presets = ["printer"]
+default = ""
+label = "Bed custom model"
+mode = "advanced"
+steps = []
+editor = "single_line"
+unread = "workspace"
+harm = "other"
+
+[bookkeeping.printer_model]
+orca = "printer_model"
+type = "string"
+scope = "print"
+presets = ["printer"]
+default = ""
+label = "Printer type"
+steps = ["slice"]
+cli = false
+is_name = true
+harm = "other"
+tooltip = "Type of the printer."
+
+[bookkeeping.printer_technology]
+orca = "printer_technology"
+type = "enum:PrinterTechnology"
+default = "fff"
+label = "Printer technology"
+presets = ["printer"]
+choices = [["fff", "FFF"], ["sla", "SLA"]]
+unread = "workspace"
+harm = "none"
+
+[bookkeeping.preset_names]
+orca = "preset_names"
+type = "[string]"
+default = []
+label = "Printer preset names"
+mode = "advanced"
+is_name = true
+unread = "workspace"
+harm = "none"
+tooltip = "Names of presets related to the physical printer."
+
+[bookkeeping.preset_name]
+orca = "preset_name"
+type = "string"
+default = ""
+is_name = true
+unread = "workspace"
+harm = "none"
+
+[bookkeeping.brim_ears]
+orca = "brim_ears"
+type = "bool"
+default = false
+label = "Brim ears"
+mode = "advanced"
+unread = "inert"
+harm = "none"
+tooltip = "Only draw brim over the sharp edges of the model."
+
+[bookkeeping.compatible_printers]
+orca = "compatible_printers"
+type = "[string]"
+default = []
+label = "Select printers"
+mode = "advanced"
+presets = ["process", "filament"]
+cli = false
+is_name = true
+unread = "workspace"
+harm = "none"
+
+[bookkeeping.upward_compatible_printers]
+orca = "upward_compatible_machine"
+type = "[string]"
+default = []
+label = "upward compatible machine"
+mode = "advanced"
+presets = ["printer"]
+cli = false
+is_name = true
+unread = "workspace"
+harm = "none"
+
+[bookkeeping.compatible_printers_condition]
+orca = "compatible_printers_condition"
+type = "string"
+default = ""
+label = "Condition"
+mode = "advanced"
+presets = ["process", "filament"]
+cli = false
+unread = "workspace"
+harm = "none"
+tooltip = """
+A Boolean expression using the configuration values of an active printer profile. If this expression evaluates \
+to true, this profile is considered compatible with the active printer profile."""
+
+[bookkeeping.compatible_processes]
+orca = "compatible_prints"
+type = "[string]"
+default = []
+label = "Select profiles"
+mode = "advanced"
+presets = ["filament"]
+cli = false
+is_name = true
+unread = "workspace"
+harm = "none"
+
+[bookkeeping.compatible_processes_condition]
+orca = "compatible_prints_condition"
+type = "string"
+default = ""
+label = "Condition"
+mode = "advanced"
+presets = ["filament"]
+cli = false
+unread = "workspace"
+harm = "none"
+tooltip = """
+A Boolean expression using the configuration values of an active print profile. If this expression evaluates to \
+true, this profile is considered compatible with the active print profile."""
+
+[bookkeeping.compatible_printers_expressions]
+orca = "compatible_machine_expression_group"
+type = "[string]"
+default = []
+cli = false
+harm = "none"
+
+[bookkeeping.compatible_processes_expressions]
+orca = "compatible_process_expression_group"
+type = "[string]"
+default = []
+cli = false
+harm = "none"
+
+[bookkeeping.changed_settings]
+orca = "different_settings_to_system"
+type = "[string]"
+default = []
+cli = false
+harm = "none"
+
+[bookkeeping.process_compatible_printers]
+orca = "print_compatible_printers"
+type = "[string]"
+default = []
+cli = false
+is_name = true
+unread = "workspace"
+harm = "none"
+
+[bookkeeping.default_filaments]
+orca = "default_filament_profile"
+type = "[string]"
+default = []
+label = "Default filament profile"
+presets = ["printer"]
+per = "extruder"
+cli = false
+is_name = true
+unread = "workspace"
+harm = "none"
+tooltip = "Default filament profile when switching to this machine profile."
+
+[bookkeeping.default_process]
+orca = "default_print_profile"
+type = "string"
+default = ""
+label = "Default process profile"
+presets = ["printer"]
+cli = false
+is_name = true
+unread = "workspace"
+harm = "none"
+tooltip = "Default process profile when switching to this machine profile."
+
+[bookkeeping.filament_presets]
+orca = "filament_settings_id"
+type = "[string]"
+default = [""]
+per = "filament"
+is_name = true
+harm = "none"
+
+[bookkeeping.drying_value_count]
+orca = "filament_dev_value_count"
+type = "[string]"
+default = []
+label = "Filament device value count"
+cli = false
+unread = "facts"
+harm = "none"
+tooltip = "Filament device value count"
+
+[bookkeeping.inherits]
+orca = "inherits"
+type = "string"
+default = ""
+label = "Inherits profile"
+presets = ["process", "filament", "printer"]
+full_width = true
+height = 5
+cli = false
+is_name = true
+unread = "workspace"
+harm = "none"
+tooltip = "Name of parent profile."
+
+[bookkeeping.inherits_all]
+orca = "inherits_group"
+type = "[string]"
+default = []
+cli = false
+is_name = true
+harm = "none"
+
+[bookkeeping.printer_nozzle]
+orca = "printer_variant"
+type = "string"
+default = ""
+label = "Printer variant"
+presets = ["printer"]
+cli = false
+is_name = true
+unread = "workspace"
+harm = "none"
+
+[bookkeeping.process_preset]
+orca = "print_settings_id"
+type = "string"
+default = ""
+is_name = true
+harm = "none"
+
+[bookkeeping.printer_preset]
+orca = "printer_settings_id"
+type = "string"
+default = ""
+is_name = true
+harm = "none"
+
+[bookkeeping.default_nozzle_flows]
+orca = "default_nozzle_volume_type"
+type = "[enum:NozzleFlow]"
+default = ["standard"]
+label = "Default Nozzle Volume Type."
+mode = "develop"
+presets = ["printer"]
+per = "extruder"
+choices = [["standard", "Standard"], ["high", "High Flow"], ["hybrid", "Hybrid"], ["tpu_high", "TPU High Flow"], ["e3d_high", "E3D High Flow"], ["extra_high", "Extra High Flow"]]
+unread = "workspace"
+harm = "none"
+tooltip = "Default Nozzle volume type for extruders in this printer."
+
+[bookkeeping.extruder_variants]
+orca = "extruder_variant_list"
+type = "[string]"
+default = ["Direct Drive Standard"]
+label = "Extruder variant list"
+presets = ["printer"]
+per = "extruder"
+cli = false
+harm = "none"
+tooltip = "Extruder variant list."
+
+[bookkeeping.tree_support_with_infill]
+orca = "tree_support_with_infill"
+type = "bool"
+default = false
+label = "Tree support with infill"
+mode = "advanced"
+unread = "inert"
+harm = "none"
+tooltip = "This setting specifies whether to add infill inside large hollows of tree support."

@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use rayon::prelude::*;
 use rslicer_config::enums::{
-    ExtruderType, FilamentMapMode, NozzleVolumeType, PrimeVolumeMode, TimelapseMode, ToolChangeOrder,
+    ExtruderType, FilamentAssignment, NozzleFlow, PrimeVolumeMode, TimelapseMode, ToolChangeOrder,
 };
 use rslicer_config::mixed::MixedFilaments;
 use rslicer_config::variants::{parse_ams_count, parse_nozzle_stats};
@@ -40,16 +40,16 @@ pub(super) struct Draft {
 
 /// Orca: PrintConfig.cpp, PrintBase; Print.cpp::Print::has_wipe_tower
 pub(super) fn has_tower(request: &Request) -> bool {
-    request.config.tower.enable_prime_tower && !request.config.belt.belt_printer && !request.by_object()
+    request.config.prime_tower.enabled && !request.config.belt.enabled && !request.by_object()
 }
 
 /// The tower goes on where no filament changes.
 fn has_tower_throughout(config: &PrintConfig) -> bool {
-    config.output.timelapse_type == TimelapseMode::Smooth
+    config.timelapse.r#type == TimelapseMode::Smooth
 }
 
 pub(super) fn plan(request: &Request) -> Result<ToolPlan, ToolError> {
-    let mixed = MixedFilaments::from(&request.config.mixing);
+    let mixed = MixedFilaments::from(&request.config.mixed_filament);
     let has_tower = has_tower(request);
     let scopes: Vec<Vec<u32>> = if request.by_object() {
         (0..request.objects.len() as u32).map(|o| vec![o]).collect()
@@ -60,7 +60,7 @@ pub(super) fn plan(request: &Request) -> Result<ToolPlan, ToolError> {
         scopes.par_iter().map(|scope| collect(request, scope, &mixed, has_tower)).collect();
     let count = filament_count(request.config);
     for draft in &mut drafts {
-        mix::resolve(draft, &mixed, request.config.mixing.enable_mixed_color_sublayer);
+        mix::resolve(draft, &mixed, request.config.layer.mixed_color_sublayers);
     }
     let used: BTreeSet<u16> = drafts.iter().flatten().flat_map(|d| &d.slots).copied().collect();
     if let Some(missing) = used.iter().find(|f| usize::from(**f) >= count) {
@@ -78,7 +78,7 @@ pub(super) fn plan(request: &Request) -> Result<ToolPlan, ToolError> {
     let all: Vec<Needs> = needs.iter().flatten().cloned().collect();
     let maps = machine.group(request, &all)?;
 
-    let tower_filament = FilamentId::from_config(request.config.tower.wipe_tower_filament)
+    let tower_filament = FilamentId::from_config(request.config.filament_for.prime_tower)
         .filter(|f| has_tower && !is_lone && f.index() < count);
     if let Some(filament) = tower_filament {
         let sequences = machine.arrange(&needs[0], &maps, 0, None, &mut machine.clean_nozzles());
@@ -141,11 +141,11 @@ pub(super) fn plan(request: &Request) -> Result<ToolPlan, ToolError> {
 }
 
 fn filament_count(config: &PrintConfig) -> usize {
-    config.filament.filament_diameter.len().max(1)
+    config.material.diameter.len().max(1)
 }
 
 fn detects_clumps(config: &PrintConfig) -> bool {
-    config.bed.enable_wrapping_detection
+    config.clumping_detection.enabled
 }
 
 /// Orca: ToolOrdering.cpp::calc_max_layer_height
@@ -153,7 +153,7 @@ fn max_layer_height(request: &Request) -> f64 {
     let nozzles = request.objects.first().map_or(&[][..], |o| o.context.tools.nozzles());
     let limit = nozzles.iter().map(|n| n.max_layer_height).fold(f64::INFINITY, f64::min);
     let limit = if limit.is_finite() { limit } else { 0.0 };
-    request.objects.iter().map(|o| o.context.config.slicing.layer_height).fold(limit, f64::max)
+    request.objects.iter().map(|o| o.context.config.layer.height).fold(limit, f64::max)
 }
 
 fn min_layer_height(request: &Request) -> f64 {
@@ -278,7 +278,7 @@ fn find_needs(request: &Request, draft: &mut Draft, mixed: &MixedFilaments, has_
             }
         }
         if let Some(interface) = interface.filter(|_| has_free_body) {
-            draft.bodies.push((interface, context.config.support.support_interface_not_for_body));
+            draft.bodies.push((interface, context.config.support.reserve_interface_filament));
         }
     }
 }
@@ -289,18 +289,14 @@ fn give_bodies_a_filament(request: &Request, draft: &mut Draft, used: &[u16]) {
         return;
     }
     let config = request.config;
-    let volumes = queries::flush_volumes(
-        &config.flush.flush_volumes_matrix,
-        0,
-        config.extruders.nozzle_diameter.len().max(1),
-    );
+    let volumes =
+        queries::flush_volumes(&config.project.flush_volumes, 0, config.nozzle.diameter.len().max(1));
     let count = volumes.len().isqrt();
     let volume =
         |from: u16, to: u16| volumes.get(usize::from(from) * count + usize::from(to)).copied().unwrap_or(0.0);
     for (interface, is_apart) in std::mem::take(&mut draft.bodies) {
-        let is_fit = |f: &&u16| {
-            !config.filament.filament_soluble.at(usize::from(**f)) && !(is_apart && **f == interface)
-        };
+        let is_fit =
+            |f: &&u16| !config.material.soluble.at(usize::from(**f)) && !(is_apart && **f == interface);
         let best = used
             .iter()
             .filter(is_fit)
@@ -317,8 +313,8 @@ fn needs_of(request: &Request, drafts: &[Draft], starts_print: bool) -> Vec<Need
     let sequence = &request.config.sequence;
     let count = filament_count(request.config);
     let custom = layer_sequences(request.config);
-    let is_cyclic = sequence.toolchange_ordering == ToolChangeOrder::Cyclic;
-    let cycle = cyclic_order(&sequence.toolchange_cyclic_order, count);
+    let is_cyclic = sequence.tool_order == ToolChangeOrder::Cyclic;
+    let cycle = cyclic_order(&sequence.cyclic_tool_order, count);
     let place = |list: &[u16], f: u16| list.iter().position(|x| *x == f).unwrap_or(list.len());
 
     let mut out = Vec::with_capacity(drafts.len());
@@ -332,12 +328,12 @@ fn needs_of(request: &Request, drafts: &[Draft], starts_print: bool) -> Vec<Need
                 needs.filaments.sort_by_key(|f| place(&by_size, *f));
                 needs.is_fixed = true;
             }
-            let list: Vec<u16> = to_ids(sequence.first_layer_print_sequence.iter());
+            let list: Vec<u16> = to_ids(request.config.project.first_layer_filament_order.iter());
             if list.len() >= needs.filaments.len() && !list.is_empty() {
                 needs.filaments.sort_by_key(|f| place(&list, *f));
                 needs.is_fixed = true;
             }
-            if is_cyclic && sequence.toolchange_cyclic_first_layer {
+            if is_cyclic && sequence.cyclic_first_layer {
                 needs.filaments.sort_by_key(|f| (place(&cycle, *f), *f));
                 needs.is_fixed = true;
             }
@@ -368,8 +364,12 @@ fn to_ids<'a>(list: impl Iterator<Item = &'a i32>) -> Vec<u16> {
 
 fn layer_sequences(config: &PrintConfig) -> Vec<queries::LayerSequence> {
     let mut settings = rslicer_config::DynamicConfig::new();
-    settings.set(keys::OTHER_LAYERS_PRINT_SEQUENCE_NUMS, config.sequence.other_layers_print_sequence_nums);
-    settings.set(keys::OTHER_LAYERS_PRINT_SEQUENCE, config.sequence.other_layers_print_sequence.clone());
+    settings.set(
+        keys::PROJECT_OTHER_LAYERS_FILAMENT_ORDER_COUNT,
+        config.project.other_layers_filament_order_count,
+    );
+    settings
+        .set(keys::PROJECT_OTHER_LAYERS_FILAMENT_ORDER, config.project.other_layers_filament_order.clone());
     queries::layer_sequences(&settings)
 }
 
@@ -405,8 +405,8 @@ fn sort_topologically(filaments: &mut Vec<u16>, before: &[(u16, u16)]) {
 ///
 /// Orca: ToolOrdering.cpp::ToolOrdering::generate_first_layer_tool_order
 fn first_layer_order(request: &Request, drafts: &[Draft]) -> Vec<u16> {
-    let diameter = request.config.extruders.nozzle_diameter.at(0);
-    let width = request.config.first_layer.initial_layer_line_width.over(diameter);
+    let diameter = request.config.nozzle.diameter.at(0);
+    let width = request.config.line_width.first_layer.over(diameter);
     let inset = -0.2 * width * rslicer_geometry::UNITS_PER_MM;
     let mut objects: Vec<u32> = drafts.iter().flat_map(|d| d.layer.parts.iter().map(|p| p.object)).collect();
     objects.sort_unstable();
@@ -474,18 +474,18 @@ fn last_change(sequences: &[Vec<u16>]) -> Option<usize> {
 impl Machine {
     fn new(request: &Request, used: &[u16], count: usize) -> Self {
         let config = request.config;
-        let settings = &config.extruders;
-        let tools = settings.nozzle_diameter.len().max(1);
-        let is_fast = config.tower.prime_volume_mode == PrimeVolumeMode::Fast;
-        let flush = &config.flush;
+        let extruder = &config.extruder;
+        let tools = config.nozzle.diameter.len().max(1);
+        let is_fast = config.project.prime_volume_mode == PrimeVolumeMode::Fast;
+        let project = &config.project;
         let volumes: Vec<ChangeCosts> = (0..tools)
             .map(|tool| {
-                let matrix = queries::flush_volumes(&flush.flush_volumes_matrix, tool, tools);
+                let matrix = queries::flush_volumes(&project.flush_volumes, tool, tools);
                 let size = matrix.len().isqrt();
                 let multiplier = if is_fast {
-                    flush.flush_multiplier_fast.at(tool)
+                    project.flush_fast_multiplier.at(tool)
                 } else {
-                    flush.flush_multiplier.at(tool)
+                    project.flush_multiplier.at(tool)
                 };
                 ChangeCosts::new(count, |from, to| {
                     let is_known = from < size && to < size;
@@ -496,10 +496,10 @@ impl Machine {
         let costs = if request.flushes() {
             volumes.clone()
         } else {
-            vec![ChangeCosts::new(count, |_, _| config.tower.prime_volume); tools]
+            vec![ChangeCosts::new(count, |_, _| config.prime_volume.default); tools]
         };
 
-        let ams = parse_ams_count(&settings.extruder_ams_count);
+        let ams = parse_ams_count(&extruder.ams_count);
         let extruders = (0..tools).map(|tool| {
             // The text is from the file, and can have any number.
             let slots = ams.get(tool).into_iter().flatten().map(|(slots, n)| slots.saturating_mul(*n));
@@ -507,7 +507,7 @@ impl Machine {
             Extruder {
                 costs: costs[tool].clone(),
                 capacity: if request.has_filament_switcher { count } else { slots.max(1) as usize },
-                prefers_support: settings.extruder_type.get(tool) == Some(&ExtruderType::Bowden),
+                prefers_support: extruder.r#type.get(tool) == Some(&ExtruderType::Bowden),
                 loaded: request.loaded.get(tool).cloned().unwrap_or_default(),
             }
         });
@@ -527,7 +527,7 @@ impl Machine {
 
     /// Orca: ToolOrdering.cpp::ToolOrdering::get_recommended_filament_maps
     fn group(&self, request: &Request, layers: &[Needs]) -> Result<Maps, ToolError> {
-        let sequence = &request.config.sequence;
+        let project = &request.config.project;
         let tools = self.extruders.len();
         if self.nozzles.len() == 1 {
             return Ok(vec![(0, vec![0; self.filaments.len()])]);
@@ -536,33 +536,30 @@ impl Machine {
             let own = (0..self.filaments.len()).map(|f| if f < tools { f as u8 } else { 0 });
             return Ok(vec![(0, own.collect())]);
         }
-        let changes = &request.config.filament_change;
-        let main = usize::try_from(request.config.extruders.master_extruder_id - 1).unwrap_or(0);
+        let time_estimate = &request.config.time_estimate;
+        let main = usize::try_from(request.config.extruder.main - 1).unwrap_or(0);
         let grouping = Grouping {
             layers,
             filaments: &self.filaments,
             extruders: &self.extruders,
             nozzles: &self.nozzles,
             main: ToolId::from_index(main.min(tools - 1)),
-            time: ChangeTime {
-                load: changes.machine_load_filament_time,
-                unload: changes.machine_unload_filament_time,
-            },
+            time: ChangeTime { load: time_estimate.filament_load, unload: time_estimate.filament_unload },
             has_switcher: request.has_filament_switcher,
             in_nozzles: &[],
         };
         let chosen = |f: u16| {
-            let tool = sequence.filament_map.at(usize::from(f)) - 1;
+            let tool = project.filament_to_extruder.at(usize::from(f)) - 1;
             ToolId::from_index(usize::try_from(tool).ok().filter(|t| *t < tools).unwrap_or(0))
         };
         let has_racks = self.nozzles.len() > tools;
         let map = match map_mode(request) {
-            FilamentMapMode::Manual => grouping.for_tools(chosen)?,
-            FilamentMapMode::NozzleManual => {
-                grouping.for_nozzles(chosen, |f| sequence.filament_nozzle_map.at(usize::from(f)))?
+            FilamentAssignment::Manual => grouping.for_tools(chosen)?,
+            FilamentAssignment::NozzleManual => {
+                grouping.for_nozzles(chosen, |f| project.filament_to_nozzle.at(usize::from(f)))?
             }
             // Without a connected printer, there is nothing to match.
-            FilamentMapMode::AutoForMatch if request.loaded.iter().any(|l| !l.is_empty()) => {
+            FilamentAssignment::AutoForMatch if request.loaded.iter().any(|l| !l.is_empty()) => {
                 grouping.for_match()?
             }
             _ if !has_racks && tools == 2 && self.filaments.iter().any(|f| &*f.kind == "TPU") => {
@@ -575,7 +572,7 @@ impl Machine {
         };
         self.check(request, layers, &map)?;
         let is_automatic =
-            matches!(map_mode(request), FilamentMapMode::AutoForFlush | FilamentMapMode::AutoForMatch);
+            matches!(map_mode(request), FilamentAssignment::AutoForFlush | FilamentAssignment::AutoForMatch);
         if !(request.regroups && has_racks && is_automatic) {
             return Ok(vec![(0, map)]);
         }
@@ -612,7 +609,7 @@ impl Machine {
         for f in layers.iter().flat_map(|l| &l.filaments) {
             let tool = self.nozzles[usize::from(map[usize::from(*f)])].tool;
             let printable =
-                request.config.sequence.filament_printable.get(usize::from(*f)).copied().unwrap_or(-1);
+                request.config.material.printable_extruders.get(usize::from(*f)).copied().unwrap_or(-1);
             if printable >> tool.0 & 1 == 0 {
                 let kind = self.filaments[usize::from(*f)].kind.to_string();
                 return Err(ToolError::Unprintable { filament: FilamentId(*f), kind, tool });
@@ -743,8 +740,8 @@ impl Machine {
 
     /// Orca: ToolOrdering.cpp::ToolOrdering::get_filament_change_stats
     fn alternatives(&self, request: &Request, layers: &[Needs], used: &[u16]) -> Alternatives {
-        let changes = &request.config.filament_change;
-        let main = usize::try_from(request.config.extruders.master_extruder_id - 1).unwrap_or(0);
+        let time_estimate = &request.config.time_estimate;
+        let main = usize::try_from(request.config.extruder.main - 1).unwrap_or(0);
         let main = main.min(self.extruders.len() - 1);
         let nozzle = self.nozzles.iter().position(|n| n.tool.index() == main).unwrap_or(0);
         let one = vec![(0, vec![nozzle as u8; self.filaments.len()])];
@@ -757,10 +754,7 @@ impl Machine {
             extruders: &extruders,
             nozzles: &self.nozzles,
             main: ToolId::from_index(main),
-            time: ChangeTime {
-                load: changes.machine_load_filament_time,
-                unload: changes.machine_unload_filament_time,
-            },
+            time: ChangeTime { load: time_estimate.filament_load, unload: time_estimate.filament_unload },
             has_switcher: request.has_filament_switcher,
             in_nozzles: &[],
         };
@@ -774,21 +768,21 @@ impl Machine {
 
 /// Orca: ToolOrdering.cpp::build_nozzle_groups
 fn nozzles(request: &Request, tools: usize) -> Vec<Nozzle> {
-    let settings = &request.config.extruders;
-    let stats = parse_nozzle_stats(&settings.extruder_nozzle_stats);
-    let has_racks = settings.extruder_max_nozzle_count.iter().any(|n| *n > 1);
+    let (nozzle, extruder) = (&request.config.nozzle, &request.config.extruder);
+    let stats = parse_nozzle_stats(&nozzle.inventory);
+    let has_racks = extruder.max_nozzle_count.iter().any(|n| *n > 1);
     let mut out = Vec::new();
     for tool in 0..tools {
         let id = ToolId::from_index(tool);
-        let volume = settings.nozzle_volume_type.get(tool).copied().unwrap_or(NozzleVolumeType::Standard);
+        let volume = nozzle.flow.get(tool).copied().unwrap_or(NozzleFlow::Standard);
         let mut push = |volume, count: i32| {
             out.extend((0..count.clamp(1, 64)).map(|_| Nozzle { tool: id, volume }));
         };
         let stats = stats.get(tool).filter(|s| !s.is_empty());
         match stats {
             _ if !has_racks || !request.maps_filaments => push(volume, 1),
-            None => push(volume, settings.extruder_max_nozzle_count.get(tool).copied().unwrap_or(1)),
-            Some(stats) if volume == NozzleVolumeType::Hybrid => {
+            None => push(volume, extruder.max_nozzle_count.get(tool).copied().unwrap_or(1)),
+            Some(stats) if volume == NozzleFlow::Hybrid => {
                 stats.iter().filter(|(_, n)| **n > 0).for_each(|(volume, n)| push(*volume, *n));
             }
             Some(stats) => push(volume, stats.get(&volume).copied().unwrap_or(1)),
@@ -801,40 +795,40 @@ fn nozzles(request: &Request, tools: usize) -> Vec<Nozzle> {
 /// Print.cpp::Print::get_physical_unprintable_filaments
 fn filaments(request: &Request, used: &[u16], count: usize) -> Vec<Filament> {
     let config = request.config;
-    let mixed = MixedFilaments::from(&config.mixing);
+    let mixed = MixedFilaments::from(&config.mixed_filament);
     let expand = |slots: Vec<FilamentId>| mixed.expand(slots.into_iter().map(FilamentId::index));
     let of_objects = expand(object_filaments(request));
     let of_support = |o: &Object| {
-        let support = &o.context.config.support;
-        [support.support_filament, support.support_interface_filament]
+        let filament_for = &o.context.config.filament_for;
+        [filament_for.support, filament_for.support_interface]
             .into_iter()
             .filter_map(FilamentId::from_config)
             .collect::<Vec<_>>()
     };
     let of_support = expand(request.objects.iter().flat_map(of_support).collect());
-    let volumes = &config.sequence.filament_volume_map;
-    let has_volumes = map_mode(request) != FilamentMapMode::AutoForFlush
-        && map_mode(request) != FilamentMapMode::AutoForMatch
+    let volumes = &config.project.filament_to_nozzle_flow;
+    let has_volumes = map_mode(request) != FilamentAssignment::AutoForFlush
+        && map_mode(request) != FilamentAssignment::AutoForMatch
         && volumes.len() == count;
     (0..count)
         .map(|f| {
-            let settings = &config.filament;
-            let printable = config.sequence.filament_printable.get(f).copied().unwrap_or(-1);
+            let material = &config.material;
+            let printable = config.material.printable_extruders.get(f).copied().unwrap_or(-1);
             let avoid = request.avoid.get(f).cloned().unwrap_or_default();
             Filament {
-                color: color::parse_color(&settings.filament_colour.at(f)),
-                kind: settings.filament_type.at(f),
-                id: settings.filament_ids.get(f).cloned().unwrap_or_else(|| Arc::from("")),
-                is_support: settings.filament_is_support.at(f),
+                color: color::parse_color(&config.project.filament_colors.at(f)),
+                kind: material.r#type.at(f),
+                id: config.bookkeeping.filament_ids.get(f).cloned().unwrap_or_else(|| Arc::from("")),
+                is_support: material.for_support.at(f),
                 only_supports: used.contains(&(f as u16))
                     && of_support.contains(&f)
                     && !of_objects.contains(&f),
                 avoid_tools: avoid.tools | !printable as u32,
                 avoid_volumes: avoid.nozzles,
                 volume: has_volumes
-                    .then(|| NozzleVolumeType::from_wire_id(volumes[f]))
+                    .then(|| NozzleFlow::from_wire_id(volumes[f]))
                     .flatten()
-                    .filter(|v| *v != NozzleVolumeType::Hybrid),
+                    .filter(|v| *v != NozzleFlow::Hybrid),
             }
         })
         .collect()
@@ -844,9 +838,9 @@ fn filaments(request: &Request, used: &[u16], count: usize) -> Vec<Filament> {
 /// lists of all variants, as presets have them.
 ///
 /// Orca: Print.cpp::Print::get_filament_unprintable_flow
-pub fn avoided_nozzles(config: &impl Lookup, filament: usize) -> Vec<NozzleVolumeType> {
-    let Some(variants) = config.get(keys::FILAMENT_EXTRUDER_VARIANT) else { return Vec::new() };
-    let owners = config.get(keys::FILAMENT_SELF_INDEX);
+pub fn avoided_nozzles(config: &impl Lookup, filament: usize) -> Vec<NozzleFlow> {
+    let Some(variants) = config.get(keys::BOOKKEEPING_FILAMENT_VARIANTS) else { return Vec::new() };
+    let owners = config.get(keys::BOOKKEEPING_FILAMENT_INDICES);
     let volume = |name: &Arc<str>| rslicer_config::variants::nozzle_type_of(name);
     let own: Vec<_> = variants
         .iter()
@@ -857,7 +851,7 @@ pub fn avoided_nozzles(config: &impl Lookup, filament: usize) -> Vec<NozzleVolum
     if own.is_empty() {
         return Vec::new();
     }
-    let printer = config.get(keys::PRINTER_EXTRUDER_VARIANT).unwrap_or_default();
+    let printer = config.get(keys::BOOKKEEPING_PRINTER_VARIANTS).unwrap_or_default();
     let mut avoided: Vec<_> = printer.iter().filter_map(volume).filter(|v| !own.contains(v)).collect();
     avoided.sort_unstable();
     avoided.dedup();
@@ -949,7 +943,7 @@ fn mark_tower(config: &PrintConfig, layers: &mut Vec<ToolLayer>, max_height: f64
         end = layers.len();
     }
     if detects_clumps(config) {
-        end = end.max(usize::try_from(config.bed.wrapping_detection_layers).unwrap_or(0));
+        end = end.max(usize::try_from(config.clumping_detection.layers).unwrap_or(0));
     }
     let end = end.min(layers.len());
     let above = layers.split_off(end);

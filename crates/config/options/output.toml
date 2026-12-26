@@ -1,0 +1,258 @@
+# What is in the G-code file besides the print.
+
+[defaults]
+scope = "print"
+presets = ["printer"]
+
+[output.as_3mf]
+orca = "use_3mf"
+type = "bool"
+default = false
+label = "Use 3MF instead of G-code"
+mode = "advanced"
+steps = ["gcode"]
+cli = false
+unread = "workspace"
+harm = "none"
+tooltip = """
+Enable this if the printer accepts a 3MF file as the print job. When enabled, Orca Slicer sends the sliced file \
+as a .gcode.3mf, instead of a plain .gcode file."""
+
+[output.arc_fitting]
+orca = "enable_arc_fitting"
+type = "enum:ArcFitting"
+default = "disabled"
+label = "Arc fitting"
+mode = "advanced"
+presets = ["process"]
+steps = ["walls"]
+choices = [
+    ["disabled", "Disabled"],
+    ["enabled", "Enabled"],
+    ["sparse_infill", "Sparse infill only"],
+]
+harm = "none"
+tooltip = """
+Fit G2 and G3 arc moves to the toolpaths. Walls and surfaces are fitted within the resolution, while sparse \
+infill, supports and the wipe tower use fixed tolerances.
+ - Disabled: only straight G1 moves are used.
+ - Enabled: arcs are fitted to all toolpaths.
+ - Sparse infill only: arcs are fitted to the sparse infill only, which shortens the G-code of curved infill \
+patterns without affecting the walls and surfaces.
+
+Note: For Klipper machines, Disabled is recommended. Klipper splits arcs back into line segments, which lowers \
+the surface quality and can increase the print time."""
+
+[output.line_numbers]
+orca = "gcode_add_line_number"
+type = "bool"
+default = false
+label = "Add line number"
+mode = "develop"
+presets = ["process"]
+steps = ["gcode"]
+harm = "none"
+tooltip = "Enable this to add line number(Nx) at the beginning of each G-code line."
+
+[output.scan_first_layer]
+orca = "scan_first_layer"
+type = "bool"
+default = false
+label = "Scan first layer"
+mode = "advanced"
+steps = ["gcode"]
+harm = "none"
+tooltip = "Enable this to allow the camera on the printer to check the quality of the first layer."
+
+[output.power_loss_recovery]
+orca = "enable_power_loss_recovery"
+type = "enum:PowerLossRecovery"
+default = "printer_configuration"
+label = "Power Loss Recovery"
+mode = "advanced"
+steps = ["gcode"]
+choices = [
+    ["printer_configuration", "Printer configuration"],
+    ["enabled", "Enable"],
+    ["disabled", "Disable"],
+]
+harm = "none"
+tooltip = """
+Choose how to control power loss recovery. When set to Printer configuration, the slicer will not emit power \
+loss recovery G-code and will leave the printer's configuration unchanged. Applicable to Bambu Lab or Marlin 2 \
+firmware based printers."""
+
+[output.omit_settings]
+orca = "gcode_skip_config_block"
+type = "bool"
+default = false
+label = "Skip G-code config block"
+mode = "advanced"
+steps = ["gcode"]
+harm = "none"
+tooltip = """
+Do not write the CONFIG_BLOCK (slicer configuration key/value pairs) into the G-code file. This can help with \
+printers whose firmware crashes when parsing these comment lines (e.g. Anycubic go-klipper).
+
+Note: the G-code file will no longer contain slicer settings, so importing it back into OrcaSlicer will not \
+restore the configuration."""
+
+[output.label_objects]
+orca = "gcode_label_objects"
+type = "bool"
+default = true
+label = "Label objects"
+mode = "advanced"
+presets = ["process"]
+steps = ["gcode"]
+harm = "none"
+tooltip = """
+Enable this to add comments into the G-code labeling print moves with what object they belong to, which is \
+useful for the Octoprint CancelObject plug-in.
+
+This setting is NOT compatible with Single Extruder Multi Material setup and Wipe into Object / Wipe into \
+Infill."""
+
+[output.exclude_object.enabled]
+orca = "exclude_object"
+type = "bool"
+default = false
+label = "Exclude objects"
+mode = "advanced"
+presets = ["process"]
+steps = ["gcode"]
+harm = "none"
+tooltip = "Enable this option to add EXCLUDE OBJECT command in G-code."
+
+[output.exclude_object.tolerance]
+orca = "exclude_object_tolerance"
+type = "float"
+default = 0.1
+min = 0
+max = 5
+label = "Outline tolerance"
+unit = "mm"
+mode = "expert"
+presets = ["process"]
+steps = ["gcode"]
+harm = "none"
+tooltip = """
+Maximum deviation of the object outline written to EXCLUDE_OBJECT_DEFINE from the original outline. Larger \
+values give fewer points, which helps firmware that stalls while parsing G-code with many objects. 0 keeps every \
+point."""
+
+[output.comments]
+orca = "gcode_comments"
+type = "bool"
+default = false
+label = "Verbose G-code"
+mode = "advanced"
+presets = ["process"]
+steps = ["gcode"]
+harm = "none"
+tooltip = """
+Enable this to get a commented G-code file, with each line explained by a descriptive text.
+
+If you print from SD card, the additional weight of the file could make your firmware slow down."""
+
+[output.high_precision]
+orca = "high_precision_gcode"
+type = "bool"
+default = false
+label = "High precision G-code (experimental)"
+mode = "expert"
+presets = ["process"]
+steps = ["gcode"]
+harm = "none"
+tooltip = """
+Write X, Y, Z, I and J with 4 decimal places instead of 3, and E with 6 instead of 5, to reduce rounding errors \
+in the G-code. With relative E distances, the rounding error of each move is also carried over to the next one. \
+Supports are removed after printing, so they keep the standard precision. This may help stabilize extrusion with \
+small nozzles (e.g. 0.2 mm) and thin layers (e.g. 0.08 mm or less), where each move extrudes so little material \
+that rounding errors matter most. The effect depends strongly on how well the rest of the settings are tuned \
+and may be hard to notice unless the print profile is well calibrated.
+
+The G-code file becomes about 10 percent larger, which may slow down printers that parse G-code slowly."""
+
+[output.omit_remaining_time]
+orca = "disable_m73"
+type = "bool"
+default = false
+label = "Disable set remaining print time"
+mode = "advanced"
+steps = ["gcode"]
+harm = "none"
+tooltip = "Disable generating of the M73: Set remaining print time in the final G-code."
+
+[output.thumbnails]
+orca = "thumbnails"
+form = "thumbnails"
+type = "string"
+default = "48x48/PNG,300x300/PNG"
+label = "G-code thumbnails"
+mode = "advanced"
+steps = ["gcode"]
+editor = "single_line"
+harm = "none"
+tooltip = """
+Picture sizes to be stored into a .gcode and .sl1 / .sl1s files, in the following format: "XxY, XxY, ...\""""
+
+[output.relative_extrusion]
+orca = "use_relative_e_distances"
+type = "bool"
+default = true
+label = "Use relative E distances"
+mode = "advanced"
+steps = ["gcode"]
+harm = "gcode"
+tooltip = """
+Relative extrusion is recommended when using "label_objects" option. Some extruders work better with this option \
+unchecked (absolute extrusion mode). Wipe tower is only compatible with relative mode. It is recommended on \
+most printers. Default is checked."""
+
+[output.filename_format]
+orca = "filename_format"
+type = "string"
+default = "{input_filename_base}_{filament_type[initial_tool]}_{print_time}.gcode"
+label = "Filename format"
+mode = "advanced"
+presets = ["process"]
+steps = ["gcode"]
+full_width = true
+harm = "none"
+tooltip = "Users can decide project file names when exporting."
+
+[output.post_processing_scripts]
+orca = "post_process"
+type = "[string]"
+default = []
+label = "Post-processing Scripts"
+mode = "advanced"
+presets = ["process"]
+steps = ["gcode"]
+multiline = true
+full_width = true
+height = 6
+harm = "gcode"
+tooltip = """
+If you want to process the output G-code through custom scripts, just list their absolute paths here. Separate \
+multiple scripts with a semicolon. Scripts will be passed the absolute path to the G-code file as the first \
+argument, and they can access the Orca Slicer config settings by reading environment variables."""
+
+[output.thumbnail_format]
+orca = "thumbnails_format"
+type = "enum:ThumbnailFormat"
+scope = "none"
+default = "png"
+label = "Format of G-code thumbnails"
+mode = "advanced"
+choices = [
+    ["png", "PNG"],
+    ["jpg", "JPG"],
+    ["qoi", "QOI"],
+    ["btt_tft", "BTT TT"],
+    ["colpic", "ColPic"],
+]
+harm = "none"
+tooltip = """
+Format of G-code thumbnails: PNG for best quality, JPG for smallest size, QOI for low memory firmware."""

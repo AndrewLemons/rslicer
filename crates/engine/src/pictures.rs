@@ -55,8 +55,8 @@ pub fn gcode_pictures(
     plate: PlateId,
     config: &DynamicConfig,
 ) -> Result<String, PictureError> {
-    let format = config.get_or_default(keys::THUMBNAILS_FORMAT);
-    let wanted = parse_thumbnails(&config.get_or_default(keys::THUMBNAILS), format)?;
+    let format = config.get_or_default(keys::OUTPUT_THUMBNAIL_FORMAT);
+    let wanted = parse_thumbnails(&config.get_or_default(keys::OUTPUT_THUMBNAILS), format)?;
     let bodies = bodies(document, plate, config);
     let pictures = wanted.iter().map(|w| {
         let size = [w.width, w.height].map(|side| side.max(1.0) as u32);
@@ -93,7 +93,7 @@ pub fn package_pictures(
 fn bodies<'a>(document: &'a Document, plate: PlateId, config: &DynamicConfig) -> Vec<Body<'a>> {
     use std::borrow::Cow;
 
-    let colors = config.get_or_default(keys::FILAMENT_COLOUR);
+    let colors = config.get_or_default(keys::PROJECT_FILAMENT_COLORS);
     let color = |slot: usize| {
         let color = Vec3::from(parse_color(&colors.at(slot)).map(f32::from));
         if color.max_element() < DARKEST { Vec3::splat(DARKEST) } else { color }

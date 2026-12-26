@@ -7,11 +7,13 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use rslicer_config::enums::NozzleType;
+use rslicer_config::enums::NozzleMaterial;
 use rslicer_config::names::clean_name;
 use rslicer_config::validate::correct_misprints;
 use rslicer_config::variants::nozzle_type_of;
-use rslicer_config::{ConfigFile, DynamicConfig, List, LoadReport, Lookup, OptionId, Value, keys};
+use rslicer_config::{
+    ConfigEnum, ConfigFile, DynamicConfig, List, LoadReport, Lookup, OptionId, Value, keys,
+};
 use rslicer_presets::{
     ChainError, Conditions, Facts, Installed, Kind, Libraries, Library, LibraryError, LibraryId, MANIFEST,
     OwnLibrary, Preset, PresetFile, PresetId, PresetKey, PrinterInUse, PrinterSection, Reference, Section,
@@ -23,11 +25,11 @@ use sha2::{Digest, Sha256};
 use crate::import::{Note, Why};
 use crate::interop::Names;
 use crate::names::{bare_name, material_guess, slug};
-use crate::sheet::{Base, Sheet, Spot, canonical};
+use crate::sheet::{Base, Sheet, Spot};
 use crate::vendor::{self, VendorError};
 
 /// Paths on the computer of the author. A file from elsewhere could name any file of this one.
-pub(crate) const FILES: [OptionId; 2] = [keys::BED_CUSTOM_TEXTURE.id, keys::BED_CUSTOM_MODEL.id];
+pub(crate) const FILES: [OptionId; 2] = [keys::BOOKKEEPING_BED_TEXTURE.id, keys::BOOKKEEPING_BED_MODEL.id];
 
 /// Longer names are cut off for ids, which are the names of files too.
 const MAX_SLUG: usize = 80;
@@ -62,7 +64,7 @@ impl Raw {
             Kind::Filament => crate::Kind::Filament,
             Kind::Process => crate::Kind::Process,
         };
-        let mut parent = file.config.get_or_default(keys::INHERITS).to_string();
+        let mut parent = file.config.get_or_default(keys::BOOKKEEPING_INHERITS).to_string();
         let mut of_vendor = None;
         if let Some(config) = is_system.then(|| vendor::resolve(path, old_kind, &file)).flatten() {
             file.config = config.map_err(|error| match error {
@@ -87,10 +89,10 @@ impl Raw {
         // Reading leaves out how to reach a printer without a word.
         let fields: BTreeMap<String, Json> = serde_json::from_str(text).unwrap_or_default();
         for (name, value) in &fields {
-            let Some(id) = OptionId::from_key(name).filter(|id| id.is_connection()) else { continue };
+            let Some(id) = OptionId::from_orca_name(name).filter(|id| id.is_connection()) else { continue };
             let value = value.as_str().unwrap_or_default();
             if !value.is_empty() && id.default_value() != &Value::Str(value.into()) {
-                raw.notes.push(Note::Connection(id.key()));
+                raw.notes.push(Note::Connection(id));
             }
         }
         raw.clean();
@@ -101,17 +103,20 @@ impl Raw {
     pub fn clean(&mut self) {
         correct_misprints(&mut self.config);
         // Orca says the plate of a printer with its model, and nothing here.
-        if self.config.get_or_default(keys::DEFAULT_BED_TYPE).is_empty() {
-            self.config.remove(keys::DEFAULT_BED_TYPE);
+        if self.config.get_or_default(keys::BED_DEFAULT_TYPE).is_empty() {
+            self.config.remove(keys::BED_DEFAULT_TYPE);
         }
         let ids: Vec<_> = self.config.ids().filter(|id| id.is_connection() || FILES.contains(id)).collect();
         for id in ids {
             let is_empty = self.config.text(id).is_none_or(|text| text.is_empty());
             let is_told = !is_empty && self.config.value(id) != Some(id.default_value());
-            self.notes.extend((is_told && FILES.contains(&id)).then_some(Note::File(id.key())));
+            self.notes.extend((is_told && FILES.contains(&id)).then_some(Note::File(id)));
             self.config.remove(id);
         }
-        for key in [keys::COMPATIBLE_PRINTERS_CONDITION, keys::COMPATIBLE_PRINTS_CONDITION] {
+        for key in [
+            keys::BOOKKEEPING_COMPATIBLE_PRINTERS_CONDITION,
+            keys::BOOKKEEPING_COMPATIBLE_PROCESSES_CONDITION,
+        ] {
             let condition = self.config.get_or_default(key);
             self.config.remove(key);
             if !condition.trim().is_empty() {
@@ -135,9 +140,9 @@ fn kind_of(file: &ConfigFile) -> Option<Kind> {
         Some(kind) if !kind.is_empty() => kind_from(kind),
         _ => {
             let ids = [
-                (Kind::Printer, keys::PRINTER_SETTINGS_ID.id),
-                (Kind::Process, keys::PRINT_SETTINGS_ID.id),
-                (Kind::Filament, keys::FILAMENT_SETTINGS_ID.id),
+                (Kind::Printer, keys::BOOKKEEPING_PRINTER_PRESET.id),
+                (Kind::Process, keys::BOOKKEEPING_PROCESS_PRESET.id),
+                (Kind::Filament, keys::BOOKKEEPING_FILAMENT_PRESETS.id),
             ];
             ids.into_iter().find(|(_, id)| file.config.contains(*id)).map(|(kind, _)| kind)
         }
@@ -462,7 +467,7 @@ impl Maker {
         let mut section = PrinterSection::default();
         let installed = &mut section.installed;
         installed.nozzle.clone_from(&nozzles);
-        installed.nozzle_flow = words(stated(keys::NOZZLE_VOLUME_TYPE.id));
+        installed.nozzle_flow = words(stated(keys::NOZZLE_FLOW.id));
         let facts = base.and_then(|base| base.facts.first());
         if let Some(facts) = facts {
             let one = |own: &mut Vec<String>, known: &[String]| {
@@ -489,9 +494,10 @@ impl Maker {
         });
 
         // One for each slot of the extruders, or one for all.
-        let materials = words(stated(keys::NOZZLE_TYPE.id));
-        let owners: List<i32> = configs[0].get(keys::PRINTER_EXTRUDER_ID).unwrap_or_default();
-        let variants = configs[0].get(keys::PRINTER_EXTRUDER_VARIANT).unwrap_or_default();
+        let materials = words(stated(keys::NOZZLE_MATERIAL.id));
+        let owners: List<i32> =
+            configs[0].get(keys::BOOKKEEPING_PRINTER_VARIANT_EXTRUDERS).unwrap_or_default();
+        let variants = configs[0].get(keys::BOOKKEEPING_PRINTER_VARIANTS).unwrap_or_default();
         let tools = nozzles.len().max(1);
         let slots = |tool: usize| {
             let is_its = |slot: &usize| owners.get(*slot).map_or(1, |own| *own) == tool as i32;
@@ -504,7 +510,7 @@ impl Maker {
         if let Some(of_tools) = of_tools.collect::<Option<Vec<_>>>() {
             let usual = known.as_ref().and_then(|(_, facts)| facts.nozzle_material.as_ref());
             // Orca writes the first of its list for nozzles of which nobody said anything.
-            let is_told = |one: &String| one != canonical(NozzleType::Undefined);
+            let is_told = |one: &String| one != NozzleMaterial::Undefined.name();
             if of_tools.iter().all(is_told) && !of_tools.iter().all(|one| Some(one) == usual) {
                 installed.nozzle_material = of_tools;
             }
@@ -528,7 +534,7 @@ impl Maker {
                 }
             }
             None => {
-                let model = configs.iter().find_map(|config| config.get(keys::PRINTER_MODEL));
+                let model = configs.iter().find_map(|config| config.get(keys::BOOKKEEPING_PRINTER_MODEL));
                 section.model =
                     Some(clean_name(model.as_deref().filter(|model| !model.is_empty()).unwrap_or(name)));
                 section.nozzles = if own.is_empty() { vec![0.4] } else { own };
@@ -538,7 +544,7 @@ impl Maker {
                 section.tools = (tools > 1).then_some(tools as u32);
                 for slot in slots(1) {
                     let flow = nozzle_type_of(&variants[slot]);
-                    let flow = flow.map(|flow| canonical(flow).to_owned());
+                    let flow = flow.map(|flow| flow.name().to_owned());
                     section.nozzle_flows.extend(flow.filter(|flow| !section.nozzle_flows.contains(flow)));
                 }
             }
@@ -640,7 +646,7 @@ impl Maker {
     ) -> Option<Vec<Conditions>> {
         let list = |key| configs.iter().find_map(|config| config.get(key));
         let mut tables = Vec::new();
-        let printers: Option<List<Arc<str>>> = list(keys::COMPATIBLE_PRINTERS);
+        let printers: Option<List<Arc<str>>> = list(keys::BOOKKEEPING_COMPATIBLE_PRINTERS);
         for name in printers.iter().flat_map(|list| list.iter()).filter(|name| !name.is_empty()) {
             if let Some(key) =
                 self.made.get(&(Kind::Printer, name.to_string())).filter(|key| key.library == self.home)
@@ -665,7 +671,7 @@ impl Maker {
         }
         let mut tables = self.joined(tables);
 
-        let processes: List<Arc<str>> = list(keys::COMPATIBLE_PRINTS).unwrap_or_default();
+        let processes: List<Arc<str>> = list(keys::BOOKKEEPING_COMPATIBLE_PROCESSES).unwrap_or_default();
         let mut known: Vec<Reference> = Vec::new();
         for name in processes.iter().filter(|name| !name.is_empty()) {
             let made = self.made.get(&(Kind::Process, name.to_string())).cloned();
@@ -758,16 +764,16 @@ pub(crate) fn usual_spots(kind: Kind, places: &[Facts]) -> Vec<Spot> {
 /// Whether presets say enough to print with, without what they were based on.
 fn is_enough(kind: Kind, line: &[&Raw]) -> bool {
     let needed: &[OptionId] = match kind {
-        Kind::Printer => &[keys::PRINTABLE_AREA.id, keys::MACHINE_START_GCODE.id],
+        Kind::Printer => &[keys::BED_PRINTABLE_AREA.id, keys::GCODE_START.id],
         Kind::Process => &[keys::LAYER_HEIGHT.id, keys::WALL_LOOPS.id],
-        Kind::Filament => &[keys::FILAMENT_TYPE.id, keys::NOZZLE_TEMPERATURE.id],
+        Kind::Filament => &[keys::MATERIAL_TYPE.id, keys::TEMPERATURE_NOZZLE.id],
     };
     needed.iter().all(|id| line.iter().any(|one| one.config.contains(*id)))
 }
 
 fn words(value: Option<&Value>) -> Vec<String> {
     let Some(Value::Enums(list)) = value else { return Vec::new() };
-    list.iter().filter_map(|value| Some(value.as_ref()?.canonical().to_owned())).collect()
+    list.iter().filter_map(|value| Some(value.as_ref()?.name().to_owned())).collect()
 }
 
 fn dedup_whole(list: &mut Vec<String>) {

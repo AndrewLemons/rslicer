@@ -113,9 +113,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let mut setup =
             Setup::new(printers[7].clone(), process.clone(), filaments[1..=count].iter().cloned());
         let (first, composition) = best(20, || libraries.compose(&setup));
-        setup
-            .project
-            .set(keys::FLUSH_VOLUMES_MATRIX, composition?.config.get_or_default(keys::FLUSH_VOLUMES_MATRIX));
+        setup.project.set(
+            keys::PROJECT_FLUSH_VOLUMES,
+            composition?.config.get_or_default(keys::PROJECT_FLUSH_VOLUMES),
+        );
         let again = best(20, || libraries.compose(&setup)).0;
         println!("compose with {count} filaments: {first:.2?}, {again:.2?} with known flush volumes");
     }

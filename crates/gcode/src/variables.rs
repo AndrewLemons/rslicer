@@ -5,7 +5,7 @@
 //! all of them together. Fields have the names of the variables, unless they say otherwise.
 
 use rslicer_config::{
-    Env, PrintConfig, Session, Template, TemplateCache, TemplateError, Value, Variables, Vars,
+    Env, OptionId, PrintConfig, Session, Template, TemplateCache, TemplateError, Value, Variables, Vars, keys,
 };
 use rslicer_geometry::glam::DVec2;
 
@@ -90,7 +90,7 @@ impl Assign for Place {
 /// Variables that a template gets on one occasion.
 pub trait Event {
     /// Options with the templates that run on this occasion.
-    const TEMPLATES: &'static [&'static str];
+    const TEMPLATES: &'static [OptionId];
     /// Names of the variables, by field.
     const NAMES: &'static [&'static [&'static str]];
 
@@ -105,7 +105,7 @@ macro_rules! names {
 macro_rules! variables {
     ($(
         $(#[$meta:meta])*
-        $name:ident for [$($template:literal),*] {
+        $name:ident for [$($template:ident),*] {
             $($(#[$field_meta:meta])* $field:ident: $type:ty $(as $($var:literal),+)?,)*
         }
     )*) => {$(
@@ -116,7 +116,7 @@ macro_rules! variables {
         }
 
         impl Event for $name {
-            const TEMPLATES: &'static [&'static str] = &[$($template),*];
+            const TEMPLATES: &'static [OptionId] = &[$(keys::$template.id),*];
             const NAMES: &'static [&'static [&'static str]] = &[$(names!($field $($($var)+)?)),*];
 
             fn set(&self, to: &mut Variables) {
@@ -286,7 +286,7 @@ variables! {
     }
 
     /// Before the nozzle rises to a new layer.
-    BeforeLayerChange for ["before_layer_change_gcode"] {
+    BeforeLayerChange for [GCODE_BEFORE_LAYER_CHANGE] {
         /// Counts from zero.
         layer_num: i32,
         /// Print height in mm.
@@ -296,7 +296,7 @@ variables! {
     }
 
     /// After the nozzle has risen to a new layer.
-    LayerChange for ["layer_change_gcode"] {
+    LayerChange for [GCODE_LAYER_CHANGE] {
         layer_num: i32,
         layer_z: f64,
         max_layer_z: f64,
@@ -310,7 +310,7 @@ variables! {
     }
 
     /// When the camera takes a picture.
-    TimeLapse for ["time_lapse_gcode"] {
+    TimeLapse for [GCODE_TIMELAPSE] {
         layer_num: i32,
         layer_z: f64,
         max_layer_z: f64,
@@ -328,7 +328,7 @@ variables! {
     }
 
     /// When the printer checks whether filament has wrapped around the nozzle.
-    WrappingDetection for ["wrapping_detection_gcode"] {
+    WrappingDetection for [GCODE_CLUMPING_DETECTION] {
         layer_num: i32,
         layer_z: f64,
         max_layer_z: f64,
@@ -337,7 +337,7 @@ variables! {
     }
 
     /// Before a filament is first used and after its last use.
-    FilamentSwitch for ["filament_start_gcode", "filament_end_gcode"] {
+    FilamentSwitch for [GCODE_FILAMENT_START, GCODE_FILAMENT_END] {
         layer_num: i32,
         layer_z: f64,
         max_layer_z: f64,
@@ -352,7 +352,7 @@ variables! {
     }
 
     /// At the end of the print.
-    MachineEnd for ["machine_end_gcode"] {
+    MachineEnd for [GCODE_END] {
         layer_num: i32,
         layer_z: f64,
         max_layer_z: f64,
@@ -361,8 +361,8 @@ variables! {
 
     /// Between lines for different purposes.
     RoleChange for [
-        "change_extrusion_role_gcode", "filament_change_extrusion_role_gcode",
-        "process_change_extrusion_role_gcode"
+        GCODE_ROLE_CHANGE, GCODE_FILAMENT_ROLE_CHANGE,
+        GCODE_PROCESS_ROLE_CHANGE
     ] {
         /// Counts from one here.
         layer_num: i32,
@@ -373,14 +373,14 @@ variables! {
     }
 
     /// Where a color changes on a printer with several extruders.
-    ColorChange for ["machine_pause_gcode", "color_change_gcode"] {
+    ColorChange for [GCODE_PAUSE] {
         /// Set if the filament to change is not the one in use.
         color_change_extruder: Option<i32>,
     }
 
     /// Between two filaments.
     // Orca: GCode.cpp::GCode::set_extruder, WipeTowerIntegration::append_tcr
-    ChangeFilament for ["change_filament_gcode"] {
+    ChangeFilament for [GCODE_FILAMENT_CHANGE] {
         layer_num: i32,
         layer_z: f64,
         max_layer_z: f64,
@@ -443,14 +443,13 @@ variables! {
 
 /// For templates that run without variables of their own, such as `machine_start_gcode`.
 impl Event for () {
-    const TEMPLATES: &'static [&'static str] = &[
-        "file_start_gcode",
-        "imex_mode_gcode",
-        "machine_start_gcode",
-        "printing_by_object_gcode",
-        "template_custom_gcode",
-        "machine_pause_gcode",
-        "color_change_gcode",
+    const TEMPLATES: &'static [OptionId] = &[
+        keys::GCODE_FILE_HEADER.id,
+        keys::INDEPENDENT_EXTRUDERS_MODE_GCODE.id,
+        keys::GCODE_START.id,
+        keys::GCODE_BETWEEN_OBJECTS.id,
+        keys::GCODE_CUSTOM.id,
+        keys::GCODE_PAUSE.id,
     ];
     const NAMES: &'static [&'static [&'static str]] = &[];
 
@@ -501,7 +500,7 @@ impl Tracked {
 #[error("{template}: {source}")]
 pub struct FailedTemplate {
     /// Option that holds the template.
-    pub template: String,
+    pub template: OptionId,
     pub source: TemplateError,
 }
 
@@ -533,24 +532,24 @@ impl<'a> Templates<'a> {
         self.print.set("current_object_idx", index);
     }
 
-    /// Fills in the template `source` of the option `name` for filament `filament`. The result is meant for
+    /// Fills in the template `source` of the option `template` for filament `filament`. The result is meant for
     /// [`crate::Interpreter::custom`].
     // Orca: GCode.cpp::GCode::placeholder_parser_process
     pub fn render<E: Event>(
         &mut self,
-        name: &str,
+        template: OptionId,
         source: &str,
         event: &E,
         machine: &MachineVariables,
         tracked: &mut Tracked,
         filament: usize,
     ) -> Result<String, FailedTemplate> {
-        debug_assert!(E::TEMPLATES.contains(&name), "{name} runs on another occasion");
+        debug_assert!(E::TEMPLATES.contains(&template), "{template} runs on another occasion");
         if source.is_empty() {
             return Ok(String::new());
         }
-        let fail = |source| FailedTemplate { template: name.to_owned(), source };
-        let template = self.cache.get(source).map_err(fail)?;
+        let fail = |source| FailedTemplate { template, source };
+        let compiled = self.cache.get(source).map_err(fail)?;
         let mut own = Variables::new();
         machine.set(&mut own);
         event.set(&mut own);
@@ -562,7 +561,7 @@ impl<'a> Templates<'a> {
             filament,
             check_all_branches: false,
         };
-        let text = template.render(env).map_err(fail)?;
+        let text = compiled.render(env).map_err(fail)?;
         tracked.read(&outputs);
         Ok(text)
     }
@@ -621,7 +620,7 @@ impl FileStatistics {
             used_filament: sum(&|f| f.length(f.total())) * 1e-3,
             extruded_volume: sum(&|f| f.total()),
             total_weight: weight,
-            total_cost: cost + config.output.time_cost * estimate.normal.time / 3600.0,
+            total_cost: cost + config.time_estimate.hourly_cost * estimate.normal.time / 3600.0,
             total_wipe_tower_cost: sum(&|f| f.cost(f.tower)),
             total_wipe_tower_filament: sum(&|f| f.weight(f.tower)),
         }
@@ -689,7 +688,7 @@ pub fn file_name(
         filament: usize::try_from(print.initial_tool).unwrap_or(0),
         check_all_branches: false,
     };
-    let fail = |source| FailedTemplate { template: "filename_format".into(), source };
+    let fail = |source| FailedTemplate { template: keys::OUTPUT_FILENAME_FORMAT.id, source };
     let template = Template::parse(format).map_err(fail)?;
     let mut name = without_folders(&template.render(env).map_err(fail)?);
     let ending = name.rsplit_once('.').map(|(_, ending)| ending);
@@ -708,8 +707,8 @@ fn without_folders(name: &str) -> String {
 mod tests {
     use std::collections::{BTreeMap, BTreeSet};
 
+    use rslicer_config::DynamicConfig;
     use rslicer_config::template::{Placeholder, PlaceholderGroup};
-    use rslicer_config::{DynamicConfig, OptionId};
 
     use super::*;
 
@@ -727,7 +726,7 @@ mod tests {
                 self.everywhere.extend(names());
             }
             for template in E::TEMPLATES {
-                self.by_template.entry(template).or_default().extend(names());
+                self.by_template.entry(template.path()).or_default().extend(names());
             }
             E::default().set(&mut self.values);
         }
@@ -752,7 +751,7 @@ mod tests {
         known.everywhere.extend(["position", "e_position", "e_retracted", "e_restart_extra"]);
         let mut problems = vec![];
         for p in Placeholder::all() {
-            if known.everywhere.contains(p.name) || OptionId::from_key(p.name).is_some() {
+            if known.everywhere.contains(p.name) || OptionId::from_orca_name(p.name).is_some() {
                 // fine for all templates
             } else if p.group == PlaceholderGroup::Event {
                 for t in p.templates {
@@ -792,7 +791,14 @@ mod tests {
         let event = LayerChange { layer_num: 3, layer_z: 0.8, ..Default::default() };
         let mut render = |source: &str| {
             templates
-                .render("layer_change_gcode", source, &event, &MachineVariables::default(), &mut tracked, 1)
+                .render(
+                    keys::GCODE_LAYER_CHANGE.id,
+                    source,
+                    &event,
+                    &MachineVariables::default(),
+                    &mut tracked,
+                    1,
+                )
                 .expect("valid")
         };
         assert_eq!(render("G1 Z{layer_z + 1} ; {layer_num + 1}/[total_layer_count]"), "G1 Z1.8 ; 4/40");
@@ -800,14 +806,14 @@ mod tests {
         render("{position[2] = 5.5}{e_retracted[1] = 2.0}");
         assert_eq!((tracked.position, tracked.e_retracted), ([0.0, 0.0, 5.5], vec![0.0, 2.0]));
         let failed = templates.render(
-            "layer_change_gcode",
+            keys::GCODE_LAYER_CHANGE.id,
             "{nonsense}",
             &event,
             &MachineVariables::default(),
             &mut Tracked::default(),
             0,
         );
-        assert!(failed.unwrap_err().to_string().starts_with("layer_change_gcode: "));
+        assert!(failed.unwrap_err().to_string().starts_with("gcode.layer_change: "));
     }
 
     #[test]

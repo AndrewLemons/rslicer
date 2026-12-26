@@ -77,11 +77,11 @@ impl Fuzzy {
         let alone = regions.len() == 1;
         let regions: Vec<_> = regions
             .filter(|(config, _)| {
-                let off = matches!(config.fuzzy.fuzzy_skin, FuzzySkin::PaintedOnly | FuzzySkin::Disabled);
-                !off && (place.layer > 0 || config.fuzzy.fuzzy_skin_first_layer)
+                let off = matches!(config.fuzzy_skin.walls, FuzzySkin::PaintedOnly | FuzzySkin::Disabled);
+                !off && (place.layer > 0 || config.fuzzy_skin.on_first_layer)
             })
             .map(|(config, area)| FuzzyRegion {
-                kind: config.fuzzy.fuzzy_skin,
+                kind: config.fuzzy_skin.walls,
                 effect: Effect::new(config, place.layer),
                 area: (!alone).then(|| area.snug()),
             })
@@ -215,9 +215,9 @@ impl Includes for FuzzySkin {
     fn includes(self, outer: bool, hole: bool) -> bool {
         match self {
             Self::PaintedOnly | Self::Disabled => false,
-            Self::External => outer && !hole,
+            Self::Contour => outer && !hole,
             Self::Hole => outer && hole,
-            Self::All => outer,
+            Self::ContourAndHole => outer,
             Self::AllWalls => true,
         }
     }
@@ -225,16 +225,16 @@ impl Includes for FuzzySkin {
 
 impl Effect {
     fn new(config: &RegionConfig, layer: u32) -> Self {
-        let fuzzy = &config.fuzzy;
+        let fuzzy_skin = &config.fuzzy_skin;
         // Groups of layers have the same phase.
-        let group = u32::try_from(fuzzy.fuzzy_skin_layers_between_ripple_offset).unwrap_or(0);
-        let shift = f64::from(layer.checked_div(group).unwrap_or(0)) * fuzzy.fuzzy_skin_ripple_offset.0;
+        let group = u32::try_from(fuzzy_skin.layers_between_ripple_offsets).unwrap_or(0);
+        let shift = f64::from(layer.checked_div(group).unwrap_or(0)) * fuzzy_skin.ripple_offset.0;
         Self {
             noise: Noise::new(config),
-            thickness: fuzzy.fuzzy_skin_thickness * UNITS_PER_MM,
-            point_distance: (fuzzy.fuzzy_skin_point_distance * UNITS_PER_MM).max(100.0),
-            mode: fuzzy.fuzzy_skin_mode,
-            ripples: fuzzy.fuzzy_skin_ripples_per_layer,
+            thickness: fuzzy_skin.thickness * UNITS_PER_MM,
+            point_distance: (fuzzy_skin.point_distance * UNITS_PER_MM).max(100.0),
+            mode: fuzzy_skin.mode,
+            ripples: fuzzy_skin.ripples_per_layer,
             phase: (shift / 100.0).rem_euclid(1.0) * std::f64::consts::TAU,
         }
     }
@@ -360,10 +360,10 @@ mod tests {
 
     fn config(noise: FuzzyNoise) -> RegionConfig {
         let mut config = RegionConfig::default();
-        config.fuzzy.fuzzy_skin = FuzzySkin::External;
-        config.fuzzy.fuzzy_skin_noise_type = noise;
-        config.fuzzy.fuzzy_skin_thickness = 0.3;
-        config.fuzzy.fuzzy_skin_point_distance = 0.8;
+        config.fuzzy_skin.walls = FuzzySkin::Contour;
+        config.fuzzy_skin.noise = noise;
+        config.fuzzy_skin.thickness = 0.3;
+        config.fuzzy_skin.point_distance = 0.8;
         config
     }
 
@@ -419,7 +419,7 @@ mod tests {
     #[test]
     fn width_varies_with_the_mode() {
         let mut config = config(FuzzyNoise::Classic);
-        config.fuzzy.fuzzy_skin_mode = FuzzySkinMode::Extrusion;
+        config.fuzzy_skin.mode = FuzzySkinMode::Extrusion;
         let mut points = square();
         let mut widths = vec![40_000.0; 5];
         let mut fuzzy = Fuzzy::new([(&config, MultiPolygon::default())].into_iter(), &PLACE);
@@ -443,9 +443,9 @@ mod tests {
         for noise in noises {
             for mode in [FuzzySkinMode::Displacement, FuzzySkinMode::Extrusion, FuzzySkinMode::Combined] {
                 let mut config = config(noise);
-                config.fuzzy.fuzzy_skin_mode = mode;
-                config.fuzzy.fuzzy_skin_thickness = 1.26;
-                config.fuzzy.fuzzy_skin_point_distance = 0.3;
+                config.fuzzy_skin.mode = mode;
+                config.fuzzy_skin.thickness = 1.26;
+                config.fuzzy_skin.point_distance = 0.3;
                 let (mut points, mut widths) = (square(), vec![42_000.0; 5]);
                 let mut fuzzy = Fuzzy::new([(&config, MultiPolygon::default())].into_iter(), &PLACE);
                 fuzzy.apply(&mut points, Some(&mut widths), 0, false);

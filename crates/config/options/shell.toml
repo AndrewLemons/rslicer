@@ -1,0 +1,41 @@
+# What the solid outside has in common.
+
+[defaults]
+scope = "region"
+presets = ["process"]
+
+[shell.vertical_thickness]
+orca = "ensure_vertical_shell_thickness"
+type = "enum:VerticalShells"
+default = "all"
+label = "Ensure vertical shell thickness"
+mode = "advanced"
+steps = ["shells"]
+choices = [
+    ["none", "None"],
+    ["critical_only", "Critical Only"],
+    ["moderate", "Moderate"],
+    ["all", "All"],
+]
+harm = "none"
+tooltip = """
+Add solid infill near sloping surfaces to guarantee the vertical shell thickness (top+bottom solid layers)
+None: No solid infill will be added anywhere. Caution: Use this option carefully if your model has sloped \
+surfaces
+Critical Only: Avoid adding solid infill for walls
+Moderate: Add solid infill for heavily sloping surfaces only
+All: Add solid infill for all suitable sloping surfaces
+Default value is All."""
+
+[shell.interface]
+orca = "interface_shells"
+type = "bool"
+scope = "object"
+default = false
+label = "Interface shells"
+mode = "advanced"
+steps = ["shells"]
+harm = "none"
+tooltip = """
+Force the generation of solid shells between adjacent materials/volumes. Useful for multi-extruder prints with \
+translucent materials or manual soluble support material."""

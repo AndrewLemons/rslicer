@@ -45,8 +45,8 @@ cargo parity reference [filter] [--force]  # fill the reference cache
 cargo parity project tower-type1-rib       # the arranged plate as 3MF, to open in OrcaSlicer
 ```
 
-A filter is a comma-separated list of tags and name fragments. Cases live in `crates/parity/cases.toml`, easiest first;
-results in `.reference/cases/<case>/{reference,rslicer}/`. Overlays are PNG and SVG: grey where both extrude, red where
+A filter is a comma-separated list of tags and name fragments. Cases live in `crates/parity/cases.toml`, easiest first,
+with Orca's names of settings, since they drive Orca too; results in `.reference/cases/<case>/{reference,rslicer}/`. Overlays are PNG and SVG: grey where both extrude, red where
 only the reference does, blue where only rslicer does. Without `--layer` you get the worst layer.
 
 `run` exits non-zero when a case fails. The time and memory columns are rslicer / OrcaSlicer, so below 1 is better.
@@ -92,7 +92,7 @@ How it scores:
   less than 0.4 mm above a finished object; travels that
   sink from above the usual lift while they cross the plate; positions outside the printable area and height or in the
   excluded area, unless a template of the printer asks for them; lines where the printer feels for clumps on the nozzle
-  (`wrapping_exclude_area`), if it does; extrusion below 170 °C or before the nozzle was waited for;
+  (`clumping_detection.excluded_area`), if it does; extrusion below 170 °C or before the nozzle was waited for;
   a nozzle that has taken over from another one and prints more than 10 °C below its target, or any nozzle that prints below
   the least temperature of its filament, if nozzles heat and cool at the rates of the printer profile;
   more flow than the filament allows (forming a tip on the tower has its own limit); heaters left on at the end;
@@ -157,7 +157,7 @@ rslicer slice [options] <model.stl|model.3mf>... --output-dir <dir>
 - **Offsets keep all points.** The reference first merges points closer than 0.5% of the offset distance, which can turn a
   narrow spike inside out. We only drop repeated points.
 - **Lines along a clip boundary count as outside**, always. In Clipper2 it varies.
-- **Layer height limits with mapped filaments.** Where `filament_map` feeds filaments to a few nozzles, the limits of adaptive
+- **Layer height limits with mapped filaments.** Where `project.filament_to_extruder` feeds filaments to a few nozzles, the limits of adaptive
   layers and the height of raft layers come from the nozzle that prints the filament. The reference takes the nozzle whose
   number is that of the filament.
 - **Flow ratios above 1** widen a line that has room to its sides. `Flow::with_cross_section` passes on the old area there, so
@@ -225,17 +225,17 @@ rslicer slice [options] <model.stl|model.3mf>... --output-dir <dir>
 - **ColPic thumbnails** wider than 512 pixels are scaled down. The reference shears them.
 - **Skirts of height 0 loops.** `first_layer_print_min` and `first_layer_print_size` in the start G-code of printers that probe
   only below the print come from the first layer. Without any skirt loops the reference still uses the outline that a skirt
-  would have, which includes the layers above it up to `skirt_height`, so its area is up to 0.3 mm larger (`idler-mk4s`).
+  would have, which includes the layers above it up to `skirt.layers`, so its area is up to 0.3 mm larger (`idler-mk4s`).
 - **Skirts** stay on the bed: loops are cut at its edge, or left out with a message if there is no room. The reference prints
   them beside the bed. Any other move out of the printable space is an error, and there is no G-code.
 - **Preheating** starts with the first layer if a tool change follows sooner than the preheat time.
-- **Cooling idle nozzles** of Bambu printers with two nozzles (`enable_pre_heating`): the command to heat up, which stops the
+- **Cooling idle nozzles** of Bambu printers with two nozzles (`nozzle.preheating`): the command to heat up, which stops the
   print for a moment, goes between two lines if there is a chance within 5 s, not into one. A nozzle that has no time to cool
   is still heated early, where the reference leaves it to the change. On the first layer a nozzle starts with the full
   temperature of that layer.
-- **Line numbers** (`gcode_add_line_number`) only go in front of commands. The reference numbers comments and settings as well,
+- **Line numbers** (`output.line_numbers`) only go in front of commands. The reference numbers comments and settings as well,
   so that no program finds them any more.
-- **Files of strangers** can do less: commands in `post_process` need consent, `filename_format` cannot choose a folder or an
+- **Files of strangers** can do less: commands in `output.post_processing_scripts` need consent, `output.filename_format` cannot choose a folder or an
   ending other than those of G-code, and settings about the connection to a printer are neither written to files nor read
   from them. See [SECURITY.md](SECURITY.md).
 - **The plate** is the one that the profile of the printer names, or else the smooth PEI plate, also on the command line. The
@@ -248,14 +248,14 @@ rslicer slice [options] <model.stl|model.3mf>... --output-dir <dir>
   worse by its measure), and another of these that takes less than half. Identical filaments may use different nozzles, and
   the nozzle on the main extruder only swaps with another if that wastes hardly more.
 - **Purging into support** is decided for each copy and each part of the support.
-- **A first layer more than 1 mm below Z 0** (height plus `z_offset`) is an error, and so is a draft shield or high skirt around all objects
+- **A first layer more than 1 mm below Z 0** (height plus `bed.z_offset`) is an error, and so is a draft shield or high skirt around all objects
   that are printed one after another. The reference slices both.
 - **All shipped printers slice** with their own presets, for one filament and for two, except for the printers with a belt,
   which are not supported. An ignored test of the command line checks each of them. The command line of the reference
   refuses about 45 of them for values out of range, its window takes any value of a preset:
-  - Limits that presets break for a reason are wider here: `retraction_distances_when_cut` (and the one of filaments) goes
-    from 0, which never cuts, to 50 mm, and `extruder_printable_height` as high as `printable_height`.
-  - `bridge_line_width` in percent counts on the nozzle that prints the bridge, not on the largest one.
+  - Limits that presets break for a reason are wider here: `retraction.cut.length` (and the one of filaments) goes
+    from 0, which never cuts, to 50 mm, and `extruder.printable_height` as high as `bed.printable_height`.
+  - `line_width.bridge` in percent counts on the nozzle that prints the bridge, not on the largest one.
   - Four plain mistakes in presets get their sane meaning, with a warning: a fan at 255% or 1000% is one at 100%, and a
     filament that keeps 0.22% of its height keeps 99.78% (`validate::misprint`). The window of the reference writes `S650`
     for the first, and makes the print 450 times as high for the last. Any other value out of range is still an error.
@@ -366,7 +366,7 @@ rslicer slice [options] <model.stl|model.3mf>... --output-dir <dir>
 - **Travels never sink on the way.** From any height above the target the nozzle crosses first and goes down there. The
   reference sinks along the way from above a finished object to the next one. If custom G-code leaves the nozzle lower
   than the print, or a tool change might have, it first rises above everything printed so far.
-- **Wiping back over a slope** (`zaa_enabled`) happens at the height of its highest point. The reference wipes at the height
+- **Wiping back over a slope** (`z_contouring.enabled`) happens at the height of its highest point. The reference wipes at the height
   of its end, through the ridge.
 - **Avoiding walls**:
   - Detours follow the walls at up to 1.5 times their distance, and closer in narrow parts. The reference varies the

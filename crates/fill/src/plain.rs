@@ -1,7 +1,7 @@
 //! Filling areas that are not part of the object, such as support.
 
 use rslicer_config::enums::{InfillPattern, SurfaceCenter, SurfaceFillOrder};
-use rslicer_config::region::Infill;
+use rslicer_config::region::SparseInfill;
 use rslicer_geometry::{MultiPolygon, Path, Point, Rect, UNITS_PER_MM};
 use rslicer_print::{Job, LayerId, Layered, SliceError};
 
@@ -30,7 +30,7 @@ pub struct Hatching {
 pub struct Hatcher {
     scratch: Scratch,
     filled: Filled,
-    config: Infill,
+    config: SparseInfill,
 }
 
 impl Hatcher {

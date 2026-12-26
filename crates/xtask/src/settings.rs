@@ -6,11 +6,10 @@ use std::fmt::Write as _;
 use std::fs;
 
 use anyhow::Context;
-use rslicer_config::enums::{BedType, ExtruderType, NozzleType, NozzleVolumeType, ThumbnailFormat};
+use rslicer_config::enums::{BedType, ExtruderType, NozzleFlow, NozzleMaterial, ThumbnailFormat};
 use rslicer_config::file_value::{EncodeError, Holds, encode};
-use rslicer_config::keys as config_keys;
 use rslicer_config::{
-    ConfigEnum, Form, Kind, MAX_FILAMENTS, OptionDef, OptionId, PresetKind, Presets, Role, SCHEMA,
+    ConfigEnum, Form, Kind, MAX_FILAMENTS, OptionDef, OptionId, PresetKind, Presets, Role, SCHEMA, keys,
 };
 use serde_json::{Map, Value as Json, json};
 use toml_edit::Value as Toml;
@@ -55,8 +54,8 @@ fn has_numbers(def: &OptionDef) -> bool {
 /// The choices of a setting. Those that are not offered any more can still be in files.
 fn choices(def: &OptionDef) -> Option<&'static [&'static str]> {
     match (def.kind, def.form) {
-        (Kind::Enum(info), _) => Some(info.canonical),
-        (_, Form::BedType) => Some(BedType::INFO.canonical),
+        (Kind::Enum(info), _) => Some(info.names),
+        (_, Form::BedType) => Some(BedType::INFO.names),
         _ => None,
     }
 }
@@ -116,15 +115,15 @@ fn list() -> String {
         "\n## Options of Orca that are not settings\n\n\
          They serve Orca's way to keep presets, say what our files say elsewhere, or have no effect any more: ",
     );
-    text.push_str(&keys(OptionId::all().filter(|id| id.def().role == Role::Bookkeeping)));
+    text.push_str(&orca_names(OptionId::all().filter(|id| id.def().role == Role::Bookkeeping)));
     text.push_str(".\n\nHow to reach a printer is no part of a preset: ");
-    text.push_str(&keys(OptionId::all().filter(|id| id.def().role == Role::Connection)));
+    text.push_str(&orca_names(OptionId::all().filter(|id| id.def().role == Role::Connection)));
     text.push_str(".\n");
     text
 }
 
-fn keys(ids: impl Iterator<Item = OptionId>) -> String {
-    let keys: BTreeSet<_> = ids.map(OptionId::key).collect();
+fn orca_names(ids: impl Iterator<Item = OptionId>) -> String {
+    let keys: BTreeSet<_> = ids.filter_map(OptionId::orca_name).collect();
     keys.into_iter().map(|key| format!("`{key}`")).collect::<Vec<_>>().join(", ")
 }
 
@@ -160,7 +159,7 @@ fn row(name: &str, ids: &mut [OptionId]) -> String {
         range,
         kinds.join(", "),
         description.trim().into(),
-        ids.iter().map(|id| format!("`{}`", id.key())).collect::<Vec<_>>().join(", "),
+        ids.iter().filter_map(|id| Some(format!("`{}`", id.orca_name()?))).collect::<Vec<_>>().join(", "),
     ];
     let cells: Vec<_> = cells.iter().map(|cell| cell.replace('|', "\\|")).collect();
     format!("| {} |\n", cells.join(" | "))
@@ -368,12 +367,12 @@ fn sections(kind: PresetKind) -> Vec<(&'static str, Json)> {
                 "nozzles": one_or_more(diameter(), "Diameters of the nozzles that can be installed, in mm."),
                 "default_nozzle": described(diameter(), "The nozzle that the printer comes with, in mm."),
                 "default_nozzle_material": one_or_more(
-                    words(NozzleType::INFO.canonical),
+                    words(NozzleMaterial::INFO.names),
                     "What the nozzles are made of that the printer comes with, or a list with one for each tool. A \
                      `[when.printer]` says where it depends on the diameter.",
                 ),
                 "nozzle_flows": one_or_more(
-                    words(NozzleVolumeType::INFO.canonical), "Flow types of the nozzles that can be installed.",
+                    words(NozzleFlow::INFO.names), "Flow types of the nozzles that can be installed.",
                 ),
                 "tools": {
                     "type": "integer", "minimum": 1, "default": 1,
@@ -391,7 +390,7 @@ fn sections(kind: PresetKind) -> Vec<(&'static str, Json)> {
                 "runs_gcode_of": described(filaments, "Printers whose G-code this one can also print."),
                 "unsupported_plates": described(
                     json!({ "anyOf": [
-                        words(BedType::INFO.canonical), { "type": "array", "items": words(BedType::INFO.canonical) },
+                        words(BedType::INFO.names), { "type": "array", "items": words(BedType::INFO.names) },
                     ] }),
                     "Build plates that do not fit the printer.",
                 ),
@@ -404,10 +403,10 @@ fn sections(kind: PresetKind) -> Vec<(&'static str, Json)> {
             let installed = json!({
                 "nozzle": one_or_more(diameter(), "Diameter in mm, or a list with one for each tool."),
                 "nozzle_flow": one_or_more(
-                    words(NozzleVolumeType::INFO.canonical), "Flow type, or a list with one for each tool.",
+                    words(NozzleFlow::INFO.names), "Flow type, or a list with one for each tool.",
                 ),
                 "nozzle_material": one_or_more(
-                    words(NozzleType::INFO.canonical), "Material, or a list with one for each tool.",
+                    words(NozzleMaterial::INFO.names), "Material, or a list with one for each tool.",
                 ),
             });
             vec![
@@ -441,13 +440,13 @@ fn facts(description: &str, settings: Option<Json>) -> Json {
             ),
             "nozzle": one_or_more(diameter(), "The installed nozzle has one of these diameters in mm."),
             "nozzle_flow": one_or_more(
-                words(NozzleVolumeType::INFO.canonical), "The installed nozzle is of one of these flow types.",
+                words(NozzleFlow::INFO.names), "The installed nozzle is of one of these flow types.",
             ),
             "nozzle_material": one_or_more(
-                words(NozzleType::INFO.canonical), "The installed nozzle is made of one of these materials.",
+                words(NozzleMaterial::INFO.names), "The installed nozzle is made of one of these materials.",
             ),
             "extruder": one_or_more(
-                words(ExtruderType::INFO.canonical), "The extruder is of one of these types.",
+                words(ExtruderType::INFO.names), "The extruder is of one of these types.",
             ),
             "tags": one_or_more(json!({ "type": "string" }), "The printer has all of these tags."),
             "tool": one_or_more(
@@ -485,8 +484,7 @@ fn one_or_more(one: Json, description: &str) -> Json {
 fn settings_of(kind: PresetKind) -> Json {
     let mut settings = object("Settings by group.", json!({}));
     // These are said under [installed].
-    let is_installed =
-        |id: &OptionId| [config_keys::NOZZLE_DIAMETER.id, config_keys::NOZZLE_TYPE.id].contains(id);
+    let is_installed = |id: &OptionId| [keys::NOZZLE_DIAMETER.id, keys::NOZZLE_MATERIAL.id].contains(id);
     for id in kind.settings().filter(|id| !is_installed(id)) {
         let mut parts: Vec<_> = id.name().split('.').collect();
         let last = parts.pop().expect("splitting gives at least one part");
@@ -585,13 +583,13 @@ fn one(def: &OptionDef) -> Json {
                 Kind::FloatOrPercent => json!({ "anyOf": [number("number"), percentage] }),
                 Kind::Point => place,
                 Kind::Points => array(place),
-                Kind::Enum(info) => words(info.canonical),
+                Kind::Enum(info) => words(info.names),
                 Kind::String => json!({ "type": "string" }),
             };
         }
         Form::BedType => {
             // Empty for `no choice`.
-            let mut plates = BedType::INFO.canonical.to_vec();
+            let mut plates = BedType::INFO.names.to_vec();
             plates.push("");
             return words(&plates);
         }
@@ -610,7 +608,7 @@ fn one(def: &OptionDef) -> Json {
         Form::Thumbnails => array(table(
             json!({
                 "size": described(coordinates(2), "Width and height in pixels."),
-                "format": words(ThumbnailFormat::INFO.canonical),
+                "format": words(ThumbnailFormat::INFO.names),
             }),
             json!(["size"]),
         )),

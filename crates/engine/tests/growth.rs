@@ -178,7 +178,7 @@ fn work_on_solid_surfaces_grows_with_their_details() {
 fn work_on_supports_grows_with_what_they_hold() {
     for kind in [SupportType::TreeAuto, SupportType::NormalAuto] {
         let mut config = config();
-        config.set(keys::ENABLE_SUPPORT, true);
+        config.set(keys::SUPPORT_ENABLED, true);
         config.set(keys::SUPPORT_TYPE, kind);
         let growth = growth(tables, 4, config);
         assert!(growth < LIMIT, "{kind:?}: {growth}");

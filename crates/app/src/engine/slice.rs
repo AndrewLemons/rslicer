@@ -177,8 +177,8 @@ fn problems(job: &SliceRequest, slicing: &Slicing, objects: &[ObjectId]) -> Vec<
             severity: if is_support { Severity::Warning } else { severity },
             text,
             object,
-            setting: is_support.then_some(keys::ENABLE_SUPPORT.id),
-            fix: is_support.then_some(super::Fix::TurnOn(keys::ENABLE_SUPPORT.id)),
+            setting: is_support.then_some(keys::SUPPORT_ENABLED.id),
+            fix: is_support.then_some(super::Fix::TurnOn(keys::SUPPORT_ENABLED.id)),
         });
     }
     let Some(print) = &slicing.print else { return problems };
@@ -212,7 +212,7 @@ fn problems(job: &SliceRequest, slicing: &Slicing, objects: &[ObjectId]) -> Vec<
             ),
             rslicer_gcode::Warning::NozzleTooSoft { filaments: slots } => (
                 format!("{} wears out the nozzle. Use one of hardened steel.", filaments(slots)),
-                Some(keys::NOZZLE_TYPE.id),
+                Some(keys::NOZZLE_MATERIAL.id),
             ),
             rslicer_gcode::Warning::Collision { extruder, z } => (
                 format!(

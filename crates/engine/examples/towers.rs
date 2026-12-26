@@ -180,8 +180,10 @@ fn main() {
         let mut object = Object { parts: vec![Part::new(read_model(path))].into(), ..Object::default() };
         object.instances = vec![DAffine3::from_translation(DVec3::new(100.0 + 50.0 * i as f64, 120.0, 0.0))];
         if i > 0 {
-            let extruder = rslicer_config::OptionId::from_key("extruder").unwrap();
-            std::sync::Arc::make_mut(&mut object.config).set_text(extruder, &(i + 1).to_string()).unwrap();
+            let extruder = rslicer_config::OptionId::from_orca_name("extruder").unwrap();
+            std::sync::Arc::make_mut(&mut object.config)
+                .set_orca_text(extruder, &(i + 1).to_string())
+                .unwrap();
         }
         object
     });

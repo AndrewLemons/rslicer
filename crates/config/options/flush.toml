@@ -1,0 +1,102 @@
+# Getting the old filament out of the nozzle.
+
+[defaults]
+scope = "print"
+presets = ["process"]
+
+[flush.into_infill]
+orca = "flush_into_infill"
+type = "bool"
+scope = "object"
+default = false
+label = "Flush into objects' infill"
+steps = ["tools"]
+harm = "none"
+tooltip = """
+Purging after filament change will be done inside objects' infills. This may lower the amount of waste and \
+decrease the print time. If the walls are printed with transparent filament, the mixed color infill will be \
+visible. It will not take effect unless the prime tower is enabled."""
+
+[flush.into_support]
+orca = "flush_into_support"
+type = "bool"
+scope = "object"
+default = true
+label = "Flush into objects' support"
+steps = ["tools"]
+harm = "none"
+tooltip = """
+Purging after filament change will be done inside objects' support. This may lower the amount of waste and \
+decrease the print time. It will not take effect unless a prime tower is enabled."""
+
+[flush.into_object]
+orca = "flush_into_objects"
+type = "bool"
+scope = "object"
+default = false
+label = "Flush into this object"
+steps = ["tools"]
+harm = "none"
+tooltip = """
+This object will be used to purge the nozzle after a filament change to save filament and decrease the print \
+time. Colors of the objects will be mixed as a result. It will not take effect unless the prime tower is \
+enabled."""
+
+[flush.temperature]
+orca = "filament_flush_temp"
+type = "[int?]"
+default = [0]
+min = 0
+max = 1500
+label = "Flush temperature"
+unit = "℃"
+mode = "advanced"
+presets = ["filament"]
+per = "filament_variant"
+steps = ["tools"]
+harm = "heat"
+heats = "nozzle"
+tooltip = """
+Temperature when flushing filament. 0 indicates the upper bound of the recommended nozzle temperature range."""
+
+[flush.fast_temperature]
+orca = "filament_flush_temp_fast"
+type = "[int?]"
+default = [0]
+min = 0
+max = 1500
+label = "Flush temperature"
+unit = "℃"
+mode = "advanced"
+presets = ["filament"]
+per = "filament"
+steps = ["tools"]
+harm = "heat"
+heats = "nozzle"
+tooltip = "Flush temperature used in fast purge mode."
+
+[flush.volumetric_speed]
+orca = "filament_flush_volumetric_speed"
+type = "[float?]"
+default = [0]
+min = 0
+max = 200
+label = "Flush volumetric speed"
+unit = "mm³/s"
+mode = "advanced"
+presets = ["filament"]
+per = "filament_variant"
+steps = ["tools"]
+harm = "other"
+tooltip = "Volumetric speed when flushing filament. 0 indicates the max volumetric speed."
+
+[flush.nozzle_dataset]
+orca = "nozzle_flush_dataset"
+type = "[int?]"
+default = [0]
+presets = ["printer"]
+per = "extruder_variant"
+steps = ["tools"]
+unread = "workspace"
+harm = "other"
+tooltip = "Number of the table of measured purge volumes that suits the nozzle."

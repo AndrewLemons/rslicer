@@ -1,0 +1,55 @@
+# Printing with several filaments.
+
+[defaults]
+scope = "object"
+presets = ["process"]
+
+[multi_material.max_region_width]
+orca = "mmu_segmented_region_max_width"
+type = "float"
+default = 0
+min = 0
+label = "Maximum width of a segmented region"
+unit = "mm"
+mode = "advanced"
+steps = ["slice"]
+harm = "none"
+tooltip = "Maximum width of a segmented region. A value of 0 disables this feature."
+
+[multi_material.region_interlocking_depth]
+orca = "mmu_segmented_region_interlocking_depth"
+type = "float"
+default = 0
+min = 0
+label = "Interlocking depth of a segmented region"
+unit = "mm"
+mode = "advanced"
+steps = ["slice"]
+harm = "none"
+tooltip = """
+Interlocking depth of a segmented region. On every other layer, the segmented region is limited to this depth. \
+It will be ignored if "interlocking_beam" is enabled. Zero disables this feature."""
+
+[multi_material.prime_all_extruders]
+orca = "single_extruder_multi_material_priming"
+type = "bool"
+scope = "print"
+default = false
+label = "Prime all printing extruders"
+mode = "advanced"
+steps = ["gcode"]
+harm = "none"
+tooltip = """
+If enabled, all printing extruders will be primed at the front edge of the print bed at the start of the print."""
+
+[multi_material.single_extruder]
+orca = "single_extruder_multi_material"
+type = "bool"
+scope = "print"
+default = true
+label = "Single Extruder Multi Material"
+mode = "advanced"
+presets = ["printer"]
+steps = ["tools"]
+harm = "other"
+tooltip = "Use single nozzle to print multi filament."

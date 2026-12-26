@@ -1,0 +1,109 @@
+# What a printer can do.
+
+[defaults]
+scope = "print"
+presets = ["printer"]
+
+[capabilities.auxiliary_fan]
+orca = "auxiliary_fan"
+type = "bool"
+default = false
+label = "Auxiliary part cooling fan"
+mode = "advanced"
+steps = ["gcode"]
+harm = "none"
+tooltip = """
+Enable this option if machine has auxiliary part cooling fan.
+G-code command: M106 P2 S(0-255)."""
+
+[capabilities.air_filtration]
+orca = "support_air_filtration"
+type = "bool"
+default = true
+label = "Support air filtration"
+mode = "develop"
+steps = ["gcode"]
+harm = "none"
+tooltip = """
+Enable this if the printer supports air filtration
+G-code command: M106 P3 S(0-255)"""
+
+[capabilities.cooling_filter]
+orca = "support_cooling_filter"
+type = "bool"
+default = false
+mode = "advanced"
+steps = ["gcode"]
+unread = "template"
+harm = "none"
+tooltip = "Whether the printer can filter the air while it cools the chamber."
+
+[capabilities.object_skips_flush]
+orca = "support_object_skip_flush"
+type = "bool"
+default = false
+steps = ["tools"]
+harm = "none"
+tooltip = "Whether purging stays correct if the printer skips an object during the print."
+
+[capabilities.fast_purge_mode]
+orca = "support_fast_purge_mode"
+type = "bool"
+default = false
+label = "Support fast purge mode"
+mode = "develop"
+steps = ["tools"]
+unread = "workspace"
+harm = "none"
+tooltip = "Whether this printer supports fast purge mode with optimized temperature and multiplier."
+
+[capabilities.chamber_temperature_control]
+orca = "support_chamber_temp_control"
+type = "bool"
+default = true
+label = "Support controlling chamber temperature"
+mode = "advanced"
+steps = ["gcode"]
+harm = "none"
+tooltip = """
+This option is enabled if the machine supports controlling the chamber temperature
+G-code command: M141 S(0-255)"""
+
+[capabilities.long_retraction_when_cut]
+orca = "enable_long_retraction_when_cut"
+type = "int"
+default = 0
+mode = "develop"
+steps = ["gcode"]
+harm = "limit"
+tooltip = "Whether filament can be retracted further before it is cut: 0 for no, 1 if the printer decides how far, 2 if the filament can as well."
+
+[capabilities.parallel_printheads]
+orca = "support_parallel_printheads"
+type = "bool"
+default = false
+label = "Support parallel printheads"
+mode = "advanced"
+steps = ["slice"]
+unread = "inert"
+harm = "collision"
+tooltip = "Enable printer settings for machines that can use multiple printheads in parallel."
+
+[capabilities.multiple_bed_types]
+orca = "support_multi_bed_types"
+type = "bool"
+default = false
+label = "Support multi bed types"
+steps = ["tools"]
+harm = "none"
+tooltip = "Enable this option if you want to use multiple bed types."
+
+[capabilities.pellet_extruder]
+orca = "pellet_modded_printer"
+type = "bool"
+scope = "none"
+default = false
+label = "Pellet Modded Printer"
+unread = "inert"
+harm = "other"
+tooltip = "Enable this option if your printer uses pellets instead of filaments."

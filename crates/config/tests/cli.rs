@@ -10,7 +10,11 @@ fn parse(args: &[&str]) -> CommandLine {
 #[track_caller]
 fn setting(args: &[&str], key: &str, expected: &str) {
     let line = parse(args);
-    assert_eq!(line.settings.text(OptionId::from_key(key).unwrap()).as_deref(), Some(expected), "{args:?}");
+    assert_eq!(
+        line.settings.orca_text(OptionId::from_orca_name(key).unwrap()).as_deref(),
+        Some(expected),
+        "{args:?}"
+    );
 }
 
 #[test]
@@ -20,7 +24,7 @@ fn settings_and_files() {
     setting(&args, "nozzle_temperature", "210,190");
     setting(&args, "reduce_crossing_wall", "1");
     assert_eq!(line.files, ["model.3mf"]);
-    assert_eq!(line.order, ["nozzle_temperature", "reduce_crossing_wall"]);
+    assert_eq!(line.order, ["temperature.nozzle", "travel.avoid_crossing_walls"]);
 
     setting(&["-layer-height", "0.3"], "layer_height", "0.3");
     setting(&["--printable-area", "0x0,200x0,200x200,0x200"], "printable_area", "0x0,200x0,200x200,0x200");
@@ -41,7 +45,7 @@ fn settings_and_files() {
 fn lists_are_chained() {
     let args = ["--nozzle-temperature", "210", "--nozzle-temperature", "190,200"];
     setting(&args, "nozzle_temperature", "210,190,200");
-    assert_eq!(parse(&args).order, ["nozzle_temperature"]);
+    assert_eq!(parse(&args).order, ["temperature.nozzle"]);
     setting(&["--filament-soluble=true", "--filament-soluble=off"], "filament_soluble", "1,0");
     setting(&["--filament-soluble", "--filament-soluble"], "filament_soluble", "1,1");
     setting(&["--layer-height", "0.3", "--layer-height", "0.2"], "layer_height", "0.2");

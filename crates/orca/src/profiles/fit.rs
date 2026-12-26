@@ -115,12 +115,12 @@ impl Library {
         let named = |kind: Kind, name: Arc<str>| {
             self.find(kind, &name).map_or(name.clone(), |preset| preset.name().into())
         };
-        let preferred = named(Kind::Process, fit.config.get_or_default(keys::DEFAULT_PRINT_PROFILE));
+        let preferred = named(Kind::Process, fit.config.get_or_default(keys::BOOKKEEPING_DEFAULT_PROCESS));
         let Some(process) = pick(&fit.processes(), &preferred, |_| false) else { return Ok(None) };
         let config = process.resolve()?;
         let mut offered = fit.filaments();
         offered.retain(|filament| goes_with(*filament, process, &config));
-        let preferred = fit.config.get_or_default(keys::DEFAULT_FILAMENT_PROFILE);
+        let preferred = fit.config.get_or_default(keys::BOOKKEEPING_DEFAULT_FILAMENTS);
         let mut filaments = Vec::new();
         for index in 0..tools(&fit.config) {
             let preferred = preferred.get(index).or(preferred.first()).cloned().unwrap_or_default();
@@ -153,7 +153,7 @@ fn pick<'a>(
 ///
 /// Orca: PresetBundle.cpp::PresetBundle::min_filament_count
 fn tools(printer: &DynamicConfig) -> usize {
-    if printer.get_or_default(keys::SINGLE_EXTRUDER_MULTI_MATERIAL) {
+    if printer.get_or_default(keys::MULTI_MATERIAL_SINGLE_EXTRUDER) {
         1
     } else {
         printer.get_or_default(keys::NOZZLE_DIAMETER).len().clamp(1, MAX_FILAMENTS)

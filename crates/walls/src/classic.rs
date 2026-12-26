@@ -56,7 +56,7 @@ pub fn walls(cx: &Context<'_>, island: ExPolygonRef<'_>) -> Walls {
     };
     let min_spacing = cx.inner_spacing * (1.0 - OVERLAP_TOLERANCE);
     let min_gap = 0.2 * cx.inner_width.min(cx.outer_width) * (1.0 - OVERLAP_TOLERANCE);
-    let fills_gaps = cx.gap_fill && cx.config.infill.sparse_infill_density.0 > 0.0;
+    let fills_gaps = cx.gap_fill && cx.config.sparse_infill.density.0 > 0.0;
 
     if count > 0 {
         for depth in 0.. {
@@ -123,7 +123,7 @@ pub fn walls(cx: &Context<'_>, island: ExPolygonRef<'_>) -> Walls {
         [root] => matches!(nest.loops[root].children[..], [hole] if nest.loops[hole].in_narrow_wall),
         _ => false,
     };
-    let sequence = cx.config.walls.wall_sequence;
+    let sequence = cx.config.wall.order;
     if sequence == WallSequence::OuterInner || cx.outer_first_for_brim() {
         out.walls.reverse();
     } else if sequence == WallSequence::InnerOuterInner && cx.number > 0 && !single_narrow_hole {
@@ -145,7 +145,7 @@ fn outer_walls(
     narrow: &mut MultiPolygon,
     thin: &mut Vec<ThickPolyline>,
 ) -> MultiPolygon {
-    if cx.config.walls.detect_thin_wall {
+    if cx.config.wall.detect_thin {
         let slack = cx.outer_spacing * (1.0 - OVERLAP_TOLERANCE) / 2.0;
         let walls = island.offset_twice(-cx.outer_width / 2.0 - slack, slack, MITER);
         let min_width = cx.nozzle / 3.0;
@@ -237,7 +237,7 @@ impl Nest {
             }
         };
         mark(gap, |hole| hole.in_thin_wall = true);
-        if cx.config.walls.wall_sequence == WallSequence::InnerOuterInner {
+        if cx.config.wall.order == WallSequence::InnerOuterInner {
             mark(wall, |hole| hole.in_narrow_wall = true);
         }
     }
@@ -331,7 +331,7 @@ impl Nest {
                 closed: true,
                 hole: !wall.contour,
                 narrow: wall.narrow,
-                ccw: along == (cx.config.walls.wall_direction == WallDirection::CounterClockwise),
+                ccw: along == (cx.config.wall.direction == WallDirection::CounterClockwise),
             });
             if !wall.contour {
                 self.trace(cx, &wall.children, &[], out);
@@ -365,7 +365,7 @@ fn fill_gaps(
     let max_width = 2.0 * cx.inner_spacing;
     let wide = gaps.offset_twice(-max_width / 2.0, max_width / 2.0 + ROUNDING, MITER);
     let gaps = gaps.opened(min_width / 2.0).difference(&wide).simplify(cx.resolution);
-    let min_length = cx.config.walls.filter_out_gap_fill * UNITS_PER_MM;
+    let min_length = cx.config.gap_fill.min_length * UNITS_PER_MM;
     let mut lines: Vec<ThickPolyline> =
         gaps.iter().flat_map(|gap| medial_axis(gap, min_width, max_width)).collect();
     lines.retain(|line| line.length() >= min_length);
@@ -412,7 +412,7 @@ fn leave_infill(
         (overlap, top_overlap) = cx.overlaps(edge + cx.solid_spacing / 2.0);
     }
     let slack = cx.solid_spacing * (1.0 - OVERLAP_TOLERANCE) / 2.0;
-    let last = last.simplify(cx.object.print.output.resolution * UNITS_PER_MM);
+    let last = last.simplify(cx.object.print.slicing.resolution * UNITS_PER_MM);
     let shrink = |slack: f64, grow: f64| last.offset_twice(overlap - edge - slack, grow, MITER);
     out.fill = shrink(slack, slack);
     out.without_overlap = if slack > overlap { shrink(slack, slack - overlap) } else { last.offset(-edge) };

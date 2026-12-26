@@ -1,0 +1,82 @@
+# How much of a filament comes out.
+
+[defaults]
+scope = "print"
+presets = ["filament"]
+
+[flow.ratio]
+orca = "filament_flow_ratio"
+type = "[float?]"
+default = [1]
+min = 0
+max = 2
+label = "Flow ratio"
+mode = "advanced"
+per = "filament_variant"
+steps = ["skirt_brim", "gcode"]
+harm = "other"
+tooltip = """
+The material may have volumetric change after switching between molten and crystalline states. This setting \
+changes all extrusion flow of this filament in G-code proportionally. The recommended value range is between \
+0.95 and 1.05. You may be able to tune this value to get a nice flat surface if there is slight overflow or \
+underflow."""
+
+[flow.max_volumetric_speed]
+orca = "filament_max_volumetric_speed"
+type = "[float]"
+default = [2]
+min = 0
+label = "Max volumetric speed"
+unit = "mm³/s"
+mode = "advanced"
+per = "filament_variant"
+steps = ["tools"]
+harm = "other"
+tooltip = """
+This setting is the volume of filament that can be melted and extruded per second. Printing speed is limited by \
+max volumetric speed, in case of too high and unreasonable speed setting. This value cannot be zero."""
+
+[flow.adaptive_volumetric_speed]
+orca = "filament_adaptive_volumetric_speed"
+type = "[bool?]"
+default = [false]
+label = "Adaptive volumetric speed"
+mode = "develop"
+per = "filament_variant"
+steps = ["tools"]
+harm = "none"
+tooltip = """
+When enabled, the extrusion flow is limited by the smaller of the fitted value (calculated from line width and \
+layer height) and the user-defined maximum flow. When disabled, only the user-defined maximum flow is applied.
+
+Note: Experimental and incomplete feature imported from BBS. Functional for some profiles that already have the \
+variable saved."""
+
+[flow.volumetric_speed_coefficients]
+orca = "volumetric_speed_coefficients"
+form = "numbers"
+type = "[string]"
+default = [""]
+label = "Max volumetric speed multinomial coefficients"
+per = "filament_variant"
+steps = ["gcode"]
+harm = "other"
+
+[flow.pellet_coefficient]
+orca = "pellet_flow_coefficient"
+type = "[float]"
+scope = "none"
+default = [0.4157]
+min = 0
+label = "Pellet flow coefficient"
+per = "filament"
+limits = [0, 1000000]
+# The window works out a filament diameter from it, which is what counts.
+unread = "inert"
+harm = "other"
+tooltip = """
+Pellet flow coefficient is empirically derived and allows for volume calculation for pellet printers.
+
+Internally it is converted to filament_diameter. All other volume calculations remain the same.
+
+filament_diameter = sqrt( (4 * pellet_flow_coefficient) / PI )"""

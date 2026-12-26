@@ -15,6 +15,7 @@ use rslicer_presets::{
 };
 
 use crate::import::{LeftOut, Note, ORDER, Why};
+use crate::inherit;
 use crate::interop::Names;
 use crate::make::{FILES, Found, Made, Maker, Raw, Wish, usual_spots};
 use crate::sheet::{INSTALLED, Sheet, lists, table};
@@ -100,39 +101,33 @@ fn list(kinds: &[Kind]) -> String {
 ///
 // Orca: PresetBundle.cpp::s_project_options
 pub(crate) const PROJECT: [OptionId; 23] = [
-    keys::FLUSH_VOLUMES_VECTOR.id,
-    keys::FLUSH_VOLUMES_MATRIX.id,
-    keys::FILAMENT_COLOUR.id,
-    keys::FILAMENT_COLOUR_TYPE.id,
-    keys::FILAMENT_MULTI_COLOUR.id,
-    keys::WIPE_TOWER_X.id,
-    keys::WIPE_TOWER_Y.id,
-    keys::CURR_BED_TYPE.id,
-    keys::FLUSH_MULTIPLIER.id,
-    keys::FLUSH_MULTIPLIER_FAST.id,
-    keys::PRIME_VOLUME_MODE.id,
-    keys::FILAMENT_MAP_MODE.id,
-    keys::FILAMENT_MAP.id,
-    keys::FILAMENT_VOLUME_MAP.id,
-    keys::FILAMENT_NOZZLE_MAP.id,
-    keys::HAS_FILAMENT_SWITCHER.id,
-    keys::FILAMENT_IS_MIXED.id,
-    keys::FILAMENT_MIXED_COMPONENTS.id,
-    keys::FILAMENT_MIXED_SUBLAYER_RATIOS.id,
-    keys::FILAMENT_MIXED_GRADIENT.id,
-    keys::FILAMENT_MIXED_GRADIENT_RANGE.id,
-    keys::FILAMENT_MIXED_GRADIENT_CURVE.id,
-    keys::FILAMENT_MIXED_GRADIENT_PER_PART.id,
+    keys::PROJECT_FLUSH_LOAD_UNLOAD_VOLUMES.id,
+    keys::PROJECT_FLUSH_VOLUMES.id,
+    keys::PROJECT_FILAMENT_COLORS.id,
+    keys::PROJECT_FILAMENT_COLOR_TYPES.id,
+    keys::PROJECT_FILAMENT_MULTI_COLORS.id,
+    keys::PROJECT_PRIME_TOWER_X.id,
+    keys::PROJECT_PRIME_TOWER_Y.id,
+    keys::BED_TYPE.id,
+    keys::PROJECT_FLUSH_MULTIPLIER.id,
+    keys::PROJECT_FLUSH_FAST_MULTIPLIER.id,
+    keys::PROJECT_PRIME_VOLUME_MODE.id,
+    keys::PROJECT_FILAMENT_ASSIGNMENT.id,
+    keys::PROJECT_FILAMENT_TO_EXTRUDER.id,
+    keys::PROJECT_FILAMENT_TO_NOZZLE_FLOW.id,
+    keys::PROJECT_FILAMENT_TO_NOZZLE.id,
+    keys::PROJECT_HAS_FILAMENT_SWITCHER.id,
+    keys::MIXED_FILAMENT_ENABLED.id,
+    keys::MIXED_FILAMENT_COMPONENTS.id,
+    keys::MIXED_FILAMENT_SUBLAYER_RATIOS.id,
+    keys::MIXED_FILAMENT_GRADIENT_ENABLED.id,
+    keys::MIXED_FILAMENT_GRADIENT_RANGE.id,
+    keys::MIXED_FILAMENT_GRADIENT_CURVE.id,
+    keys::MIXED_FILAMENT_GRADIENT_PER_PART.id,
 ];
 
 /// Lists whose length says nothing about filaments or nozzles.
-const FREE: [OptionId; 2] = [keys::WIPE_TOWER_X.id, keys::WIPE_TOWER_Y.id];
-
-/// Settings that only mean something for the diameter that they were made for.
-fn is_size(id: OptionId) -> bool {
-    let key = id.key();
-    key.ends_with("line_width") || key.ends_with("layer_height") || id == keys::INITIAL_LAYER_PRINT_HEIGHT.id
-}
+const FREE: [OptionId; 2] = [keys::PROJECT_PRIME_TOWER_X.id, keys::PROJECT_PRIME_TOWER_Y.id];
 
 /// Finds the presets of a project that has none of ours. `base` stands in for what the project says nothing about, for example
 /// because somebody cleaned it up to share just the models; without it, that is an error.
@@ -197,7 +192,7 @@ impl<'a> Opening<'a> {
             }
         }
         // Tells what a printer had loaded when the project was saved.
-        config.remove(keys::ENABLE_FILAMENT_DYNAMIC_MAP);
+        config.remove(keys::PROJECT_DYNAMIC_FILAMENT_ASSIGNMENT);
         config.retain(|id, _| !id.is_connection() && !FILES.contains(&id));
         let read = |(kind, text): &(Kind, &str)| {
             let raw = Raw::parse(Path::new("project"), text);
@@ -225,18 +220,26 @@ impl<'a> Opening<'a> {
         let text = |key: Key<List<Arc<str>>>, index: usize| {
             self.config.get_or_default(key).get(index).map(ToString::to_string).unwrap_or_default()
         };
-        let declared = text(keys::DIFFERENT_SETTINGS_TO_SYSTEM, index);
-        let declared = declared.split(';').filter_map(|key| OptionId::from_key(key.trim())).collect();
+        let declared = text(keys::BOOKKEEPING_CHANGED_SETTINGS, index);
+        let declared = declared.split(';').filter_map(|key| OptionId::from_orca_name(key.trim())).collect();
         let filament_id = match place {
-            Place::Filament(slot) => text(keys::FILAMENT_IDS, slot),
+            Place::Filament(slot) => text(keys::BOOKKEEPING_FILAMENT_IDS, slot),
             _ => String::new(),
         };
-        Part { kind, place, name, parent: text(keys::INHERITS_GROUP, index), declared, filament_id, config }
+        Part {
+            kind,
+            place,
+            name,
+            parent: text(keys::BOOKKEEPING_INHERITS_ALL, index),
+            declared,
+            filament_id,
+            config,
+        }
     }
 
     fn own(&self, kind: Kind) -> DynamicConfig {
         let (ids, names) = table(kind).keys();
-        let more = [ids.id, names.id, keys::PRINTER_MODEL.id, keys::NOZZLE_DIAMETER.id];
+        let more = [ids.id, names.id, keys::BOOKKEEPING_PRINTER_MODEL.id, keys::NOZZLE_DIAMETER.id];
         let mut own = DynamicConfig::new();
         let is_own = |id: &OptionId| {
             (id.is_in(kind) && !PROJECT.contains(id))
@@ -253,7 +256,7 @@ impl<'a> Opening<'a> {
             None => filament_count(&self.config),
         };
         let text = |config: &DynamicConfig, key| config.get_or_default::<Arc<str>>(key).to_string();
-        let printer_name = text(&self.config, keys::PRINTER_SETTINGS_ID);
+        let printer_name = text(&self.config, keys::BOOKKEEPING_PRINTER_PRESET);
         let printer = self.part(
             Kind::Printer,
             count + 1,
@@ -261,7 +264,7 @@ impl<'a> Opening<'a> {
             printer_name.clone(),
             self.own(Kind::Printer),
         );
-        let process_name = text(&self.config, keys::PRINT_SETTINGS_ID);
+        let process_name = text(&self.config, keys::BOOKKEEPING_PROCESS_PRESET);
         let process = self.part(Kind::Process, 0, Place::Process, process_name, self.own(Kind::Process));
 
         let (printer_in_use, printer_found) = self.printer(&printer)?;
@@ -274,7 +277,7 @@ impl<'a> Opening<'a> {
         };
         let mut filaments = Vec::new();
         if self.base_of(Kind::Filament).is_none() {
-            let names: List<Arc<str>> = self.config.get_or_default(keys::FILAMENT_SETTINGS_ID);
+            let names: List<Arc<str>> = self.config.get_or_default(keys::BOOKKEEPING_FILAMENT_PRESETS);
             let mut parts: Vec<Part> = (0..count)
                 .map(|slot| {
                     let name = names.get(slot).map(ToString::to_string).unwrap_or_default();
@@ -310,7 +313,7 @@ impl<'a> Opening<'a> {
         let composition = self.maker.libraries.compose(&setup)?;
         setup.project = self.project(&composition, count);
         // Where the cutter is belongs to the printer, though no preset says it.
-        let cutter = keys::START_END_POINTS.id;
+        let cutter = keys::PROJECT_CUTTER_PATH.id;
         if let Some(saved) = self.config.value(cutter).filter(|saved| !saved.is_close(cutter.default_value()))
         {
             let (saved, here) = (saved.clone(), cutter.default_value().clone());
@@ -321,7 +324,7 @@ impl<'a> Opening<'a> {
 
         // Orca has a preset for each kind of nozzle of some printers where we have one with a slot for each. What a project says
         // about the others is not about this printer then.
-        let slots = self.config.get(keys::PRINTER_EXTRUDER_VARIANT).map_or(0, |list| list.len());
+        let slots = self.config.get(keys::BOOKKEEPING_PRINTER_VARIANTS).map_or(0, |list| list.len());
         let is_mounted_only = (1..composition.printer.places.len()).contains(&slots);
         let all = [(&printer, &printer_found), (&process, &process_found)];
         let all: Vec<_> =
@@ -370,8 +373,8 @@ impl<'a> Opening<'a> {
         let library = self.maker.finish()?;
         let mut presets = self.uses;
         let mut config = self.config;
-        if let Some(printers) = config.get(keys::PRINT_COMPATIBLE_PRINTERS) {
-            config.set(keys::COMPATIBLE_PRINTERS, printers);
+        if let Some(printers) = config.get(keys::BOOKKEEPING_PROCESS_COMPATIBLE_PRINTERS) {
+            config.set(keys::BOOKKEEPING_COMPATIBLE_PRINTERS, printers);
         }
         let config = Arc::new(config);
         let stated = presets.iter().filter_map(|one| {
@@ -500,26 +503,25 @@ impl<'a> Opening<'a> {
     fn project(&self, composition: &Composition, count: usize) -> DynamicConfig {
         let mut project = DynamicConfig::new();
         if let Some(base) = self.base_of(Kind::Filament) {
-            let colors = base.project.get(keys::FILAMENT_COLOUR);
+            let colors = base.project.get(keys::PROJECT_FILAMENT_COLORS);
             if let Some(colors) = colors {
-                project.set(keys::FILAMENT_COLOUR, colors);
+                project.set(keys::PROJECT_FILAMENT_COLORS, colors);
             }
         }
         for (id, value) in self.config.iter().filter(|(id, _)| PROJECT.contains(id)) {
             // Lists for each filament, nozzle or pair of them cannot be used with another length.
-            let is_mixed = id.key().starts_with("filament_mixed") || id == keys::FILAMENT_IS_MIXED.id;
+            let is_mixed = id.is_grouped_with(keys::MIXED_FILAMENT_ENABLED);
             let known = composition.config.value(id).and_then(Value::list_len);
             if is_mixed || FREE.contains(&id) || value.list_len() == known {
                 _ = project.set_value(id, value.clone());
             }
         }
-        if let Some(colors) = project.get(keys::FILAMENT_COLOUR) {
+        if let Some(colors) = project.get(keys::PROJECT_FILAMENT_COLORS) {
             let color =
                 |color: &Arc<str>| if color.is_empty() { DEFAULT_COLOR.into() } else { color.clone() };
-            project.set(keys::FILAMENT_COLOUR, colors.iter().map(color).collect());
+            project.set(keys::PROJECT_FILAMENT_COLORS, colors.iter().map(color).collect());
         }
-        if project.ids().any(|id| id.key().starts_with("filament_mixed") || id == keys::FILAMENT_IS_MIXED.id)
-        {
+        if project.ids().any(|id| id.is_grouped_with(keys::MIXED_FILAMENT_ENABLED)) {
             resize_mixed_filaments(&mut project, count, count);
         }
         project
@@ -555,12 +557,12 @@ impl<'a> Opening<'a> {
             let mut ids: Vec<OptionId> = risky
                 .filter_map(|risk| match &risk.danger {
                     Danger::Setting { id, .. } => Some(*id),
-                    Danger::Scripts { .. } => Some(keys::POST_PROCESS.id),
+                    Danger::Scripts { .. } => Some(keys::OUTPUT_POST_PROCESSING_SCRIPTS.id),
                     _ => None,
                 })
                 .collect();
             if has_other_nozzle && part.kind == Kind::Process {
-                ids.extend(edits.ids().filter(|id| is_size(*id)));
+                ids.extend(edits.ids().filter(|id| id.def().is_nozzle_sized));
             }
             ids.retain(|id| !part.declared.contains(id));
             let is_meant = |id: OptionId| {
@@ -599,14 +601,14 @@ impl<'a> Opening<'a> {
     fn split_filaments(&self, parts: &[Part], facts: &Facts) -> Result<Vec<DynamicConfig>, OpenError> {
         let count = parts.len();
         // Files from before there were variants have one slot for each filament, and none of the tables.
-        let variants = self.config.get_or_default(keys::FILAMENT_EXTRUDER_VARIANT);
+        let variants = self.config.get_or_default(keys::BOOKKEEPING_FILAMENT_VARIANTS);
         let slots = if variants.len() < count { count } else { variants.len() };
-        let owners = self.config.get(keys::FILAMENT_SELF_INDEX).filter(|list| list.len() >= count);
+        let owners = self.config.get(keys::BOOKKEEPING_FILAMENT_INDICES).filter(|list| list.len() >= count);
         let owners = owners.unwrap_or_else(|| (1..=count as i32).collect());
         if slots != owners.len() {
             return Err(OpenError::Variants { filaments: count, found: slots });
         }
-        let counts = self.config.get_or_default(keys::FILAMENT_DEV_VALUE_COUNT);
+        let counts = self.config.get_or_default(keys::BOOKKEEPING_DRYING_VALUE_COUNT);
         let libraries = &self.maker.libraries;
         let presets: Vec<Option<DynamicConfig>> = (parts.iter())
             .map(|part| {
@@ -617,10 +619,10 @@ impl<'a> Opening<'a> {
             .collect();
         let mut out = vec![DynamicConfig::new(); count];
         for (id, value) in self.own(Kind::Filament).iter() {
-            let is_drying = id.key().starts_with("filament_dev_");
+            let is_drying = inherit::is_drying(id);
             let len = value.list_len();
             let ranges = len.filter(|_| is_drying).and_then(|len| {
-                let prefix = format!("{id}:");
+                let prefix = format!("{}:", id.orca_name()?);
                 let stated = counts.iter().find_map(|entry| entry.strip_prefix(&prefix));
                 let stated = stated.and_then(|list| list.split(',').map(|n| n.trim().parse().ok()).collect());
                 let in_preset = |index: usize| presets[index].as_ref()?.value(id)?.list_len();
@@ -641,9 +643,9 @@ impl<'a> Opening<'a> {
             }
         }
         for own in &mut out {
-            own.remove(keys::FILAMENT_SELF_INDEX);
+            own.remove(keys::BOOKKEEPING_FILAMENT_INDICES);
             if variants.len() < count {
-                own.remove(keys::FILAMENT_EXTRUDER_VARIANT);
+                own.remove(keys::BOOKKEEPING_FILAMENT_VARIANTS);
             }
         }
         Ok(out)
@@ -674,7 +676,7 @@ fn edits_of(
     let facts: Vec<Facts> = own.facts();
     let sheet = Sheet::whole(part.kind, [config], &usual_spots(part.kind, &facts));
     // The project has a plate already, so that the usual one of the printer makes no difference. Orca knows it for models only.
-    let is_plate = |id: OptionId| id == keys::DEFAULT_BED_TYPE.id && !part.declared.contains(&id);
+    let is_plate = |id: OptionId| id == keys::BED_DEFAULT_TYPE.id && !part.declared.contains(&id);
     let is_other = |id: OptionId| {
         let meant = elsewhere.and_then(|meant| meant.value(id));
         meant.is_some_and(|meant| own.settings.value(id).is_none_or(|here| !here.is_close(meant)))
@@ -685,10 +687,10 @@ fn edits_of(
     let mut edits = sheet.edits(own, is_mounted_only, |id| !PROJECT.contains(&id) && !is_plate(id));
     // Projects have the settings as they are printed, where some follow from others: a vase has one wall.
     let mut settled = own.settings.clone();
-    settled.apply_only(&edits, [keys::SPIRAL_MODE.id].into_iter().filter(|id| is_declared(*id)));
+    settled.apply_only(&edits, [keys::SPIRAL_VASE_ENABLED.id].into_iter().filter(|id| is_declared(*id)));
     normalize(&mut settled);
     edits.retain(|id, value| {
-        id == keys::SPIRAL_MODE.id || settled.value(id).is_none_or(|settled| !settled.is_close(value))
+        id == keys::SPIRAL_VASE_ENABLED.id || settled.value(id).is_none_or(|settled| !settled.is_close(value))
     });
     let mut others = edits.clone();
     others.retain(|id, _| !is_declared(id));
@@ -701,11 +703,12 @@ fn edits_of(
 pub fn missing(config: &DynamicConfig) -> Vec<Kind> {
     let has = |kind: Kind| match kind {
         Kind::Printer => {
-            config.contains(keys::PRINTABLE_AREA)
-                || !config.get_or_default(keys::PRINTER_SETTINGS_ID).is_empty()
+            config.contains(keys::BED_PRINTABLE_AREA)
+                || !config.get_or_default(keys::BOOKKEEPING_PRINTER_PRESET).is_empty()
         }
         Kind::Process => {
-            config.contains(keys::LAYER_HEIGHT) || !config.get_or_default(keys::PRINT_SETTINGS_ID).is_empty()
+            config.contains(keys::LAYER_HEIGHT)
+                || !config.get_or_default(keys::BOOKKEEPING_PROCESS_PRESET).is_empty()
         }
         Kind::Filament => filament_count(config) > 0,
     };
@@ -714,8 +717,8 @@ pub fn missing(config: &DynamicConfig) -> Vec<Kind> {
 
 fn filament_count(config: &DynamicConfig) -> usize {
     let length = |id| config.value(id).and_then(Value::list_len).unwrap_or(0);
-    match length(keys::FILAMENT_COLOUR.id) {
-        0 => length(keys::FILAMENT_SETTINGS_ID.id).max(length(keys::FILAMENT_TYPE.id)),
+    match length(keys::PROJECT_FILAMENT_COLORS.id) {
+        0 => length(keys::BOOKKEEPING_FILAMENT_PRESETS.id).max(length(keys::MATERIAL_TYPE.id)),
         colors => colors,
     }
 }

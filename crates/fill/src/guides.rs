@@ -62,10 +62,9 @@ impl Guides {
         let mut out = Self::default();
         let separates = |region: RegionId| {
             let config = object.region(region);
-            config.shells.separated_infills
-                || config.shells.center_of_surface_pattern == SurfaceCenter::EachModel
-                || config.infill.sparse_infill_density.0 > 0.0
-                    && follows_surface(config.infill.sparse_infill_pattern)
+            config.solid_infill.center_per_part
+                || config.solid_infill.pattern_center == SurfaceCenter::EachModel
+                || config.sparse_infill.density.0 > 0.0 && follows_surface(config.sparse_infill.pattern)
         };
         if object.region_ids().any(separates) {
             out.bodies = Bodies::new(job, islands)?;
@@ -80,8 +79,8 @@ impl Guides {
             out.plant(object, islands, &draft.loads(), mesh.ok_or_else(missing)?);
         }
         if let Some(region) = object.region_ids().find(|&region| {
-            let infill = &object.region(region).infill;
-            infill.sparse_infill_pattern == InfillPattern::Lightning && infill.sparse_infill_density.0 > 0.0
+            let infill = &object.region(region).sparse_infill;
+            infill.pattern == InfillPattern::Lightning && infill.density.0 > 0.0
         }) {
             let outlines = job.par_layers(Step::Shells, islands.len(), |layer| {
                 Ok(draft.held_by_lightning(object, layer))
@@ -95,13 +94,13 @@ impl Guides {
     /// Finds the place of a region's octrees.
     // Orca: FillAdaptive.cpp::adaptive_fill_line_spacing
     fn octrees_of(&mut self, object: &ObjectContext, region: RegionId) -> Option<usize> {
-        let infill = &object.region(region).infill;
-        let (pattern, density) = (infill.sparse_infill_pattern, infill.sparse_infill_density.fraction());
+        let infill = &object.region(region).sparse_infill;
+        let (pattern, density) = (infill.pattern, infill.density.fraction());
         if density <= 0.0 || !follows_surface(pattern) {
             return None;
         }
         let width = sparse_width(object, region, FloatOrPercent::Value(0.0));
-        let spacing = 3.0 * width / density * f64::from(infill.fill_multiline);
+        let spacing = 3.0 * width / density * f64::from(infill.line_count);
         let overhangs_only = pattern == InfillPattern::SupportCubic;
         let same =
             self.octrees.iter().position(|o| o.spacing == spacing && o.overhangs_only == overhangs_only);
@@ -200,11 +199,11 @@ fn depths(
 ) -> Result<Vec<Field>, SliceError> {
     let mut modes: Vec<AdaptiveInfillMode> = Vec::new();
     for region in object.region_ids() {
-        let infill = &object.region(region).infill;
-        let mode = infill.adaptive_infill_mode;
+        let infill = &object.region(region).sparse_infill;
+        let mode = infill.adaptive.mode;
         if mode != AdaptiveInfillMode::Disabled
-            && is_gradable(infill.sparse_infill_pattern)
-            && (f64::EPSILON..1.0).contains(&infill.sparse_infill_density.fraction())
+            && is_gradable(infill.pattern)
+            && (f64::EPSILON..1.0).contains(&infill.density.fraction())
             && !modes.contains(&mode)
         {
             modes.push(mode);
@@ -232,27 +231,22 @@ pub(crate) fn is_gradable(pattern: InfillPattern) -> bool {
 
 // Orca: Lightning/Generator.cpp::Generator::Generator
 fn growth(object: &ObjectContext, region: RegionId) -> Growth {
-    let infill = &object.region(region).infill;
-    let width = sparse_width(object, region, object.config.slicing.line_width);
-    let height = mm_to_units_f64(object.config.slicing.layer_height);
+    let infill = &object.region(region).sparse_infill;
+    let width = sparse_width(object, region, object.config.line_width.default);
+    let height = mm_to_units_f64(object.config.layer.height);
     let step = |degrees: f64| height * degrees.to_radians().tan();
     Growth {
-        reach: mm_to_units_f64(width) * f64::from(infill.fill_multiline)
-            / infill.sparse_infill_density.fraction(),
-        wall_reach: step(infill.lightning_overhang_angle),
-        prune: step(infill.lightning_prune_angle),
-        straighten: step(infill.lightning_straightening_angle),
+        reach: mm_to_units_f64(width) * f64::from(infill.line_count) / infill.density.fraction(),
+        wall_reach: step(infill.lightning.overhang_angle),
+        prune: step(infill.lightning.prune_angle),
+        straighten: step(infill.lightning.straightening_angle),
     }
 }
 
 /// Width of a sparse line from the largest nozzle, in mm.
 fn sparse_width(object: &ObjectContext, region: RegionId, default: FloatOrPercent) -> f64 {
     let nozzle = object.tools.nozzles().iter().map(|n| n.diameter).fold(0.0, f64::max);
-    FlowRole::SparseInfill.resolve_width(
-        object.region(region).infill.sparse_infill_line_width,
-        default,
-        nozzle,
-    )
+    FlowRole::SparseInfill.resolve_width(object.region(region).line_width.sparse_infill, default, nozzle)
 }
 
 fn triangles(area: ExPolygonRef<'_>, z: f64) -> Vec<[DVec3; 3]> {
@@ -288,7 +282,7 @@ fn split_mesh(
     parts.sort_unstable();
 
     let layers = object.plan.layers();
-    let inset = object.config.slicing.layer_height;
+    let inset = object.config.layer.height;
     let body_at = |triangle: usize| {
         let [a, b, c] = mesh.corners(triangle);
         // Slightly inside.

@@ -80,7 +80,7 @@ fn a_library_is_used_after_a_look_at_it_and_can_go_back() {
     let shelf = Shelf::open(data.path(), rslicer_library::official(), web.clone());
     let mut w = with_shelf(shelf, Prefs { printer: X1C.into(), ..Prefs::default() });
     let id: LibraryId = "work".parse().unwrap();
-    let flow = |w: &Workspace| w.number(Scope::Filament, 0, keys::FILAMENT_FLOW_RATIO);
+    let flow = |w: &Workspace| w.number(Scope::Filament, 0, keys::FLOW_RATIO);
     arrange(&mut w, Task::Add(REPOSITORY.into()));
     assert!(!is_there(&w), "nobody agreed yet");
     assert_eq!(w.shelf.reviews[0].new, ["Workshop PETG"], "{:?}", w.notes);

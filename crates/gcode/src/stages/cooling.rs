@@ -8,10 +8,28 @@ use crate::{Cmd, Fan, Feature, Layer, LineFlags, Mark, MoveKind, Op, Section};
 /// Speeds this close count as equal, in mm/s.
 const EPSILON: f64 = 1e-4;
 
+/// The settings that this stage reads.
+#[derive(Clone, Debug, Default)]
+struct Config {
+    cooling: print::Cooling,
+    fan: print::Fan,
+    auxiliary_fan: Option<print::AuxiliaryFan>,
+}
+
+impl From<&PrintConfig> for Config {
+    fn from(config: &PrintConfig) -> Self {
+        Self {
+            cooling: config.cooling.clone(),
+            fan: config.fan.clone(),
+            auxiliary_fan: config.capabilities.auxiliary_fan.then(|| config.auxiliary_fan.clone()),
+        }
+    }
+}
+
 /// Gives each layer time to cool: slows down lines of layers that would take too little time, and sets the fans.
 // Orca: GCode/CoolingBuffer.cpp
 pub struct Cooling {
-    config: print::Cooling,
+    config: Config,
     /// Layers that are cooled together with the next ones.
     held: Vec<Layer>,
     fans: Fans,
@@ -20,7 +38,7 @@ pub struct Cooling {
 
 impl Cooling {
     pub fn new(config: &PrintConfig) -> Self {
-        Self { config: config.cooling.clone(), held: vec![], fans: Fans::default(), speed: 0.0 }
+        Self { config: config.into(), held: vec![], fans: Fans::default(), speed: 0.0 }
     }
 }
 
@@ -38,7 +56,8 @@ impl Stage for Cooling {
         if last && !self.held.is_empty() {
             groups.push(std::mem::take(&mut self.held));
         }
-        let slowed: Vec<Slowed> = groups.par_iter().map(|group| slow_down(&self.config, group)).collect();
+        let slowed: Vec<Slowed> =
+            groups.par_iter().map(|group| slow_down(&self.config.cooling, group)).collect();
         let mut done = vec![];
         for (mut group, slowed) in groups.into_iter().zip(slowed) {
             let mut lines = &slowed.lines[..];
@@ -134,12 +153,13 @@ struct Levels {
 
 impl Levels {
     /// `below` counts the layers below, and `time` is that of the layer in seconds.
-    fn new(c: &print::Cooling, tool: u16, below: u32, time: f64) -> Self {
+    fn new(config: &Config, tool: u16, below: u32, time: f64) -> Self {
         let i = usize::from(tool);
+        let fan = &config.fan;
         let given = |percent: i32| (percent >= 0).then_some(f64::from(percent));
         let layer = i32::try_from(below).unwrap_or(i32::MAX);
-        let off = c.close_fan_the_first_x_layers.at(i);
-        let first = given(c.initial_layer_fan_speed.at(i)).filter(|_| off <= 0);
+        let off = fan.off_first_layers.at(i);
+        let first = given(fan.first_layer_speed.at(i)).filter(|_| off <= 0);
         if layer == 0
             && let Some(base) = first
         {
@@ -149,22 +169,22 @@ impl Levels {
             return Self::default();
         }
 
-        let (min, max) = (c.fan_min_speed.at(i), c.fan_max_speed.at(i));
-        let (short, long) = (c.slow_down_layer_time.at(i), c.fan_cooling_layer_time.at(i));
+        let (min, max) = (fan.min_speed.at(i), fan.max_speed.at(i));
+        let (short, long) = (config.cooling.min_layer_time.at(i), fan.max_layer_time.at(i));
         let mut base = if time < short {
             max
         } else if time < long {
             let t = (time - short) / (long - short);
             // Exact if both are the same, so that rounding down keeps that speed.
             (max + t * (min - max)).floor()
-        } else if c.reduce_fan_stop_start_freq.at(i) {
+        } else if fan.always_on.at(i) {
             min
         } else {
             0.0
         };
-        let mut overhang = f64::from(c.overhang_fan_speed.at(i));
+        let mut overhang = f64::from(fan.overhang.speed.at(i));
         // Up to a layer, the fan speeds rise.
-        let full = c.full_fan_speed_layer.at(i);
+        let full = fan.full_speed_layer.at(i);
         if layer + 1 < full {
             let rise = |speed: f64| {
                 let speed = match first {
@@ -180,9 +200,9 @@ impl Levels {
         Self {
             base,
             overhang,
-            internal_bridge: given(c.internal_bridge_fan_speed.at(i)).or(overhang),
-            support_interface: given(c.support_material_interface_fan_speed.at(i)),
-            ironing: given(c.ironing_fan_speed.at(i)),
+            internal_bridge: given(fan.internal_bridge_speed.at(i)).or(overhang),
+            support_interface: given(fan.support_interface_speed.at(i)),
+            ironing: given(fan.ironing_speed.at(i)),
         }
     }
 }
@@ -199,13 +219,13 @@ struct Fans {
 }
 
 impl Fans {
-    fn set_levels(&mut self, config: &print::Cooling, tool: u16, below: u32, time: f64) {
+    fn set_levels(&mut self, config: &Config, tool: u16, below: u32, time: f64) {
         self.levels = Levels::new(config, tool, below, time);
         self.changed = true;
         let i = usize::from(tool);
-        let is_off = i64::from(below) < i64::from(config.close_fan_the_first_x_layers.at(i));
-        let speed = if is_off { 0.0 } else { f64::from(config.additional_cooling_fan_speed.at(i)) };
-        self.new_auxiliary = config.auxiliary_fan.then_some(speed);
+        let is_off = i64::from(below) < i64::from(config.fan.off_first_layers.at(i));
+        let speed = |fan: &print::AuxiliaryFan| if is_off { 0.0 } else { f64::from(fan.speed.at(i)) };
+        self.new_auxiliary = config.auxiliary_fan.as_ref().map(speed);
     }
 
     /// Follows custom G-code before and after the layers.
@@ -251,16 +271,16 @@ impl Fans {
         self.write_levels(out);
     }
 
-    fn speed_for(&self, config: &print::Cooling, tool: u16, line: crate::Line) -> f64 {
+    fn speed_for(&self, config: &Config, tool: u16, line: crate::Line) -> f64 {
         let i = usize::from(tool);
         let levels = &self.levels;
         if line.flags.has(LineFlags::BELT_BAND) {
             return 0.0;
         }
-        let bridges = config.enable_overhang_bridge_fan.at(i);
+        let bridges = config.fan.overhang.enabled.at(i);
         let hangs_over = match line.feature {
             Feature::Bridge | Feature::OverhangWall => true,
-            Feature::OuterWall if config.overhang_fan_threshold.at(i) == OverhangThreshold::P0 => true,
+            Feature::OuterWall if config.fan.overhang.threshold.at(i) == OverhangThreshold::P0 => true,
             _ => line.flags.has(LineFlags::OVERHANG_FAN),
         };
         let special = match line.feature {
@@ -345,7 +365,7 @@ fn slow_down(config: &print::Cooling, layers: &[Layer]) -> Slowed {
                     if !has_begun || length == 0.0 || speed <= 0.0 {
                         // Takes no time that counts.
                     } else if !prints
-                        || (feature == Feature::OuterWall && config.dont_slow_down_outer_wall.at(filament))
+                        || (feature == Feature::OuterWall && config.keep_outer_wall_speed.at(filament))
                     {
                         open = false;
                         part.fixed += length / speed;
@@ -388,8 +408,8 @@ fn slow_down(config: &print::Cooling, layers: &[Layer]) -> Slowed {
     let mut fixed = 0.0;
     let mut slow: Vec<usize> = vec![];
     for (i, line) in lines.iter().enumerate() {
-        let (part, min) = (&mut parts[line.filament], config.slow_down_min_speed.at(line.filament));
-        if config.slow_down_for_layer_cooling.at(line.filament) && line.speed > min {
+        let (part, min) = (&mut parts[line.filament], config.min_speed.at(line.filament));
+        if config.slow_down.at(line.filament) && line.speed > min {
             part.lines.push(i);
             part.time += line.time();
         } else {
@@ -402,16 +422,16 @@ fn slow_down(config: &print::Cooling, layers: &[Layer]) -> Slowed {
             slow.push(filament);
         }
     }
-    slow.sort_by(|&a, &b| config.slow_down_layer_time.at(a).total_cmp(&config.slow_down_layer_time.at(b)));
+    slow.sort_by(|&a, &b| config.min_layer_time.at(a).total_cmp(&config.min_layer_time.at(b)));
     // A filament that needs more time slows down along with those that need less.
     for i in 0..slow.len() {
         let rest = &slow[i..];
         let total = fixed + rest.iter().map(|&f| parts[f].time).sum::<f64>();
-        let goal = config.slow_down_layer_time.at(slow[i]) * 1.001;
+        let goal = config.min_layer_time.at(slow[i]) * 1.001;
         if total <= goal {
             let mut group: Vec<(usize, f64)> = rest
                 .iter()
-                .flat_map(|&f| parts[f].lines.iter().map(move |&l| (l, config.slow_down_min_speed.at(f))))
+                .flat_map(|&f| parts[f].lines.iter().map(move |&l| (l, config.min_speed.at(f))))
                 .collect();
             stretch(&mut lines, &mut group, goal - total);
             for &f in rest {
@@ -512,19 +532,19 @@ mod tests {
 
     fn config() -> PrintConfig {
         let mut config = PrintConfig::default();
-        let c = &mut config.cooling;
-        c.slow_down_for_layer_cooling = List::from(vec![true]);
-        c.dont_slow_down_outer_wall = List::from(vec![false]);
-        c.slow_down_layer_time = List::from(vec![10.0]);
-        c.fan_cooling_layer_time = List::from(vec![20.0]);
-        c.slow_down_min_speed = List::from(vec![10.0]);
-        c.fan_min_speed = List::from(vec![20.0]);
-        c.fan_max_speed = List::from(vec![100.0]);
-        c.close_fan_the_first_x_layers = List::from(vec![1]);
-        c.full_fan_speed_layer = List::from(vec![0]);
-        c.reduce_fan_stop_start_freq = List::from(vec![true]);
-        c.enable_overhang_bridge_fan = List::from(vec![true]);
-        c.overhang_fan_speed = List::from(vec![90]);
+        let (cooling, fan) = (&mut config.cooling, &mut config.fan);
+        cooling.slow_down = List::from(vec![true]);
+        cooling.keep_outer_wall_speed = List::from(vec![false]);
+        cooling.min_layer_time = List::from(vec![10.0]);
+        fan.max_layer_time = List::from(vec![20.0]);
+        cooling.min_speed = List::from(vec![10.0]);
+        fan.min_speed = List::from(vec![20.0]);
+        fan.max_speed = List::from(vec![100.0]);
+        fan.off_first_layers = List::from(vec![1]);
+        fan.full_speed_layer = List::from(vec![0]);
+        fan.always_on = List::from(vec![true]);
+        fan.overhang.enabled = List::from(vec![true]);
+        fan.overhang.speed = List::from(vec![90]);
         config
     }
 
@@ -578,7 +598,7 @@ mod tests {
     fn stops_at_the_lowest_speed() {
         assert_eq!(speeds(&config(), &[(WALL, 0, 100.0)]), [10.0]);
         let mut slowest = config();
-        slowest.cooling.slow_down_min_speed = List::from(vec![15.0]);
+        slowest.cooling.min_speed = List::from(vec![15.0]);
         // The slow line takes 8.33 s, and the travel to it 0.1 s.
         let after = speeds(&slowest, &[(WALL, 0, 100.0), (WALL, 0, 12.0)]);
         assert!((after[0] - 63.4).abs() < 0.1 && after[1] == 12.0, "{after:?}");
@@ -588,7 +608,7 @@ mod tests {
     #[test]
     fn keeps_proportions_without_a_lowest_speed() {
         let mut config = config();
-        config.cooling.slow_down_min_speed = List::from(vec![0.0]);
+        config.cooling.min_speed = List::from(vec![0.0]);
         let after = speeds(&config, &[(WALL, 0, 100.0), (WALL, 0, 50.0)]);
         assert!((after[0] / after[1] - 2.0).abs() < 0.01 && after[0] < 40.0, "{after:?}");
     }
@@ -596,11 +616,11 @@ mod tests {
     #[test]
     fn spares_what_should_not_slow_down() {
         let mut config = config();
-        config.cooling.dont_slow_down_outer_wall = List::from(vec![true]);
+        config.cooling.keep_outer_wall_speed = List::from(vec![true]);
         let lines = [(Feature::OuterWall, 0, 100.0), (WALL, 0, 100.0)];
         let after = speeds(&config, &lines);
         assert!(after[0] == 100.0 && after[1] < 15.0, "{after:?}");
-        config.cooling.slow_down_for_layer_cooling = List::from(vec![false]);
+        config.cooling.slow_down = List::from(vec![false]);
         assert_eq!(speeds(&config, &lines), [100.0, 100.0]);
         assert_eq!(speeds(&config, &[(Feature::PrimeTower, 0, 100.0)]), [100.0]);
     }
@@ -608,7 +628,7 @@ mod tests {
     #[test]
     fn filaments_have_their_own_times() {
         let mut config = config();
-        config.cooling.slow_down_layer_time = List::from(vec![3.0, 10.0]);
+        config.cooling.min_layer_time = List::from(vec![3.0, 10.0]);
         // The first filament needs 3 s for the layer, which it gets. The second slows down alone for its 10 s.
         let after = speeds(&config, &[(WALL, 0, 50.0), (WALL, 1, 50.0)]);
         assert!(after[0] == 50.0 && after[1] < 15.0, "{after:?}");
@@ -640,23 +660,23 @@ mod tests {
     #[test]
     fn fan_rises_over_layers() {
         let mut config = config();
-        config.cooling.full_fan_speed_layer = List::from(vec![5]);
+        config.fan.full_speed_layer = List::from(vec![5]);
         let fans = |config: &PrintConfig| -> Vec<f32> {
             let layers = (0..6).map(|i| layer(i, &[(WALL, 0, 100.0)])).collect();
             cooled(config, layers).iter().map(|l| l[0].1).collect()
         };
         assert_eq!(fans(&config), [0.0, 25.0, 50.0, 75.0, 100.0, 100.0]);
-        config.cooling.close_fan_the_first_x_layers = List::from(vec![0]);
-        config.cooling.initial_layer_fan_speed = List::from(vec![60]);
+        config.fan.off_first_layers = List::from(vec![0]);
+        config.fan.first_layer_speed = List::from(vec![60]);
         assert_eq!(fans(&config), [60.0, 70.0, 80.0, 90.0, 100.0, 100.0]);
     }
 
     #[test]
     fn fans_resume_only_where_more_is_printed() {
         let mut config = config();
-        config.cooling.fan_min_speed = List::from(vec![100.0]);
-        config.cooling.auxiliary_fan = true;
-        config.cooling.additional_cooling_fan_speed = List::from(vec![70]);
+        config.fan.min_speed = List::from(vec![100.0]);
+        config.capabilities.auxiliary_fan = true;
+        config.auxiliary_fan.speed = List::from(vec![70]);
         // How often fans are set in a layer with these ops at its end, and in the next one.
         let fans = |ops: &[Cmd]| -> Vec<usize> {
             let mut changed = layer(5, &[(WALL, 0, 100.0)]);
@@ -677,10 +697,10 @@ mod tests {
     #[test]
     fn a_constant_fan_speed_is_kept() {
         let mut config = config();
-        config.cooling.fan_min_speed = List::from(vec![100.0]);
-        config.cooling.fan_max_speed = List::from(vec![100.0]);
+        config.fan.min_speed = List::from(vec![100.0]);
+        config.fan.max_speed = List::from(vec![100.0]);
         for time in 0..1000 {
-            let levels = Levels::new(&config.cooling, 0, 9, 4.0 + 0.0137 * f64::from(time));
+            let levels = Levels::new(&(&config).into(), 0, 9, 4.0 + 0.0137 * f64::from(time));
             assert_eq!(levels.base, 100.0, "{time}");
         }
     }

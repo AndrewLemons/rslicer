@@ -6,7 +6,7 @@ use glam::DVec2;
 use rslicer_compat::parse_f64;
 
 use crate::dynamic::{DynamicConfig, Lookup};
-use crate::enums::{BedExcludeVolumeMode, BeltRotationAxis, FilamentMapMode};
+use crate::enums::{BedExcludeVolumeMode, BeltRotationAxis, FilamentAssignment};
 use crate::value::List;
 use crate::{PrintConfig, keys};
 
@@ -61,21 +61,22 @@ pub struct Exclusions {
 
 impl From<&PrintConfig> for Exclusions {
     fn from(config: &PrintConfig) -> Self {
-        let (bed, belt) = (&config.bed, &config.belt);
+        let (bed, clumping_detection, extruder, belt) =
+            (&config.bed, &config.clumping_detection, &config.extruder, &config.belt);
         Self {
             height: bed.printable_height.max(0.0),
-            area: bed.bed_exclude_area.clone(),
-            clumping: match bed.enable_wrapping_detection {
-                true => bed.wrapping_exclude_area.clone(),
+            area: bed.excluded_area.clone(),
+            clumping: match clumping_detection.enabled {
+                true => clumping_detection.excluded_area.clone(),
                 false => List::default(),
             },
-            shared: bed.bed_exclude_volumes.clone(),
-            per_extruder: bed.extruder_bed_exclude_volumes.clone(),
-            mode: bed.bed_exclude_volume_mode,
-            offsets: bed.extruder_offset.clone(),
-            nozzles: config.extruders.nozzle_diameter.len(),
-            reference: reference(config.extruders.master_extruder_id),
-            tilt: tilt(belt.belt_printer, belt.belt_slice_rotation, belt.belt_slice_rotation_angle),
+            shared: bed.excluded_volumes.clone(),
+            per_extruder: extruder.excluded_volumes.clone(),
+            mode: bed.excluded_volume_mode,
+            offsets: extruder.offset.clone(),
+            nozzles: config.nozzle.diameter.len(),
+            reference: reference(config.extruder.main),
+            tilt: tilt(belt.enabled, belt.tilt_axis, belt.tilt_angle),
         }
     }
 }
@@ -98,24 +99,24 @@ fn tilt(is_belt: bool, axis: BeltRotationAxis, degrees: f64) -> DVec2 {
 impl Exclusions {
     /// Options that are not set have no effect.
     pub fn of(config: &impl Lookup) -> Self {
-        let axis = config.get(keys::BELT_SLICE_ROTATION).unwrap_or(BeltRotationAxis::None);
+        let axis = config.get(keys::BELT_TILT_AXIS).unwrap_or(BeltRotationAxis::None);
         Self {
-            height: config.get(keys::PRINTABLE_HEIGHT).unwrap_or(0.0).max(0.0),
-            area: config.get(keys::BED_EXCLUDE_AREA).unwrap_or_default(),
-            clumping: match config.get(keys::ENABLE_WRAPPING_DETECTION).unwrap_or(false) {
-                true => config.get(keys::WRAPPING_EXCLUDE_AREA).unwrap_or_default(),
+            height: config.get(keys::BED_PRINTABLE_HEIGHT).unwrap_or(0.0).max(0.0),
+            area: config.get(keys::BED_EXCLUDED_AREA).unwrap_or_default(),
+            clumping: match config.get(keys::CLUMPING_DETECTION_ENABLED).unwrap_or(false) {
+                true => config.get(keys::CLUMPING_DETECTION_EXCLUDED_AREA).unwrap_or_default(),
                 false => List::default(),
             },
-            shared: config.get(keys::BED_EXCLUDE_VOLUMES).unwrap_or_default(),
-            per_extruder: config.get(keys::EXTRUDER_BED_EXCLUDE_VOLUMES).unwrap_or_default(),
-            mode: config.get(keys::BED_EXCLUDE_VOLUME_MODE).unwrap_or(BedExcludeVolumeMode::Shared),
+            shared: config.get(keys::BED_EXCLUDED_VOLUMES).unwrap_or_default(),
+            per_extruder: config.get(keys::EXTRUDER_EXCLUDED_VOLUMES).unwrap_or_default(),
+            mode: config.get(keys::BED_EXCLUDED_VOLUME_MODE).unwrap_or(BedExcludeVolumeMode::Shared),
             offsets: config.get(keys::EXTRUDER_OFFSET).unwrap_or_default(),
             nozzles: config.get(keys::NOZZLE_DIAMETER).map_or(0, |l| l.len()),
-            reference: reference(config.get(keys::MASTER_EXTRUDER_ID).unwrap_or(1)),
+            reference: reference(config.get(keys::EXTRUDER_MAIN).unwrap_or(1)),
             tilt: tilt(
-                config.get(keys::BELT_PRINTER).unwrap_or(false),
+                config.get(keys::BELT_ENABLED).unwrap_or(false),
                 axis,
-                config.get(keys::BELT_SLICE_ROTATION_ANGLE).unwrap_or(0.0),
+                config.get(keys::BELT_TILT_ANGLE).unwrap_or(0.0),
             ),
         }
     }
@@ -287,14 +288,14 @@ pub fn add_volumes(printer: &mut DynamicConfig, text: &str) {
         |old: &str| -> Arc<str> { if old.is_empty() { text.into() } else { format!("{old}|{text}").into() } };
     let current = Exclusions::of(printer);
     if current.mode != BedExcludeVolumeMode::PerExtruder {
-        printer.set(keys::BED_EXCLUDE_VOLUMES, append(&current.shared));
+        printer.set(keys::BED_EXCLUDED_VOLUMES, append(&current.shared));
         return;
     }
     let extruders = current.nozzles.max(1);
     let old = |i| current.per_extruder.get(i).map_or("", |t: &Arc<str>| &**t);
     let texts = (0..extruders.max(current.per_extruder.len()))
         .map(|i| if i < extruders { append(old(i)) } else { old(i).into() });
-    printer.set(keys::EXTRUDER_BED_EXCLUDE_VOLUMES, texts.collect());
+    printer.set(keys::EXTRUDER_EXCLUDED_VOLUMES, texts.collect());
 }
 
 /// The extruder that will print a filament, as far as it is known before slicing.
@@ -306,13 +307,13 @@ pub fn add_volumes(printer: &mut DynamicConfig, text: &str) {
 pub fn extruder_for_filament(
     filament: usize,
     map: &[i32],
-    mode: FilamentMapMode,
+    mode: FilamentAssignment,
     is_bambu: bool,
     is_resolved: bool,
     extruders: usize,
 ) -> Option<usize> {
     let same = (filament < extruders).then_some(filament);
-    let is_automatic = matches!(mode, FilamentMapMode::AutoForFlush | FilamentMapMode::AutoForMatch);
+    let is_automatic = matches!(mode, FilamentAssignment::AutoForFlush | FilamentAssignment::AutoForMatch);
     if is_automatic && is_bambu && !is_resolved {
         return None;
     }

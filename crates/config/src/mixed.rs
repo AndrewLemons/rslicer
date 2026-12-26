@@ -10,7 +10,7 @@ use rslicer_compat::{fixed, parse_f64_prefix, parse_i64_prefix};
 
 use crate::dynamic::{DynamicConfig, Lookup};
 use crate::keys;
-use crate::print::Mixing;
+use crate::print::MixedFilament;
 use crate::validate::{Invalid, Reason};
 use crate::value::List;
 
@@ -28,15 +28,15 @@ pub struct MixedFilaments {
     curves: List<Arc<str>>,
 }
 
-impl From<&Mixing> for MixedFilaments {
-    fn from(config: &Mixing) -> Self {
+impl From<&MixedFilament> for MixedFilaments {
+    fn from(config: &MixedFilament) -> Self {
         Self {
-            is_mixed: config.filament_is_mixed.clone(),
-            components: config.filament_mixed_components.clone(),
-            shares: config.filament_mixed_sublayer_ratios.clone(),
-            is_gradient: config.filament_mixed_gradient.clone(),
-            ranges: config.filament_mixed_gradient_range.clone(),
-            curves: config.filament_mixed_gradient_curve.clone(),
+            is_mixed: config.enabled.clone(),
+            components: config.components.clone(),
+            shares: config.sublayer_ratios.clone(),
+            is_gradient: config.gradient.enabled.clone(),
+            ranges: config.gradient.range.clone(),
+            curves: config.gradient.curve.clone(),
         }
     }
 }
@@ -44,12 +44,12 @@ impl From<&Mixing> for MixedFilaments {
 impl MixedFilaments {
     pub fn of(config: &impl Lookup) -> Self {
         Self {
-            is_mixed: config.get(keys::FILAMENT_IS_MIXED).unwrap_or_default(),
-            components: config.get(keys::FILAMENT_MIXED_COMPONENTS).unwrap_or_default(),
-            shares: config.get(keys::FILAMENT_MIXED_SUBLAYER_RATIOS).unwrap_or_default(),
-            is_gradient: config.get(keys::FILAMENT_MIXED_GRADIENT).unwrap_or_default(),
-            ranges: config.get(keys::FILAMENT_MIXED_GRADIENT_RANGE).unwrap_or_default(),
-            curves: config.get(keys::FILAMENT_MIXED_GRADIENT_CURVE).unwrap_or_default(),
+            is_mixed: config.get(keys::MIXED_FILAMENT_ENABLED).unwrap_or_default(),
+            components: config.get(keys::MIXED_FILAMENT_COMPONENTS).unwrap_or_default(),
+            shares: config.get(keys::MIXED_FILAMENT_SUBLAYER_RATIOS).unwrap_or_default(),
+            is_gradient: config.get(keys::MIXED_FILAMENT_GRADIENT_ENABLED).unwrap_or_default(),
+            ranges: config.get(keys::MIXED_FILAMENT_GRADIENT_RANGE).unwrap_or_default(),
+            curves: config.get(keys::MIXED_FILAMENT_GRADIENT_CURVE).unwrap_or_default(),
         }
     }
 
@@ -158,7 +158,7 @@ impl MixedFilaments {
         let any_gradient = self.is_gradient.contains(&true);
         if !self.any() {
             if is_set(&self.components) || is_set(&self.shares) || any_gradient {
-                errors.push(Invalid::new(keys::FILAMENT_IS_MIXED, Reason::NoMixedFilament));
+                errors.push(Invalid::new(keys::MIXED_FILAMENT_ENABLED, Reason::NoMixedFilament));
             }
             return errors;
         }
@@ -166,11 +166,11 @@ impl MixedFilaments {
         let slots = self.is_mixed.len();
         let any_curve = is_set(&self.curves);
         for (id, len, used) in [
-            (keys::FILAMENT_MIXED_COMPONENTS.id, self.components.len(), true),
-            (keys::FILAMENT_MIXED_SUBLAYER_RATIOS.id, self.shares.len(), true),
-            (keys::FILAMENT_MIXED_GRADIENT.id, self.is_gradient.len(), any_gradient),
-            (keys::FILAMENT_MIXED_GRADIENT_RANGE.id, self.ranges.len(), any_gradient),
-            (keys::FILAMENT_MIXED_GRADIENT_CURVE.id, self.curves.len(), any_curve),
+            (keys::MIXED_FILAMENT_COMPONENTS.id, self.components.len(), true),
+            (keys::MIXED_FILAMENT_SUBLAYER_RATIOS.id, self.shares.len(), true),
+            (keys::MIXED_FILAMENT_GRADIENT_ENABLED.id, self.is_gradient.len(), any_gradient),
+            (keys::MIXED_FILAMENT_GRADIENT_RANGE.id, self.ranges.len(), any_gradient),
+            (keys::MIXED_FILAMENT_GRADIENT_CURVE.id, self.curves.len(), any_curve),
         ] {
             if used && len != slots {
                 errors.push(Invalid::new(id, Reason::SlotCount { found: len, expected: slots }));
@@ -186,7 +186,7 @@ impl MixedFilaments {
             let components = match strict_components(&text(&self.components)) {
                 Ok(components) => components,
                 Err(problem) => {
-                    fail(keys::FILAMENT_MIXED_COMPONENTS.id, problem);
+                    fail(keys::MIXED_FILAMENT_COMPONENTS.id, problem);
                     continue;
                 }
             };
@@ -197,24 +197,24 @@ impl MixedFilaments {
                 _ => None,
             });
             if let Some(problem) = problem {
-                fail(keys::FILAMENT_MIXED_COMPONENTS.id, problem);
+                fail(keys::MIXED_FILAMENT_COMPONENTS.id, problem);
             }
             if let Err(problem) = strict_shares(&text(&self.shares), components.len()) {
-                fail(keys::FILAMENT_MIXED_SUBLAYER_RATIOS.id, problem);
+                fail(keys::MIXED_FILAMENT_SUBLAYER_RATIOS.id, problem);
             }
             if self.is_gradient.get(slot) != Some(&true) {
                 continue;
             }
             if components.len() != 2 {
-                fail(keys::FILAMENT_MIXED_GRADIENT.id, MixProblem::GradientNeedsTwo);
+                fail(keys::MIXED_FILAMENT_GRADIENT_ENABLED.id, MixProblem::GradientNeedsTwo);
             }
             let range = text(&self.ranges);
             if !range.is_empty() && parse_range(&range).is_none() {
-                fail(keys::FILAMENT_MIXED_GRADIENT_RANGE.id, MixProblem::BadRange);
+                fail(keys::MIXED_FILAMENT_GRADIENT_RANGE.id, MixProblem::BadRange);
             }
             let curve = text(&self.curves);
             if !curve.is_empty() && GradientCurve::parse(&curve).is_none() {
-                fail(keys::FILAMENT_MIXED_GRADIENT_CURVE.id, MixProblem::BadCurve);
+                fail(keys::MIXED_FILAMENT_GRADIENT_CURVE.id, MixProblem::BadCurve);
             }
         }
         errors
@@ -331,7 +331,7 @@ pub fn forget_filament(config: &mut DynamicConfig, deleted: usize) {
         format_components(&components).into()
     });
     if mixed.any() {
-        config.set(keys::FILAMENT_MIXED_COMPONENTS, renumbered.collect());
+        config.set(keys::MIXED_FILAMENT_COMPONENTS, renumbered.collect());
     }
 }
 
@@ -339,11 +339,11 @@ pub fn forget_filament(config: &mut DynamicConfig, deleted: usize) {
 ///
 /// Orca: FilamentMixer.cpp::sanitize_mixed_gradient_curve_array
 pub fn clear_broken_curves(config: &mut DynamicConfig) {
-    let Some(curves) = config.get(keys::FILAMENT_MIXED_GRADIENT_CURVE) else { return };
+    let Some(curves) = config.get(keys::MIXED_FILAMENT_GRADIENT_CURVE) else { return };
     let is_broken = |c: &Arc<str>| !c.is_empty() && GradientCurve::parse(c).is_none();
     if curves.iter().any(is_broken) {
         let healed = curves.iter().map(|c| if is_broken(c) { "".into() } else { c.clone() });
-        config.set(keys::FILAMENT_MIXED_GRADIENT_CURVE, healed.collect());
+        config.set(keys::MIXED_FILAMENT_GRADIENT_CURVE, healed.collect());
     }
 }
 

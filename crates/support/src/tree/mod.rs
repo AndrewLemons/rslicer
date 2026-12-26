@@ -55,11 +55,7 @@ impl Tree<'_> {
             if depth > self.radius { self.radius + (depth - self.radius) * self.growth } else { depth };
         let radius = radius.clamp(MIN_RADIUS, MAX_RADIUS);
         // Interfaces need something to lie on.
-        if self.object.config.support.support_interface_top_layers > 0 {
-            radius.max(self.radius)
-        } else {
-            radius
-        }
+        if self.object.config.support.interface.top_layers > 0 { radius.max(self.radius) } else { radius }
     }
 
     /// What the object covers on this layer or any below.
@@ -85,7 +81,7 @@ pub fn generate(
     let support = &object.config.support;
     let overhangs = overhang::detect(job, object, input, &[])?;
     let resolution = mm_to_units_f64(RESOLUTION);
-    let gap = support.support_top_z_distance;
+    let gap = support.top_z_distance;
     let tree = &Tree {
         job,
         object,
@@ -94,11 +90,11 @@ pub fn generate(
         slim: params.style == SupportStyle::TreeSlim,
         strong: params.style == SupportStyle::TreeStrong,
         hybrid: params.style == SupportStyle::TreeHybrid,
-        radius: MIN_RADIUS.max(support.tree_support_branch_diameter / 2.0),
-        growth: support.tree_support_branch_diameter_angle.to_radians().clamp(0.0, 1.57),
-        lean: support.tree_support_branch_angle.to_radians().tan(),
+        radius: MIN_RADIUS.max(support.tree.branch_diameter / 2.0),
+        growth: support.organic.branch_diameter_angle.to_radians().clamp(0.0, 1.57),
+        lean: support.tree.branch_angle.to_radians().tan(),
         gap: if gap > 0.0 { gap.max(object.slicing.min_layer_height) } else { 0.0 },
-        on_bed_only: support.support_on_build_plate_only,
+        on_bed_only: support.on_build_plate_only,
         outlines: input.islands.iter().map(|(_, i)| i.areas().simplify(resolution)).collect(),
     };
     let below = if tree.hybrid { tree.below() } else { Vec::new() };

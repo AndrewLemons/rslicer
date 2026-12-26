@@ -201,7 +201,7 @@ impl<'a> Checker<'a> {
             let found = settings.value(*option).unwrap_or(default);
             self.verdict.values += 1;
             // The plate may come from the model's file.
-            let is_plate = *option == keys::DEFAULT_BED_TYPE.id && *wanted == Value::from("");
+            let is_plate = *option == keys::BED_DEFAULT_TYPE.id && *wanted == Value::from("");
             if !found.is_close(wanted) && !is_plate {
                 let short = |value: &Value| format!("{value:?}").chars().take(60).collect::<String>();
                 self.fail(format!(

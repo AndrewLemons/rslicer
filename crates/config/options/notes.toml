@@ -1,0 +1,48 @@
+# Words of the user.
+
+[defaults]
+scope = "print"
+presets = ["filament"]
+
+[notes.filament]
+orca = "filament_notes"
+type = "[string]"
+default = [""]
+label = "Filament notes"
+mode = "advanced"
+per = "filament"
+steps = ["gcode"]
+multiline = true
+full_width = true
+height = 13
+unread = "workspace"
+harm = "none"
+tooltip = "You can put your notes regarding the filament here."
+
+[notes.process]
+orca = "notes"
+type = "string"
+default = ""
+label = "Configuration notes"
+mode = "advanced"
+presets = ["process"]
+steps = ["gcode"]
+multiline = true
+full_width = true
+height = 13
+harm = "none"
+tooltip = "You can put here your personal notes. This text will be added to the G-code header comments."
+
+[notes.printer]
+orca = "printer_notes"
+type = "string"
+presets = ["printer"]
+default = ""
+label = "Printer notes"
+mode = "advanced"
+steps = ["gcode"]
+multiline = true
+full_width = true
+height = 13
+harm = "none"
+tooltip = "You can put your notes regarding the printer here."

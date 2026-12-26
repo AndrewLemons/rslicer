@@ -154,13 +154,17 @@ fn owner(name: Option<String>, settings: BTreeMap<OptionId, Vec<&Value>>) -> Own
 pub(super) fn own_settings(document: &Document, print: &DynamicConfig, plate: PlateId) -> OwnSettings {
     fn all(config: &DynamicConfig) -> BTreeMap<OptionId, Vec<&Value>> {
         // Which filament it has is shown beside it.
-        let others = config.iter().filter(|(id, _)| *id != keys::EXTRUDER.id);
+        let others = config.iter().filter(|(id, _)| *id != keys::FILAMENT_FOR_OBJECT.id);
         others.map(|(id, value)| (id, vec![value])).collect()
     }
     let has_one_nozzle = print.get_or_default(keys::NOZZLE_DIAMETER).len() < 2;
     // Projects say these for every plate, also where they change nothing.
     let changes_nothing = |id: OptionId, value: &Value| {
-        let maps = [keys::FILAMENT_MAP_MODE.id, keys::FILAMENT_MAP.id, keys::FILAMENT_VOLUME_MAP.id];
+        let maps = [
+            keys::PROJECT_FILAMENT_ASSIGNMENT.id,
+            keys::PROJECT_FILAMENT_TO_EXTRUDER.id,
+            keys::PROJECT_FILAMENT_TO_NOZZLE_FLOW.id,
+        ];
         print.value(id).unwrap_or_else(|| id.default_value()) == value || has_one_nozzle && maps.contains(&id)
     };
     let mut found = OwnSettings::default();
@@ -180,8 +184,8 @@ pub(super) fn own_settings(document: &Document, print: &DynamicConfig, plate: Pl
     if let Some(plate) = document.plate(plate) {
         let mut own = all(&plate.settings);
         own.retain(|id, values| !values.iter().all(|value| changes_nothing(*id, value)));
-        if plate.settings.get(keys::CURR_BED_TYPE) == Some(BedType::Default) {
-            own.remove(&keys::CURR_BED_TYPE.id);
+        if plate.settings.get(keys::BED_TYPE) == Some(BedType::Default) {
+            own.remove(&keys::BED_TYPE.id);
         }
         add(None, own);
     }

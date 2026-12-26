@@ -1,0 +1,111 @@
+# What is printed after what.
+
+[defaults]
+scope = "print"
+presets = ["process"]
+
+[sequence.mode]
+orca = "print_sequence"
+type = "enum:PrintSequence"
+default = "by_layer"
+label = "Print sequence"
+steps = ["tools"]
+choices = [
+    ["by_layer", "By layer"],
+    ["by_object", "By object"],
+]
+harm = "none"
+tooltip = "This determines the print sequence, allowing you to print layer-by-layer or object-by-object."
+
+[sequence.object_order]
+orca = "print_order"
+type = "enum:PrintOrder"
+default = "default"
+label = "Intra-layer order"
+mode = "advanced"
+steps = ["walls"]
+choices = [
+    ["default", "Default"],
+    ["object_list", "As object list"],
+    ["best_of", "Best of all (shortest path)"],
+    ["snake", "Snake"],
+]
+harm = "none"
+tooltip = """
+Order in which object instances are visited within a single layer, which controls how much travel is spent \
+moving between them.
+
+Default: nearest-neighbor chaining, refined with 2-opt and crossing removal. A good general choice.
+As object list: instances are printed in the same order as the object list, without any path optimization. Use \
+it when you need a predictable, manually controlled order.
+Best of all (shortest path): every strategy is evaluated and the shortest one is used. The object instance order \
+is decided once for the whole print, while the ordering of individual islands is decided per layer, so \
+different layers may end up using different strategies. Slightly slower to slice.
+Snake: serpentine row-by-row traversal, refined with 2-opt. Well suited to regular grids of many small parts.
+
+With multiple filaments or tools in the same layer, minimizing tool changes takes priority: objects are grouped \
+by filament first and this setting only orders the instances within each filament group, so the overall sequence \
+may not look like the shortest path across the plate."""
+
+[sequence.tool_order]
+orca = "toolchange_ordering"
+type = "enum:ToolChangeOrder"
+default = "default"
+label = "Toolchange ordering"
+mode = "advanced"
+steps = ["tools"]
+choices = [
+    ["default", "Default"],
+    ["cyclic", "Cyclic"],
+]
+harm = "none"
+tooltip = """
+Determines the order of tool changes on each layer.
+- Default: Starts with the last used extruder to minimize tool changes.
+- Cyclic: Uses a fixed tool sequence each layer. This sacrifices speed for better surface quality, as the extra \
+toolchanges allow layers more time to cool."""
+
+[sequence.cyclic_tool_order]
+orca = "toolchange_cyclic_order"
+type = "string"
+default = ""
+label = "Cyclic order"
+mode = "expert"
+steps = ["tools"]
+harm = "none"
+tooltip = """
+Custom filament sequence used by the cyclic toolchange ordering, as filament numbers separated by commas (e.g. \
+"3,2,1,4").
+Each layer prints its filaments following this sequence; filaments not listed are printed last, in ascending \
+order.
+Leave empty to cycle through the filaments in ascending order."""
+
+[sequence.cyclic_first_layer]
+orca = "toolchange_cyclic_first_layer"
+type = "bool"
+default = false
+label = "Apply cyclic order to first layer"
+mode = "expert"
+steps = ["tools"]
+harm = "none"
+tooltip = """
+Applies the cyclic toolchange order to the first layer as well.
+By default this is disabled, because the first layer is instead ordered for the best bed adhesion: filaments \
+that print small, fragile first-layer features are printed last, so the following tool changes and travel moves \
+are less likely to knock those weakly anchored parts loose. This first-layer order also honors a custom first \
+layer filament sequence when one is set. The cyclic order's benefit (extra tool changes give each layer more \
+time to cool) does not apply to the first layer, which is printed slowly and hot for adhesion.
+Enable this only if you need the exact same tool sequence on every layer, including the first, at the cost of \
+that adhesion optimization."""
+
+[sequence.assign_filaments_by_time]
+orca = "group_algo_with_time"
+type = "bool"
+scope = "none"
+default = false
+mode = "develop"
+presets = ["printer"]
+# The times that it would weigh are never filled in.
+unread = "inert"
+harm = "none"
+tooltip = "Consider the print time as well as the purged filament when filaments are assigned to extruders."

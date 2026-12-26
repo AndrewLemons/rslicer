@@ -192,7 +192,7 @@ pub(super) fn quarter_cubic(request: &Request<'_>, scratch: &mut Scratch, out: &
 pub(super) fn lateral_lattice(request: &Request<'_>, scratch: &mut Scratch, out: &mut Lines) {
     let infill = request.config;
     let shift = |angle: f64| angle.to_radians().tan() * mm_to_units_f64(request.z);
-    let sweeps = [infill.lateral_lattice_angle_1, infill.lateral_lattice_angle_2]
+    let sweeps = [infill.lateral_lattice.angle_1, infill.lateral_lattice.angle_2]
         .map(|angle| (FRAC_PI_2, shift(angle)));
     by_sweeps(request, 1.0, &sweeps, scratch, out);
 }
@@ -203,7 +203,7 @@ pub(super) fn lateral_honeycomb(request: &Request<'_>, scratch: &mut Scratch, ou
     // A third of the height has half as many lines as the rest.
     let mean = 4.0 / 3.0;
     let half_period = 0.5 * mean * request.distance();
-    let period = 3.0 * half_period / request.config.infill_overhang_angle.to_radians().tan();
+    let period = 3.0 * half_period / request.config.overhang_angle.to_radians().tan();
     let thirds = 3.0 * mm_to_units_f64(request.z) / period;
     let third = thirds.trunc() as i64 + 1;
     let offset = if third / 3 % 2 == 1 { half_period } else { 0.0 };

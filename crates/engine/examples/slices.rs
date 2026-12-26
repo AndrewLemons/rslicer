@@ -196,7 +196,7 @@ fn read_model(text: &str) -> Object {
 }
 
 fn set(config: &mut Arc<DynamicConfig>, key: &str, value: &str) {
-    Arc::make_mut(config).set_text(OptionId::from_key(key).unwrap(), value).unwrap();
+    Arc::make_mut(config).set_orca_text(OptionId::from_orca_name(key).unwrap(), value).unwrap();
 }
 
 #[derive(Default)]

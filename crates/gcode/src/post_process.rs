@@ -3,13 +3,14 @@
 //! They are commands for the shell with all rights of the user, and settings are full of text by strangers: a project from
 //! the internet can bring its own. So [`post_process`] wants an [`Approval`] of exactly the commands it is about to run.
 
+use std::ffi::OsString;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use rslicer_config::names::visible;
-use rslicer_config::{DynamicConfig, Lookup, keys};
+use rslicer_config::{DynamicConfig, Lookup, keys, text};
 use sha2::{Digest, Sha256};
 
 #[derive(Debug, thiserror::Error)]
@@ -42,12 +43,17 @@ pub enum Destination {
 }
 
 impl Destination {
-    fn env(&self) -> [(&'static str, std::ffi::OsString); 2] {
+    fn env(&self) -> [(&'static str, OsString); 4] {
         let (host, name) = match self {
-            Self::File(path) => ("File".into(), path.clone().into_os_string()),
-            Self::Host { kind, name } => (kind.into(), name.into()),
+            Self::File(path) => (OsString::from("File"), path.clone().into_os_string()),
+            Self::Host { kind, name } => (OsString::from(kind), name.into()),
         };
-        [("SLIC3R_PP_HOST", host), ("SLIC3R_PP_OUTPUT_NAME", name)]
+        [
+            ("RSLICER_PP_HOST", host.clone()),
+            ("RSLICER_PP_OUTPUT_NAME", name.clone()),
+            ("SLIC3R_PP_HOST", host),
+            ("SLIC3R_PP_OUTPUT_NAME", name),
+        ]
     }
 
     /// Orca: PostProcessor.cpp::run_post_process_scripts
@@ -83,7 +89,7 @@ pub struct Scripts(Vec<String>);
 impl Scripts {
     /// Each line of an entry of `post_process` is a command.
     pub fn of(settings: &DynamicConfig) -> Self {
-        let entries = settings.get_or_default(keys::POST_PROCESS);
+        let entries = settings.get_or_default(keys::OUTPUT_POST_PROCESSING_SCRIPTS);
         let lines = entries.iter().flat_map(|entry| entry.lines()).map(str::trim);
         Self(lines.filter(|line| !line.is_empty()).map(str::to_owned).collect())
     }
@@ -143,8 +149,10 @@ impl Approval {
 /// place, so it should be a temporary file that is moved to its destination afterwards.
 ///
 /// Scripts get the path as their last argument. They find all settings but those about the connection to a printer in
-/// environment variables such as `SLIC3R_LAYER_HEIGHT`, and the destination in `SLIC3R_PP_HOST` and
-/// `SLIC3R_PP_OUTPUT_NAME`. A script can choose another name by writing it to a file at the path plus `.output_name`.
+/// environment variables, and the destination in `RSLICER_PP_HOST` and `RSLICER_PP_OUTPUT_NAME`. `layer.first_layer_height` is
+/// in `RSLICER_LAYER_FIRST_LAYER_HEIGHT`, with choices in our spelling, and what a filament says about a setting of the printer
+/// is in the likes of `RSLICER_FILAMENT_RETRACTION_LENGTH`. Scripts that were written for Orca or its ancestors find everything
+/// under their names as well: `SLIC3R_INITIAL_LAYER_PRINT_HEIGHT`, `SLIC3R_PP_HOST`. A script can choose another name by writing it to a file at the path plus `.output_name`.
 /// Returns the destination to use.
 // Orca: PostProcessor.cpp::run_post_process_scripts_impl
 pub fn post_process(
@@ -165,13 +173,15 @@ pub fn post_process(
     let name_file = NameFile(name_file.into());
     name_file.remove();
 
-    let mut env: Vec<_> = settings
-        .iter()
-        .filter(|(id, _)| !id.is_connection())
-        .filter_map(|(id, _)| {
-            Some((format!("SLIC3R_{}", id.key().to_ascii_uppercase()).into(), settings.text(id)?.into()))
-        })
-        .collect::<Vec<(std::ffi::OsString, std::ffi::OsString)>>();
+    let mut env: Vec<(OsString, OsString)> = Vec::new();
+    for (id, value) in settings.iter().filter(|(id, _)| !id.is_connection()) {
+        let name = id.path().replace('.', "_").to_ascii_uppercase();
+        env.push((format!("RSLICER_{name}").into(), text::format_value(value).into()));
+        if let Some(name) = id.orca_name() {
+            let name = name.to_ascii_uppercase();
+            env.push((format!("SLIC3R_{name}").into(), text::format_orca(value).into()));
+        }
+    }
     env.extend(destination.env().map(|(key, value)| (key.into(), value)));
     for script in scripts.commands() {
         let owned = || script.to_owned();
@@ -279,7 +289,7 @@ mod tests {
 
     fn with(scripts: &[&str]) -> DynamicConfig {
         let mut settings = DynamicConfig::defaults();
-        settings.set(keys::POST_PROCESS, scripts.iter().map(|s| (*s).into()).collect());
+        settings.set(keys::OUTPUT_POST_PROCESSING_SCRIPTS, scripts.iter().map(|s| (*s).into()).collect());
         settings
     }
 
@@ -296,10 +306,14 @@ mod tests {
         let folder = Folder::new("change");
         let path = folder.file();
         let to = Destination::File(folder.0.join("out.gcode"));
-        let scripts = format!("\n{}\n  {}\n", append("$SLIC3R_LAYER_HEIGHT"), append("$SLIC3R_PP_HOST"));
+        let scripts = format!(
+            "\n{}\n  {}\n",
+            append("$SLIC3R_LAYER_HEIGHT $RSLICER_LAYER_HEIGHT"),
+            append("$SLIC3R_PP_HOST")
+        );
         let end = run(&path, &with(&[&scripts, ""]), to.clone()).expect("works");
         assert_eq!(end, to);
-        assert_eq!(fs::read_to_string(&path).expect("exists"), "G28\n0.2\nFile\n");
+        assert_eq!(fs::read_to_string(&path).expect("exists"), "G28\n0.2 0.2\nFile\n");
     }
 
     #[test]
@@ -378,6 +392,6 @@ mod tests {
         run(&path, &settings, Destination::File(folder.0.join("out.gcode"))).expect("works");
         let env = fs::read_to_string(&path).expect("exists");
         assert!(env.contains("SLIC3R_LAYER_HEIGHT=") && !env.contains("hunter2"), "{env}");
-        assert!(!env.contains("SLIC3R_PRINTHOST_APIKEY"));
+        assert!(!env.contains("SLIC3R_PRINTHOST_APIKEY") && !env.contains("RSLICER_CONNECTION_API_KEY"));
     }
 }

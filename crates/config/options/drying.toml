@@ -1,0 +1,98 @@
+# Facts about filaments for dryers.
+
+[defaults]
+scope = "print"
+presets = ["filament"]
+
+[drying.chamber.bed_temperature]
+orca = "filament_dev_chamber_drying_bed_temperature"
+type = "[float]"
+default = [0]
+per = "filament"
+whole_list = true
+steps = []
+unread = "facts"
+harm = "heat"
+heats = "drying"
+tooltip = "Bed temperature for drying the filament in the chamber of the printer."
+
+[drying.chamber.time]
+orca = "filament_dev_chamber_drying_time"
+type = "[float]"
+default = [0]
+per = "filament"
+whole_list = true
+steps = []
+unread = "facts"
+harm = "none"
+tooltip = "Time for drying the filament in the chamber of the printer, in hours."
+
+[drying.ams.suitable_models]
+orca = "filament_dev_ams_drying_ams_limitations"
+type = "[string]"
+default = [""]
+per = "filament"
+whole_list = true
+steps = []
+unread = "facts"
+harm = "none"
+tooltip = "The AMS models that dry this filament completely: \"0\" for the AMS 2 Pro, \"1\" for the AMS HT. For others, there is a warning."
+
+[drying.ams.temperature]
+orca = "filament_dev_ams_drying_temperature"
+type = "[float]"
+default = [0]
+per = "filament"
+whole_list = true
+steps = []
+unread = "facts"
+harm = "heat"
+heats = "drying"
+tooltip = "Drying temperatures in an AMS 2 Pro and an AMS HT: two for an idle printer, then two for during a print."
+
+[drying.ams.time]
+orca = "filament_dev_ams_drying_time"
+type = "[float]"
+default = [0]
+per = "filament"
+whole_list = true
+steps = []
+unread = "facts"
+harm = "none"
+tooltip = "Drying times in an AMS 2 Pro and an AMS HT, in hours: two for an idle printer, then two for during a print."
+
+[drying.ams.heat_distortion_temperature]
+orca = "filament_dev_ams_drying_heat_distortion_temperature"
+type = "[float]"
+default = [0]
+per = "filament"
+whole_list = true
+steps = []
+unread = "facts"
+harm = "heat"
+heats = "drying"
+tooltip = "The temperature at which an object of this filament deforms, a limit for drying in an AMS during a print."
+
+[drying.softening_temperature]
+orca = "filament_dev_drying_softening_temperature"
+type = "[float]"
+default = [0]
+per = "filament"
+whole_list = true
+steps = []
+unread = "facts"
+harm = "heat"
+heats = "drying"
+tooltip = "The temperature at which the filament gets soft while drying."
+
+[drying.cooling_temperature]
+orca = "filament_dev_drying_cooling_temperature"
+type = "[float]"
+default = [0]
+per = "filament"
+whole_list = true
+steps = []
+unread = "facts"
+harm = "heat"
+heats = "drying"
+tooltip = "The temperature that the filament has to cool down to after drying."

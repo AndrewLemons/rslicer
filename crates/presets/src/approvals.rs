@@ -85,7 +85,7 @@ impl fmt::Display for ScriptSource {
 impl Composition {
     /// Where the commands to run after slicing come from; `None` if nothing states any.
     pub fn source_of_scripts(&self) -> Option<ScriptSource> {
-        let trace = self.trace(keys::POST_PROCESS.id, 0)?;
+        let trace = self.trace(keys::OUTPUT_POST_PROCESSING_SCRIPTS.id, 0)?;
         let stated = trace.layers.iter().rev().find(|layer| layer.source != Source::Computed)?;
         match &stated.source {
             Source::Project => Some(ScriptSource::Project),

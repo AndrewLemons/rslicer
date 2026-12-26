@@ -1,0 +1,49 @@
+# Feeling for plastic that sticks to the nozzle.
+
+[defaults]
+scope = "print"
+presets = ["printer"]
+
+[clumping_detection.enabled]
+orca = "enable_wrapping_detection"
+type = "bool"
+default = false
+label = "Enable clumping detection"
+mode = "advanced"
+presets = ["process"]
+steps = ["support", "tools"]
+harm = "collision"
+tooltip = "Enable clumping detection"
+
+[clumping_detection.layers]
+orca = "wrapping_detection_layers"
+type = "int"
+default = 20
+min = 0
+label = "Clumping detection layers"
+mode = "develop"
+steps = ["tools"]
+# Layers may be counted as "all of them".
+limits = [-1, 100000]
+harm = "collision"
+tooltip = "Clumping detection layers."
+
+[clumping_detection.excluded_area]
+orca = "wrapping_exclude_area"
+type = "[point]"
+default = []
+label = "Probing exclude area of clumping"
+mode = "advanced"
+steps = ["support", "tools"]
+editor = "single_line"
+harm = "collision"
+tooltip = "Probing exclude area of clumping."
+
+[clumping_detection.head_zone]
+orca = "head_wrap_detect_zone"
+type = "[point]"
+default = []
+label = "Head wrap detect zone"
+mode = "develop"
+steps = ["gcode"]
+harm = "collision"

@@ -12,7 +12,7 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use rslicer_config::enums::{ExtruderType, NozzleType, NozzleVolumeType};
+use rslicer_config::enums::{ExtruderType, NozzleFlow, NozzleMaterial};
 use rslicer_config::file_value::Holds;
 use rslicer_config::variants::{Table, collect_drying_options, is_filament_override, variant_name};
 use rslicer_config::{
@@ -52,7 +52,7 @@ pub enum ComposeError {
 pub struct Place {
     /// Counted from 1.
     pub tool: u32,
-    pub nozzle_flow: NozzleVolumeType,
+    pub nozzle_flow: NozzleFlow,
     /// What presets are asked with.
     pub facts: Facts,
 }
@@ -126,12 +126,12 @@ struct Layout {
 struct Tool {
     facts: Facts,
     extruder: ExtruderType,
-    nozzle: NozzleVolumeType,
-    flows: Vec<NozzleVolumeType>,
+    nozzle: NozzleFlow,
+    flows: Vec<NozzleFlow>,
 }
 
 fn word<E: ConfigEnum>(word: &str) -> Option<E> {
-    EnumValue::from_canonical(E::INFO, word)?.get()
+    EnumValue::from_name(E::INFO, word)?.get()
 }
 
 fn texts<T: AsRef<str>>(list: impl IntoIterator<Item = T>) -> List<Arc<str>> {
@@ -204,7 +204,7 @@ fn change(
 /// no setting of the printer by themselves.
 pub(crate) fn default_value(kind: Kind, id: OptionId) -> Value {
     let default = id.default_value();
-    if id == keys::FILAMENT_COLOUR.id {
+    if id == keys::PROJECT_FILAMENT_COLORS.id {
         Value::Strs(texts([DEFAULT_COLOR]))
     } else if kind == Kind::Filament && is_filament_override(id) {
         default.select([0]).with_nil(|_| true)
@@ -301,7 +301,7 @@ fn tools_of(places: &[Place]) -> Vec<usize> {
 pub(crate) fn installed(printer: &PrinterInUse, project: &DynamicConfig) -> Installed {
     fn words(value: Option<&Value>) -> Option<Vec<String>> {
         let Value::Enums(list) = value? else { return None };
-        list.iter().map(|value| Some(value.as_ref()?.canonical().to_owned())).collect()
+        list.iter().map(|value| Some(value.as_ref()?.name().to_owned())).collect()
     }
     let mut installed = printer.installed.clone();
     let [diameter, flow, material] = DERIVED;
@@ -360,7 +360,7 @@ impl Libraries {
             change(&mut config, changes.map(|(id, value)| (id, value.clone())), slots)?;
         }
         complete(&mut config, setup, &section, &tools, count);
-        config.set(keys::PRINTER_MODEL, model.as_str().into());
+        config.set(keys::BOOKKEEPING_PRINTER_MODEL, model.as_str().into());
         Ok(Composition { config, section, printer, process, filaments, project: setup.project.clone() })
     }
 
@@ -414,23 +414,23 @@ impl Libraries {
                 }
             }
             let known = self.printer(found, &facts)?.nozzle_flows;
-            let mut flows: Vec<NozzleVolumeType> = Vec::new();
+            let mut flows: Vec<NozzleFlow> = Vec::new();
             for flow in known.iter().filter_map(|flow| word(flow)) {
-                if flow != NozzleVolumeType::Hybrid && !flows.contains(&flow) {
+                if flow != NozzleFlow::Hybrid && !flows.contains(&flow) {
                     flows.push(flow);
                 }
             }
             let mounted = facts.nozzle_flow.as_deref().and_then(word);
-            let mounted = mounted.unwrap_or(NozzleVolumeType::Standard);
-            if mounted == NozzleVolumeType::Hybrid {
+            let mounted = mounted.unwrap_or(NozzleFlow::Standard);
+            if mounted == NozzleFlow::Hybrid {
                 // Presets know no mixed nozzles; the usual one stands in.
-                let usual = *flows.first().unwrap_or(&NozzleVolumeType::Standard);
-                facts.nozzle_flow = Some(EnumValue::new(usual).canonical().to_owned());
+                let usual = *flows.first().unwrap_or(&NozzleFlow::Standard);
+                facts.nozzle_flow = Some(EnumValue::new(usual).name().to_owned());
             } else if !flows.contains(&mounted) {
                 flows.push(mounted);
             }
             if flows.is_empty() {
-                flows.push(NozzleVolumeType::Standard);
+                flows.push(NozzleFlow::Standard);
             }
             let extruder = facts.extruder.as_deref().and_then(word).unwrap_or(ExtruderType::DirectDrive);
             Ok(Tool { facts, extruder, nozzle: mounted, flows })
@@ -440,8 +440,8 @@ impl Libraries {
 }
 
 impl Tool {
-    fn place(&self, flow: NozzleVolumeType) -> Place {
-        let facts = self.facts.clone().with_nozzle_flow(EnumValue::new(flow).canonical());
+    fn place(&self, flow: NozzleFlow) -> Place {
+        let facts = self.facts.clone().with_nozzle_flow(EnumValue::new(flow).name());
         Place { tool: self.facts.tool.unwrap_or(1), nozzle_flow: flow, facts }
     }
 
@@ -450,7 +450,7 @@ impl Tool {
         self.flows.iter().position(|flow| *flow == self.nozzle).unwrap_or(0)
     }
 
-    fn variant(&self, flow: NozzleVolumeType) -> String {
+    fn variant(&self, flow: NozzleFlow) -> String {
         variant_name(self.extruder, flow).expect("mixed nozzles are left out")
     }
 }
@@ -487,7 +487,7 @@ fn filament_layout(tools: &[Tool], own: usize) -> Layout {
 /// project says: the slicer does not ask it either.
 fn filament_map(model: &str, setup: &Setup, tools: usize) -> Vec<i32> {
     let is_mapped = model.starts_with("Bambu Lab");
-    let stated = setup.project.get(keys::FILAMENT_MAP).unwrap_or_default();
+    let stated = setup.project.get(keys::PROJECT_FILAMENT_TO_EXTRUDER).unwrap_or_default();
     let tools = tools as i32;
     let tool = |filament: usize| {
         let tool = if is_mapped { stated.get(filament).copied().unwrap_or(1) } else { filament as i32 + 1 };
@@ -527,14 +527,15 @@ fn describe_slots(config: &mut DynamicConfig, tools: &[Tool], places: &[Place], 
         let names = tool.flows.iter().map(|flow| tool.variant(*flow));
         names.collect::<Vec<_>>().join(",")
     });
-    config.set(keys::EXTRUDER_VARIANT_LIST, texts(lists));
+    config.set(keys::BOOKKEEPING_EXTRUDER_VARIANTS, texts(lists));
 
     let diameter = |tool: &Tool| tool.facts.nozzle.unwrap_or(keys::NOZZLE_DIAMETER.default_value().at(0));
     config.set(keys::NOZZLE_DIAMETER, tools.iter().map(diameter).collect());
-    config.set(keys::NOZZLE_VOLUME_TYPE, tools.iter().map(|tool| tool.nozzle).collect());
-    let unknown = keys::NOZZLE_TYPE.default_value().at(0);
-    let material = |place: &Place| place.facts.nozzle_material.as_deref().and_then(word::<NozzleType>);
-    config.set(keys::NOZZLE_TYPE, places.iter().map(|place| material(place).unwrap_or(unknown)).collect());
+    config.set(keys::NOZZLE_FLOW, tools.iter().map(|tool| tool.nozzle).collect());
+    let unknown = keys::NOZZLE_MATERIAL.default_value().at(0);
+    let material = |place: &Place| place.facts.nozzle_material.as_deref().and_then(word::<NozzleMaterial>);
+    config
+        .set(keys::NOZZLE_MATERIAL, places.iter().map(|place| material(place).unwrap_or(unknown)).collect());
 }
 
 /// Fills in the settings that only projects have.
@@ -547,7 +548,7 @@ fn apply_project(
     map: &[i32],
 ) -> Result<(), ComposeError> {
     /// Lists that say nothing about a printer with another number of tools.
-    const WHOLE: [OptionId; 2] = [keys::EXTRUDER_AMS_COUNT.id, keys::EXTRUDER_NOZZLE_STATS.id];
+    const WHOLE: [OptionId; 2] = [keys::EXTRUDER_AMS_COUNT.id, keys::NOZZLE_INVENTORY.id];
     let count = setup.filaments.len();
     let is_of_project = |id: &OptionId| {
         id.is_setting() && !Kind::ALL.iter().any(|kind| id.is_in(*kind)) && !DERIVED.contains(id)
@@ -568,14 +569,17 @@ fn apply_project(
         let picks = (0..len).map(|i| if i < known { Slot::This(i) } else { Slot::Other(0) });
         config.set_value(id, value.assemble(default, picks).unwrap_or_else(|| value.clone()))?;
     }
-    config.set(keys::FILAMENT_MAP, map.iter().copied().collect());
-    let nozzles = setup.project.get(keys::FILAMENT_NOZZLE_MAP).unwrap_or_default();
-    config.set(keys::FILAMENT_NOZZLE_MAP, (0..count).map(|i| nozzles.get(i).copied().unwrap_or(0)).collect());
+    config.set(keys::PROJECT_FILAMENT_TO_EXTRUDER, map.iter().copied().collect());
+    let nozzles = setup.project.get(keys::PROJECT_FILAMENT_TO_NOZZLE).unwrap_or_default();
+    config.set(
+        keys::PROJECT_FILAMENT_TO_NOZZLE,
+        (0..count).map(|i| nozzles.get(i).copied().unwrap_or(0)).collect(),
+    );
     // The usual factor makes up for flushing into the objects and is only for the first nozzle.
-    let factors = setup.project.get(keys::FLUSH_MULTIPLIER);
-    let factors = factors.unwrap_or_else(|| keys::FLUSH_MULTIPLIER.default_value());
+    let factors = setup.project.get(keys::PROJECT_FLUSH_MULTIPLIER);
+    let factors = factors.unwrap_or_else(|| keys::PROJECT_FLUSH_MULTIPLIER.default_value());
     let factor = |tool: usize| factors.get(tool).copied().unwrap_or(1.0);
-    config.set(keys::FLUSH_MULTIPLIER, (0..tools).map(factor).collect());
+    config.set(keys::PROJECT_FLUSH_MULTIPLIER, (0..tools).map(factor).collect());
     Ok(())
 }
 
@@ -587,20 +591,20 @@ fn complete(
     tools: &[Tool],
     count: usize,
 ) {
-    if !setup.project.contains(keys::CURR_BED_TYPE) {
+    if !setup.project.contains(keys::BED_TYPE) {
         choose_plate(config, section);
     }
-    let colors = config.get_or_default(keys::FILAMENT_COLOUR);
-    let many = setup.project.get(keys::FILAMENT_MULTI_COLOUR).unwrap_or_default();
+    let colors = config.get_or_default(keys::PROJECT_FILAMENT_COLORS);
+    let many = setup.project.get(keys::PROJECT_FILAMENT_MULTI_COLORS).unwrap_or_default();
     let many = (0..count).map(|i| many.get(i).filter(|list| !list.is_empty()).unwrap_or(&colors[i]).clone());
-    config.set(keys::FILAMENT_MULTI_COLOUR, many.collect());
+    config.set(keys::PROJECT_FILAMENT_MULTI_COLORS, many.collect());
 
     // Loading and unloading each filament.
-    let volumes = config.get_or_default(keys::FLUSH_VOLUMES_VECTOR);
-    config.set(keys::FLUSH_VOLUMES_VECTOR, (0..count * 2).map(|i| volumes.at(i)).collect());
-    let matrix = setup.project.get(keys::FLUSH_VOLUMES_MATRIX);
+    let volumes = config.get_or_default(keys::PROJECT_FLUSH_LOAD_UNLOAD_VOLUMES);
+    config.set(keys::PROJECT_FLUSH_LOAD_UNLOAD_VOLUMES, (0..count * 2).map(|i| volumes.at(i)).collect());
+    let matrix = setup.project.get(keys::PROJECT_FLUSH_VOLUMES);
     if matrix.is_none_or(|matrix| matrix.len() != tools.len() * count * count) {
-        config.set(keys::FLUSH_VOLUMES_MATRIX, flush_matrix(config));
+        config.set(keys::PROJECT_FLUSH_VOLUMES, flush_matrix(config));
     }
     clamp_filaments(config, count);
     settle(config);
@@ -611,33 +615,35 @@ fn complete(
 // Orca: Preset.cpp::Preset::get_default_bed_type
 fn choose_plate(config: &mut DynamicConfig, section: &PrinterSection) {
     use rslicer_config::enums::BedType;
-    let name = config.get_or_default(keys::DEFAULT_BED_TYPE);
+    let name = config.get_or_default(keys::BED_DEFAULT_TYPE);
     // Old presets have a number. The first of the enum stands for no choice.
     let number = name.parse().ok().and_then(|number: usize| BedType::ALL.get(number).copied());
-    let chosen = BedType::from_name(&name).or(number).filter(|plate| *plate != BedType::Default);
+    let chosen = BedType::from_orca_name(&name).or(number).filter(|plate| *plate != BedType::Default);
     let plate = chosen.unwrap_or(BedType::HighTemp);
     let is_unsupported = |plate: &BedType| {
         let list = section.unsupported_plates.as_deref().unwrap_or_default();
-        list.iter().any(|other| *other == EnumValue::new(*plate).canonical())
+        list.iter().any(|other| *other == EnumValue::new(*plate).name())
     };
     let supported = [plate].iter().chain(&BedType::ALL[1..]).copied().find(|plate| !is_unsupported(plate));
-    config.set(keys::CURR_BED_TYPE, supported.unwrap_or(plate));
+    config.set(keys::BED_TYPE, supported.unwrap_or(plate));
 }
 
 /// Resets features that are to be printed with filaments that do not exist.
 fn clamp_filaments(config: &mut DynamicConfig, count: usize) {
     let count = count as i32;
-    for key in [keys::SUPPORT_FILAMENT, keys::SUPPORT_INTERFACE_FILAMENT, keys::WIPE_TOWER_FILAMENT] {
+    for key in
+        [keys::FILAMENT_FOR_SUPPORT, keys::FILAMENT_FOR_SUPPORT_INTERFACE, keys::FILAMENT_FOR_PRIME_TOWER]
+    {
         let filament = config.get_or_default(key);
         config.set(key, filament.clamp(0, count));
     }
     const FEATURES: [Key<i32>; 6] = [
-        keys::OUTER_WALL_FILAMENT_ID,
-        keys::INNER_WALL_FILAMENT_ID,
-        keys::SPARSE_INFILL_FILAMENT_ID,
-        keys::INTERNAL_SOLID_FILAMENT_ID,
-        keys::TOP_SURFACE_FILAMENT_ID,
-        keys::BOTTOM_SURFACE_FILAMENT_ID,
+        keys::FILAMENT_FOR_OUTER_WALL,
+        keys::FILAMENT_FOR_INNER_WALL,
+        keys::FILAMENT_FOR_SPARSE_INFILL,
+        keys::FILAMENT_FOR_INTERNAL_SOLID_INFILL,
+        keys::FILAMENT_FOR_TOP_SURFACE,
+        keys::FILAMENT_FOR_BOTTOM_SURFACE,
     ];
     for key in FEATURES {
         if !(0..=count).contains(&config.get_or_default(key)) {
@@ -650,29 +656,29 @@ fn clamp_filaments(config: &mut DynamicConfig, count: usize) {
 ///
 // Orca: PrintConfig.cpp::DynamicPrintConfig::normalize_fdm_1
 fn settle(config: &mut DynamicConfig) {
-    if config.get_or_default(keys::SPIRAL_MODE) {
-        for key in [keys::RETRACT_WHEN_CHANGING_LAYER.id, keys::FILAMENT_RETRACT_WHEN_CHANGING_LAYER.id] {
+    if config.get_or_default(keys::SPIRAL_VASE_ENABLED) {
+        for key in [keys::RETRACTION_ON_LAYER_CHANGE.id, keys::FILAMENT_RETRACTION_ON_LAYER_CHANGE.id] {
             let len = config.value(key).and_then(Value::list_len).unwrap_or(1);
             let off = Value::Bools((0..len).map(|_| Some(false)).collect::<List<_>>());
             config.set_value(key, off).expect("both are lists of switches");
         }
         config.set(keys::WALL_LOOPS, 1);
-        config.set(keys::ALTERNATE_EXTRA_WALL, false);
+        config.set(keys::WALL_ALTERNATE_EXTRA, false);
         config.set(keys::TOP_SHELL_LAYERS, 0);
         config.set(keys::SPARSE_INFILL_DENSITY, Percent(0.0));
     }
     /// One micrometre.
     const FINEST: f64 = 0.001;
-    let resolution = config.get_or_default(keys::RESOLUTION);
-    config.set(keys::RESOLUTION, resolution.max(FINEST));
+    let resolution = config.get_or_default(keys::SLICING_RESOLUTION);
+    config.set(keys::SLICING_RESOLUTION, resolution.max(FINEST));
     let nozzles = config.get_or_default(keys::NOZZLE_DIAMETER).len();
     if nozzles > 1 && config.get_or_default(keys::EXTRUDER_AMS_COUNT).is_empty() {
         // One filament changer with four slots for each nozzle, until somebody says what is there.
         config.set(keys::EXTRUDER_AMS_COUNT, (0..nozzles).map(|_| "1#0|4#1".into()).collect());
     }
-    let format = config.get_or_default(keys::THUMBNAILS_FORMAT);
-    if let Ok(thumbnails) = parse_thumbnails(&config.get_or_default(keys::THUMBNAILS), format) {
-        config.set(keys::THUMBNAILS, format_thumbnails(&thumbnails).into());
+    let format = config.get_or_default(keys::OUTPUT_THUMBNAIL_FORMAT);
+    if let Ok(thumbnails) = parse_thumbnails(&config.get_or_default(keys::OUTPUT_THUMBNAILS), format) {
+        config.set(keys::OUTPUT_THUMBNAILS, format_thumbnails(&thumbnails).into());
     }
 }
 

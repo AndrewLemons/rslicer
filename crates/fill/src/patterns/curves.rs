@@ -134,8 +134,7 @@ pub(super) fn gyroid(request: &Request<'_>, scratch: &mut Scratch, out: &mut Lin
     let scale = request.spacing / density;
     let angle = request.angle - FRAC_PI_4;
     let z = mm_to_units_f64(request.z);
-    if request.config.gyroid_optimized && request.config.adaptive_infill_mode == AdaptiveInfillMode::Disabled
-    {
+    if request.config.optimize_gyroid && request.config.adaptive.mode == AdaptiveInfillMode::Disabled {
         // Shorter in height, so that the walls do not buckle.
         let flatness = mm_to_units_f64(request.layer_height) / margin;
         let squeeze = ((1.0 / density.max(0.1)).sqrt() / (1.0 + flatness).sqrt()).clamp(1.0, 2.0);
@@ -415,7 +414,7 @@ pub(super) fn honeycomb_3d(request: &Request<'_>, scratch: &mut Scratch, out: &m
                 repeat(&wave, min.x - 2.0 * grid, max.x, place, lines);
             }
         }
-        if request.config.infill_complete_top {
+        if request.config.complete_tops {
             let step = request.layer_height * f64::from(request.thickness);
             let below = |n: u32| Octahedra { z: height(request.z - step * f64::from(n)), grid }.is_upright();
             // The first layers above a turn are the tops of cells.

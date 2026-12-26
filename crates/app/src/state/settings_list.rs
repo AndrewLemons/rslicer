@@ -262,7 +262,11 @@ impl<'a> Editor<'a> {
             .iter()
             .enumerate()
             .filter_map(|(i, s)| {
-                let named = fuzzy::score_with(query, &s.title, &format!("{} {}", s.name, s.id.key()));
+                let named = fuzzy::score_with(
+                    query,
+                    &s.title,
+                    &format!("{} {}", s.name, s.id.orca_name().unwrap_or_default()),
+                );
                 let known = everyday.iter().find(|(name, _)| *name == s.name).map(|(_, score)| *score);
                 let told = (words.len() > 3 && s.tip.to_lowercase().contains(&words)).then_some(1);
                 let useful = if guide::plain(s.name).is_some() { 25 } else { 20 - 10 * s.level as i32 };

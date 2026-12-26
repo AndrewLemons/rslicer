@@ -84,7 +84,7 @@ fn all_profiles_load() {
 /// The settings of a preset on top of those of its parents.
 fn inherited(name: &str, presets: &HashMap<&str, &ConfigFile>) -> Option<DynamicConfig> {
     let file = presets.get(name)?;
-    let parent = file.config.get(keys::INHERITS).filter(|p| !p.is_empty());
+    let parent = file.config.get(keys::BOOKKEEPING_INHERITS).filter(|p| !p.is_empty());
     let mut config = match parent {
         Some(parent) => inherited(&parent, presets)?,
         None => DynamicConfig::new(),
@@ -150,7 +150,7 @@ fn all_profile_templates_render() {
     let mut failures = BTreeSet::new();
     for (path, file, _) in load_all() {
         for (id, value) in file.config.iter() {
-            if !(id.key().ends_with("gcode") || id.key() == "filename_format") {
+            if !(id.def().is_gcode || id == keys::OUTPUT_FILENAME_FORMAT.id) {
                 continue;
             }
             let texts = match value {
@@ -172,7 +172,10 @@ fn all_profile_templates_render() {
                 }
             }
         }
-        for key in [keys::COMPATIBLE_PRINTERS_CONDITION, keys::COMPATIBLE_PRINTS_CONDITION] {
+        for key in [
+            keys::BOOKKEEPING_COMPATIBLE_PRINTERS_CONDITION,
+            keys::BOOKKEEPING_COMPATIBLE_PROCESSES_CONDITION,
+        ] {
             if let Some(text) = file.config.get(key).filter(|text| !text.is_empty()) {
                 count += 1;
                 Condition::parse(&text).unwrap().evaluate(&[&vars, &file.config, &defaults]).unwrap();
@@ -207,7 +210,7 @@ fn all_values_round_trip_through_our_files() {
             let values =
                 slots.map_or_else(|| vec![value.clone()], |n| (0..n).map(|i| value.select([i])).collect());
             for value in values.into_iter().filter(|value| !value.has_nil()) {
-                if !seen.insert((id, text::format_value(&value))) {
+                if !seen.insert((id, text::format_orca(&value))) {
                     continue;
                 }
                 let toml = encode(id, &value).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
@@ -219,7 +222,7 @@ fn all_values_round_trip_through_our_files() {
                     Ok(back) if id.def().form != Form::Plain => {
                         assert_eq!(encode(id, &back).unwrap().to_string(), toml.to_string().trim());
                     }
-                    Ok(back) if text::format_value(&back) == text::format_value(&value) => {}
+                    Ok(back) if text::format_orca(&back) == text::format_value(&value) => {}
                     Ok(back) => *failures.entry(format!("{id}: {value:?} became {back:?}")).or_default() += 1,
                     Err(e) => *failures.entry(e.to_string()).or_default() += 1,
                 }

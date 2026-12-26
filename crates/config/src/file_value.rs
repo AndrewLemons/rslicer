@@ -4,7 +4,7 @@
 //! |-|-|
 //! | number, switch, text | `0.8`, `true`, `"text"` |
 //! | percentage | `"50%"`; `0.42` or `"105%"` where an amount or a percentage is allowed |
-//! | choice | `"gyroid"`, the [canonical](crate::EnumInfo::canonical) name |
+//! | choice | `"gyroid"`, its [name](crate::EnumInfo::names) |
 //! | point, outline | `[10, 20]`, `[[0, 0], [256, 0], [256, 256], [0, 256]]` |
 //! | G-code and other text with several lines | `'''` ... `'''` |
 //! | setting of a filament that is up to the printer or the process again | `"printer"`, `"process"`, see [`OptionDef::left_to`] |
@@ -89,7 +89,7 @@ impl OptionDef {
     ///
     /// In a [`Value`], this is `nil`. No such setting has a choice or a text that could be mistaken for the word.
     pub fn left_to(&self) -> Option<&'static str> {
-        let id = OptionId::from_key(self.key)?;
+        let id = OptionId::from_path(self.path)?;
         let is_of_process = self.overrides.is_some_and(|base| base.is_in(PresetKind::Process));
         is_filament_override(id).then_some(if is_of_process { "process" } else { "printer" })
     }
@@ -127,7 +127,7 @@ impl OptionDef {
             Form::Triples => return "a list such as [[0.04, 3.96, 3000], [0.033, 3.96, 10000]]".into(),
             Form::Pair => return "a pair of numbers such as [0.2, 0.44]".into(),
             Form::Numbers => return "a list of numbers such as [1, 2.5]".into(),
-            Form::BedType => return one_of(BedType::INFO.canonical.iter().copied()),
+            Form::BedType => return one_of(BedType::INFO.names.iter().copied()),
         }
         match self.kind {
             Kind::Bool => "true or false".into(),
@@ -141,12 +141,8 @@ impl OptionDef {
             Kind::String => "a text in quotes".into(),
             Kind::Enum(info) => {
                 let offered = self.choices.iter().filter_map(|c| info.index_of(c.value));
-                let offered: Vec<_> = offered.map(|i| info.canonical[i as usize]).collect();
-                one_of(if offered.is_empty() {
-                    info.canonical.iter().copied()
-                } else {
-                    offered.iter().copied()
-                })
+                let offered: Vec<_> = offered.map(|i| info.names[i as usize]).collect();
+                one_of(if offered.is_empty() { info.names.iter().copied() } else { offered.iter().copied() })
             }
         }
     }
@@ -310,11 +306,11 @@ fn one(def: &OptionDef, toml: &Toml, index: usize) -> Option<One> {
         }),
         Kind::Point => Value::Point(point(toml)?),
         Kind::Points => Value::Points(outline(toml)?.into()),
-        Kind::Enum(info) => Value::Enum(EnumValue::from_canonical(info, toml.as_str()?)?),
+        Kind::Enum(info) => Value::Enum(EnumValue::from_name(info, toml.as_str()?)?),
         Kind::String => Value::Str(match (def.form, toml.as_str()) {
             (Form::Plain, text) => text?.into(),
             (Form::BedType, Some("")) => "".into(),
-            (Form::BedType, text) => BedType::from_canonical(text?)?.name().into(),
+            (Form::BedType, text) => BedType::from_name(text?)?.orca_name().into(),
             (_, Some(text)) => text.into(),
             (form, None) => pack(form, toml, index)?.into(),
         }),
@@ -404,7 +400,7 @@ fn one_to_toml(def: &OptionDef, value: &Value) -> Option<Toml> {
         Value::FloatOrPercent(FloatOrPercent::Value(v)) => real_to_toml(*v),
         Value::FloatOrPercent(FloatOrPercent::Percent(v)) => percentage_to_toml(*v),
         Value::Point(v) => point_to_toml(v),
-        Value::Enum(v) => v.canonical().into(),
+        Value::Enum(v) => v.name().into(),
         Value::Str(text) => match unpack(def.form, text) {
             Some(toml) => toml,
             None => text_to_toml(text, def.is_gcode),
@@ -474,8 +470,8 @@ fn unpack(form: Form, text: &str) -> Option<Toml> {
         Form::BedType => {
             // Old presets count the plates from one, without the default.
             let number = text.parse::<usize>().ok().filter(|i| *i > 0);
-            let plate = BedType::from_name(text).or_else(|| BedType::ALL.get(number?).copied());
-            plate?.canonical().into()
+            let plate = BedType::from_orca_name(text).or_else(|| BedType::ALL.get(number?).copied());
+            plate?.name().into()
         }
         Form::Numbers => array(numbers(text, |c| c == ' ' || c == ',')?),
         Form::Pair => {
@@ -519,8 +515,8 @@ fn unpack(form: Form, text: &str) -> Option<Toml> {
                     [width, height].map(|text| text.trim().parse::<f64>().ok().filter(|v| v.is_finite()));
                 table.insert("size", array(size.into_iter().collect::<Option<Vec<_>>>()?));
                 if let Some(format) = format {
-                    let format = ThumbnailFormat::from_name(&format.trim().to_ascii_uppercase())?;
-                    table.insert("format", format.canonical().into());
+                    let format = ThumbnailFormat::from_orca_name(&format.trim().to_ascii_uppercase())?;
+                    table.insert("format", format.name().into());
                 }
                 Some(table.into())
             };
@@ -592,7 +588,7 @@ fn pack(form: Form, toml: &Toml, index: usize) -> Option<String> {
                 let [size, format] = fields(toml, ["size", "format"])?;
                 let mut text = join(reals(size?).filter(|size| size.len() == 2)?, "x");
                 if let Some(format) = format {
-                    write!(text, "/{}", ThumbnailFormat::from_canonical(format.as_str()?)?.name())
+                    write!(text, "/{}", ThumbnailFormat::from_name(format.as_str()?)?.orca_name())
                         .expect("strings take everything");
                 }
                 Some(text)

@@ -1,0 +1,236 @@
+# How a filament is taken out and the next one is loaded.
+
+[defaults]
+scope = "print"
+presets = ["filament"]
+
+[filament_change.grab_length]
+orca = "grab_length"
+type = "[float]"
+default = [0]
+min = 0
+label = "Grab length"
+unit = "mm"
+mode = "develop"
+presets = ["printer"]
+per = "extruder"
+steps = ["gcode"]
+harm = "limit"
+
+[filament_change.loading_speed]
+orca = "filament_loading_speed"
+type = "[float]"
+default = [28]
+min = 0
+label = "Loading speed"
+unit = "mm/s"
+mode = "advanced"
+per = "filament"
+steps = ["tools"]
+harm = "limit"
+tooltip = "Speed used for loading the filament on the wipe tower."
+
+[filament_change.loading_start_speed]
+orca = "filament_loading_speed_start"
+type = "[float]"
+default = [3]
+min = 0
+label = "Loading speed at the start"
+unit = "mm/s"
+mode = "advanced"
+per = "filament"
+steps = ["tools"]
+harm = "limit"
+tooltip = "Speed used at the very beginning of loading phase."
+
+[filament_change.unloading_speed]
+orca = "filament_unloading_speed"
+type = "[float]"
+default = [90]
+min = 0
+label = "Unloading speed"
+unit = "mm/s"
+mode = "advanced"
+per = "filament"
+steps = ["tools"]
+harm = "limit"
+tooltip = """
+Speed used for unloading the filament on the wipe tower (does not affect initial part of unloading just after \
+ramming)."""
+
+[filament_change.unloading_start_speed]
+orca = "filament_unloading_speed_start"
+type = "[float]"
+default = [100]
+min = 0
+label = "Unloading speed at the start"
+unit = "mm/s"
+mode = "advanced"
+per = "filament"
+steps = ["tools"]
+harm = "limit"
+tooltip = "Speed used for unloading the tip of the filament immediately after ramming."
+
+[filament_change.delay_after_unloading]
+orca = "filament_toolchange_delay"
+type = "[float]"
+default = [0]
+min = 0
+label = "Delay after unloading"
+unit = "s"
+mode = "advanced"
+per = "filament"
+steps = ["tools"]
+harm = "none"
+tooltip = """
+Time to wait after the filament is unloaded. May help to get reliable tool changes with flexible materials that \
+may need more time to shrink to original dimensions."""
+
+[filament_change.cooling_moves]
+orca = "filament_cooling_moves"
+type = "[int]"
+default = [4]
+min = 0
+max = 20
+label = "Number of cooling moves"
+mode = "advanced"
+per = "filament"
+steps = ["tools"]
+harm = "limit"
+tooltip = """
+Filament is cooled by being moved back and forth in the cooling tubes. Specify desired number of these moves."""
+
+[filament_change.stamping_speed]
+orca = "filament_stamping_loading_speed"
+type = "[float]"
+default = [0]
+min = 0
+label = "Stamping loading speed"
+mode = "advanced"
+per = "filament"
+steps = ["tools"]
+harm = "limit"
+tooltip = "Speed used for stamping."
+
+[filament_change.stamping_distance]
+orca = "filament_stamping_distance"
+type = "[float]"
+default = [0]
+min = 0
+label = "Stamping distance measured from the center of the cooling tube"
+mode = "advanced"
+per = "filament"
+steps = ["tools"]
+harm = "limit"
+tooltip = """
+If set to non-zero value, filament is moved toward the nozzle between the individual cooling moves ("stamping"). \
+This option configures how long this movement should be before the filament is retracted again."""
+
+[filament_change.cooling_start_speed]
+orca = "filament_cooling_initial_speed"
+type = "[float]"
+default = [2.2]
+min = 0
+label = "Speed of the first cooling move"
+unit = "mm/s"
+mode = "advanced"
+per = "filament"
+steps = ["tools"]
+harm = "limit"
+tooltip = "Cooling moves are gradually accelerating beginning at this speed."
+
+[filament_change.cooling_end_speed]
+orca = "filament_cooling_final_speed"
+type = "[float]"
+default = [3.4]
+min = 0
+label = "Speed of the last cooling move"
+unit = "mm/s"
+mode = "advanced"
+per = "filament"
+steps = ["tools"]
+harm = "limit"
+tooltip = "Cooling moves are gradually accelerating towards this speed."
+
+[filament_change.cooling_tube_position]
+orca = "cooling_tube_retraction"
+type = "float"
+default = 91.5
+min = 0
+label = "Cooling tube position"
+unit = "mm"
+mode = "advanced"
+presets = ["printer"]
+steps = ["tools"]
+harm = "limit"
+tooltip = "Distance of the center-point of the cooling tube from the extruder tip."
+
+[filament_change.cooling_tube_length]
+orca = "cooling_tube_length"
+type = "float"
+default = 5
+min = 0
+label = "Cooling tube length"
+unit = "mm"
+mode = "advanced"
+presets = ["printer"]
+steps = ["tools"]
+harm = "limit"
+tooltip = "Length of the cooling tube to limit space for cooling moves inside it."
+
+[filament_change.high_extruder_current]
+orca = "high_current_on_filament_swap"
+type = "bool"
+default = false
+label = "High extruder current on filament swap"
+mode = "advanced"
+presets = ["printer"]
+steps = ["tools"]
+harm = "limit"
+tooltip = """
+It may be beneficial to increase the extruder motor current during the filament exchange sequence to allow for \
+rapid ramming feed rates and to overcome resistance when loading a filament with an ugly shaped tip."""
+
+[filament_change.parking_position]
+orca = "parking_pos_retraction"
+type = "float"
+default = 92
+min = 0
+label = "Filament parking position"
+unit = "mm"
+mode = "advanced"
+presets = ["printer"]
+steps = ["tools"]
+harm = "limit"
+tooltip = """
+Distance of the extruder tip from the position where the filament is parked when unloaded. This should match the \
+value in printer firmware."""
+
+[filament_change.extra_loading_distance]
+orca = "extra_loading_move"
+type = "float"
+default = -2
+label = "Extra loading distance"
+unit = "mm"
+mode = "advanced"
+presets = ["printer"]
+steps = ["tools"]
+harm = "limit"
+tooltip = """
+When set to zero, the distance the filament is moved from parking position during load is exactly the same as it \
+was moved back during unload. When positive, it is loaded further, if negative, the loading move is shorter \
+than unloading."""
+
+[filament_change.manual]
+orca = "manual_filament_change"
+type = "bool"
+default = false
+label = "Manual Filament Change"
+mode = "advanced"
+presets = ["printer"]
+steps = ["gcode"]
+harm = "other"
+tooltip = """
+Enable this option to omit the custom Change filament G-code only at the beginning of the print. The tool change \
+command (e.g., T0) will be skipped throughout the entire print. This is useful for manual multi-material \
+printing, where we use M600/PAUSE to trigger the manual filament change action."""

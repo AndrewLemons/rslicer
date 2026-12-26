@@ -37,7 +37,7 @@ pub fn convert(
     context: &ObjectContext,
     layers: Vec<Compensated>,
 ) -> Result<(Vec<MultiPolygon>, Vec<Vec<MultiPolygon>>), SliceError> {
-    if !context.regions.iter().any(|r| r.config.walls.hole_to_polyhole) {
+    if !context.regions.iter().any(|r| r.config.polyhole.enabled) {
         return Ok(layers.into_iter().unzip());
     }
     let mut found: Vec<Vec<RoundHole>> = layers.iter().map(|(_, regions)| find(context, regions)).collect();
@@ -65,13 +65,13 @@ pub fn convert(
 fn find(context: &ObjectContext, regions: &[MultiPolygon]) -> Vec<RoundHole> {
     let mut out = Vec::new();
     for (region, areas) in regions.iter().enumerate() {
-        let walls = &context.regions[region].config.walls;
-        if !walls.hole_to_polyhole {
+        let polyhole = &context.regions[region].config.polyhole;
+        if !polyhole.enabled {
             continue;
         }
         for (area, outline) in areas.iter().enumerate() {
             for (hole, ring) in outline.holes().enumerate() {
-                let threshold = |radius: f64| walls.hole_to_polyhole_threshold.over(units_to_mm(radius));
+                let threshold = |radius: f64| polyhole.threshold.over(units_to_mm(radius));
                 if let Some((center, radius, tolerance)) = as_circle(ring, threshold) {
                     out.push(RoundHole {
                         place: Place { region, area, ring: hole + 1 },
@@ -143,12 +143,12 @@ fn follow(
 fn polyholes(context: &ObjectContext, hole: &RoundHole) -> Vec<Polygon> {
     const TWISTS: usize = 5;
     let region = RegionId::from_index(hole.place.region);
-    let walls = &context.region(region).walls;
+    let polyhole = &context.region(region).polyhole;
     let nozzle = context.tools.nozzle(context.filament(region, FlowRole::OuterWall)).diameter;
     let wanted = (4.0 * units_to_mm(hole.radius) * 0.4 / nozzle).round().max(3.0) as i32;
-    let sides = wanted.min(walls.hole_to_polyhole_max_edges).max(3);
+    let sides = wanted.min(polyhole.max_edges).max(3);
     let radius = hole.radius / (PI / f64::from(sides)).cos();
-    let twists = if walls.hole_to_polyhole_twisted { TWISTS } else { 1 };
+    let twists = if polyhole.twisted { TWISTS } else { 1 };
     // Every other twist, then the ones left out, so that corners never lie next to those of the layer below.
     let order = (0..twists).step_by(2).chain((1..twists).step_by(2));
     order

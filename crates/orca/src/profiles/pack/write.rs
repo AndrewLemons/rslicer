@@ -49,7 +49,12 @@ impl<'a> Entry<'a> {
     }
 
     fn inherits(&self) -> Option<String> {
-        self.file.file.config.get(keys::INHERITS).map(|name| name.to_string()).filter(|name| !name.is_empty())
+        self.file
+            .file
+            .config
+            .get(keys::BOOKKEEPING_INHERITS)
+            .map(|name| name.to_string())
+            .filter(|name| !name.is_empty())
     }
 }
 
@@ -241,14 +246,15 @@ fn pack_presets(
         let config = &resolved[i];
         let text = |id: OptionId| match config.value(id) {
             Some(Value::Strs(items)) => items.first().map(|s| s.to_string()).unwrap_or_default(),
-            _ => config.text(id).unwrap_or_default(),
+            _ => config.orca_text(id).unwrap_or_default(),
         };
         records.int(entry.vendor);
         records.int(entry.is_visible.into());
         records.int(parents[i].map_or(0, |id| id + 1));
-        for (key, kind) in
-            [(keys::COMPATIBLE_PRINTERS, Kind::Printer), (keys::COMPATIBLE_PRINTS, Kind::Process)]
-        {
+        for (key, kind) in [
+            (keys::BOOKKEEPING_COMPATIBLE_PRINTERS, Kind::Printer),
+            (keys::BOOKKEEPING_COMPATIBLE_PROCESSES, Kind::Process),
+        ] {
             let names = config.get(key).unwrap_or_default();
             // What bases say about compatibility only counts where it is inherited.
             if names.is_empty() || !entry.is_visible {
@@ -269,19 +275,22 @@ fn pack_presets(
             ids.dedup();
             records.int(lists.get(ids) + 1);
         }
-        for key in [keys::COMPATIBLE_PRINTERS_CONDITION, keys::COMPATIBLE_PRINTS_CONDITION] {
+        for key in [
+            keys::BOOKKEEPING_COMPATIBLE_PRINTERS_CONDITION,
+            keys::BOOKKEEPING_COMPATIBLE_PROCESSES_CONDITION,
+        ] {
             records.int(base + strings.get(config.get(key).unwrap_or_default().to_string()));
         }
         match entry.kind {
             Kind::Printer => {
-                let model = text(keys::PRINTER_MODEL.id);
+                let model = text(keys::BOOKKEEPING_PRINTER_MODEL.id);
                 let id = model_ids.get(&(entry.vendor, model.as_str()));
                 if id.is_none() && entry.is_visible {
                     let vendor = &vendors[entry.vendor].id;
                     warnings.push(format!("{vendor}: {}: unknown printer model {model}", entry.name()));
                 }
                 records.int(id.map_or(0, |id| id + 1));
-                records.int(base + strings.get(text(keys::PRINTER_VARIANT.id)));
+                records.int(base + strings.get(text(keys::BOOKKEEPING_PRINTER_NOZZLE.id)));
             }
             Kind::Filament => {
                 let mut ancestor = Some(i);
@@ -290,8 +299,8 @@ fn pack_presets(
                     filament_id = entries[a].file.file.meta.filament_id.clone().filter(|id| !id.is_empty());
                     ancestor = parents[a];
                 }
-                records.int(base + strings.get(text(keys::FILAMENT_TYPE.id)));
-                records.int(base + strings.get(text(keys::FILAMENT_VENDOR.id)));
+                records.int(base + strings.get(text(keys::MATERIAL_TYPE.id)));
+                records.int(base + strings.get(text(keys::MATERIAL_VENDOR.id)));
                 records.int(base + strings.get(filament_id.unwrap_or_default()));
             }
             Kind::Process => {
@@ -400,7 +409,8 @@ fn vendor_block(vendor: usize, vendor_id: &str, entries: &[Entry], directory: &D
     let stated = |entry: &Entry| {
         let kind = entry.kind;
         let config = &entry.file.file.config;
-        let stated = config.iter().filter(move |(id, _)| kind.has(*id) && *id != keys::INHERITS.id);
+        let stated =
+            config.iter().filter(move |(id, _)| kind.has(*id) && *id != keys::BOOKKEEPING_INHERITS.id);
         stated.map(|(id, value)| (id, encode_value(value))).collect::<Vec<_>>()
     };
     // Sorted, so that similar values lie together.
@@ -417,7 +427,9 @@ fn vendor_block(vendor: usize, vendor_id: &str, entries: &[Entry], directory: &D
 
     let mut out = Writer::default();
     out.int(key_ids.len());
-    key_ids.keys().for_each(|id| out.str(id.key()));
+    key_ids
+        .keys()
+        .for_each(|id| out.str(id.orca_name().expect("the presets of vendors only have settings of Orca")));
     out.int(settings.len());
     for (id, value) in settings.keys() {
         let mut record = Writer::default();
@@ -455,7 +467,7 @@ fn encode_value(value: &Value) -> Vec<u8> {
         value if value.list_len() == Some(0) => out.int(1),
         value => {
             out.int(0);
-            out.str(&text::format_value(value));
+            out.str(&text::format_orca(value));
         }
     }
     out.0

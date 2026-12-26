@@ -56,9 +56,9 @@ impl Kind {
     /// The option that holds the name of the preset in a combined config.
     pub fn settings_id(self) -> OptionId {
         match self {
-            Self::Printer => keys::PRINTER_SETTINGS_ID.id,
-            Self::Filament => keys::FILAMENT_SETTINGS_ID.id,
-            Self::Process => keys::PRINT_SETTINGS_ID.id,
+            Self::Printer => keys::BOOKKEEPING_PRINTER_PRESET.id,
+            Self::Filament => keys::BOOKKEEPING_FILAMENT_PRESETS.id,
+            Self::Process => keys::BOOKKEEPING_PROCESS_PRESET.id,
         }
     }
 

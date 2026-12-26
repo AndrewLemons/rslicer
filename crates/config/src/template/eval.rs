@@ -221,7 +221,7 @@ struct Machine<'a> {
 
 /// Whether an option is the width of an extruded line, of which zero is the default and percentages are of the nozzle.
 fn is_line_width(id: OptionId) -> bool {
-    id == keys::LINE_WIDTH.id || id.def().zero_is == Some(keys::LINE_WIDTH.id)
+    id == keys::LINE_WIDTH_DEFAULT.id || id.def().zero_is == Some(keys::LINE_WIDTH_DEFAULT.id)
 }
 
 /// Whether two lists or two scalars are of one kind.
@@ -292,7 +292,7 @@ impl<'a> Machine<'a> {
     }
 
     fn option(&self, id: OptionId) -> Option<&'a Value> {
-        self.env.vars.iter().find_map(|vars| vars.var(id.key(), Some(id)))
+        self.env.vars.iter().find_map(|vars| vars.var(id.orca_name().unwrap_or(id.path()), Some(id)))
     }
 
     fn writable(&mut self, name: &str) -> Option<&mut Value> {
@@ -357,7 +357,7 @@ impl<'a> Machine<'a> {
         if name.id.is_some_and(|id| id.def().overridden_by.is_some()) {
             return filament;
         }
-        match self.option(keys::FILAMENT_MAP.id) {
+        match self.option(keys::PROJECT_FILAMENT_TO_EXTRUDER.id) {
             Some(Value::Ints(map)) => match map.get(filament) {
                 Some(Some(extruder)) if *extruder > 0 => *extruder as usize - 1,
                 _ => filament,
@@ -374,7 +374,7 @@ impl<'a> Machine<'a> {
             Value::Percent(v) => Scalar::Float(v.0),
             Value::FloatOrPercent(v) => Scalar::Float(self.amount(name, *v, self.env.filament)?),
             Value::Str(v) => Scalar::str(v.clone()),
-            Value::Enum(v) => Scalar::str(if name.is_ours { v.canonical() } else { v.name() }),
+            Value::Enum(v) => Scalar::str(if name.is_ours { v.name() } else { v.orca_name() }),
             Value::Point(_) => Scalar::str(text::format_value(value)),
             _ => return Err(Fault::new(name.span.start, "Unsupported scalar variable type")),
         })
@@ -395,7 +395,7 @@ impl<'a> Machine<'a> {
             }
             Value::Enums(v) => {
                 let choice = v[i].ok_or_else(unset)?;
-                if name.is_ours { Scalar::str(choice.canonical()) } else { Scalar::Int(enum_number(choice)) }
+                if name.is_ours { Scalar::str(choice.name()) } else { Scalar::Int(enum_number(choice)) }
             }
             _ => return Err(fault("Unsupported vector variable type")),
         })
@@ -414,7 +414,7 @@ impl<'a> Machine<'a> {
                 FloatOrPercent::Value(v) => return Ok(v * factor),
                 FloatOrPercent::Percent(p) => factor *= p / 100.0,
             }
-            let over = id.and_then(|id| id.def().ratio_over).and_then(OptionId::from_key);
+            let over = id.and_then(|id| id.def().ratio_over);
             let base = over.and_then(|over| Some((over, amount_at(self.option(over)?, index)?)));
             let Some((over, base)) = base else {
                 let message = "FloatOrPercent variable failed to resolve the \"ratio_over\" dependencies";
@@ -438,20 +438,20 @@ impl<'a> Machine<'a> {
         };
         let nozzle = get(keys::NOZZLE_DIAMETER.id)?.number();
         let (mut key, mut value) = (key, value);
-        if key == keys::BRIDGE_LINE_WIDTH.id {
+        if key == keys::LINE_WIDTH_BRIDGE.id {
             if value.number() > 0.0 {
                 return Ok(value.over(nozzle));
             }
-            let solid = keys::INTERNAL_SOLID_INFILL_LINE_WIDTH.id;
+            let solid = keys::LINE_WIDTH_INTERNAL_SOLID_INFILL.id;
             (key, value) = (solid, get(solid)?);
         }
         if value.number() == 0.0 {
-            value = get(keys::LINE_WIDTH.id)?;
+            value = get(keys::LINE_WIDTH_DEFAULT.id)?;
         }
         if value.is_percent() || value.number() != 0.0 {
             return Ok(value.over(nozzle));
         }
-        let narrow = [keys::TOP_SURFACE_LINE_WIDTH.id, keys::SUPPORT_LINE_WIDTH.id].contains(&key);
+        let narrow = [keys::LINE_WIDTH_TOP_SURFACE.id, keys::LINE_WIDTH_SUPPORT.id].contains(&key);
         Ok(if narrow { nozzle } else { 1.125 * nozzle })
     }
 
@@ -465,8 +465,8 @@ impl<'a> Machine<'a> {
         match value.list_len() {
             None => out.push_str(&match value {
                 Value::Float(v) => format_number(*v),
-                Value::Enum(v) if name.is_ours => v.canonical().into(),
-                value => text::format_value(value),
+                value if name.is_ours => text::format_value(value),
+                value => text::format_orca(value),
             }),
             Some(0) => return Err(fault(EMPTY_LIST)),
             Some(len) => {
@@ -476,10 +476,10 @@ impl<'a> Machine<'a> {
                         out.push_str(&format_number(v[i].ok_or_else(|| fault(UNSET_ELEMENT))?))
                     }
                     value if value.is_nil_at(i) => return Err(fault(UNSET_ELEMENT)),
-                    Value::Enums(v) if name.is_ours => {
-                        out.push_str(v[i].ok_or_else(|| fault(UNSET_ELEMENT))?.canonical());
+                    value => {
+                        let items = if name.is_ours { text::list_items } else { text::orca_items };
+                        out.push_str(&items(&value.select([i])).unwrap_or_default().concat());
                     }
-                    value => out.push_str(&text::list_items(&value.select([i])).unwrap_or_default().concat()),
                 }
             }
         }
@@ -1001,7 +1001,7 @@ fn in_inactive_branch(fault: Fault) -> Fault {
 
 /// Templates see the elements of enumeration lists as numbers.
 fn enum_number(value: EnumValue) -> i32 {
-    value.get::<crate::enums::NozzleVolumeType>().map_or(value.index() as i32, |v| v.wire_id())
+    value.get::<crate::enums::NozzleFlow>().map_or(value.index() as i32, |v| v.wire_id())
 }
 
 /// The number at `index` of an option that percentages refer to.

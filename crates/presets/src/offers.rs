@@ -267,7 +267,7 @@ impl Libraries {
         if has_other_nozzle {
             // Lines and layers are made for a nozzle.
             new.process.edits.retain(|id, value| {
-                let is_kept = !is_size(id);
+                let is_kept = !id.def().is_nozzle_sized;
                 if !is_kept {
                     adapted.dropped.push(DroppedEdit { slot: Slot::Process, id, value: value.clone() });
                 }
@@ -390,12 +390,6 @@ fn first<'a>(offers: impl Iterator<Item = (&'a PresetKey, &'a str, bool, Option<
         if *is_favorite { (0, 0, name.to_lowercase()) } else { (1, recent.unwrap_or(0), String::new()) }
     });
     marked.into_iter().map(|(key, ..)| key.clone()).collect()
-}
-
-/// Settings that are chosen for the size of the nozzle.
-fn is_size(id: OptionId) -> bool {
-    let key = id.key();
-    key.ends_with("line_width") || key.ends_with("layer_height") || id == keys::INITIAL_LAYER_PRINT_HEIGHT.id
 }
 
 impl Printer<'_> {

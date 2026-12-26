@@ -181,17 +181,17 @@ fn most_layers(context: &ObjectContext, color: Option<u8>) -> (usize, usize) {
 }
 
 fn prints(region: &rslicer_print::RegionContext, color: Option<u8>) -> bool {
-    color.is_none_or(|c| region.config.walls.outer_wall_filament_id == i32::from(c))
+    color.is_none_or(|c| region.config.filament_for.outer_wall == i32::from(c))
 }
 
 /// How many layers deep a painted top or bottom is coloured. Without a setting, as deep as the shell.
 // Orca: MultiMaterialSegmentation.cpp::color_penetration_layers
 fn depths(config: &rslicer_config::RegionConfig) -> (usize, usize) {
-    let shells = &config.shells;
+    let (top_shell, bottom_shell) = (&config.top_shell, &config.bottom_shell);
     let depth = |own: i32, shell: i32| usize::try_from(if own > 0 { own } else { shell }).unwrap_or(0);
     (
-        depth(shells.top_color_penetration_layers, shells.top_shell_layers),
-        depth(shells.bottom_color_penetration_layers, shells.bottom_shell_layers),
+        depth(top_shell.paint_penetration_layers, top_shell.layers),
+        depth(bottom_shell.paint_penetration_layers, bottom_shell.layers),
     )
 }
 
@@ -204,12 +204,11 @@ fn stats(context: &ObjectContext, layer: LayerId, color: Option<u8>) -> Result<S
         let role = FlowRole::OuterWall;
         let filament = context.filament(id, role);
         let nozzle = context.tools.nozzle(filament).diameter;
-        let setting = region.config.walls.outer_wall_line_width;
-        let width = role.resolve_width(setting, context.config.slicing.line_width, nozzle);
+        let setting = region.config.line_width.outer_wall;
+        let width = role.resolve_width(setting, context.config.line_width.default, nozzle);
         widest = widest.max(width);
         spacing = Flow::new(width, height, nozzle)?.spacing();
-        let has_gap_fill =
-            region.config.speed.gap_infill_speed.at(context.tools.tool(filament).index()) > 0.0;
+        let has_gap_fill = region.config.speed.gap_fill.at(context.tools.tool(filament).index()) > 0.0;
         // With gap fill, a line of half the width still prints; without, it takes two that overlap a bit.
         let narrowest = if has_gap_fill { 0.5 * width } else { width + 0.7 * spacing };
         out.opening = mm_to_units_f64(0.5 * narrowest);

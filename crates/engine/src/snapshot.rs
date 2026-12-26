@@ -52,8 +52,8 @@ impl Snapshot {
             about.plate_number = index as u32 + 1;
             config.apply(&plate.settings);
             if let Some(tower) = plate.tower {
-                config.set(keys::WIPE_TOWER_X, [tower.x].into_iter().collect());
-                config.set(keys::WIPE_TOWER_Y, [tower.y].into_iter().collect());
+                config.set(keys::PROJECT_PRIME_TOWER_X, [tower.x].into_iter().collect());
+                config.set(keys::PROJECT_PRIME_TOWER_Y, [tower.y].into_iter().collect());
             }
             custom_gcode = Arc::new(plate.custom_gcode.clone());
         }
@@ -236,7 +236,7 @@ mod tests {
         assert_eq!(copies, [("a", 2), ("b", 1)]);
         let parts = &snapshot.objects[0].parts;
         assert!(Arc::ptr_eq(&parts[0].mesh, mesh.mesh()) && parts[1].kind != PartKind::Solid);
-        assert_eq!(snapshot.config.get_or_default(keys::WIPE_TOWER_Y).at(0), 8.0);
+        assert_eq!(snapshot.config.get_or_default(keys::PROJECT_PRIME_TOWER_Y).at(0), 8.0);
         assert_eq!(Snapshot::of_plate(&document, plates[1], DynamicConfig::default()).objects.len(), 2);
     }
 }

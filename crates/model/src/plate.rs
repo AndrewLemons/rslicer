@@ -60,13 +60,14 @@ impl Plate {
             }
         }
 
-        let first = self.settings.get(keys::FIRST_LAYER_PRINT_SEQUENCE).unwrap_or_default();
+        let first = self.settings.get(keys::PROJECT_FIRST_LAYER_FILAMENT_ORDER).unwrap_or_default();
         if first.iter().any(|n| *n > 0) {
             let order = first.iter().filter(|n| **n != number).map(|n| shifted(*n)).collect();
-            self.settings.set(keys::FIRST_LAYER_PRINT_SEQUENCE, order);
+            self.settings.set(keys::PROJECT_FIRST_LAYER_FILAMENT_ORDER, order);
         }
-        let other = self.settings.get(keys::OTHER_LAYERS_PRINT_SEQUENCE).unwrap_or_default();
-        let groups = self.settings.get(keys::OTHER_LAYERS_PRINT_SEQUENCE_NUMS).unwrap_or(0).max(0) as usize;
+        let other = self.settings.get(keys::PROJECT_OTHER_LAYERS_FILAMENT_ORDER).unwrap_or_default();
+        let groups =
+            self.settings.get(keys::PROJECT_OTHER_LAYERS_FILAMENT_ORDER_COUNT).unwrap_or(0).max(0) as usize;
         // Each group is a first and a last layer, followed by the order of the filaments.
         if groups > 0 && other.len().is_multiple_of(groups) && other.len() / groups > 2 {
             let size = other.len() / groups;
@@ -74,7 +75,7 @@ impl Plate {
                 let filaments = group[2..].iter().filter(|n| **n != number).map(|n| shifted(*n));
                 group[..2].iter().copied().chain(filaments)
             });
-            self.settings.set(keys::OTHER_LAYERS_PRINT_SEQUENCE, order.collect());
+            self.settings.set(keys::PROJECT_OTHER_LAYERS_FILAMENT_ORDER, order.collect());
         }
 
         let is_change = |kind| kind == CustomGcodeKind::ToolChange;
@@ -158,17 +159,19 @@ mod tests {
     #[test]
     fn removing_a_filament_updates_orders() {
         let mut plate = Plate::default();
-        plate.settings.set(keys::FIRST_LAYER_PRINT_SEQUENCE, [3, 1, 2].into());
-        plate.settings.set(keys::OTHER_LAYERS_PRINT_SEQUENCE, [2, 5, 3, 1, 2, 6, 100, 2, 1, 3].into());
-        plate.settings.set(keys::OTHER_LAYERS_PRINT_SEQUENCE_NUMS, 2);
+        plate.settings.set(keys::PROJECT_FIRST_LAYER_FILAMENT_ORDER, [3, 1, 2].into());
+        plate
+            .settings
+            .set(keys::PROJECT_OTHER_LAYERS_FILAMENT_ORDER, [2, 5, 3, 1, 2, 6, 100, 2, 1, 3].into());
+        plate.settings.set(keys::PROJECT_OTHER_LAYERS_FILAMENT_ORDER_COUNT, 2);
         let item = |kind, extruder| CustomGcodeItem { kind, extruder, ..Default::default() };
         use CustomGcodeKind::{Pause, ToolChange};
         plate.custom_gcode.items = vec![item(ToolChange, 2), item(ToolChange, 3), item(Pause, 1)];
         let mut other = plate.clone();
         plate.remap_filaments(1, None);
-        assert_eq!(*plate.settings.get(keys::FIRST_LAYER_PRINT_SEQUENCE).unwrap(), [2, 1]);
+        assert_eq!(*plate.settings.get(keys::PROJECT_FIRST_LAYER_FILAMENT_ORDER).unwrap(), [2, 1]);
         assert_eq!(
-            *plate.settings.get(keys::OTHER_LAYERS_PRINT_SEQUENCE).unwrap(),
+            *plate.settings.get(keys::PROJECT_OTHER_LAYERS_FILAMENT_ORDER).unwrap(),
             [2, 5, 2, 1, 6, 100, 1, 2]
         );
         assert_eq!(plate.custom_gcode.items, [item(ToolChange, 2), item(Pause, 1)]);

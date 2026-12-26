@@ -84,7 +84,7 @@ impl Check<'_> {
     }
 
     fn by_object(&self) -> bool {
-        self.config.get_or_default(keys::PRINT_SEQUENCE) == PrintSequence::ByObject && self.copies() > 1
+        self.config.get_or_default(keys::SEQUENCE_MODE) == PrintSequence::ByObject && self.copies() > 1
     }
 
     fn settings(&mut self) {
@@ -92,15 +92,15 @@ impl Check<'_> {
             self.error(invalid.id, Reason::Setting(invalid.reason));
         }
         let mixed = MixedFilaments::of(self.config);
-        if !self.is(keys::ENABLE_MIXED_COLOR_SUBLAYER)
+        if !self.is(keys::LAYER_MIXED_COLOR_SUBLAYERS)
             && self.plate.filaments.iter().any(|f| mixed.gradient(f.index()).is_some())
         {
-            self.warn(keys::ENABLE_MIXED_COLOR_SUBLAYER, Reason::GradientNeedsSublayers);
+            self.warn(keys::LAYER_MIXED_COLOR_SUBLAYERS, Reason::GradientNeedsSublayers);
         }
-        if self.is(keys::PRECISE_OUTER_WALL)
-            && self.config.get_or_default(keys::WALL_SEQUENCE) != WallSequence::InnerOuter
+        if self.is(keys::WALL_PRECISE_OUTER)
+            && self.config.get_or_default(keys::WALL_ORDER) != WallSequence::InnerOuter
         {
-            self.warn(keys::PRECISE_OUTER_WALL, Reason::PreciseWallNeedsInnerFirst);
+            self.warn(keys::WALL_PRECISE_OUTER, Reason::PreciseWallNeedsInnerFirst);
         }
         self.extruder_reset();
         self.reserved_comments();
@@ -109,7 +109,7 @@ impl Check<'_> {
     /// Finds comments in custom G-code that previews and printers would misread.
     // Orca: Tab.cpp::Tab::validate_custom_gcode
     fn reserved_comments(&mut self) {
-        for id in OptionId::all().filter(|id| id.def().multiline && id.def().key.contains("gcode")) {
+        for id in OptionId::all().filter(|id| id.def().is_gcode) {
             let texts: &[_] = match self.config.value(id) {
                 Some(Value::Str(text)) => std::slice::from_ref(text),
                 Some(Value::Strs(texts)) => texts,
@@ -124,9 +124,9 @@ impl Check<'_> {
 
     /// Firmware may not know commands in lowercase, while the slicer counts from zero after them.
     fn extruder_reset(&mut self) {
-        let before = Resets::find(&self.config.get_or_default(keys::BEFORE_LAYER_CHANGE_GCODE));
-        let layer = Resets::find(&self.config.get_or_default(keys::LAYER_CHANGE_GCODE));
-        for (key, resets) in [(keys::BEFORE_LAYER_CHANGE_GCODE, &before), (keys::LAYER_CHANGE_GCODE, &layer)]
+        let before = Resets::find(&self.config.get_or_default(keys::GCODE_BEFORE_LAYER_CHANGE));
+        let layer = Resets::find(&self.config.get_or_default(keys::GCODE_LAYER_CHANGE));
+        for (key, resets) in [(keys::GCODE_BEFORE_LAYER_CHANGE, &before), (keys::GCODE_LAYER_CHANGE, &layer)]
         {
             if resets.any && !resets.exact {
                 self.error(key, Reason::ResetInLowercase);
@@ -136,11 +136,11 @@ impl Check<'_> {
 
     fn filaments(&mut self) {
         let list = |key| self.config.get_or_default(key);
-        let ratios = list(keys::FILAMENT_FLOW_RATIO);
+        let ratios = list(keys::FLOW_RATIO);
         let used: Vec<usize> = self.plate.filaments.iter().map(|f| f.index()).collect();
         if let Some(filament) = used.iter().find(|f| ratios.get(**f).is_some_and(|r| r.is_nan() || *r <= 0.0))
         {
-            self.error(keys::FILAMENT_FLOW_RATIO, Reason::NoFlow { filament: filament + 1 });
+            self.error(keys::FLOW_RATIO, Reason::NoFlow { filament: filament + 1 });
         }
         if self.plate.tools.nozzles().len() < 2 && used.len() > 1 {
             self.temperatures(&used);
@@ -157,7 +157,7 @@ impl Check<'_> {
         let config = self.config;
         let at = |key: Key<List<i32>>, filament| config.get_or_default(key).at(filament);
         let together: Vec<Vec<usize>> =
-            if config.get_or_default(keys::PRINT_SEQUENCE) == PrintSequence::ByObject {
+            if config.get_or_default(keys::SEQUENCE_MODE) == PrintSequence::ByObject {
                 self.plate.objects.iter().map(|o| o.filaments.iter().map(|f| f.index()).collect()).collect()
             } else {
                 vec![used.to_vec()]
@@ -167,19 +167,19 @@ impl Check<'_> {
             let ranges: Vec<_> = filaments
                 .iter()
                 .map(|f| {
-                    let low = at(keys::NOZZLE_TEMPERATURE_RANGE_LOW, *f);
-                    let high = at(keys::NOZZLE_TEMPERATURE_RANGE_HIGH, *f);
-                    (at(keys::NOZZLE_TEMPERATURE, *f), low, if high == 0 { i32::MAX } else { high })
+                    let low = at(keys::TEMPERATURE_MIN_NOZZLE, *f);
+                    let high = at(keys::TEMPERATURE_MAX_NOZZLE, *f);
+                    (at(keys::TEMPERATURE_NOZZLE, *f), low, if high == 0 { i32::MAX } else { high })
                 })
                 .collect();
             if ranges.iter().any(|(_, low, high)| low >= high) {
-                return self.error(keys::NOZZLE_TEMPERATURE_RANGE_LOW, Reason::TemperatureRange);
+                return self.error(keys::TEMPERATURE_MIN_NOZZLE, Reason::TemperatureRange);
             }
             let fits =
                 |(t, _, _): &(i32, i32, i32), (_, low, high): &(i32, i32, i32)| (low..=high).contains(&t);
             // Two colors of one filament go together, even if its own G-code heats the nozzle and the setting says 0.
             if ranges.iter().any(|a| ranges.iter().any(|b| a != b && !fits(a, b))) {
-                return self.error(keys::NOZZLE_TEMPERATURE, Reason::TemperaturesApart);
+                return self.error(keys::TEMPERATURE_NOZZLE, Reason::TemperaturesApart);
             }
         }
     }
@@ -199,19 +199,22 @@ impl Check<'_> {
         const PREHEAT_ROOM: i32 = 20;
         let config = self.config;
         let at = |key: Key<List<i32>>, filament| config.get_or_default(key).at(filament);
-        let printing = [keys::NOZZLE_TEMPERATURE_INITIAL_LAYER, keys::NOZZLE_TEMPERATURE];
+        let printing = [keys::TEMPERATURE_FIRST_LAYER_NOZZLE, keys::TEMPERATURE_NOZZLE];
         let others = [
-            keys::FILAMENT_FLUSH_TEMP,
-            keys::FILAMENT_FLUSH_TEMP_FAST,
-            keys::FILAMENT_TOWER_INTERFACE_PRINT_TEMP,
-            keys::IDLE_TEMPERATURE,
-            keys::FILAMENT_PRE_COOLING_TEMPERATURE,
-            keys::FILAMENT_PRE_COOLING_TEMPERATURE_NC,
+            keys::FLUSH_TEMPERATURE,
+            keys::FLUSH_FAST_TEMPERATURE,
+            keys::PRIME_TOWER_INTERFACE_TEMPERATURE,
+            keys::TEMPERATURE_IDLE_NOZZLE,
+            keys::RAMMING_EXTRUDER_CHANGE_PRE_COOLING_TEMPERATURE,
+            keys::RAMMING_HOTEND_CHANGE_PRE_COOLING_TEMPERATURE,
             // For flushing, unless there is a temperature for it.
-            keys::NOZZLE_TEMPERATURE_RANGE_HIGH,
+            keys::TEMPERATURE_MAX_NOZZLE,
         ];
-        let beds = bed_temperatures(config.get_or_default(keys::CURR_BED_TYPE));
-        let (first, usual) = beds.unwrap_or((keys::HOT_PLATE_TEMP_INITIAL_LAYER, keys::HOT_PLATE_TEMP));
+        let beds = bed_temperatures(config.get_or_default(keys::BED_TYPE));
+        let (first, usual) = beds.unwrap_or((
+            keys::TEMPERATURE_FIRST_LAYER_BED_HIGH_TEMPERATURE,
+            keys::TEMPERATURE_BED_HIGH_TEMPERATURE,
+        ));
         for &f in used {
             let filament = f + 1;
             for key in printing.into_iter().chain(others) {
@@ -221,26 +224,26 @@ impl Check<'_> {
                 }
             }
             let (lowest, highest) =
-                (at(keys::NOZZLE_TEMPERATURE_RANGE_LOW, f), at(keys::NOZZLE_TEMPERATURE_RANGE_HIGH, f));
+                (at(keys::TEMPERATURE_MIN_NOZZLE, f), at(keys::TEMPERATURE_MAX_NOZZLE, f));
             let is_too_hot = |celsius| highest > 0 && (highest + 1..=HOTTEST_NOZZLE).contains(&celsius);
             for key in others.into_iter().filter(|key| is_too_hot(at(*key, f))) {
                 let celsius = at(key, f);
                 self.alarm(key, Reason::HotterThanFilament { filament, celsius, highest });
             }
-            let printed = at(keys::NOZZLE_TEMPERATURE, f).max(at(keys::NOZZLE_TEMPERATURE_INITIAL_LAYER, f));
+            let printed = at(keys::TEMPERATURE_NOZZLE, f).max(at(keys::TEMPERATURE_FIRST_LAYER_NOZZLE, f));
             if printed > 0 && highest <= HOTTEST_NOZZLE && highest > printed + FLUSH_ROOM {
                 let reason = Reason::FlushedTooHot { filament, celsius: highest, usual: printed };
-                self.alarm(keys::NOZZLE_TEMPERATURE_RANGE_HIGH, reason);
+                self.alarm(keys::TEMPERATURE_MAX_NOZZLE, reason);
             }
             // What is added to the temperature between two uses of a filament.
-            let preheat = config.get_or_default(keys::FILAMENT_PREHEAT_TEMPERATURE_DELTA).at(f);
-            let standby = config.get_or_default(keys::STANDBY_TEMPERATURE_DELTA);
+            let preheat = config.get_or_default(keys::TEMPERATURE_PREHEAT_CHANGE).at(f);
+            let standby = config.get_or_default(keys::OOZE_PREVENTION_TEMPERATURE_CHANGE);
             // Below zero it heats.
-            let cooling = config.get_or_default(keys::FILAMENT_COOLING_BEFORE_TOWER).at(f);
+            let cooling = config.get_or_default(keys::PRIME_TOWER_TEMPERATURE_DROP).at(f);
             for (key, more, room) in [
-                (keys::FILAMENT_PREHEAT_TEMPERATURE_DELTA.id, preheat.ceil() as i32, PREHEAT_ROOM),
-                (keys::STANDBY_TEMPERATURE_DELTA.id, standby, 0),
-                (keys::FILAMENT_COOLING_BEFORE_TOWER.id, (-cooling).ceil() as i32, 0),
+                (keys::TEMPERATURE_PREHEAT_CHANGE.id, preheat.ceil() as i32, PREHEAT_ROOM),
+                (keys::OOZE_PREVENTION_TEMPERATURE_CHANGE.id, standby, 0),
+                (keys::PRIME_TOWER_TEMPERATURE_DROP.id, (-cooling).ceil() as i32, 0),
             ] {
                 let celsius = printed.saturating_add(more);
                 if more > 0 && celsius > HOTTEST_NOZZLE {
@@ -276,9 +279,9 @@ impl Check<'_> {
         const LONGEST: f64 = 500.0;
         for key in [
             keys::RETRACTION_LENGTH,
-            keys::RETRACT_LENGTH_TOOLCHANGE,
-            keys::RETRACT_RESTART_EXTRA,
-            keys::RETRACT_RESTART_EXTRA_TOOLCHANGE,
+            keys::RETRACTION_TOOL_CHANGE_LENGTH,
+            keys::RETRACTION_EXTRA_RESTART_LENGTH,
+            keys::RETRACTION_TOOL_CHANGE_EXTRA_RESTART_LENGTH,
         ] {
             let lengths = self.config.get_or_default(key);
             let longest =
@@ -299,9 +302,9 @@ impl Check<'_> {
         const MUCH: f64 = 3000.0;
         const MOST: f64 = 10_000.0;
         let nozzles = self.plate.tools.nozzles().len().max(1);
-        let matrix = self.config.get_or_default(keys::FLUSH_VOLUMES_MATRIX);
-        let is_fast = self.config.get_or_default(keys::PRIME_VOLUME_MODE) == PrimeVolumeMode::Fast;
-        let key = if is_fast { keys::FLUSH_MULTIPLIER_FAST } else { keys::FLUSH_MULTIPLIER };
+        let matrix = self.config.get_or_default(keys::PROJECT_FLUSH_VOLUMES);
+        let is_fast = self.config.get_or_default(keys::PROJECT_PRIME_VOLUME_MODE) == PrimeVolumeMode::Fast;
+        let key = if is_fast { keys::PROJECT_FLUSH_FAST_MULTIPLIER } else { keys::PROJECT_FLUSH_MULTIPLIER };
         let factors = self.config.get_or_default(key);
         let mut volume = 0.0f64;
         for nozzle in 0..nozzles {
@@ -324,10 +327,10 @@ impl Check<'_> {
 
     fn bed(&mut self, used: &[usize]) {
         let is_bambu = self.plate.is_bambu;
-        if !is_bambu && !self.is(keys::SUPPORT_MULTI_BED_TYPES) {
+        if !is_bambu && !self.is(keys::CAPABILITIES_MULTIPLE_BED_TYPES) {
             return;
         }
-        let Some((_, key)) = bed_temperatures(self.config.get_or_default(keys::CURR_BED_TYPE)) else {
+        let Some((_, key)) = bed_temperatures(self.config.get_or_default(keys::BED_TYPE)) else {
             return;
         };
         let temperatures = self.config.get_or_default(key);
@@ -339,24 +342,27 @@ impl Check<'_> {
     }
 
     fn pressure_advance(&mut self, used: &[usize]) {
-        let models = self.config.get_or_default(keys::ADAPTIVE_PRESSURE_ADVANCE_MODEL);
-        let enabled = [keys::ENABLE_PRESSURE_ADVANCE, keys::ADAPTIVE_PRESSURE_ADVANCE]
+        let models = self.config.get_or_default(keys::PRESSURE_ADVANCE_ADAPTIVE_MODEL);
+        let enabled = [keys::PRESSURE_ADVANCE_ENABLED, keys::PRESSURE_ADVANCE_ADAPTIVE_ENABLED]
             .map(|k| self.config.get_or_default(k));
         let mut on = used.iter().filter(|f| enabled.iter().all(|e| e.at(**f)));
         if on.any(|f| models.at(*f).trim().is_empty()) {
-            self.warn(keys::ADAPTIVE_PRESSURE_ADVANCE_MODEL, Reason::NoPressureModel);
+            self.warn(keys::PRESSURE_ADVANCE_ADAPTIVE_MODEL, Reason::NoPressureModel);
         }
     }
 
     /// Kinds of printers that rslicer cannot drive.
     fn printer(&mut self) {
         self.first_layer();
-        if self.is(keys::BELT_PRINTER) {
-            self.error(keys::BELT_PRINTER, Reason::BeltPrinter);
+        if self.is(keys::BELT_ENABLED) {
+            self.error(keys::BELT_ENABLED, Reason::BeltPrinter);
         }
-        let mode = self.config.get_or_default(keys::IMEX_PARALLEL_MODE);
-        if self.is(keys::IS_IMEX) && !mode.is_empty() && !mode.eq_ignore_ascii_case("primary") {
-            self.error(keys::IMEX_PARALLEL_MODE, Reason::ParallelMode);
+        let mode = self.config.get_or_default(keys::INDEPENDENT_EXTRUDERS_MODE);
+        if self.is(keys::INDEPENDENT_EXTRUDERS_ENABLED)
+            && !mode.is_empty()
+            && !mode.eq_ignore_ascii_case("primary")
+        {
+            self.error(keys::INDEPENDENT_EXTRUDERS_MODE, Reason::ParallelMode);
         }
     }
 
@@ -366,15 +372,15 @@ impl Check<'_> {
             if self.config.get_or_default(keys::TIMELAPSE_TYPE) == TimelapseMode::Smooth {
                 self.error(keys::TIMELAPSE_TYPE, Reason::NotByObject("Smooth timelapse"));
             }
-            if self.is(keys::ENABLE_WRAPPING_DETECTION) {
-                self.error(keys::ENABLE_WRAPPING_DETECTION, Reason::NotByObject("Clumping detection"));
+            if self.is(keys::CLUMPING_DETECTION_ENABLED) {
+                self.error(keys::CLUMPING_DETECTION_ENABLED, Reason::NotByObject("Clumping detection"));
             }
-        } else if self.is(keys::ENABLE_WRAPPING_DETECTION) && !self.is(keys::ENABLE_PRIME_TOWER) {
-            self.warn(keys::ENABLE_PRIME_TOWER, Reason::ClumpingNeedsTower);
+        } else if self.is(keys::CLUMPING_DETECTION_ENABLED) && !self.is(keys::PRIME_TOWER_ENABLED) {
+            self.warn(keys::PRIME_TOWER_ENABLED, Reason::ClumpingNeedsTower);
         }
-        if self.is(keys::SPIRAL_MODE) {
+        if self.is(keys::SPIRAL_VASE_ENABLED) {
             if self.copies() > 1 && !by_object {
-                self.error(keys::PRINT_SEQUENCE, Reason::SpiralNeedsByObject);
+                self.error(keys::SEQUENCE_MODE, Reason::SpiralNeedsByObject);
             }
             let mixed = MixedFilaments::of(self.config);
             for object in &self.plate.objects {
@@ -382,7 +388,7 @@ impl Check<'_> {
                     self.problems.push(
                         Problem::error(Reason::SpiralWithFilaments)
                             .of_object(object.source)
-                            .with_setting(keys::SPIRAL_MODE),
+                            .with_setting(keys::SPIRAL_VASE_ENABLED),
                     );
                 }
             }
@@ -398,15 +404,16 @@ impl Check<'_> {
         /// How far an object is printed beyond its outline for certain, in mm. It takes much memory to slice something far
         /// larger than any bed.
         fn certain_growth(object: &PrintObject) -> Option<(OptionId, f64)> {
-            let slicing = &object.config.slicing;
-            let support = &object.config.support;
-            let walls = slicing.xy_contour_compensation.max(0.0);
-            let raft =
-                if support.raft_layers > 0 { support.raft_first_layer_expansion.max(0.0) } else { 0.0 };
+            let walls = object.config.xy_compensation.contour.max(0.0);
+            let raft = if object.config.raft.layers > 0 {
+                object.config.raft.first_layer_expansion.max(0.0)
+            } else {
+                0.0
+            };
             let setting = if raft > walls {
                 keys::RAFT_FIRST_LAYER_EXPANSION.id
             } else {
-                keys::XY_CONTOUR_COMPENSATION.id
+                keys::XY_COMPENSATION_CONTOUR.id
             };
             (walls + raft > ROOM).then_some((setting, walls + raft))
         }
@@ -492,7 +499,7 @@ impl Check<'_> {
         let smallest = diameters.iter().copied().fold(f64::INFINITY, f64::min);
 
         // The height of the build volume.
-        let limit = self.config.get_or_default(keys::PRINTABLE_HEIGHT) + EPSILON_MM;
+        let limit = self.config.get_or_default(keys::BED_PRINTABLE_HEIGHT) + EPSILON_MM;
         if let Some(top) = object.plan.layers().last()
             && limit > EPSILON_MM
             && top.print_z > limit
@@ -509,20 +516,21 @@ impl Check<'_> {
             p.kind == PartKind::SupportEnforcer
                 || p.kind == PartKind::Solid && p.supports.states().any(|s| s == ENFORCED)
         }) {
-            found.push(Problem::warning(Reason::EnforcersWithoutSupport).with_setting(keys::ENABLE_SUPPORT));
+            found.push(Problem::warning(Reason::EnforcersWithoutSupport).with_setting(keys::SUPPORT_ENABLED));
         }
 
         // Layer heights.
         let raft = config.get_or_default(keys::RAFT_LAYERS);
         let first_nozzle = if raft > 0 {
-            let filament = if raft == 1 { keys::SUPPORT_INTERFACE_FILAMENT } else { keys::SUPPORT_FILAMENT };
+            let filament =
+                if raft == 1 { keys::FILAMENT_FOR_SUPPORT_INTERFACE } else { keys::FILAMENT_FOR_SUPPORT };
             FilamentId::from_config(config.get_or_default(filament))
                 .map_or(smallest, |f| self.plate.tools.nozzle(f).diameter)
         } else {
             smallest
         };
-        if self.config.get_or_default(keys::INITIAL_LAYER_PRINT_HEIGHT) > first_nozzle {
-            found.push(error(keys::INITIAL_LAYER_PRINT_HEIGHT.into(), Reason::LayerOverNozzle));
+        if self.config.get_or_default(keys::LAYER_FIRST_LAYER_HEIGHT) > first_nozzle {
+            found.push(error(keys::LAYER_FIRST_LAYER_HEIGHT.into(), Reason::LayerOverNozzle));
         }
         let height = config.get_or_default(keys::LAYER_HEIGHT);
         if height > smallest {
@@ -539,30 +547,31 @@ impl Check<'_> {
                 _ => Some(Problem::warning(Reason::RoundLines).with_setting(key)),
             }
         };
-        let widths = [keys::LINE_WIDTH].into_iter().chain(supported.then_some(keys::SUPPORT_LINE_WIDTH));
+        let widths =
+            [keys::LINE_WIDTH_DEFAULT].into_iter().chain(supported.then_some(keys::LINE_WIDTH_SUPPORT));
         found.extend(widths.filter_map(|key| thin(key.into(), config.get(key))));
         let thin_bridges =
-            config.get_or_default(keys::THICK_BRIDGES) && config.get_or_default(keys::THICK_INTERNAL_BRIDGES);
+            config.get_or_default(keys::BRIDGE_THICK) && config.get_or_default(keys::INTERNAL_BRIDGE_THICK);
         for region in object.region_configs() {
             let region_config = region.to_dynamic();
             let walls = [
-                keys::INNER_WALL_LINE_WIDTH,
-                keys::OUTER_WALL_LINE_WIDTH,
-                keys::SPARSE_INFILL_LINE_WIDTH,
-                keys::INTERNAL_SOLID_INFILL_LINE_WIDTH,
-                keys::TOP_SURFACE_LINE_WIDTH,
+                keys::LINE_WIDTH_INNER_WALL,
+                keys::LINE_WIDTH_OUTER_WALL,
+                keys::LINE_WIDTH_SPARSE_INFILL,
+                keys::LINE_WIDTH_INTERNAL_SOLID_INFILL,
+                keys::LINE_WIDTH_TOP_SURFACE,
             ];
             found.extend(walls.into_iter().filter_map(|key| thin(key.into(), region_config.get(key))));
-            let width = region_config.get_or_default(keys::BRIDGE_LINE_WIDTH);
+            let width = region_config.get_or_default(keys::LINE_WIDTH_BRIDGE);
             let mut filaments = Vec::new();
             region_filaments(region, &self.plate.tools, has_brim(&object.config), &mut filaments);
             for filament in filaments {
                 let nozzle = self.plate.tools.nozzle(filament).diameter;
                 let width = width.over(nozzle);
                 if width > nozzle {
-                    found.push(error(keys::BRIDGE_LINE_WIDTH.into(), Reason::WideBridges));
+                    found.push(error(keys::LINE_WIDTH_BRIDGE.into(), Reason::WideBridges));
                 } else if width > 0.0 && !thin_bridges && width < height {
-                    found.push(error(keys::BRIDGE_LINE_WIDTH.into(), Reason::ThinLines));
+                    found.push(error(keys::LINE_WIDTH_BRIDGE.into(), Reason::ThinLines));
                 }
             }
         }
@@ -570,8 +579,8 @@ impl Check<'_> {
     }
 
     fn supports(&self, object: &PrintObject, config: &DynamicConfig, found: &mut Vec<Problem>) {
-        let pattern = config.get_or_default(keys::SUPPORT_BASE_PATTERN);
-        let warn = |reason| Problem::warning(reason).with_setting(keys::SUPPORT_BASE_PATTERN);
+        let pattern = config.get_or_default(keys::SUPPORT_PATTERN);
+        let warn = |reason| Problem::warning(reason).with_setting(keys::SUPPORT_PATTERN);
         let is_tree = matches!(
             config.get_or_default(keys::SUPPORT_TYPE),
             SupportType::TreeAuto | SupportType::TreeManual
@@ -586,7 +595,7 @@ impl Check<'_> {
         if !matches!(style, SupportStyle::Organic | SupportStyle::Default) {
             return;
         }
-        if config.get_or_default(keys::TREE_SUPPORT_WALL_COUNT) > 1
+        if config.get_or_default(keys::SUPPORT_WALL_COUNT) > 1
             && !matches!(pattern, SupportPattern::Hollow | SupportPattern::Default)
         {
             found.push(warn(Reason::OrganicWalls));
@@ -605,52 +614,49 @@ impl Check<'_> {
                 found.push(Problem::error(Reason::OrganicHeights).with_setting(keys::SUPPORT_STYLE));
             }
         }
-        let support = &object.config.support;
+        let filament_for = &object.config.filament_for;
         let width = |filament| -> f64 {
             let nozzle = self.plate.tools.nozzle(self.plate.tools.filament(filament)).diameter;
             let width = FlowRole::Support.resolve_width(
-                support.support_line_width,
-                object.config.slicing.line_width,
+                object.config.line_width.support,
+                object.config.line_width.default,
                 nozzle,
             );
-            Flow::new(width, object.config.slicing.layer_height, nozzle).map_or(width, |f| f.width())
+            Flow::new(width, object.config.layer.height, nozzle).map_or(width, |f| f.width())
         };
-        let width =
-            width(support.support_filament).min(width(support.support_interface_filament)) - EPSILON_MM;
-        let tip = config.get_or_default(keys::TREE_SUPPORT_TIP_DIAMETER);
-        let branch = config.get_or_default(keys::TREE_SUPPORT_BRANCH_DIAMETER_ORGANIC);
+        let width = width(filament_for.support).min(width(filament_for.support_interface)) - EPSILON_MM;
+        let tip = config.get_or_default(keys::SUPPORT_ORGANIC_TIP_DIAMETER);
+        let branch = config.get_or_default(keys::SUPPORT_ORGANIC_BRANCH_DIAMETER);
         if tip < width {
-            found.push(Problem::error(Reason::ThinTips).with_setting(keys::TREE_SUPPORT_TIP_DIAMETER));
+            found.push(Problem::error(Reason::ThinTips).with_setting(keys::SUPPORT_ORGANIC_TIP_DIAMETER));
         }
         if branch < 2.0 * width || branch < tip {
             found.push(
-                Problem::error(Reason::ThinBranches).with_setting(keys::TREE_SUPPORT_BRANCH_DIAMETER_ORGANIC),
+                Problem::error(Reason::ThinBranches).with_setting(keys::SUPPORT_ORGANIC_BRANCH_DIAMETER),
             );
         }
     }
 
     fn tower(&mut self) {
-        if self.is(keys::ENABLE_PRIME_TOWER)
-            && self.plate.objects.iter().any(|o| o.config.slicing.precise_z_height)
-        {
-            self.warn(keys::PRECISE_Z_HEIGHT, Reason::PreciseHeightWithTower);
+        if self.is(keys::PRIME_TOWER_ENABLED) && self.plate.objects.iter().any(|o| o.config.layer.precise_z) {
+            self.warn(keys::LAYER_PRECISE_Z, Reason::PreciseHeightWithTower);
         }
         // It is off by now if it has no use.
-        if !self.is(keys::ENABLE_PRIME_TOWER) {
+        if !self.is(keys::PRIME_TOWER_ENABLED) {
             return;
         }
-        let filament = self.config.get_or_default(keys::WIPE_TOWER_FILAMENT);
+        let filament = self.config.get_or_default(keys::FILAMENT_FOR_PRIME_TOWER);
         if filament > 0 && MixedFilaments::of(self.config).is_mixed(filament as usize - 1) {
-            self.error(keys::WIPE_TOWER_FILAMENT, Reason::MixedTowerFilament);
+            self.error(keys::FILAMENT_FOR_PRIME_TOWER, Reason::MixedTowerFilament);
         }
-        let diameters = self.config.get_or_default(keys::FILAMENT_DIAMETER);
+        let diameters = self.config.get_or_default(keys::MATERIAL_DIAMETER);
         let size = |f: &FilamentId| (self.plate.tools.nozzle(*f).diameter, diameters.at(f.index()));
         let first = size(&self.plate.filaments[0]);
         let differs = |(nozzle, filament): (f64, f64)| {
             (nozzle - first.0).abs() > EPSILON_MM || ((filament - first.1) / first.1).abs() > 0.1
         };
         if self.plate.filaments.iter().map(size).any(differs) {
-            self.warn(keys::ENABLE_PRIME_TOWER, Reason::TowerWithSizes);
+            self.warn(keys::PRIME_TOWER_ENABLED, Reason::TowerWithSizes);
         }
         self.problems.extend(self.plate.guess_tower_problems());
         // Objects of one filament need the tower only if their support has another one, which slicing finds out.
@@ -670,11 +676,8 @@ impl Check<'_> {
             let raft = object.slicing.raft_layers() != tallest.slicing.raft_layers();
             // The last layers may differ if they are fitted to the object's height.
             let own = object.plan.layers();
-            let own = &own[..if object.config.slicing.precise_z_height {
-                own.len().saturating_sub(5)
-            } else {
-                own.len()
-            }];
+            let own =
+                &own[..if object.config.layer.precise_z { own.len().saturating_sub(5) } else { own.len() }];
             let apart = own.iter().zip(reference).any(|(a, b)| (a.print_z - b.print_z).abs() > EPSILON_MM);
             if raft || apart {
                 let setting = if raft { keys::RAFT_LAYERS.id } else { keys::LAYER_HEIGHT.id };
@@ -690,33 +693,33 @@ impl Check<'_> {
         let first = |key: Key<List<f64>>| config.get_or_default(key).at(0);
         let flavor = config.get_or_default(keys::GCODE_FLAVOR);
         let is_marlin = flavor == GcodeFlavor::Marlin2;
-        let deviation = first(keys::MACHINE_MAX_JUNCTION_DEVIATION);
+        let deviation = first(keys::LIMITS_MAX_JUNCTION_DEVIATION);
         if !(is_marlin && deviation > 0.0) {
-            let slowest = [keys::OUTER_WALL_JERK, keys::INNER_WALL_JERK, keys::DEFAULT_JERK];
-            let limit = first(keys::MACHINE_MAX_JERK_X).min(first(keys::MACHINE_MAX_JERK_Y));
+            let slowest = [keys::JERK_OUTER_WALL, keys::JERK_INNER_WALL, keys::JERK_DEFAULT];
+            let limit = first(keys::LIMITS_MAX_JERK_X).min(first(keys::LIMITS_MAX_JERK_Y));
             let all = [
-                keys::DEFAULT_JERK,
-                keys::OUTER_WALL_JERK,
-                keys::INNER_WALL_JERK,
-                keys::INFILL_JERK,
-                keys::TOP_SURFACE_JERK,
-                keys::INITIAL_LAYER_JERK,
-                keys::TRAVEL_JERK,
+                keys::JERK_DEFAULT,
+                keys::JERK_OUTER_WALL,
+                keys::JERK_INNER_WALL,
+                keys::JERK_INFILL,
+                keys::JERK_TOP_SURFACE,
+                keys::JERK_FIRST_LAYER,
+                keys::JERK_TRAVEL,
             ];
             if let Some(key) = slowest.into_iter().find(|k| first(*k) == 1.0) {
                 return self.warn(key, Reason::LowJerk);
             }
-            if first(keys::DEFAULT_JERK) > 0.0
+            if first(keys::JERK_DEFAULT) > 0.0
                 && let Some(key) = all.into_iter().find(|k| first(*k) > limit)
             {
                 return self.warn(key, Reason::OverLimit { limit });
             }
         }
-        if is_marlin && first(keys::DEFAULT_JUNCTION_DEVIATION) > deviation {
-            return self.warn(keys::DEFAULT_JUNCTION_DEVIATION, Reason::OverLimit { limit: deviation });
+        if is_marlin && first(keys::JERK_JUNCTION_DEVIATION) > deviation {
+            return self.warn(keys::JERK_JUNCTION_DEVIATION, Reason::OverLimit { limit: deviation });
         }
-        let base = first(keys::DEFAULT_ACCELERATION);
-        let limit = first(keys::MACHINE_MAX_ACCELERATION_EXTRUDING);
+        let base = first(keys::ACCELERATION_DEFAULT);
+        let limit = first(keys::LIMITS_MAX_ACCELERATION_EXTRUDING);
         if base <= 0.0 || limit <= 0.0 {
             return;
         }
@@ -726,19 +729,19 @@ impl Check<'_> {
         let relative =
             |key: Key<List<FloatOrPercent>>, over: f64| (key.id, config.get_or_default(key).at(0).over(over));
         let printing = [
-            absolute(keys::DEFAULT_ACCELERATION),
-            absolute(keys::INNER_WALL_ACCELERATION),
-            absolute(keys::OUTER_WALL_ACCELERATION),
-            relative(keys::BRIDGE_ACCELERATION, first(keys::OUTER_WALL_ACCELERATION)),
-            absolute(keys::INITIAL_LAYER_ACCELERATION),
-            relative(keys::SPARSE_INFILL_ACCELERATION, base),
-            relative(keys::INTERNAL_SOLID_INFILL_ACCELERATION, base),
-            absolute(keys::TOP_SURFACE_ACCELERATION),
+            absolute(keys::ACCELERATION_DEFAULT),
+            absolute(keys::ACCELERATION_INNER_WALL),
+            absolute(keys::ACCELERATION_OUTER_WALL),
+            relative(keys::ACCELERATION_BRIDGE, first(keys::ACCELERATION_OUTER_WALL)),
+            absolute(keys::ACCELERATION_FIRST_LAYER),
+            relative(keys::ACCELERATION_SPARSE_INFILL, base),
+            relative(keys::ACCELERATION_INTERNAL_SOLID_INFILL, base),
+            absolute(keys::ACCELERATION_TOP_SURFACE),
         ];
-        let travel = absolute(keys::TRAVEL_ACCELERATION);
+        let travel = absolute(keys::ACCELERATION_TRAVEL);
         let limits = printing.into_iter().map(|p| (p, limit)).chain([(
             travel,
-            if has_travel_limit { first(keys::MACHINE_MAX_ACCELERATION_TRAVEL) } else { limit },
+            if has_travel_limit { first(keys::LIMITS_MAX_ACCELERATION_TRAVEL) } else { limit },
         )]);
         for ((key, value), limit) in limits {
             if limit > 0.0 && value > limit {
@@ -752,14 +755,20 @@ impl Check<'_> {
 pub(crate) fn bed_temperatures(bed: BedType) -> Option<(Key<List<i32>>, Key<List<i32>>)> {
     Some(match bed {
         BedType::Default => return None,
-        BedType::Cool => (keys::COOL_PLATE_TEMP_INITIAL_LAYER, keys::COOL_PLATE_TEMP),
-        BedType::Engineering => (keys::ENG_PLATE_TEMP_INITIAL_LAYER, keys::ENG_PLATE_TEMP),
-        BedType::HighTemp => (keys::HOT_PLATE_TEMP_INITIAL_LAYER, keys::HOT_PLATE_TEMP),
-        BedType::TexturedPei => (keys::TEXTURED_PLATE_TEMP_INITIAL_LAYER, keys::TEXTURED_PLATE_TEMP),
-        BedType::TexturedCool => {
-            (keys::TEXTURED_COOL_PLATE_TEMP_INITIAL_LAYER, keys::TEXTURED_COOL_PLATE_TEMP)
+        BedType::Cool => (keys::TEMPERATURE_FIRST_LAYER_BED_COOL, keys::TEMPERATURE_BED_COOL),
+        BedType::Engineering => {
+            (keys::TEMPERATURE_FIRST_LAYER_BED_ENGINEERING, keys::TEMPERATURE_BED_ENGINEERING)
         }
-        BedType::Supertack => (keys::SUPERTACK_PLATE_TEMP_INITIAL_LAYER, keys::SUPERTACK_PLATE_TEMP),
+        BedType::HighTemp => {
+            (keys::TEMPERATURE_FIRST_LAYER_BED_HIGH_TEMPERATURE, keys::TEMPERATURE_BED_HIGH_TEMPERATURE)
+        }
+        BedType::TexturedPei => {
+            (keys::TEMPERATURE_FIRST_LAYER_BED_TEXTURED_PEI, keys::TEMPERATURE_BED_TEXTURED_PEI)
+        }
+        BedType::TexturedCool => {
+            (keys::TEMPERATURE_FIRST_LAYER_BED_TEXTURED_COOL, keys::TEMPERATURE_BED_TEXTURED_COOL)
+        }
+        BedType::Supertack => (keys::TEMPERATURE_FIRST_LAYER_BED_SUPERTACK, keys::TEMPERATURE_BED_SUPERTACK),
     })
 }
 
@@ -797,8 +806,8 @@ pub(crate) fn low_first_layer(config: &DynamicConfig, shift: f64) -> Option<Prob
     const LEAST: f64 = 0.05;
     /// mm. Some endstops are above the bed, for which the offset is meant. None is that far off.
     const MOST: f64 = 1.0;
-    let height = config.get_or_default(keys::INITIAL_LAYER_PRINT_HEIGHT);
-    let offset = config.get_or_default(keys::Z_OFFSET) + shift;
+    let height = config.get_or_default(keys::LAYER_FIRST_LAYER_HEIGHT);
+    let offset = config.get_or_default(keys::BED_Z_OFFSET) + shift;
     // Sums of decimal numbers are not exact.
     let sum = |a: f64, b: f64| ((a + b) * 1e6).round() / 1e6;
     let z = sum(height, offset);
@@ -810,7 +819,7 @@ pub(crate) fn low_first_layer(config: &DynamicConfig, shift: f64) -> Option<Prob
     } else {
         return None;
     };
-    Some(Problem { warning, ..problem.with_setting(keys::Z_OFFSET) })
+    Some(Problem { warning, ..problem.with_setting(keys::BED_Z_OFFSET) })
 }
 
 /// What the toolhead would hit when objects are printed one after another.
@@ -890,15 +899,15 @@ mod tests {
     fn nothing_gets_too_hot() {
         let cube = snapshot(&[(DVec2::splat(50.0), DVec3::splat(20.0))]);
         let one = |v: i32| -> List<i32> { [v].into_iter().collect() };
-        let ranged = with(&cube, keys::NOZZLE_TEMPERATURE_RANGE_LOW, one(190));
-        let ranged = with(&ranged, keys::NOZZLE_TEMPERATURE_RANGE_HIGH, one(240));
+        let ranged = with(&cube, keys::TEMPERATURE_MIN_NOZZLE, one(190));
+        let ranged = with(&ranged, keys::TEMPERATURE_MAX_NOZZLE, one(240));
         let found = |key: Key<List<i32>>, value: i32| -> Vec<_> {
             let about = |p: &Problem| p.setting == Some(key.id);
             let found = problems(&with(&ranged, key, one(value))).into_iter().filter(about);
             found.map(|p| (p.warning, p.reason)).collect()
         };
         let filament = 1;
-        for key in [keys::NOZZLE_TEMPERATURE, keys::NOZZLE_TEMPERATURE_INITIAL_LAYER] {
+        for key in [keys::TEMPERATURE_NOZZLE, keys::TEMPERATURE_FIRST_LAYER_NOZZLE] {
             assert_eq!(found(key, 240), []);
             let hot = Reason::HotterThanFilament { filament, celsius: 300, highest: 240 };
             assert_eq!(found(key, 300), [(Some(Severity::Critical), hot)]);
@@ -906,10 +915,12 @@ mod tests {
             assert_eq!(found(key, 150), [(Some(Severity::Notice), cold)]);
             assert_eq!(found(key, 900), [(None, Reason::NozzleTooHot { filament, celsius: 900 })]);
         }
-        let flush = keys::FILAMENT_FLUSH_TEMP;
+        let flush = keys::FLUSH_TEMPERATURE;
         assert_eq!(found(flush, 900), [(None, Reason::NozzleTooHot { filament, celsius: 900 })]);
-        for key in [keys::HOT_PLATE_TEMP, keys::HOT_PLATE_TEMP_INITIAL_LAYER] {
-            let ranged = with(&ranged, keys::CURR_BED_TYPE, BedType::HighTemp);
+        for key in
+            [keys::TEMPERATURE_BED_HIGH_TEMPERATURE, keys::TEMPERATURE_FIRST_LAYER_BED_HIGH_TEMPERATURE]
+        {
+            let ranged = with(&ranged, keys::BED_TYPE, BedType::HighTemp);
             for (celsius, warning) in [(140, Some(Severity::Critical)), (250, None)] {
                 let problems = problems(&with(&ranged, key, one(celsius)));
                 let problem = problems.iter().find(|p| p.setting == Some(key.id)).unwrap();
@@ -926,13 +937,13 @@ mod tests {
         let mut pair =
             snapshot(&[(DVec2::splat(50.0), DVec3::splat(20.0)), (DVec2::splat(90.0), DVec3::splat(20.0))]);
         let mut second = DynamicConfig::new();
-        second.set(keys::EXTRUDER, 2);
+        second.set(keys::FILAMENT_FOR_OBJECT, 2);
         pair.objects[1].config = second.into();
-        let pair = with(&pair, keys::FILAMENT_DIAMETER, vec![1.75; 2].into());
-        let pair = with(&pair, keys::NOZZLE_TEMPERATURE_RANGE_LOW, vec![220; 2].into());
-        let pair = with(&pair, keys::NOZZLE_TEMPERATURE_RANGE_HIGH, vec![260; 2].into());
+        let pair = with(&pair, keys::MATERIAL_DIAMETER, vec![1.75; 2].into());
+        let pair = with(&pair, keys::TEMPERATURE_MIN_NOZZLE, vec![220; 2].into());
+        let pair = with(&pair, keys::TEMPERATURE_MAX_NOZZLE, vec![260; 2].into());
         let is_refused = |heat: [i32; 2]| {
-            reasons(&with(&pair, keys::NOZZLE_TEMPERATURE, heat.to_vec().into()))
+            reasons(&with(&pair, keys::TEMPERATURE_NOZZLE, heat.to_vec().into()))
                 .contains(&Reason::TemperaturesApart)
         };
         assert!(!is_refused([230, 250]));
@@ -945,9 +956,9 @@ mod tests {
     fn flushing_and_waiting_are_not_too_hot_either() {
         let cube = snapshot(&[(DVec2::splat(50.0), DVec3::splat(20.0))]);
         let one = |v: i32| -> List<i32> { [v].into_iter().collect() };
-        let cube = with(&cube, keys::NOZZLE_TEMPERATURE, one(220));
-        let cube = with(&cube, keys::NOZZLE_TEMPERATURE_INITIAL_LAYER, one(220));
-        let cube = with(&cube, keys::NOZZLE_TEMPERATURE_RANGE_HIGH, one(240));
+        let cube = with(&cube, keys::TEMPERATURE_NOZZLE, one(220));
+        let cube = with(&cube, keys::TEMPERATURE_FIRST_LAYER_NOZZLE, one(220));
+        let cube = with(&cube, keys::TEMPERATURE_MAX_NOZZLE, one(240));
         let of = |snapshot: &Snapshot, id: OptionId| {
             problems(snapshot).into_iter().find(|p| p.setting == Some(id)).map(|p| (p.warning, p.reason))
         };
@@ -955,19 +966,19 @@ mod tests {
         let hot = |celsius| Some((critical, Reason::HotterThanFilament { filament, celsius, highest }));
         let far = |celsius| Some((None, Reason::NozzleTooHot { filament, celsius }));
 
-        let range = keys::NOZZLE_TEMPERATURE_RANGE_HIGH;
+        let range = keys::TEMPERATURE_MAX_NOZZLE;
         assert_eq!(of(&with(&cube, range, one(320)), range.id), None);
         let reason = Reason::FlushedTooHot { filament, celsius: 480, usual: 220 };
         assert_eq!(of(&with(&cube, range, one(480)), range.id), Some((critical, reason)));
-        for key in [keys::FILAMENT_FLUSH_TEMP, keys::FILAMENT_FLUSH_TEMP_FAST, keys::IDLE_TEMPERATURE] {
+        for key in [keys::FLUSH_TEMPERATURE, keys::FLUSH_FAST_TEMPERATURE, keys::TEMPERATURE_IDLE_NOZZLE] {
             assert_eq!(of(&with(&cube, key, one(240)), key.id), None);
             assert_eq!(of(&with(&cube, key, one(300)), key.id), hot(300));
         }
-        let standby = keys::STANDBY_TEMPERATURE_DELTA;
+        let standby = keys::OOZE_PREVENTION_TEMPERATURE_CHANGE;
         assert_eq!([-50, 20].map(|v| of(&with(&cube, standby, v), standby.id)), [None, None]);
         assert_eq!(of(&with(&cube, standby, 250), standby.id), hot(470));
         assert_eq!(of(&with(&cube, standby, 1400), standby.id), far(1620));
-        let preheat = keys::FILAMENT_PREHEAT_TEMPERATURE_DELTA;
+        let preheat = keys::TEMPERATURE_PREHEAT_CHANGE;
         let preheated = |v: f64| of(&with(&cube, preheat, [v].into_iter().collect()), preheat.id);
         assert_eq!([preheated(40.0), preheated(60.0), preheated(300.0)], [None, hot(280), far(520)]);
     }
@@ -975,7 +986,11 @@ mod tests {
     #[test]
     fn filament_and_carriage_stay_where_they_belong() {
         let cube = snapshot(&[(DVec2::splat(50.0), DVec3::splat(20.0))]);
-        for key in [keys::RETRACTION_LENGTH, keys::RETRACT_LENGTH_TOOLCHANGE, keys::RETRACT_RESTART_EXTRA] {
+        for key in [
+            keys::RETRACTION_LENGTH,
+            keys::RETRACTION_TOOL_CHANGE_LENGTH,
+            keys::RETRACTION_EXTRA_RESTART_LENGTH,
+        ] {
             let found = |length: f64| {
                 let problems = problems(&with(&cube, key, [length].into_iter().collect()));
                 problems.into_iter().find(|p| p.setting == Some(key.id)).map(|p| (p.warning, p.reason))
@@ -996,11 +1011,11 @@ mod tests {
     #[test]
     fn the_first_layer_is_above_the_bed() {
         let cube = snapshot(&[(DVec2::splat(50.0), DVec3::splat(20.0))]);
-        let cube = with(&cube, keys::INITIAL_LAYER_PRINT_HEIGHT, 0.2);
+        let cube = with(&cube, keys::LAYER_FIRST_LAYER_HEIGHT, 0.2);
         let at = |height: f64, offset: f64| {
-            let cube = with(&cube, keys::INITIAL_LAYER_PRINT_HEIGHT, height);
-            let problems = problems(&with(&cube, keys::Z_OFFSET, offset));
-            problems.into_iter().find(|p| p.setting == Some(keys::Z_OFFSET.id)).map(|p| p.warning)
+            let cube = with(&cube, keys::LAYER_FIRST_LAYER_HEIGHT, height);
+            let problems = problems(&with(&cube, keys::BED_Z_OFFSET, offset));
+            problems.into_iter().find(|p| p.setting == Some(keys::BED_Z_OFFSET.id)).map(|p| p.warning)
         };
         let found = |offset: f64| at(0.2, offset);
         // Each of the two looks fine.
@@ -1012,9 +1027,9 @@ mod tests {
         assert_eq!([-1.21, -2.0].map(found), [Some(None); 2]);
         // No offset makes up for a layer without a height.
         for (height, offset) in [(0.0, 0.0), (-0.1, 0.0), (-0.1, 0.3)] {
-            let cube = with(&cube, keys::INITIAL_LAYER_PRINT_HEIGHT, height);
-            let found =
-                check(&with(&cube, keys::Z_OFFSET, offset)).map_or_else(|found| found, |(_, found)| found);
+            let cube = with(&cube, keys::LAYER_FIRST_LAYER_HEIGHT, height);
+            let found = check(&with(&cube, keys::BED_Z_OFFSET, offset))
+                .map_or_else(|found| found, |(_, found)| found);
             assert!(found.iter().any(Problem::is_error), "{height} {offset}");
         }
     }
@@ -1022,9 +1037,9 @@ mod tests {
     #[test]
     fn cooling_can_heat() {
         let cube = snapshot(&[(DVec2::splat(50.0), DVec3::splat(20.0))]);
-        let cube = with(&cube, keys::NOZZLE_TEMPERATURE, [220].into_iter().collect());
-        let cube = with(&cube, keys::NOZZLE_TEMPERATURE_RANGE_HIGH, [240].into_iter().collect());
-        let key = keys::FILAMENT_COOLING_BEFORE_TOWER;
+        let cube = with(&cube, keys::TEMPERATURE_NOZZLE, [220].into_iter().collect());
+        let cube = with(&cube, keys::TEMPERATURE_MAX_NOZZLE, [240].into_iter().collect());
+        let key = keys::PRIME_TOWER_TEMPERATURE_DROP;
         let found = |by: f64| {
             let problems = problems(&with(&cube, key, [by].into_iter().collect()));
             problems.into_iter().find(|p| p.setting == Some(key.id)).map(|p| p.reason)
@@ -1041,12 +1056,13 @@ mod tests {
         let mut pair =
             snapshot(&[(DVec2::splat(50.0), DVec3::splat(9.0)), (DVec2::splat(80.0), DVec3::splat(9.0))]);
         let mut second = DynamicConfig::default();
-        second.set(keys::EXTRUDER, 2);
+        second.set(keys::FILAMENT_FOR_OBJECT, 2);
         pair.objects[1].config = second.into();
-        let pair = with(&pair, keys::FILAMENT_DIAMETER, vec![1.75; 2].into());
-        let pair = with(&pair, keys::FLUSH_VOLUMES_MATRIX, vec![0.0, 280.0, 140.0, 0.0].into());
+        let pair = with(&pair, keys::MATERIAL_DIAMETER, vec![1.75; 2].into());
+        let pair = with(&pair, keys::PROJECT_FLUSH_VOLUMES, vec![0.0, 280.0, 140.0, 0.0].into());
         let found = |factor: f64| {
-            let problems = problems(&with(&pair, keys::FLUSH_MULTIPLIER, [factor].into_iter().collect()));
+            let problems =
+                problems(&with(&pair, keys::PROJECT_FLUSH_MULTIPLIER, [factor].into_iter().collect()));
             let about = |p: &Problem| matches!(p.reason, Reason::FlushedTooMuch { .. });
             problems.into_iter().find(about).map(|p| p.warning)
         };
@@ -1092,8 +1108,8 @@ mod tests {
     fn brims_and_rafts_need_room_when_printed_one_by_one() {
         let cube = DVec3::splat(20.0);
         let far = snapshot(&[(DVec2::new(20.0, 50.0), cube), (DVec2::new(75.0, 50.0), cube)]);
-        let far = with(&far, keys::PRINT_SEQUENCE, PrintSequence::ByObject);
-        let far = with(&far, keys::EXTRUDER_CLEARANCE_RADIUS, 34.0);
+        let far = with(&far, keys::SEQUENCE_MODE, PrintSequence::ByObject);
+        let far = with(&far, keys::CLEARANCE_RADIUS, 34.0);
         let far = with(&far, keys::BRIM_TYPE, BrimType::None);
         let far = with(&far, keys::SKIRT_LOOPS, 0);
         let missing = |snapshot: &Snapshot| {
@@ -1114,19 +1130,19 @@ mod tests {
     fn high_skirts_around_all_are_in_the_way_when_printed_one_by_one() {
         let cube = DVec3::splat(20.0);
         let far = snapshot(&[(DVec2::new(20.0, 50.0), cube), (DVec2::new(160.0, 50.0), cube)]);
-        let far = with(&far, keys::PRINT_SEQUENCE, PrintSequence::ByObject);
+        let far = with(&far, keys::SEQUENCE_MODE, PrintSequence::ByObject);
         let far = with(&far, keys::SKIRT_LOOPS, 1);
         let is_refused = |snapshot: &Snapshot| {
             let is_skirt = |p: &Problem| p.setting == Some(keys::SKIRT_TYPE.id) && p.is_error();
             problems(snapshot).iter().any(is_skirt)
         };
         assert!(!is_refused(&far));
-        let high = with(&far, keys::SKIRT_HEIGHT, 80);
-        let shield = with(&far, keys::DRAFT_SHIELD, rslicer_config::enums::DraftShield::Enabled);
+        let high = with(&far, keys::SKIRT_LAYERS, 80);
+        let shield = with(&far, keys::SKIRT_DRAFT_SHIELD, rslicer_config::enums::DraftShield::Enabled);
         for snapshot in [high, shield] {
             assert!(is_refused(&snapshot));
             assert!(!is_refused(&with(&snapshot, keys::SKIRT_TYPE, SkirtType::PerObject)));
-            assert!(!is_refused(&with(&snapshot, keys::PRINT_SEQUENCE, PrintSequence::ByLayer)));
+            assert!(!is_refused(&with(&snapshot, keys::SEQUENCE_MODE, PrintSequence::ByLayer)));
         }
     }
 
@@ -1135,7 +1151,7 @@ mod tests {
         let cube = DVec3::splat(20.0);
         let near = snapshot(&[(DVec2::new(50.0, 50.0), cube), (DVec2::new(75.0, 50.0), cube)]);
         assert_eq!(reasons(&near), []);
-        let near = with(&near, keys::PRINT_SEQUENCE, PrintSequence::ByObject);
+        let near = with(&near, keys::SEQUENCE_MODE, PrintSequence::ByObject);
         assert!(reasons(&near).iter().any(|r| matches!(r, Reason::TooCloseInTurn { earlier: 0, .. })));
         let over = snapshot(&[(DVec2::new(50.0, 50.0), cube), (DVec2::new(65.0, 50.0), cube)]);
         let found = problems(&over);
@@ -1147,10 +1163,10 @@ mod tests {
         let one = snapshot(&[(DVec2::splat(50.0), DVec3::splat(20.0))]);
         let high = with(&one, keys::LAYER_HEIGHT, 0.5);
         assert!(reasons(&high).contains(&Reason::LayerOverNozzle));
-        let thin = with(&one, keys::OUTER_WALL_LINE_WIDTH, FloatOrPercent::Value(0.1));
+        let thin = with(&one, keys::LINE_WIDTH_OUTER_WALL, FloatOrPercent::Value(0.1));
         let found = problems(&thin);
         let problem = found.iter().find(|p| p.reason == Reason::ThinLines).unwrap();
-        assert_eq!((problem.object, problem.setting), (Some(0), Some(keys::OUTER_WALL_LINE_WIDTH.id)));
+        assert_eq!((problem.object, problem.setting), (Some(0), Some(keys::LINE_WIDTH_OUTER_WALL.id)));
     }
 
     /// Some presets make lines as wide as the layers are high.
@@ -1159,8 +1175,8 @@ mod tests {
         let one = snapshot(&[(DVec2::splat(50.0), DVec3::splat(20.0))]);
         let one = with(&one, keys::LAYER_HEIGHT, 0.2);
         let found = |width: f64| {
-            let found = problems(&with(&one, keys::OUTER_WALL_LINE_WIDTH, FloatOrPercent::Value(width)));
-            let is_about = |p: &Problem| p.setting == Some(keys::OUTER_WALL_LINE_WIDTH.id);
+            let found = problems(&with(&one, keys::LINE_WIDTH_OUTER_WALL, FloatOrPercent::Value(width)));
+            let is_about = |p: &Problem| p.setting == Some(keys::LINE_WIDTH_OUTER_WALL.id);
             found.into_iter().find(is_about).map(|p| (p.is_error(), p.reason))
         };
         assert_eq!(found(0.19), Some((true, Reason::ThinLines)));
@@ -1171,7 +1187,7 @@ mod tests {
     #[test]
     fn misprints_of_presets_are_corrected_with_a_note() {
         let one = snapshot(&[(DVec2::splat(50.0), DVec3::splat(20.0))]);
-        let key = keys::FILAMENT_SHRINKAGE_COMPENSATION_Z;
+        let key = keys::MATERIAL_SHRINKAGE_Z;
         let one = with(&one, key, [rslicer_config::Percent(0.22)].into_iter().collect());
         let (plate, found) = check(&one).unwrap();
         assert_eq!(plate.config.get_or_default(key).at(0).0, 99.78);
@@ -1186,14 +1202,14 @@ mod tests {
         let mut pair =
             snapshot(&[(DVec2::splat(50.0), DVec3::splat(9.0)), (DVec2::splat(80.0), DVec3::splat(9.0))]);
         let mut second = DynamicConfig::default();
-        second.set(keys::EXTRUDER, 2);
+        second.set(keys::FILAMENT_FOR_OBJECT, 2);
         pair.objects[1].config = second.into();
-        let pair = with(&pair, keys::FILAMENT_DIAMETER, vec![1.75; 2].into());
-        let pair = with(&pair, keys::OOZE_PREVENTION, true);
-        let pair = with(&pair, keys::ENABLE_PRIME_TOWER, true);
+        let pair = with(&pair, keys::MATERIAL_DIAMETER, vec![1.75; 2].into());
+        let pair = with(&pair, keys::OOZE_PREVENTION_ENABLED, true);
+        let pair = with(&pair, keys::PRIME_TOWER_ENABLED, true);
         for shared in [true, false] {
-            let (plate, found) = check(&with(&pair, keys::SINGLE_EXTRUDER_MULTI_MATERIAL, shared)).unwrap();
-            assert_eq!(plate.print.temperature.ooze_prevention, !shared);
+            let (plate, found) = check(&with(&pair, keys::MULTI_MATERIAL_SINGLE_EXTRUDER, shared)).unwrap();
+            assert_eq!(plate.print.ooze_prevention.enabled, !shared);
             assert_eq!(found.iter().any(|p| p.reason == Reason::OozePreventionWithTower), shared);
         }
     }
@@ -1203,8 +1219,8 @@ mod tests {
         let snapshot = snapshot(&[(DVec2::splat(100.0), DVec3::splat(10.0))]);
         assert!(reasons_of_comments(&snapshot).is_empty());
         let code = "M104 S0\n;LAYER_CHANGE\n; fine".to_owned();
-        let found = reasons_of_comments(&with(&snapshot, keys::MACHINE_END_GCODE, code.into()));
-        assert_eq!(found, [(Some(keys::MACHINE_END_GCODE.id), "LAYER_CHANGE".to_owned())]);
+        let found = reasons_of_comments(&with(&snapshot, keys::GCODE_END, code.into()));
+        assert_eq!(found, [(Some(keys::GCODE_END.id), "LAYER_CHANGE".to_owned())]);
     }
 
     fn reasons_of_comments(snapshot: &Snapshot) -> Vec<(Option<OptionId>, String)> {

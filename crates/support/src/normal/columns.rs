@@ -110,7 +110,7 @@ impl Normal<'_> {
         let gap = slicing.support_bottom.gap;
         let touching = self.params.bottom.touching;
         let bottom_z = layers[layer].print_z;
-        let (print_z, height) = if !self.object.print.tower.independent_support_layer_height {
+        let (print_z, height) = if !self.object.print.support.independent_layer_height {
             let upper = &layers[layer_across_gap(&self.object.plan, layer, gap, false)];
             (upper.print_z, upper.height)
         } else if touching {
@@ -124,7 +124,7 @@ impl Normal<'_> {
             print_z,
             bottom_z,
             height,
-            bridging: !touching && self.object.config.surfaces.thick_bridges,
+            bridging: !touching && self.object.config.bridge.thick,
             area: touched.offset_with(mm_to_units_f64(self.params.base_flow.width()), SQUARE),
         };
         if !touching {

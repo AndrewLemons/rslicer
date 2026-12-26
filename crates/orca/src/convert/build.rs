@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use rslicer_config::enums::{BedType, NozzleType};
+use rslicer_config::enums::{BedType, NozzleMaterial};
 use rslicer_config::{ConfigEnum, EnumValue, Lookup, Value, keys};
 
 use super::bases::{ALL_FACTS, Builder, Leaf, Proposal};
@@ -33,7 +33,7 @@ struct Facility {
     /// For each of [`Corpus::machines`], the printer and the type of nozzle that the preset stands for.
     printer_of: Vec<(usize, Option<Flow>)>,
     /// For machines whose nozzle has a twin of another material, what it is made of.
-    materials: BTreeMap<usize, NozzleType>,
+    materials: BTreeMap<usize, NozzleMaterial>,
     /// Bases of printers, with the printers that extend them.
     bases: Vec<(BTreeSet<u16>, Id)>,
 }
@@ -97,7 +97,7 @@ impl Facility {
                 .map(|extruder| if *extruder == 0 { Extruder::DirectDrive } else { Extruder::Bowden })
                 .collect(),
             nozzle_material: (scope[MATERIAL].iter())
-                .filter_map(|material| NozzleType::from_index(material.checked_sub(1)? as u8))
+                .filter_map(|material| NozzleMaterial::from_index(material.checked_sub(1)? as u8))
                 .map(word)
                 .collect(),
             tool: scope[TOOL].iter().map(|tool| *tool as u8).collect(),
@@ -242,7 +242,7 @@ impl Converter<'_> {
         let mut defaults: Vec<_> = values.map(|value| Column::Same(*value)).collect();
         // Lists show these, so that a file has to say them even where they are what the program uses anyway.
         let kept =
-            if kind == Kind::Filament { vec![self.option(kind, keys::FILAMENT_TYPE)] } else { Vec::new() };
+            if kind == Kind::Filament { vec![self.option(kind, keys::MATERIAL_TYPE)] } else { Vec::new() };
         for option in kept.into_iter().chain(self.own(kind)) {
             defaults[option] = Column::Same(self.corpus.unstated);
         }
@@ -253,13 +253,17 @@ impl Converter<'_> {
     fn own(&self, kind: Kind) -> Vec<usize> {
         match kind {
             Kind::Printer => Vec::new(),
-            Kind::Filament => vec![self.option(kind, keys::FILAMENT_VENDOR)],
+            Kind::Filament => vec![self.option(kind, keys::MATERIAL_VENDOR)],
             Kind::Process => vec![self.option(kind, keys::LAYER_HEIGHT)],
         }
     }
 
     fn option(&self, kind: Kind, id: impl Into<rslicer_config::OptionId>) -> usize {
-        self.corpus.options[kind as usize].binary_search(&id.into()).expect("a setting of this kind")
+        let id = id.into();
+        self.corpus.options[kind as usize]
+            .iter()
+            .position(|other| *other == id)
+            .expect("a setting of this kind")
     }
 
     /// The text of a setting that is the same, or nearly, wherever the leaf is used.
@@ -267,7 +271,7 @@ impl Converter<'_> {
         match self.corpus.values.get(leaf.wanted[option].at(0)) {
             Value::Str(text) => text.to_string(),
             Value::Strs(list) => list.first().map(|text| text.to_string()).unwrap_or_default(),
-            Value::Enum(value) => EnumValue::name(*value).to_owned(),
+            Value::Enum(value) => EnumValue::orca_name(*value).to_owned(),
             _ => String::new(),
         }
     }
@@ -452,7 +456,7 @@ impl Converter<'_> {
             let solutions = builder.finish(leaf);
             let (mut settings, mut when) = self.settings(facility, kind, &id, &solutions);
             if let Some(plate) = self.plate_of_model(printer, leaf) {
-                settings.insert(keys::DEFAULT_BED_TYPE.id, plate);
+                settings.insert(keys::BED_DEFAULT_TYPE.id, plate);
             }
             let section = self.section(facility, printer, &families, &mut when)?;
             for member in &printer.members {
@@ -554,13 +558,13 @@ impl Converter<'_> {
 
     /// Orca keeps the usual build plate in the model's file unless the preset has one.
     fn plate_of_model(&mut self, printer: &Printer, leaf: &Leaf) -> Option<Value> {
-        let option = self.option(Kind::Printer, keys::DEFAULT_BED_TYPE);
+        let option = self.option(Kind::Printer, keys::BED_DEFAULT_TYPE);
         let plate = printer.models[0].field("default_bed_type").filter(|plate| !plate.is_empty())?;
         if !self.text(leaf, option).is_empty() {
             return None;
         }
         self.report.note(Deviation::PlateOfModel, printer.id());
-        Some(tidied(keys::DEFAULT_BED_TYPE.id, plate.into()))
+        Some(tidied(keys::BED_DEFAULT_TYPE.id, plate.into()))
     }
 
     fn section(
@@ -676,7 +680,7 @@ impl Converter<'_> {
             codes.insert(printer.brand.slug.clone(), model.model_id().to_owned());
         }
         let plates = model.field("not_support_bed_type").unwrap_or_default().split(';');
-        let plates = plates.filter_map(|name| EnumValue::from_name(BedType::INFO, name));
+        let plates = plates.filter_map(|name| EnumValue::from_orca_name(BedType::INFO, name));
         Ok(PrinterSection {
             maker: printer.brand.name.clone(),
             model: (!is_plain).then(|| name.to_owned()),
@@ -690,7 +694,7 @@ impl Converter<'_> {
             bed: Bed {
                 model: model.bed_model(),
                 texture: model.bed_texture(),
-                unsupported_plates: plates.map(|plate| plate.canonical().to_owned()).collect(),
+                unsupported_plates: plates.map(|plate| plate.name().to_owned()).collect(),
             },
             nozzle_materials,
             hotend: model.hotend_model(),
@@ -715,7 +719,7 @@ impl Converter<'_> {
         for member in printer.members.iter().filter(|member| member.material.is_none()) {
             let machine = &machines[member.machine];
             let mut materials: Vec<_> = machine.materials.iter().map(|material| word(*material)).collect();
-            if machine.materials.iter().all(|material| *material == NozzleType::Undefined) {
+            if machine.materials.iter().all(|material| *material == NozzleMaterial::Undefined) {
                 materials.clear();
             } else if materials.iter().all(|material| *material == materials[0]) {
                 materials.truncate(1);
@@ -732,7 +736,7 @@ impl Converter<'_> {
         if !usual.is_empty() && exceptions.iter().any(|(_, materials)| materials.is_empty()) {
             for member in &printer.members {
                 let machine = &machines[member.machine];
-                if machine.materials.iter().all(|material| *material == NozzleType::Undefined) {
+                if machine.materials.iter().all(|material| *material == NozzleMaterial::Undefined) {
                     self.report.note(Deviation::NozzleMaterial, machine.preset.name());
                 }
             }
@@ -746,7 +750,7 @@ impl Converter<'_> {
         let of = &self.corpus.machines[machine];
         let printer = of.preset.name();
         let config = of.preset.resolve()?;
-        let wanted = config.get_or_default(keys::DEFAULT_PRINT_PROFILE);
+        let wanted = config.get_or_default(keys::BOOKKEEPING_DEFAULT_PROCESS);
         let known = self.library.find(Kind::Process, &wanted);
         let mut process = known.and_then(|preset| families.process(preset, machine));
         if process.is_none() {
@@ -771,7 +775,7 @@ impl Converter<'_> {
             self.report.note(why, format!("{printer}: {wanted:?} -> {new}"));
         }
         let mut filaments = Vec::new();
-        let names = config.get_or_default(keys::DEFAULT_FILAMENT_PROFILE);
+        let names = config.get_or_default(keys::BOOKKEEPING_DEFAULT_FILAMENTS);
         let names: Vec<&str> = names.iter().map(|name| &**name).filter(|name| !name.is_empty()).collect();
         // Some printers name none. A new project needs one all the same.
         for name in if names.is_empty() { vec![""] } else { names } {
@@ -832,7 +836,7 @@ impl Converter<'_> {
             ];
             self.add_levels(&mut builder, &levels);
         } else {
-            let option = self.option(kind, keys::FILAMENT_TYPE);
+            let option = self.option(kind, keys::MATERIAL_TYPE);
             let materials: Vec<_> = builder.leaves.iter().map(|leaf| self.text(leaf, option)).collect();
             let level: Level = Box::new(|leaf| {
                 Some((format!("base/{}", slug(&materials[leaf])), format!("{} base", materials[leaf])))

@@ -16,7 +16,7 @@ use crate::validate::in_turn;
 /// wide an automatic brim gets and where support stands.
 pub(crate) fn check_room(plate: &Plate, finished: &[Finished], adhesion: &Adhesion) -> Vec<Problem> {
     let copies: usize = plate.objects.iter().map(|o| o.copies.len()).sum();
-    if copies < 2 || plate.config.get_or_default(keys::PRINT_SEQUENCE) != PrintSequence::ByObject {
+    if copies < 2 || plate.config.get_or_default(keys::SEQUENCE_MODE) != PrintSequence::ByObject {
         return Vec::new();
     }
     let nozzle = plate.config.get_or_default(keys::NOZZLE_HEIGHT);
@@ -56,11 +56,10 @@ pub(crate) fn check_room(plate: &Plate, finished: &[Finished], adhesion: &Adhesi
 
 /// How far skirts reach in mm. They have more loops than the settings say if that is needed for their least length.
 fn skirt_reach(plate: &Plate, adhesion: &Adhesion) -> f64 {
-    let config = &plate.print.skirt;
     let usual = queries::skirt_reach(&*plate.config);
-    let width = (usual - config.skirt_distance) / f64::from(config.skirt_loops.max(1));
+    let width = (usual - plate.print.skirt.distance) / f64::from(plate.print.skirt.loops.max(1));
     let loops = adhesion.skirts.iter().map(|skirt| skirt.loops.chains().len() as f64).fold(0.0, f64::max);
-    if loops > 0.0 { usual.max(config.skirt_distance + loops * width) } else { usual }
+    if loops > 0.0 { usual.max(plate.print.skirt.distance + loops * width) } else { usual }
 }
 
 fn corners(area: &MultiPolygon) -> Polygon {

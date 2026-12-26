@@ -84,7 +84,7 @@ fn kind_is_offered(scope: Scope) -> bool {
 
 /// What users call a kind of build plate.
 pub fn plate_label(plate: BedType) -> &'static str {
-    let choices = keys::CURR_BED_TYPE.id.def().choices.iter();
+    let choices = keys::BED_TYPE.id.def().choices.iter();
     choices.clone().find(|c| c.value == plate.name()).map_or(plate.name(), |c| c.label)
 }
 
@@ -124,7 +124,7 @@ fn begin_with(libraries: &Libraries, prefs: &Prefs, printer: PresetKey) -> Docum
         tracing::warn!(%error, "what was used last cannot be used");
     }
     if let Some(plate) = used.plate.as_deref().and_then(BedType::from_name) {
-        setup.project.set(keys::CURR_BED_TYPE, plate);
+        setup.project.set(keys::BED_TYPE, plate);
     }
     let count = setup.filaments.len();
     document.set_setup(setup);
@@ -353,8 +353,8 @@ impl Workspace {
         match scope {
             Scope::Filament => Named {
                 name,
-                brand: first(keys::FILAMENT_VENDOR).unwrap_or_default().to_string(),
-                material: first(keys::FILAMENT_TYPE).unwrap_or_default().to_string(),
+                brand: first(keys::MATERIAL_VENDOR).unwrap_or_default().to_string(),
+                material: first(keys::MATERIAL_TYPE).unwrap_or_default().to_string(),
                 layer_height: None,
             },
             Scope::Print => {
@@ -489,13 +489,13 @@ impl Workspace {
 
     /// A build plate that the user picked stays if the printer takes it.
     fn drop_wrong_plate(&self, setup: &mut Setup) {
-        let Some(plate) = setup.project.get(keys::CURR_BED_TYPE) else { return };
+        let Some(plate) = setup.project.get(keys::BED_TYPE) else { return };
         let libraries = &self.resolved.libraries;
         let facts = libraries.facts(&setup.printer.preset, None).unwrap_or_default();
         let found = libraries.find(Kind::Printer, &setup.printer.preset);
         let section = found.and_then(|found| libraries.printer(found, &facts).ok()).unwrap_or_default();
         if !takes_plate(&section, plate) {
-            setup.project.remove(keys::CURR_BED_TYPE);
+            setup.project.remove(keys::BED_TYPE);
         }
     }
 
@@ -535,7 +535,7 @@ impl Workspace {
         let current = self.build_plate();
         let Some(section) = self.printer_section() else { return (Vec::new(), current) };
         let is_bambu = section.maker.as_deref() == Some(BAMBU);
-        if !is_bambu && !self.config().get_or_default(keys::SUPPORT_MULTI_BED_TYPES) {
+        if !is_bambu && !self.config().get_or_default(keys::CAPABILITIES_MULTIPLE_BED_TYPES) {
             return (Vec::new(), current);
         }
         let all = BedType::ALL.iter().copied();
@@ -544,9 +544,9 @@ impl Workspace {
 
     /// The build plate that the open plate is printed on: its own, or that of the project.
     pub fn build_plate(&self) -> BedType {
-        let own = self.document().plate(self.plate).and_then(|plate| plate.settings.get(keys::CURR_BED_TYPE));
+        let own = self.document().plate(self.plate).and_then(|plate| plate.settings.get(keys::BED_TYPE));
         let own = own.filter(|bed| *bed != BedType::Default);
-        own.unwrap_or_else(|| self.config().get_or_default(keys::CURR_BED_TYPE))
+        own.unwrap_or_else(|| self.config().get_or_default(keys::BED_TYPE))
     }
 
     pub fn choose_build_plate(&mut self, bed: BedType) {
@@ -554,15 +554,15 @@ impl Workspace {
         let usual = self.usual_plate();
         self.edit("Change build plate", None, |document| {
             match document.project_mut() {
-                Some(project) if usual == Some(bed) => _ = project.remove(keys::CURR_BED_TYPE),
-                Some(project) => project.set(keys::CURR_BED_TYPE, bed),
+                Some(project) if usual == Some(bed) => _ = project.remove(keys::BED_TYPE),
+                Some(project) => project.set(keys::BED_TYPE, bed),
                 None => {}
             }
-            if document.plate(plate).is_some_and(|plate| plate.settings.contains(keys::CURR_BED_TYPE.id))
+            if document.plate(plate).is_some_and(|plate| plate.settings.contains(keys::BED_TYPE.id))
                 && let Some(plate) = document.plates.get_mut(plate)
             {
                 // Or it would win.
-                plate.settings.remove(keys::CURR_BED_TYPE);
+                plate.settings.remove(keys::BED_TYPE);
             }
         });
         self.remember();
@@ -571,8 +571,8 @@ impl Workspace {
     /// The build plate that the printer comes with.
     fn usual_plate(&self) -> Option<BedType> {
         let mut setup = self.setup()?.clone();
-        setup.project.remove(keys::CURR_BED_TYPE);
-        self.resolved.libraries.compose(&setup).ok()?.config.get(keys::CURR_BED_TYPE)
+        setup.project.remove(keys::BED_TYPE);
+        self.resolved.libraries.compose(&setup).ok()?.config.get(keys::BED_TYPE)
     }
 
     pub fn choose_quality(&mut self, process: &PresetKey) {
@@ -658,7 +658,7 @@ impl Workspace {
             let known = line.find(|one| !one.library.id().is_project() && !one.entry().is_abstract);
             known.map(|one| one.key().to_string()).unwrap_or_default()
         };
-        let colors = self.document().project().get_or_default(keys::FILAMENT_COLOUR);
+        let colors = self.document().project().get_or_default(keys::PROJECT_FILAMENT_COLORS);
         let filament = |(slot, choice): (usize, &Choice)| {
             let color = colors.get(slot).map(ToString::to_string).unwrap_or_default();
             (known(Kind::Filament, &choice.preset), color)
@@ -666,7 +666,7 @@ impl Workspace {
         let used = LastUsed {
             process: known(Kind::Process, &setup.process.preset),
             filaments: setup.filaments.iter().enumerate().map(filament).collect(),
-            plate: setup.project.get(keys::CURR_BED_TYPE).map(|plate| plate.name().to_owned()),
+            plate: setup.project.get(keys::BED_TYPE).map(|plate| plate.name().to_owned()),
         };
         self.prefs.last_used.insert(printer.clone(), used);
         self.prefs.printer = printer;
@@ -1380,7 +1380,7 @@ fn keep_values(setup: &mut Setup, resolved: &Resolved, kind: Kind, old: &PresetK
 
 fn takes_plate(section: &PrinterSection, plate: BedType) -> bool {
     let refused = section.unsupported_plates.as_deref().unwrap_or_default();
-    !refused.iter().any(|other| *other == EnumValue::new(plate).canonical())
+    !refused.iter().any(|other| *other == EnumValue::new(plate).name())
 }
 
 fn lower_first(text: &str) -> String {

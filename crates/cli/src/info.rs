@@ -27,9 +27,9 @@ pub fn run(paths: &[PathBuf], reading: &Reading, as_json: bool) -> Result<()> {
                         "filaments": setup.filaments.iter().map(|one| one.preset.to_string()).collect::<Vec<_>>(),
                     }),
                     None => json!({
-                        "printer": &*config.get_or_default(keys::PRINTER_SETTINGS_ID),
-                        "process": &*config.get_or_default(keys::PRINT_SETTINGS_ID),
-                        "filaments": config.get_or_default(keys::FILAMENT_SETTINGS_ID).iter().map(|one| &**one).collect::<Vec<_>>(),
+                        "printer": &*config.get_or_default(keys::BOOKKEEPING_PRINTER_PRESET),
+                        "process": &*config.get_or_default(keys::BOOKKEEPING_PROCESS_PRESET),
+                        "filaments": config.get_or_default(keys::BOOKKEEPING_FILAMENT_PRESETS).iter().map(|one| &**one).collect::<Vec<_>>(),
                     }),
                 };
                 (objects, Some(document.plates.len()), Some(names), project.problems)

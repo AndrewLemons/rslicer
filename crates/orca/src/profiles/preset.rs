@@ -38,10 +38,10 @@ impl Preset {
 pub(super) fn changes(config: &impl Lookup, base: &DynamicConfig) -> Vec<OptionId> {
     /// Orca: PresetBundle.cpp::ignore_settings_list
     const IDENTITY: [OptionId; 4] = [
-        keys::INHERITS.id,
-        keys::PRINT_SETTINGS_ID.id,
-        keys::FILAMENT_SETTINGS_ID.id,
-        keys::PRINTER_SETTINGS_ID.id,
+        keys::BOOKKEEPING_INHERITS.id,
+        keys::BOOKKEEPING_PROCESS_PRESET.id,
+        keys::BOOKKEEPING_FILAMENT_PRESETS.id,
+        keys::BOOKKEEPING_PRINTER_PRESET.id,
     ];
     base.iter()
         .filter(|(id, value)| !IDENTITY.contains(id) && config.value(*id).is_some_and(|own| own != *value))

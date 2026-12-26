@@ -579,7 +579,7 @@ impl Shell {
                 RowAction::Set(value) => self.workspace.set_option(&target, id, Some(&value), None),
                 RowAction::Own => {
                     // It begins with what it has from the printer now.
-                    let printers = id.key().strip_prefix("filament_").and_then(OptionId::from_key);
+                    let printers = id.def().overrides;
                     let printers = printers.and_then(|id| catalogue.find(id));
                     let value = printers.map(|s| self.workspace.editor().row(&Target::Printer, s).value);
                     self.workspace.set_option(&target, id, Some(value.as_deref().unwrap_or("0")), None);

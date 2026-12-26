@@ -387,15 +387,15 @@ impl Instance {
 }
 
 pub(crate) fn filament_of(settings: &DynamicConfig) -> Option<usize> {
-    let number = settings.get(keys::EXTRUDER)?;
+    let number = settings.get(keys::FILAMENT_FOR_OBJECT)?;
     usize::try_from(number).ok()?.checked_sub(1)
 }
 
 pub(crate) fn set_filament(settings: &mut DynamicConfig, slot: Option<usize>) {
     match slot {
-        Some(slot) => settings.set(keys::EXTRUDER, slot as i32 + 1),
+        Some(slot) => settings.set(keys::FILAMENT_FOR_OBJECT, slot as i32 + 1),
         None => {
-            settings.remove(keys::EXTRUDER);
+            settings.remove(keys::FILAMENT_FOR_OBJECT);
         }
     }
 }

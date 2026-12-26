@@ -43,8 +43,8 @@ pub fn generate(
     params: &Params,
 ) -> Result<Stack, SliceError> {
     let support = &object.config.support;
-    let enabled = support.enable_support || support.enforce_support_layers > 0;
-    let covered = if enabled && support.support_on_build_plate_only { covered(input) } else { Vec::new() };
+    let enabled = support.enabled || support.enforced_layers > 0;
+    let covered = if enabled && support.on_build_plate_only { covered(input) } else { Vec::new() };
     let snug = params.style == SupportStyle::Snug;
     let shape = Shape::new(&object.config, snug, &params.base_flow);
     let normal = Normal { job, object, input, params, shape, covered };

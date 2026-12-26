@@ -33,7 +33,7 @@ pub fn layer(
         let region = main_region(object, &group);
         let config = object.region(region);
         let same_above;
-        let above = if object.config.slicing.interface_shells {
+        let above = if object.config.shell.interface {
             same_above = outlines.above(layer).map(|above| above.region(region).to_multi_polygon());
             same_above.as_ref()
         } else {
@@ -59,11 +59,11 @@ pub fn layer(
         let is_fuzzy = fuzzy.affects(false) || fuzzy.affects(true);
         let (above, below) = (above.map(AreaIndex::new), below.as_ref().map(AreaIndex::new));
         let cx = Context::new(object, region, layer, below.as_ref(), above.as_ref(), is_fuzzy)?;
-        let supported = below.as_ref().filter(|_| config.walls.detect_overhang_wall);
+        let supported = below.as_ref().filter(|_| config.wall.detect_overhang);
         let supported = supported.map(|below| below.area().offset(cx.nozzle / 2.0));
         let mut tracer = Tracer::new(&cx, fuzzy, supported.as_ref())?;
 
-        let extra = config.walls.extra_perimeters_on_overhangs && !cx.spiral && config.walls.wall_loops > 0;
+        let extra = config.overhang.extra_walls && !cx.spiral && config.wall.loops > 0;
         let supported = supported.as_ref().filter(|_| extra).map(AreaIndex::new);
         let (areas, bridged) = counterbore::split(&cx, whole, rotation);
         let (mut group_fill, mut group_clean) = (bridged.clone(), bridged);
@@ -96,7 +96,7 @@ pub fn layer(
             fill[id.index()] = group_fill.intersection(&regions.region(id));
             without_overlap[id.index()] = group_clean.intersection(&regions.region(id));
         }
-        if config.walls.counterbore_hole_bridging != CounterboreBridging::None {
+        if config.bridge.counterbore_holes != CounterboreBridging::None {
             // Bridges across holes lie in no region.
             let all: Vec<ExPolygonRef<'_>> =
                 group.iter().flat_map(|&region| regions.region(region).iter()).collect();
@@ -138,35 +138,50 @@ fn compatible(object: &ObjectContext, regions: &RegionAreas) -> Vec<Vec<RegionId
 // Orca: Layer.cpp::Layer::is_perimeter_compatible
 fn are_alike(a: &RegionConfig, b: &RegionConfig, tool: usize) -> bool {
     macro_rules! same {
-        ($($group:ident: $($name:ident),*;)*) => { [$($(a.$group.$name == b.$group.$name),*),*] };
+        ($($($part:ident).+,)*) => { [$(a.$($part).+ == b.$($part).+),*] };
     }
     macro_rules! same_speed {
         ($($name:ident),*) => { [$(a.speed.$name.at(tool) == b.speed.$name.at(tool)),*] };
     }
     let settings = same! {
-        walls: outer_wall_filament_id, inner_wall_filament_id, wall_loops, wall_sequence, filter_out_gap_fill,
-            detect_overhang_wall, unsupported_wall_last, overhang_reverse, overhang_reverse_threshold,
-            wall_direction, inner_wall_line_width, outer_wall_line_width, detect_thin_wall,
-            only_one_wall_first_layer, only_one_wall_top, min_width_top_surface;
-        infill: is_infill_first, infill_wall_overlap;
-        shells: top_bottom_infill_wall_overlap;
-        seam: seam_slope_type, seam_slope_conditional, scarf_angle_threshold, scarf_overhang_threshold,
-            scarf_joint_speed, scarf_joint_flow_ratio, seam_slope_start_height, seam_slope_entire_loop,
-            seam_slope_min_length, seam_slope_steps, seam_slope_inner_walls;
+        filament_for.outer_wall,
+        filament_for.inner_wall,
+        wall.loops,
+        wall.order,
+        gap_fill.min_length,
+        wall.detect_overhang,
+        wall.unsupported_last,
+        overhang.reversal.enabled,
+        overhang.reversal.threshold,
+        wall.direction,
+        line_width.inner_wall,
+        line_width.outer_wall,
+        wall.detect_thin,
+        wall.single_on_first_layer,
+        wall.single_on_top,
+        wall.single_on_top_threshold,
+        wall.infill_first,
+        sparse_infill.wall_overlap,
+        solid_infill.wall_overlap,
+        seam.scarf.walls,
+        seam.scarf.conditional,
+        seam.scarf.angle_threshold,
+        seam.scarf.overhang_threshold,
+        seam.scarf.speed,
+        seam.scarf.flow_ratio,
+        seam.scarf.start_height,
+        seam.scarf.entire_loop,
+        seam.scarf.min_length,
+        seam.scarf.steps,
+        seam.scarf.inner_walls,
     };
-    let speeds = same_speed!(
-        inner_wall_speed,
-        outer_wall_speed,
-        small_perimeter_speed,
-        small_support_perimeter_speed,
-        gap_infill_speed
-    );
+    let speeds = same_speed!(inner_wall, outer_wall, small_wall, small_support_wall, gap_fill);
     settings.iter().chain(&speeds).all(|&same| same)
 }
 
 /// The region whose settings count: the one with the densest infill.
 fn main_region(object: &ObjectContext, group: &[RegionId]) -> RegionId {
-    let density = |id: RegionId| object.region(id).infill.sparse_infill_density.0;
+    let density = |id: RegionId| object.region(id).sparse_infill.density.0;
     let denser = |best: RegionId, id: RegionId| if density(id) > density(best) { id } else { best };
     group.iter().copied().reduce(denser).unwrap_or(group[0])
 }

@@ -1,0 +1,83 @@
+# What the estimate of the print time and cost cannot see in the G-code.
+
+[defaults]
+scope = "print"
+presets = ["printer"]
+
+[time_estimate.filament_load]
+orca = "machine_load_filament_time"
+type = "float"
+default = 0
+min = 0
+label = "Filament load time"
+unit = "s"
+mode = "advanced"
+steps = ["tools"]
+harm = "none"
+tooltip = """
+Time to load new filament when switch filament. It's usually applicable for single-extruder multi-material \
+machines. For tool changers or multi-tool machines, it's typically 0. For statistics only."""
+
+[time_estimate.filament_unload]
+orca = "machine_unload_filament_time"
+type = "float"
+default = 0
+min = 0
+label = "Filament unload time"
+unit = "s"
+mode = "advanced"
+steps = ["tools"]
+harm = "none"
+tooltip = """
+Time to unload old filament when switch filament. It's usually applicable for single-extruder multi-material \
+machines. For tool changers or multi-tool machines, it's typically 0. For statistics only."""
+
+[time_estimate.tool_change]
+orca = "machine_tool_change_time"
+type = "float"
+default = 0
+min = 0
+label = "Tool change time"
+unit = "s"
+mode = "advanced"
+steps = ["tools"]
+harm = "none"
+tooltip = """
+Time taken to switch tools. It's usually applicable for tool changers or multi-tool machines. For \
+single-extruder multi-material machines, it's typically 0. For statistics only."""
+
+[time_estimate.hotend_change]
+orca = "machine_hotend_change_time"
+type = "float"
+default = 0
+min = 0
+label = "Hotend change time"
+unit = "s"
+mode = "advanced"
+steps = ["tools"]
+unread = "inert"
+harm = "none"
+tooltip = "Time to change hotend."
+
+[time_estimate.preparation]
+orca = "machine_prepare_compensation_time"
+type = "float"
+default = 260
+mode = "develop"
+steps = ["tools"]
+unread = "inert"
+harm = "none"
+tooltip = "Time that the printer needs before the first layer, in seconds. Has no effect yet."
+
+[time_estimate.hourly_cost]
+orca = "time_cost"
+type = "float"
+default = 0
+min = 0
+label = "Time cost"
+unit = "money/h"
+mode = "advanced"
+steps = ["gcode"]
+limits = [0, 1000000]
+harm = "none"
+tooltip = "The printer cost per hour."

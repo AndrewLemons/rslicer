@@ -116,12 +116,12 @@ pub fn make_room_for_tower(snapshot: &mut Snapshot, gap: f64) -> Option<DVec2> {
         shape.shift_to_clear(&bed, &taken, gap)
     };
     let shift = find(SPARE).or_else(|| find(ROUNDING))?;
-    let tower = &plate.print.tower;
-    let to = DVec2::new(tower.wipe_tower_x.at(0), tower.wipe_tower_y.at(0)) + shift.to_mm();
+    let project = &plate.print.project;
+    let to = DVec2::new(project.prime_tower_x.at(0), project.prime_tower_y.at(0)) + shift.to_mm();
     let to = (to * 1e3).round() / 1e3;
     let config = Arc::make_mut(&mut snapshot.config);
-    config.set(keys::WIPE_TOWER_X, [to.x].into_iter().collect());
-    config.set(keys::WIPE_TOWER_Y, [to.y].into_iter().collect());
+    config.set(keys::PROJECT_PRIME_TOWER_X, [to.x].into_iter().collect());
+    config.set(keys::PROJECT_PRIME_TOWER_Y, [to.y].into_iter().collect());
     Some(to)
 }
 
@@ -232,7 +232,7 @@ pub(crate) fn make_tower(
 
     let mut notes = vec![];
     if tower.kept_sparse {
-        let setting = keys::WIPE_TOWER_NO_SPARSE_LAYERS;
+        let setting = keys::PRIME_TOWER_SKIP_SPARSE_LAYERS;
         notes.push(Problem::warning(Reason::TowerKeptWhole).with_setting(setting));
     }
     let primed = tower.primed_area();

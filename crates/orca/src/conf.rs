@@ -4,7 +4,8 @@ use std::path::Path;
 use std::sync::Arc;
 use std::{fs, io};
 
-use rslicer_config::{DynamicConfig, List, keys};
+use rslicer_config::enums::BedType;
+use rslicer_config::{ConfigEnum, DynamicConfig, List, keys};
 use serde_json::Value as Json;
 
 /// What an installation has chosen: `OrcaSlicer.conf` or `BambuStudio.conf`.
@@ -82,26 +83,24 @@ impl LastUsed {
         let strings = |key| field(key).split(',').map(Arc::from).collect::<List<Arc<str>>>();
         let numbers = |key| field(key).split('|').map_while(|n| n.parse().ok()).collect::<List<f64>>();
         for (key, source) in [
-            (keys::FILAMENT_COLOUR, "filament_colors"),
-            (keys::FILAMENT_MULTI_COLOUR, "filament_multi_colors"),
-            (keys::FILAMENT_COLOUR_TYPE, "filament_color_types"),
+            (keys::PROJECT_FILAMENT_COLORS, "filament_colors"),
+            (keys::PROJECT_FILAMENT_MULTI_COLORS, "filament_multi_colors"),
+            (keys::PROJECT_FILAMENT_COLOR_TYPES, "filament_color_types"),
         ] {
             project.set(key, strings(source));
         }
         for (key, source) in [
-            (keys::FLUSH_VOLUMES_MATRIX, "flush_volumes_matrix"),
-            (keys::FLUSH_VOLUMES_VECTOR, "flush_volumes_vector"),
-            (keys::FLUSH_MULTIPLIER, "flush_multiplier"),
+            (keys::PROJECT_FLUSH_VOLUMES, "flush_volumes_matrix"),
+            (keys::PROJECT_FLUSH_LOAD_UNLOAD_VOLUMES, "flush_volumes_vector"),
+            (keys::PROJECT_FLUSH_MULTIPLIER, "flush_multiplier"),
         ] {
             project.set(key, numbers(source));
         }
         // The first entry stands for the usual plate.
-        let choices = keys::CURR_BED_TYPE.id.def().choices;
-        if let Some(bed) =
-            field("curr_bed_type").parse().ok().and_then(|i: usize| choices.get(i.checked_sub(1)?))
-        {
-            // Plates of newer versions keep the default.
-            let _ = project.set_text(keys::CURR_BED_TYPE.id, bed.value);
+        // The first of the enum stands for no choice. Plates of newer versions keep the default.
+        let bed = field("curr_bed_type").parse().ok().and_then(BedType::from_index);
+        if let Some(bed) = bed.filter(|bed| *bed != BedType::Default) {
+            project.set(keys::BED_TYPE, bed);
         }
         Self {
             printer: field("machine").into(),

@@ -1,0 +1,98 @@
+# What the firmware does against ringing.
+
+[defaults]
+scope = "print"
+presets = ["printer"]
+
+[input_shaping.write_to_gcode]
+orca = "input_shaping_emit"
+type = "bool"
+default = false
+label = "Emit input shaping"
+mode = "expert"
+steps = ["gcode"]
+harm = "limit"
+tooltip = """
+Override firmware input shaping settings.
+If disabled, firmware settings are used."""
+
+[input_shaping.type]
+orca = "input_shaping_type"
+type = "enum:InputShaper"
+default = "default"
+label = "Input shaper type"
+mode = "expert"
+steps = ["gcode"]
+choices = [
+    ["default", "Default"], ["mzv", "MZV"], ["zv", "ZV"], ["zvd", "ZVD"], ["zvdd", "ZVDD"], ["zvddd", "ZVDDD"], ["ei", "EI"], ["ei2", "EI2"], ["two_hump_ei", "2HUMP_EI"], ["ei3", "EI3"], ["three_hump_ei", "3HUMP_EI"], ["daa", "DAA"],
+    ["disabled", "Disable"],
+]
+harm = "limit"
+tooltip = """
+Choose the input shaper algorithm.
+Default uses the firmware default settings.
+Disable turns off input shaping in the firmware."""
+
+[input_shaping.frequency_x]
+orca = "input_shaping_freq_x"
+type = "float"
+default = 0
+min = 0
+max = 1000
+label = "X"
+unit = "Hz"
+mode = "expert"
+steps = ["gcode"]
+harm = "limit"
+tooltip = """
+Resonant frequency for the X axis input shaper.
+Zero will use the firmware frequency.
+To disable input shaping, use the Disable type.
+RRF: X and Y values are equal."""
+
+[input_shaping.frequency_y]
+orca = "input_shaping_freq_y"
+type = "float"
+default = 0
+min = 0
+max = 1000
+label = "Y"
+unit = "Hz"
+mode = "expert"
+steps = ["gcode"]
+harm = "limit"
+tooltip = """
+Resonant frequency for the Y axis input shaper.
+Zero will use the firmware frequency.
+To disable input shaping, use the Disable type."""
+
+[input_shaping.damping_x]
+orca = "input_shaping_damp_x"
+type = "float"
+default = 0.1
+min = 0
+max = 1
+label = "X"
+mode = "expert"
+steps = ["gcode"]
+harm = "limit"
+tooltip = """
+Damping ratio for the X axis input shaper.
+Zero will use the firmware damping ratio.
+To disable input shaping, use the Disable type.
+RRF: X and Y values are equal."""
+
+[input_shaping.damping_y]
+orca = "input_shaping_damp_y"
+type = "float"
+default = 0.1
+min = 0
+max = 1
+label = "Y"
+mode = "expert"
+steps = ["gcode"]
+harm = "limit"
+tooltip = """
+Damping ratio for the Y axis input shaper.
+Zero will use the firmware damping ratio.
+To disable input shaping, use the Disable type."""

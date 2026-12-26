@@ -100,8 +100,8 @@ fn any_value_round_trips() {
                         Value::PointGroups(List::One(points.into()))
                     }
                     Kind::Enum(info) => {
-                        let index = number().abs() as usize % info.names.len();
-                        Value::Enums(List::One(EnumValue::from_name(info, info.names[index])))
+                        let index = number().abs() as usize % info.orca_names.len();
+                        Value::Enums(List::One(EnumValue::from_orca_name(info, info.orca_names[index])))
                     }
                     Kind::String => vec![texts[number().abs() as usize % texts.len()]].into(),
                 }
@@ -197,21 +197,21 @@ fn values_look_the_way_people_write_them() {
         // Not in the usual format, so it stays what it is.
         ("bed_exclude_volumes", "polygon=0x0,18x0,18x28", "\"polygon=0x0,18x0,18x28\""),
     ] {
-        let id = OptionId::from_key(key).unwrap();
-        let value = text::parse_value(id.def(), text).unwrap_or_else(|| panic!("{key}: {text}"));
+        let id = OptionId::from_orca_name(key).unwrap();
+        let value = text::parse_orca(id.def(), text).unwrap_or_else(|| panic!("{key}: {text}"));
         assert_eq!(round_trip(id, &value), toml, "{key}");
     }
 }
 
 #[test]
 fn structure_becomes_the_text_that_the_rest_of_the_program_reads() {
-    let id = keys::THUMBNAILS.id;
+    let id = keys::OUTPUT_THUMBNAILS.id;
     let value = read(id, "[{ size = [48, 48], format = 'png' }, { size = [300, 200] }]").unwrap();
     assert_eq!(value, "48x48/PNG, 300x200".into());
     let parsed = parse_thumbnails(&text::format_value(&value), enums::ThumbnailFormat::Jpg).unwrap();
     assert_eq!(parsed.len(), 2);
 
-    let id = keys::BED_EXCLUDE_VOLUMES.id;
+    let id = keys::BED_EXCLUDED_VOLUMES.id;
     let Value::Str(volumes) = read(id, "[{ outline = [[0, 0], [9, 0], [9, 9]], max_z = 10 }]").unwrap()
     else {
         panic!()
@@ -222,16 +222,16 @@ fn structure_becomes_the_text_that_the_rest_of_the_program_reads() {
     assert_eq!(read(id, "'0x0,9x0,9x9'").unwrap(), "0x0,9x0,9x9".into());
 
     let document: toml_edit::DocumentMut = "[[thumbnails]]\nsize = [16, 16]\n".parse().unwrap();
-    assert_eq!(decode(keys::THUMBNAILS.id, &document["thumbnails"]).unwrap(), "16x16".into());
+    assert_eq!(decode(keys::OUTPUT_THUMBNAILS.id, &document["thumbnails"]).unwrap(), "16x16".into());
 }
 
 #[test]
 fn numbers_with_a_fraction_and_without() {
-    assert_eq!(read(keys::NOZZLE_TEMPERATURE.id, "220.0").unwrap(), vec![220].into());
+    assert_eq!(read(keys::TEMPERATURE_NOZZLE.id, "220.0").unwrap(), vec![220].into());
     assert_eq!(read(keys::LAYER_HEIGHT.id, "1").unwrap(), Value::Float(1.0));
     // Fan speeds are whole numbers, but people see a percentage.
-    assert_eq!(read(keys::OVERHANG_FAN_SPEED.id, "'80%'").unwrap(), vec![80].into());
-    assert_eq!(read(keys::OVERHANG_FAN_SPEED.id, "80").unwrap(), vec![80].into());
+    assert_eq!(read(keys::FAN_OVERHANG_SPEED.id, "'80%'").unwrap(), vec![80].into());
+    assert_eq!(read(keys::FAN_OVERHANG_SPEED.id, "80").unwrap(), vec![80].into());
 }
 
 #[test]
@@ -242,13 +242,13 @@ fn mistakes_are_explained() {
             "15",
             "`sparse_infill.density` must be a percentage such as \"50%\", not 15",
         ),
-        (keys::ENABLE_SUPPORT.id, "1", "`support.enabled` must be true or false, not 1"),
+        (keys::SUPPORT_ENABLED.id, "1", "`support.enabled` must be true or false, not 1"),
         (
-            keys::NOZZLE_TEMPERATURE.id,
+            keys::TEMPERATURE_NOZZLE.id,
             "[220, 230]",
             "`temperature.nozzle` must be a whole number, not [220, 230]",
         ),
-        (keys::NOZZLE_TEMPERATURE.id, "220.5", "`temperature.nozzle` must be a whole number, not 220.5"),
+        (keys::TEMPERATURE_NOZZLE.id, "220.5", "`temperature.nozzle` must be a whole number, not 220.5"),
         (keys::LAYER_HEIGHT.id, "nan", "`layer.height` must be a number, not nan"),
         (
             keys::NOZZLE_DIAMETER.id,
@@ -261,17 +261,20 @@ fn mistakes_are_explained() {
             "`wall.generator` must be one of \"classic\", \"arachne\", not \"Arachne\"",
         ),
         (
-            keys::PRINTABLE_AREA.id,
+            keys::BED_PRINTABLE_AREA.id,
             "[[0, 0], [1]]",
             "`bed.printable_area` must be an outline such as [[0, 0], [20, 0], [20, 20]], not [[0, 0], [1]]",
         ),
-        (keys::TRAVEL_SPEED.id, "1e9", "`speed.travel` must be from 1 to 5000 mm/s, not 1e9"),
-        (keys::FILAMENT_TYPE.id, "{ a = 1 }", "`material.type` must be a text in quotes, not { a = 1 }"),
+        (keys::SPEED_TRAVEL.id, "1e9", "`speed.travel` must be from 1 to 5000 mm/s, not 1e9"),
+        (keys::MATERIAL_TYPE.id, "{ a = 1 }", "`material.type` must be a text in quotes, not { a = 1 }"),
     ] {
         assert_eq!(complaint(id, toml), message);
     }
-    assert!(complaint(keys::THUMBNAILS, "[{ size = [48, 48], fromat = 'png' }]").contains("such as [{ size"));
-    assert!(complaint(keys::MACHINE_START_GCODE, &format!("[{}]", "1, ".repeat(5000))).len() < 200);
+    assert!(
+        complaint(keys::OUTPUT_THUMBNAILS, "[{ size = [48, 48], fromat = 'png' }]")
+            .contains("such as [{ size")
+    );
+    assert!(complaint(keys::GCODE_START, &format!("[{}]", "1, ".repeat(5000))).len() < 200);
     assert!(complaint(keys::NOZZLE_DIAMETER, &format!("[{}]", "0.4, ".repeat(65))).contains("65 values"));
 }
 
@@ -299,7 +302,7 @@ fn filaments_leave_a_setting_to_its_owner() {
         // It is no value that the setting could have.
         assert!(!matches!(id.def().kind, Kind::String), "{id}");
         if let Kind::Enum(info) = id.def().kind {
-            assert!(!info.canonical.contains(&owner), "{id}");
+            assert!(!info.names.contains(&owner), "{id}");
         }
         let nil = id.default_value().select([0]).with_nil(|_| true);
         assert_eq!(read(id, &format!("'{owner}'")).unwrap(), nil);

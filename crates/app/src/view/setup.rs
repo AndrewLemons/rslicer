@@ -142,7 +142,8 @@ impl Shell {
                         change = Some((tool, NozzleChange::Flow(section.nozzle_flows[flow].clone())));
                     }
                 }
-                let materials = keys::NOZZLE_TYPE.id.def().choices.iter().filter(|m| m.value != "undefined");
+                let materials =
+                    keys::NOZZLE_MATERIAL.id.def().choices.iter().filter(|m| m.value != "undefined");
                 let materials: Vec<_> = materials.collect();
                 let items: Vec<_> =
                     materials.iter().map(|material| SelectItem::new(material.label)).collect();
@@ -172,7 +173,7 @@ impl Shell {
         let of = |facts: &rslicer_presets::Facts| {
             let size = facts.nozzle.map(|size| format!("{size} mm"));
             let flow = facts.nozzle_flow.as_deref().filter(|flow| *flow != "standard").map(flow_label);
-            let choices = keys::NOZZLE_TYPE.id.def().choices.iter().filter(|m| m.value != "undefined");
+            let choices = keys::NOZZLE_MATERIAL.id.def().choices.iter().filter(|m| m.value != "undefined");
             let material = facts.nozzle_material.as_deref();
             let material = material
                 .and_then(|word| choices.clone().find(|m| m.value == word))

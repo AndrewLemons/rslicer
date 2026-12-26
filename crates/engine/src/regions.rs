@@ -4,13 +4,9 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use rslicer_config::enums::FuzzySkin;
-use rslicer_config::keys::{
-    BOTTOM_SURFACE_FILAMENT_ID, EXTRUDER, INNER_WALL_FILAMENT_ID, INTERNAL_SOLID_FILAMENT_ID,
-    OUTER_WALL_FILAMENT_ID, SPARSE_INFILL_FILAMENT_ID, TOP_SURFACE_FILAMENT_ID,
-};
 use rslicer_config::{
-    DynamicConfig, Groups, Lookup, ObjectConfig, OptionId, RegionConfig, Scope, Settings, Value, normalize,
-    variants,
+    DynamicConfig, Groups, Lookup, ObjectConfig, OptionId, RegionConfig, Scope, Settings, Value, keys,
+    normalize, variants,
 };
 use rslicer_geometry::glam::{DAffine3, DVec3};
 use rslicer_geometry::{Aabb, EPSILON_MM};
@@ -88,24 +84,24 @@ impl RegionPlan {
 }
 
 const FEATURES: [OptionId; 6] = [
-    SPARSE_INFILL_FILAMENT_ID.id,
-    INTERNAL_SOLID_FILAMENT_ID.id,
-    TOP_SURFACE_FILAMENT_ID.id,
-    BOTTOM_SURFACE_FILAMENT_ID.id,
-    OUTER_WALL_FILAMENT_ID.id,
-    INNER_WALL_FILAMENT_ID.id,
+    keys::FILAMENT_FOR_SPARSE_INFILL.id,
+    keys::FILAMENT_FOR_INTERNAL_SOLID_INFILL.id,
+    keys::FILAMENT_FOR_TOP_SURFACE.id,
+    keys::FILAMENT_FOR_BOTTOM_SURFACE.id,
+    keys::FILAMENT_FOR_OUTER_WALL.id,
+    keys::FILAMENT_FOR_INNER_WALL.id,
 ];
 
 /// The filaments of the six kinds of features, counted from one, in the order of [`FEATURES`].
 pub(crate) fn feature_filaments(config: &mut RegionConfig) -> [&mut i32; 6] {
-    let (shells, walls) = (&mut config.shells, &mut config.walls);
+    let filament_for = &mut config.filament_for;
     [
-        &mut config.infill.sparse_infill_filament_id,
-        &mut shells.internal_solid_filament_id,
-        &mut shells.top_surface_filament_id,
-        &mut shells.bottom_surface_filament_id,
-        &mut walls.outer_wall_filament_id,
-        &mut walls.inner_wall_filament_id,
+        &mut filament_for.sparse_infill,
+        &mut filament_for.internal_solid_infill,
+        &mut filament_for.top_surface,
+        &mut filament_for.bottom_surface,
+        &mut filament_for.outer_wall,
+        &mut filament_for.inner_wall,
     ]
 }
 
@@ -147,8 +143,7 @@ impl Overrides<'_> {
         let mut config = plate.clone();
         self.apply(&mut config, Scope::Object, &over);
         // Zero stands for whichever filament is loaded.
-        for filament in [&mut config.support.support_filament, &mut config.support.support_interface_filament]
-        {
+        for filament in [&mut config.filament_for.support, &mut config.filament_for.support_interface] {
             if *filament < 0 || *filament as usize > self.filaments {
                 *filament = 1;
             }
@@ -164,7 +159,7 @@ impl Overrides<'_> {
         let mut own = feature_filaments(&mut config).map(|f| is_part && *f > 0);
         for over in over {
             self.apply(&mut config, Scope::Region, over);
-            let base = over.get(EXTRUDER).unwrap_or(0);
+            let base = over.get(keys::FILAMENT_FOR_OBJECT).unwrap_or(0);
             for ((filament, own), id) in
                 feature_filaments(&mut config).into_iter().zip(&mut own).zip(FEATURES)
             {
@@ -180,11 +175,11 @@ impl Overrides<'_> {
             }
         }
         feature_filaments(&mut config).into_iter().for_each(|f| self.clamp(f));
-        let density = &mut config.infill.sparse_infill_density.0;
+        let density = &mut config.sparse_infill.density.0;
         *density = if *density < 0.00011 { 0.0 } else { density.min(100.0) };
-        let fuzzy = &mut config.fuzzy;
-        if fuzzy.fuzzy_skin_point_distance < 0.01 || fuzzy.fuzzy_skin_thickness < 0.001 {
-            fuzzy.fuzzy_skin = FuzzySkin::PaintedOnly;
+        let fuzzy_skin = &mut config.fuzzy_skin;
+        if fuzzy_skin.point_distance < 0.01 || fuzzy_skin.thickness < 0.001 {
+            fuzzy_skin.walls = FuzzySkin::PaintedOnly;
         }
         config
     }
@@ -311,8 +306,8 @@ impl RegionPlan {
         if parts.iter().filter(is_solid).any(|p| !p.fuzzy_skin.is_empty()) {
             for i in 0..regions.configs.len() {
                 let mut config = RegionConfig::clone(&regions.configs[i]);
-                if config.fuzzy.fuzzy_skin != FuzzySkin::Disabled {
-                    config.fuzzy.fuzzy_skin = FuzzySkin::All;
+                if config.fuzzy_skin.walls != FuzzySkin::Disabled {
+                    config.fuzzy_skin.walls = FuzzySkin::ContourAndHole;
                 }
                 fuzzy.push((RegionId::from_index(i), regions.find_or_add(config, None)));
             }

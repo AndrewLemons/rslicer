@@ -46,8 +46,7 @@ impl Shell {
         }
         let layer = ui.data(|d| d.get_temp::<usize>(memory)).unwrap_or(0).min(tops.len() - 1);
         let filaments = self.workspace.filament_names();
-        let has_template =
-            !self.workspace.config().get_or_default(keys::TEMPLATE_CUSTOM_GCODE).trim().is_empty();
+        let has_template = !self.workspace.config().get_or_default(keys::GCODE_CUSTOM).trim().is_empty();
         Popup::context_menu(&response.context).show(|ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
             ui.set_max_width(270.0);

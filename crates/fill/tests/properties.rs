@@ -74,8 +74,8 @@ impl Block {
         for (key, value) in
             [("layer_height", "0.2"), ("initial_layer_print_height", "0.2")].iter().chain(&self.settings)
         {
-            let id = OptionId::from_key(key).unwrap_or_else(|| panic!("no option {key}"));
-            config.set_text(id, value).unwrap();
+            let id = OptionId::from_orca_name(key).unwrap_or_else(|| panic!("no option {key}"));
+            config.set_orca_text(id, value).unwrap();
         }
         let print = PrintConfig::from_lookup(&config);
         let object = ObjectConfig::from_lookup(&config);

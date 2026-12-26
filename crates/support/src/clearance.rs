@@ -34,7 +34,7 @@ pub struct Clearance<'a> {
 impl<'a> Clearance<'a> {
     pub fn new(object: &'a ObjectContext, input: &'a SupportInput<'a>, tips: &[&[Tip]], gap_xy: f64) -> Self {
         let layers = object.plan.len();
-        let thick = object.config.surfaces.thick_bridges && !object.slicing.support_top.touching;
+        let thick = object.config.bridge.thick && !object.slicing.support_top.touching;
         let lazy = || (0..layers).map(|_| OnceLock::new()).collect();
         Self {
             object,
@@ -124,7 +124,7 @@ pub fn thread(object: &ObjectContext) -> f64 {
             use rslicer_print::FlowRole::{InnerWall, SolidInfill, SparseInfill};
             let nozzles = [InnerWall, SparseInfill, SolidInfill]
                 .map(|role| object.tools.nozzle(object.filament(id, role)).diameter);
-            nozzles.iter().sum::<f64>() / 3.0 * object.region(id).shells.bridge_flow.max(0.0).sqrt()
+            nozzles.iter().sum::<f64>() / 3.0 * object.region(id).flow_ratio.bridge.max(0.0).sqrt()
         })
         .sum();
     sum / object.regions.len().max(1) as f64

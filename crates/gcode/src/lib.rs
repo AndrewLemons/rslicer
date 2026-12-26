@@ -34,7 +34,7 @@
 //! 5. [`emit::Emitter`] writes the file, and [`post_process`] runs the user's scripts on it.
 //!
 //! ```
-//! use rslicer_config::{DynamicConfig, PrintConfig, Settings, TemplateCache};
+//! use rslicer_config::{DynamicConfig, PrintConfig, Settings, TemplateCache, keys};
 //! use rslicer_gcode::variables::{LayerChange, MachineVariables, PrintVariables, Templates, Tracked};
 //! use rslicer_gcode::{
 //!     Cmd, Counter, Dialect, EstimateConfig, Estimator, Feature, Interpreter, Layer, Line, LineFlags, MoveKind,
@@ -57,7 +57,7 @@
 //! let event = LayerChange { layer_num: 0, layer_z: 0.2, ..Default::default() };
 //! let machine = MachineVariables::default();
 //! let mut tracked = Tracked { e_retracted: vec![0.0], ..Default::default() };
-//! let text = templates.render("layer_change_gcode", "; layer {layer_num}", &event, &machine, &mut tracked, 0)?;
+//! let text = templates.render(keys::GCODE_LAYER_CHANGE.id, "; layer {layer_num}", &event, &machine, &mut tracked, 0)?;
 //! interpreter.custom(&mut layer, &text);
 //!
 //! // To the start of a wall, at the height of the layer.

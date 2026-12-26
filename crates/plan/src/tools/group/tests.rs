@@ -3,7 +3,7 @@ use serde_json::Value;
 
 use super::*;
 
-const STANDARD: NozzleVolumeType = NozzleVolumeType::Standard;
+const STANDARD: NozzleFlow = NozzleFlow::Standard;
 
 fn filament(color: &str, kind: &str) -> Filament {
     Filament {
@@ -90,7 +90,7 @@ fn matches_the_score_of_the_reference() {
         let name = case["name"].as_str().unwrap();
         let list = |v: &Value| v.as_array().cloned().unwrap_or_default();
         let number = |v: &Value| v.as_u64().unwrap() as usize;
-        let volume = |v: &Value| NozzleVolumeType::from_wire_id(number(v) as i32).unwrap();
+        let volume = |v: &Value| NozzleFlow::from_wire_id(number(v) as i32).unwrap();
         let layers: Vec<Needs> = list(&case["layers"])
             .iter()
             .flat_map(|run| {

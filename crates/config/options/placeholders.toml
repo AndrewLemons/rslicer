@@ -366,491 +366,491 @@ tooltip = "Name of the printer preset used for slicing."
 type = "bool"
 label = "Clear path to X0"
 tooltip = "Whether the nozzle can move to X0 at the current height without hitting another printed object."
-templates = ["time_lapse_gcode"]
+templates = ["gcode.timelapse"]
 
 [event.curr_accumulated_mass]
 type = "float"
 label = "Current accumulated mass"
 tooltip = "Accumulated printed mass at the current layer."
-templates = ["layer_change_gcode"]
+templates = ["gcode.layer_change"]
 
 [event.curr_layer_mass]
 type = "float"
 label = "Previous layer mass"
 tooltip = "Same as previous_layer_mass. Bambu Studio uses this name."
-templates = ["layer_change_gcode"]
+templates = ["gcode.layer_change"]
 
 [event.curr_physical_extruder_id]
 type = "int"
 label = "Current physical extruder ID"
 tooltip = "Index of the physical extruder active for the current layer. The index is zero-based (first extruder has index 0)."
-templates = ["time_lapse_gcode", "wrapping_detection_gcode"]
+templates = ["gcode.timelapse", "gcode.clumping_detection"]
 
 [event.curr_y_acceleration_limit]
 type = "float"
 label = "Current Y acceleration limit"
 tooltip = "Current Y-axis acceleration limit after the bed-mass adjustment."
-templates = ["layer_change_gcode"]
+templates = ["gcode.layer_change"]
 
 [event.current_extruder_id]
 type = "int"
 label = "Current extruder ID"
 tooltip = "Index of the currently active physical extruder. The index is zero-based (first extruder has index 0)."
-templates = ["filament_end_gcode", "filament_start_gcode", "machine_end_gcode"]
+templates = ["gcode.filament_end", "gcode.filament_start", "gcode.end"]
 
 [event.current_filament_id]
 type = "int"
 label = "Current filament ID"
 tooltip = "Index of the currently active filament. The index is zero-based (first filament has index 0)."
-templates = ["change_filament_gcode", "filament_end_gcode", "filament_start_gcode", "layer_change_gcode", "machine_end_gcode"]
+templates = ["gcode.filament_change", "gcode.filament_end", "gcode.filament_start", "gcode.layer_change", "gcode.end"]
 
 [event.current_hotend]
 type = "int"
 label = "Current hotend"
 tooltip = "Hotend of the outgoing filament, given as its zero-based extruder index. On Bambu printers it is -1, or the nozzle ID when a filament moves between nozzles across layers."
-templates = ["change_filament_gcode"]
+templates = ["gcode.filament_change"]
 
 [event.current_nozzle_id]
 type = "int"
 label = "Current nozzle ID"
 tooltip = "Index of the currently active nozzle. The index is zero-based (first nozzle has index 0)."
-templates = ["change_filament_gcode", "filament_end_gcode", "filament_start_gcode", "layer_change_gcode", "machine_end_gcode"]
+templates = ["gcode.filament_change", "gcode.filament_end", "gcode.filament_start", "gcode.layer_change", "gcode.end"]
 
 [event.extrusion_role]
 type = "string"
 label = "Extrusion role"
 tooltip = "The new extrusion role/type that is going to be used\nPossible values:\n[\"Perimeter\", \"ExternalPerimeter\", \"OverhangPerimeter\", \"InternalInfill\", \"SolidInfill\", \"TopSolidInfill\", \"BottomSurface\", \"BridgeInfill\", \"GapFill\", \"Ironing\", \"Skirt\", \"Brim\", \"SupportMaterial\", \"SupportMaterialInterface\", \"SupportTransition\", \"WipeTower\", \"Mixed\"]"
-templates = ["change_extrusion_role_gcode", "filament_change_extrusion_role_gcode", "process_change_extrusion_role_gcode"]
+templates = ["gcode.role_change", "gcode.filament_role_change", "gcode.process_role_change"]
 
 [event.fan_speed]
 type = "float"
-templates = ["change_filament_gcode"]
+templates = ["gcode.filament_change"]
 
 [event.farthest_point_timelapse_enabled]
 type = "bool"
 label = "Farthest-point timelapse enabled"
 tooltip = "Whether farthest-point timelapse positioning is active."
-templates = ["time_lapse_gcode"]
+templates = ["gcode.timelapse"]
 
 [event.filament_cooling_before_tower]
 type = "[float]"
 label = "Filament cooling before tower"
 tooltip = "Temperature drop before entering the wipe tower."
-templates = ["change_filament_gcode"]
+templates = ["gcode.filament_change"]
 
 [event.filament_extruder_id]
 type = "int"
 label = "Filament extruder ID"
 tooltip = "In filament start G-code, the index of the filament that is being loaded. In filament end G-code, the index of the filament that is being unloaded. The index is zero-based (first filament has index 0). At a tool change, filament end G-code gets the extruder index instead, unless the Type 1 wipe tower does the tool change. Machine end G-code gets the value from the last filament end G-code at the end of the print."
-templates = ["filament_end_gcode", "filament_start_gcode", "machine_end_gcode"]
+templates = ["gcode.filament_end", "gcode.filament_start", "gcode.end"]
 
 [event.filament_retract_length_nc]
 type = "float"
 label = "Filament nozzle-change retract length"
 tooltip = "Nozzle-change retraction length of the outgoing filament."
-templates = ["change_filament_gcode"]
+templates = ["gcode.filament_change"]
 
 [event.filament_tower_interface_print_temp]
 type = "int"
 label = "Interface layer print temperature"
 tooltip = "Print temperature for prime tower interface layer (where different materials meet)."
-templates = ["change_filament_gcode"]
+templates = ["gcode.filament_change"]
 
 [event.filament_tower_interface_purge_volume]
 type = "float"
 label = "Interface layer purge length"
 tooltip = "Purge length for prime tower interface layer (where different materials meet)."
-templates = ["change_filament_gcode"]
+templates = ["gcode.filament_change"]
 
 [event.first_flush_volume]
 type = "float"
 label = "First flush volume"
 tooltip = "First half of the planned purge length, in mm of filament."
-templates = ["change_filament_gcode"]
+templates = ["gcode.filament_change"]
 
 [event.first_layer_temperature]
 type = "[int]"
 label = "First layer temperature"
 tooltip = "First-layer nozzle temperatures indexed by filament."
-templates = ["change_filament_gcode", "filament_end_gcode", "filament_start_gcode"]
+templates = ["gcode.filament_change", "gcode.filament_end", "gcode.filament_start"]
 
 [event.flush_length]
 type = "float"
 label = "Flush length"
 tooltip = "Total flush length."
-templates = ["change_filament_gcode"]
+templates = ["gcode.filament_change"]
 
 [event.flush_length_1]
 type = "float"
 label = "Flush Length 1"
 tooltip = "The first flush length."
-templates = ["change_filament_gcode"]
+templates = ["gcode.filament_change"]
 
 [event.flush_length_2]
 type = "float"
 label = "Flush Length 2"
 tooltip = "The second flush length."
-templates = ["change_filament_gcode"]
+templates = ["gcode.filament_change"]
 
 [event.flush_length_3]
 type = "float"
 label = "Flush Length 3"
 tooltip = "The third flush length."
-templates = ["change_filament_gcode"]
+templates = ["gcode.filament_change"]
 
 [event.flush_length_4]
 type = "float"
 label = "Flush Length 4"
 tooltip = "The fourth flush length."
-templates = ["change_filament_gcode"]
+templates = ["gcode.filament_change"]
 
 [event.flush_temperatures]
 type = "[int]"
 label = "Flush temperatures"
 tooltip = "Flush temperatures for each filament."
-templates = ["change_filament_gcode"]
+templates = ["gcode.filament_change"]
 
 [event.flush_volumetric_speeds]
 type = "[float]"
 label = "Flush volumetric speeds"
 tooltip = "Flush volumetric speeds for each filament."
-templates = ["change_filament_gcode"]
+templates = ["gcode.filament_change"]
 
 [event.has_timelapse_safe_pos]
 type = "bool"
 label = "Has timelapse safe position"
 tooltip = "Whether a safe timelapse position was found."
-templates = ["time_lapse_gcode"]
+templates = ["gcode.timelapse"]
 
 [event.is_prime_tower_interface]
 type = "bool"
 label = "Prime tower interface"
 tooltip = "Whether the current purge is for the prime tower interface layer (where different materials meet)."
-templates = ["change_filament_gcode"]
+templates = ["gcode.filament_change"]
 
 [event.last_extrusion_role]
 type = "string"
 label = "Last extrusion role"
 tooltip = "The previously used extrusion role/type\nPossible values:\n[\"Perimeter\", \"ExternalPerimeter\", \"OverhangPerimeter\", \"InternalInfill\", \"SolidInfill\", \"TopSolidInfill\", \"BottomSurface\", \"BridgeInfill\", \"GapFill\", \"Ironing\", \"Skirt\", \"Brim\", \"SupportMaterial\", \"SupportMaterialInterface\", \"SupportTransition\", \"WipeTower\", \"Mixed\"]"
-templates = ["change_extrusion_role_gcode", "filament_change_extrusion_role_gcode", "process_change_extrusion_role_gcode"]
+templates = ["gcode.role_change", "gcode.filament_role_change", "gcode.process_role_change"]
 
 [event.layer_num]
 type = "int"
 label = "Layer number"
 tooltip = "Index of the current layer. The index is zero-based (first layer has index 0). Before the first layer starts, it is -1. In extrusion role change G-code, the index is one-based (first layer has index 1)."
-templates = ["before_layer_change_gcode", "change_extrusion_role_gcode", "change_filament_gcode", "filament_change_extrusion_role_gcode", "filament_end_gcode", "filament_start_gcode", "layer_change_gcode", "machine_end_gcode", "process_change_extrusion_role_gcode", "time_lapse_gcode", "wrapping_detection_gcode"]
+templates = ["gcode.before_layer_change", "gcode.role_change", "gcode.filament_change", "gcode.filament_role_change", "gcode.filament_end", "gcode.filament_start", "gcode.layer_change", "gcode.end", "gcode.process_role_change", "gcode.timelapse", "gcode.clumping_detection"]
 
 [event.layer_z]
 type = "float"
 label = "Layer Z"
 tooltip = "Height of the current layer above the print bed, measured to the top of the layer."
-templates = ["before_layer_change_gcode", "change_extrusion_role_gcode", "change_filament_gcode", "filament_change_extrusion_role_gcode", "filament_end_gcode", "filament_start_gcode", "layer_change_gcode", "machine_end_gcode", "process_change_extrusion_role_gcode", "time_lapse_gcode", "wrapping_detection_gcode"]
+templates = ["gcode.before_layer_change", "gcode.role_change", "gcode.filament_change", "gcode.filament_role_change", "gcode.filament_end", "gcode.filament_start", "gcode.layer_change", "gcode.end", "gcode.process_role_change", "gcode.timelapse", "gcode.clumping_detection"]
 
 [event.long_retraction_when_cut]
 type = "bool"
 label = "Long retraction when cut"
 tooltip = "Whether long retraction is used when cutting filament."
-templates = ["filament_end_gcode", "filament_start_gcode"]
+templates = ["gcode.filament_end", "gcode.filament_start"]
 
 [event.max_layer_z]
 type = "float"
 label = "Maximal layer Z"
 tooltip = "Height of the last layer above the print bed."
-templates = ["before_layer_change_gcode", "change_filament_gcode", "filament_end_gcode", "filament_start_gcode", "layer_change_gcode", "machine_end_gcode", "time_lapse_gcode", "wrapping_detection_gcode"]
+templates = ["gcode.before_layer_change", "gcode.filament_change", "gcode.filament_end", "gcode.filament_start", "gcode.layer_change", "gcode.end", "gcode.timelapse", "gcode.clumping_detection"]
 
 [event.most_used_physical_extruder_id]
 type = "int"
 label = "Most-used physical extruder ID"
 tooltip = "Index of the physical extruder used most often on the current layer. The index is zero-based (first extruder has index 0)."
-templates = ["layer_change_gcode", "time_lapse_gcode", "wrapping_detection_gcode"]
+templates = ["gcode.layer_change", "gcode.timelapse", "gcode.clumping_detection"]
 
 [event.new_extruder_retracted_length]
 type = "float"
 label = "New extruder retracted length"
 tooltip = "Retraction length still applied to the incoming extruder from when it was parked."
-templates = ["change_filament_gcode"]
+templates = ["gcode.filament_change"]
 
 [event.new_extruder_variant]
 type = "string"
 label = "New extruder variant"
 tooltip = "Extruder type and nozzle volume type of the incoming extruder, such as \"Direct Drive High Flow\"."
-templates = ["change_filament_gcode"]
+templates = ["gcode.filament_change"]
 
 [event.new_filament_e_feedrate]
 type = "int"
 label = "New filament e feedrate"
 tooltip = "The new filament extruder feedrate."
-templates = ["change_filament_gcode"]
+templates = ["gcode.filament_change"]
 
 [event.new_filament_temp]
 type = "int"
 label = "New filament temp"
 tooltip = "The new filament temp."
-templates = ["change_filament_gcode"]
+templates = ["gcode.filament_change"]
 
 [event.new_retract_length]
 type = "float"
 label = "New retract length"
 tooltip = "The retraction length of the new filament."
-templates = ["change_filament_gcode"]
+templates = ["gcode.filament_change"]
 
 [event.new_retract_length_toolchange]
 type = "float"
 label = "New retract length toolchange"
 tooltip = "The toolchange retraction length of the new filament."
-templates = ["change_filament_gcode"]
+templates = ["gcode.filament_change"]
 
 [event.next_extruder]
 type = "int"
 label = "Next extruder"
 tooltip = "Index of the filament that is being loaded. The index is zero-based (first filament has index 0)."
-templates = ["change_filament_gcode"]
+templates = ["gcode.filament_change"]
 
 [event.next_filament_id]
 type = "int"
 label = "Next filament ID"
 tooltip = "Index of the incoming filament. The index is zero-based (first filament has index 0)."
-templates = ["change_filament_gcode"]
+templates = ["gcode.filament_change"]
 
 [event.next_hotend]
 type = "int"
 label = "Next hotend"
 tooltip = "Hotend of the incoming filament, given as its zero-based extruder index. On Bambu printers it is -1, or the nozzle ID when a filament moves between nozzles across layers."
-templates = ["change_filament_gcode"]
+templates = ["gcode.filament_change"]
 
 [event.next_nozzle_id]
 type = "int"
 label = "Next nozzle ID"
 tooltip = "Index of the nozzle associated with the incoming filament. The index is zero-based (first nozzle has index 0)."
-templates = ["change_filament_gcode"]
+templates = ["gcode.filament_change"]
 
 [event.nozzle_diameter_at_nozzle_id]
 type = "[float]"
 label = "Nozzle diameters"
 tooltip = "Nozzle diameters indexed by nozzle ID."
-templates = ["change_filament_gcode", "filament_end_gcode", "filament_start_gcode", "machine_end_gcode"]
+templates = ["gcode.filament_change", "gcode.filament_end", "gcode.filament_start", "gcode.end"]
 
 [event.nozzle_temperature]
 type = "[int]"
 label = "Nozzle temperature"
 tooltip = "Nozzle temperatures indexed by filament."
-templates = ["change_filament_gcode", "filament_end_gcode", "filament_start_gcode"]
+templates = ["gcode.filament_change", "gcode.filament_end", "gcode.filament_start"]
 
 [event.nozzle_temperature_initial_layer]
 type = "[int]"
 label = "First layer nozzle temperature"
 tooltip = "First-layer nozzle temperatures indexed by filament."
-templates = ["change_filament_gcode", "filament_end_gcode", "filament_start_gcode"]
+templates = ["gcode.filament_change", "gcode.filament_end", "gcode.filament_start"]
 
 [event.nozzle_volume_types]
 type = "[string]"
 label = "Nozzle volume types"
 tooltip = "Nozzle volume types indexed by nozzle ID, such as \"Standard\" or \"High Flow\"."
-templates = ["change_filament_gcode", "filament_end_gcode", "filament_start_gcode", "machine_end_gcode"]
+templates = ["gcode.filament_change", "gcode.filament_end", "gcode.filament_start", "gcode.end"]
 
 [event.old_extruder_variant]
 type = "string"
 label = "Old extruder variant"
 tooltip = "Extruder type and nozzle volume type of the outgoing extruder, such as \"Direct Drive High Flow\"."
-templates = ["change_filament_gcode"]
+templates = ["gcode.filament_change"]
 
 [event.old_filament_e_feedrate]
 type = "int"
 label = "Old filament e feedrate"
 tooltip = "The old filament extruder feedrate."
-templates = ["change_filament_gcode"]
+templates = ["gcode.filament_change"]
 
 [event.old_filament_temp]
 type = "int"
 label = "Old filament temp"
 tooltip = "The old filament temp."
-templates = ["change_filament_gcode"]
+templates = ["gcode.filament_change"]
 
 [event.old_retract_length]
 type = "float"
 label = "Old retract length"
 tooltip = "The retraction length of the previous filament."
-templates = ["change_filament_gcode"]
+templates = ["gcode.filament_change"]
 
 [event.old_retract_length_toolchange]
 type = "float"
 label = "Old retract length toolchange"
 tooltip = "The toolchange retraction length of the previous filament."
-templates = ["change_filament_gcode"]
+templates = ["gcode.filament_change"]
 
 [event.outer_wall_volumetric_speed]
 type = "float"
 label = "Outer wall volumetric speed"
 tooltip = "Volumetric speed used for the outer wall."
-templates = ["change_filament_gcode"]
+templates = ["gcode.filament_change"]
 
 [event.previous_extruder]
 type = "int"
 label = "Previous extruder"
 tooltip = "Index of the filament that is being unloaded. The index is zero-based (first filament has index 0). At the start of the print, when no filament is loaded yet, it is -1."
-templates = ["change_filament_gcode"]
+templates = ["gcode.filament_change"]
 
 [event.previous_layer_mass]
 type = "float"
 label = "Previous layer mass"
 tooltip = "Printed mass of the previous layer."
-templates = ["layer_change_gcode"]
+templates = ["gcode.layer_change"]
 
 [event.relative_e_axis]
 type = "bool"
 label = "Relative e-axis"
 tooltip = "Indicates if relative positioning is being used."
-templates = ["change_filament_gcode"]
+templates = ["gcode.filament_change"]
 
 [event.retraction_distance_when_cut]
 type = "float"
 label = "Retraction distance when cut"
 tooltip = "Retraction distance used when cutting filament."
-templates = ["filament_end_gcode", "filament_start_gcode"]
+templates = ["gcode.filament_end", "gcode.filament_start"]
 
 [event.second_flush_volume]
 type = "float"
 label = "Second flush volume"
 tooltip = "Second half of the planned purge length, in mm of filament."
-templates = ["change_filament_gcode"]
+templates = ["gcode.filament_change"]
 
 [event.temperature]
 type = "[int]"
 label = "Temperature"
 tooltip = "Nozzle temperatures indexed by filament."
-templates = ["change_filament_gcode", "filament_end_gcode", "filament_start_gcode"]
+templates = ["gcode.filament_change", "gcode.filament_end", "gcode.filament_start"]
 
 [event.timelapse_inline_photo]
 type = "bool"
 label = "Timelapse inline photo"
 tooltip = "Whether the photo is taken where the nozzle already is, without moving to a safe timelapse position first."
-templates = ["time_lapse_gcode"]
+templates = ["gcode.timelapse"]
 
 [event.timelapse_pos_x]
 type = "int"
 label = "Timelapse position X"
 tooltip = "Selected X position for timelapse capture."
-templates = ["time_lapse_gcode"]
+templates = ["gcode.timelapse"]
 
 [event.timelapse_pos_y]
 type = "int"
 label = "Timelapse position Y"
 tooltip = "Selected Y position for timelapse capture."
-templates = ["time_lapse_gcode"]
+templates = ["gcode.timelapse"]
 
 [event.toolchange_count]
 type = "int"
 label = "Toolchange count"
 tooltip = "The number of toolchanges throughout the print."
-templates = ["change_filament_gcode"]
+templates = ["gcode.filament_change"]
 
 [event.toolchange_z]
 type = "float"
 label = "Toolchange Z"
 tooltip = "The Z position during the toolchange."
-templates = ["change_filament_gcode"]
+templates = ["gcode.filament_change"]
 
 [event.travel_point_1_x]
 type = "float"
 label = "Travel point 1 X"
 tooltip = "The travel point 1 X."
-templates = ["change_filament_gcode"]
+templates = ["gcode.filament_change"]
 
 [event.travel_point_1_y]
 type = "float"
 label = "Travel point 1 Y"
 tooltip = "The travel point 1 Y."
-templates = ["change_filament_gcode"]
+templates = ["gcode.filament_change"]
 
 [event.travel_point_2_x]
 type = "float"
 label = "Travel point 2 X"
 tooltip = "The travel point 2 X."
-templates = ["change_filament_gcode"]
+templates = ["gcode.filament_change"]
 
 [event.travel_point_2_y]
 type = "float"
 label = "Travel point 2 Y"
 tooltip = "The travel point 2 Y."
-templates = ["change_filament_gcode"]
+templates = ["gcode.filament_change"]
 
 [event.travel_point_3_x]
 type = "float"
 label = "Travel point 3 X"
 tooltip = "The travel point 3 X."
-templates = ["change_filament_gcode"]
+templates = ["gcode.filament_change"]
 
 [event.travel_point_3_y]
 type = "float"
 label = "Travel point 3 Y"
 tooltip = "The travel point 3 Y."
-templates = ["change_filament_gcode"]
+templates = ["gcode.filament_change"]
 
 [event.wipe_avoid_perimeter]
 type = "bool"
 label = "Avoid wipe perimeter"
 tooltip = "Whether travel should avoid the wipe perimeter."
-templates = ["change_filament_gcode"]
+templates = ["gcode.filament_change"]
 
 [event.wipe_avoid_pos_x]
 type = "float"
 label = "Wipe tower avoidance X"
 tooltip = "X position just beside the wipe tower that the nozzle moves to so it stays clear of the tower."
-templates = ["change_filament_gcode"]
+templates = ["gcode.filament_change"]
 
 [event.wipe_tower_center_pos_valid]
 type = "bool"
 label = "Wipe tower wait position valid"
 tooltip = "Same as wipe_tower_wait_pos_valid. Bambu Studio uses this name."
-templates = ["change_filament_gcode"]
+templates = ["gcode.filament_change"]
 
 [event.wipe_tower_center_pos_x]
 type = "float"
 label = "Wipe tower wait position X"
 tooltip = "Same as wipe_tower_wait_pos_x. Bambu Studio uses this name."
-templates = ["change_filament_gcode"]
+templates = ["gcode.filament_change"]
 
 [event.wipe_tower_center_pos_y]
 type = "float"
 label = "Wipe tower wait position Y"
 tooltip = "Same as wipe_tower_wait_pos_y. Bambu Studio uses this name."
-templates = ["change_filament_gcode"]
+templates = ["gcode.filament_change"]
 
 [event.wipe_tower_wait_pos_valid]
 type = "bool"
 label = "Wipe tower wait position valid"
 tooltip = "Whether the wait position is set, which is the case when the print has a wipe tower."
-templates = ["change_filament_gcode"]
+templates = ["gcode.filament_change"]
 
 [event.wipe_tower_wait_pos_x]
 type = "float"
 label = "Wipe tower wait position X"
 tooltip = "X coordinate of the nozzle's wipe-tower wait position, 2 mm outside the tower edge."
-templates = ["change_filament_gcode"]
+templates = ["gcode.filament_change"]
 
 [event.wipe_tower_wait_pos_y]
 type = "float"
 label = "Wipe tower wait position Y"
 tooltip = "Y coordinate of the nozzle's wipe-tower wait position."
-templates = ["change_filament_gcode"]
+templates = ["gcode.filament_change"]
 
 [event.x_after_toolchange]
 type = "float"
 label = "X after toolchange"
 tooltip = "The X pos after toolchange."
-templates = ["change_filament_gcode"]
+templates = ["gcode.filament_change"]
 
 [event.y_after_toolchange]
 type = "float"
 label = "Y after toolchange"
 tooltip = "The Y pos after toolchange."
-templates = ["change_filament_gcode"]
+templates = ["gcode.filament_change"]
 
 [event.z_after_toolchange]
 type = "float"
 label = "Z after toolchange"
 tooltip = "The Z pos after toolchange."
-templates = ["change_filament_gcode"]
+templates = ["gcode.filament_change"]
 
 [undocumented.retraction_distance_when_ec]
 type = "float"

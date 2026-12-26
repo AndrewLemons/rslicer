@@ -21,6 +21,6 @@ pub fn cuboid(min: DVec3, max: DVec3) -> Mesh {
 /// Settings without anything to complain about.
 pub fn settings() -> DynamicConfig {
     let mut config = DynamicConfig::defaults();
-    config.set(keys::BEFORE_LAYER_CHANGE_GCODE, "G92 E0".into());
+    config.set(keys::GCODE_BEFORE_LAYER_CHANGE, "G92 E0".into());
     config
 }

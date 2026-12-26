@@ -101,7 +101,7 @@ impl SlicingParams {
         object_height: f64,
         z_scale: f64,
     ) -> Result<Self, HeightError> {
-        let layer_height = object.slicing.layer_height;
+        let layer_height = object.layer.height;
         if !(layer_height > EPSILON_MM && layer_height.is_finite()) {
             return Err(HeightError::LayerHeight(layer_height));
         }
@@ -112,19 +112,19 @@ impl SlicingParams {
         if object_height.max(printed_height) > MAX_HEIGHT {
             return Err(HeightError::TooTall(object_height.max(printed_height)));
         }
-        let raft_layers = u32::try_from(object.support.raft_layers).unwrap_or(0);
+        let raft_layers = u32::try_from(object.raft.layers).unwrap_or(0);
         if printed_height / layer_height + f64::from(raft_layers) > f64::from(MAX_LAYERS) {
             return Err(HeightError::TooManyLayers);
         }
-        let first_layer_height = match print.first_layer.initial_layer_print_height {
+        let first_layer_height = match print.layer.first_layer_height {
             height if height > 0.0 => height,
             _ => layer_height,
         };
-        let support = &object.support;
-        let support_nozzle = tools.nozzle(tools.filament(support.support_filament));
-        let interface_nozzle = tools.nozzle(tools.filament(support.support_interface_filament));
+        let (filament_for, support) = (&object.filament_for, &object.support);
+        let support_nozzle = tools.nozzle(tools.filament(filament_for.support));
+        let interface_nozzle = tools.nozzle(tools.filament(filament_for.support_interface));
 
-        let has_support = support.enable_support || raft_layers > 0 || support.enforce_support_layers > 0;
+        let has_support = support.enabled || raft_layers > 0 || support.enforced_layers > 0;
         let support_nozzles = [support_nozzle, interface_nozzle].into_iter().filter(|_| has_support);
         let first_filament = [FilamentId::default()];
         let filaments = if filaments.is_empty() { &first_filament } else { filaments };
@@ -134,16 +134,16 @@ impl SlicingParams {
         let max_support_layer_height =
             support_nozzles.map(|n| n.max_layer_height).reduce(f64::min).filter(|_| has_support);
 
-        let top_touches = support.support_top_z_distance == 0.0;
-        let top_interface = support.support_interface_top_layers;
-        let bottom_interface = match support.support_interface_bottom_layers {
+        let top_touches = support.top_z_distance == 0.0;
+        let top_interface = support.interface.top_layers;
+        let bottom_interface = match support.interface.bottom_layers {
             same_as_top if same_as_top < 0 => top_interface,
             layers => layers,
         };
         let contact = |gap: f64, touching: bool| {
             let gap = if touching {
                 0.0
-            } else if print.tower.independent_support_layer_height {
+            } else if print.support.independent_layer_height {
                 gap
             } else {
                 // The bias rounds halves up in spite of representation errors.
@@ -157,7 +157,7 @@ impl SlicingParams {
             let base_layers = raft_layers - interface_layers;
             let base_height = layer_height.max(0.75 * support_nozzle.diameter);
             let interface_height = layer_height.max(0.75 * interface_nozzle.diameter);
-            let gap = support.raft_contact_distance;
+            let gap = object.raft.contact_distance;
             let contact = contact(gap, gap == 0.0 || top_touches);
             if raft_layers == 1 {
                 // The contact layer is the first layer.
@@ -188,7 +188,7 @@ impl SlicingParams {
                 contact,
             }
         });
-        let bottom_gap = support.support_bottom_z_distance;
+        let bottom_gap = support.bottom_z_distance;
         Ok(Self {
             layer_height,
             min_layer_height: min_layer_height.min(layer_height),
@@ -198,7 +198,7 @@ impl SlicingParams {
             first_object_layer_height: if raft.is_some() { layer_height } else { first_layer_height },
             raft,
             support_bottom: contact(bottom_gap, bottom_interface > 0 && (bottom_gap == 0.0 || top_touches)),
-            support_top: contact(support.support_top_z_distance, top_interface > 0 && top_touches),
+            support_top: contact(support.top_z_distance, top_interface > 0 && top_touches),
             object_height,
             z_scale,
         })

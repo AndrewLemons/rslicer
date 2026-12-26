@@ -27,7 +27,7 @@ pub fn contour(
     mesh: Mesh<'_>,
 ) -> Result<Layered<Toolpaths>, SliceError> {
     let surface = Surface { mesh, tree: TriangleTree::new(mesh) };
-    let applies = |region: RegionId| object.region(region).contouring.zaa_enabled;
+    let applies = |region: RegionId| object.region(region).z_contouring.enabled;
     let raft = object.slicing.object_bottom();
     job.par_layers_with(step, paths.len(), Shape::default, |shape, layer| {
         let own = &paths[layer];
@@ -39,11 +39,11 @@ pub fn contour(
         let mut out = Toolpaths::new();
         for group in own.groups() {
             let info = group.info();
-            let options = &object.region(info.region).contouring;
+            let options = &object.region(info.region).z_contouring;
             let limits = Limits {
                 span,
-                min_height: options.zaa_min_z,
-                steep: Some(options.zaa_minimize_perimeter_height.to_radians()).filter(|&a| a > 0.0),
+                min_height: options.min_height,
+                steep: Some(options.wall_height_angle.to_radians()).filter(|&a| a > 0.0),
             };
             let mut writer = out.group(info);
             for chain in group.chains() {

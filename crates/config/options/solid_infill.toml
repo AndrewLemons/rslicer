@@ -1,0 +1,135 @@
+# Infill without gaps.
+
+[defaults]
+scope = "region"
+presets = ["process"]
+
+[solid_infill.pattern]
+orca = "internal_solid_infill_pattern"
+type = "enum:InfillPattern"
+default = "monotonic"
+label = "Internal solid infill pattern"
+steps = ["infill"]
+choices = [
+    ["monotonic", "Monotonic"],
+    ["monotonic_line", "Monotonic line"],
+    ["rectilinear", "Rectilinear"],
+    ["aligned_rectilinear", "Aligned Rectilinear"],
+    ["concentric", "Concentric"],
+    ["spiral_inset", "Spiral Inset"],
+    ["hilbert_curve", "Hilbert Curve"],
+    ["archimedean_chords", "Archimedean Chords"],
+    ["octagram_spiral", "Octagram Spiral"],
+]
+harm = "none"
+tooltip = """
+Line pattern of internal solid infill. if the detect narrow internal solid infill be enabled, the concentric \
+pattern will be used for the small area."""
+
+[solid_infill.direction]
+orca = "solid_infill_direction"
+type = "float"
+default = 45
+min = 0
+max = 360
+label = "Solid infill direction"
+unit = "°"
+mode = "advanced"
+steps = ["shells"]
+harm = "none"
+tooltip = "Angle for solid infill pattern, which controls the start or main direction of line."
+
+[solid_infill.extra_layers]
+orca = "extra_solid_infills"
+type = "string"
+default = ""
+label = "Insert solid layers"
+mode = "advanced"
+steps = ["shells"]
+harm = "none"
+tooltip = """
+Insert solid infill at specific layers. Use N to insert every Nth layer, N#K to insert K consecutive solid \
+layers every N layers (K is optional, e.g. '5#' equals '5#1'), or a comma-separated list (e.g. 1,7,9) to insert \
+at explicit layers. Layers are 1-based."""
+
+[solid_infill.rotation_template]
+orca = "solid_infill_rotate_template"
+type = "string"
+default = ""
+label = "Solid infill rotation template"
+unit = "°"
+mode = "advanced"
+steps = ["shells"]
+harm = "none"
+tooltip = """
+This parameter adds a rotation of solid infill direction to each layer according to the specified template. The \
+template is a comma-separated list of angles in degrees, e.g. '0,90'. The first angle is applied to the first \
+layer, the second angle to the second layer, and so on. If there are more layers than angles, the angles will be \
+repeated.
+
+Note that not all solid infill patterns support rotation."""
+
+[solid_infill.wall_overlap]
+orca = "top_bottom_infill_wall_overlap"
+type = "percent"
+default = "25%"
+ratio_over = "line_width.inner_wall"
+label = "Top/Bottom solid infill/wall overlap"
+unit = "%"
+mode = "advanced"
+steps = ["walls"]
+harm = "none"
+tooltip = """
+Top solid infill area is enlarged slightly to overlap with wall for better bonding and to minimize the \
+appearance of pinholes where the top infill meets the walls. A value of 25-30% is a good starting point, \
+minimizing the appearance of pinholes. The percentage value is relative to the inner wall line width."""
+
+[solid_infill.center_per_part]
+orca = "separated_infills"
+type = "bool"
+default = false
+label = "Separated infills"
+mode = "expert"
+steps = ["shells"]
+harm = "none"
+tooltip = """
+Centers the internal infill of each part on itself, as if it were sliced on its own, instead of on the whole \
+assembly. Parts that touch or overlap are treated as one body and share a center; separate parts (or distinct 3D \
+objects) each get their own.
+Useful when an assembly groups several objects that should each keep a consistent, self-centered infill.
+Adaptive Cubic and Support Cubic always center each part on itself, and Lightning infill is generated for the \
+whole object and is unaffected."""
+
+[solid_infill.pattern_center]
+orca = "center_of_surface_pattern"
+type = "enum:SurfaceCenter"
+default = "each_surface"
+label = "Center surface pattern on"
+mode = "expert"
+steps = ["shells"]
+choices = [
+    ["each_surface", "Each Surface"],
+    ["each_model", "Each Model"],
+    ["each_assembly", "Each Assembly"],
+]
+harm = "none"
+tooltip = """
+Chooses where the centering point of centered top/bottom surface patterns (Archimedean Chords, Octagram Spiral) \
+is placed.
+ - Each Surface: centers the pattern on every individual surface region, so each island is symmetric on its own.
+ - Each Model: centers the pattern on each connected body. Parts that touch or overlap share one center; parts \
+detached from the rest each get their own.
+ - Each Assembly: uses a single shared center for the whole object or assembly."""
+
+[solid_infill.detect_narrow]
+orca = "detect_narrow_internal_solid_infill"
+type = "bool"
+scope = "object"
+default = true
+label = "Detect narrow internal solid infills"
+mode = "advanced"
+steps = ["shells"]
+harm = "none"
+tooltip = """
+This option will auto-detect narrow internal solid infill areas. If enabled, the concentric pattern will be used \
+for the area to speed up printing. Otherwise, the rectilinear pattern will be used by default."""

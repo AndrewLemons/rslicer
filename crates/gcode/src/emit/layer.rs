@@ -47,8 +47,8 @@ impl Labels {
         let style = if is_bambu(config) {
             Some(Style::Bambu)
         } else {
-            match config.output.gcode_flavor {
-                _ if !config.output.exclude_object => None,
+            match config.gcode.flavor {
+                _ if !config.output.exclude_object.enabled => None,
                 GcodeFlavor::Klipper => Some(Style::Klipper),
                 GcodeFlavor::MarlinLegacy | GcodeFlavor::Marlin2 | GcodeFlavor::RepRapFirmware => {
                     Some(Style::Marlin)
@@ -59,7 +59,7 @@ impl Labels {
         let mut numbers: Vec<u32> = objects.iter().map(|o| o.number).collect();
         numbers.sort_unstable();
         numbers.dedup();
-        Self { comments: config.output.gcode_label_objects, style, numbers }
+        Self { comments: config.output.label_objects, style, numbers }
     }
 
     // Orca: GCode.cpp::GCode::process_layer, GCodeWriter.cpp::GCodeWriter::set_object_start_str

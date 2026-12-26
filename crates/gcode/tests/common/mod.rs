@@ -7,8 +7,8 @@ use rslicer_gcode::{Dialect, Estimate, EstimateConfig, Estimator, Layer, LayerTi
 pub fn settings(options: &[(&str, &str)]) -> DynamicConfig {
     let mut settings = DynamicConfig::defaults();
     for (key, value) in options {
-        let id = OptionId::from_key(key).unwrap_or_else(|| panic!("no option {key}"));
-        settings.set_text(id, value).unwrap_or_else(|e| panic!("{key}: {e:?}"));
+        let id = OptionId::from_orca_name(key).unwrap_or_else(|| panic!("no option {key}"));
+        settings.set_orca_text(id, value).unwrap_or_else(|e| panic!("{key}: {e:?}"));
     }
     settings
 }

@@ -4,7 +4,7 @@ use std::f64::consts::{FRAC_PI_2, PI};
 
 use anyhow::{Result, anyhow, bail};
 use rslicer_arrange as arrange;
-use rslicer_config::enums::{PrintSequence, PrinterStructure};
+use rslicer_config::enums::{Kinematics, PrintSequence};
 use rslicer_config::{DynamicConfig, Layers, Lookup, keys, queries};
 use rslicer_geometry::glam::{DAffine3, DVec2, DVec3};
 use rslicer_geometry::{Aabb, AreaOps, Moments, MultiPolygon, Point, Polygon, convex_hull};
@@ -109,7 +109,7 @@ fn best_place(volume: &BuildVolume, config: &DynamicConfig) -> DVec2 {
     let margin = DVec2::splat(EDGE_MARGIN + queries::skirt_reach(config));
     area.min += margin;
     area.max -= margin;
-    area.min + area.size() * config.get_or_default(keys::BEST_OBJECT_POS)
+    area.min + area.size() * config.get_or_default(keys::BED_BEST_OBJECT_POSITION)
 }
 
 /// What all nozzles can reach.
@@ -125,7 +125,7 @@ fn shared_area(volume: &BuildVolume) -> Outline {
 /// Turns long objects along the Y axis on printers that move the bed, where they shake less.
 // Orca: Arrange.cpp::update_selected_items_axis_align
 fn turn(object: &Object, own: &DAffine3, config: &DynamicConfig) -> Result<DAffine3> {
-    if config.get_or_default(keys::PRINTER_STRUCTURE) != PrinterStructure::I3 {
+    if config.get_or_default(keys::MOTION_KINEMATICS) != Kinematics::I3 {
         return Ok(*own);
     }
     let area = outline(object, own)?;
@@ -205,7 +205,7 @@ fn plate(volume: &BuildVolume) -> arrange::Plate {
 
 fn options(config: &DynamicConfig) -> arrange::Options {
     let skirt = queries::skirt_reach(config);
-    let by_object = (config.get_or_default(keys::PRINT_SEQUENCE) == PrintSequence::ByObject).then(|| {
+    let by_object = (config.get_or_default(keys::SEQUENCE_MODE) == PrintSequence::ByObject).then(|| {
         let room = SequentialClearance::of(config, skirt);
         arrange::Clearance {
             radius: room.distance(false),
@@ -216,8 +216,8 @@ fn options(config: &DynamicConfig) -> arrange::Options {
             lid_height: room.lid,
         }
     });
-    let height = config.get_or_default(keys::PRINTABLE_HEIGHT);
-    let center = config.get_or_default(keys::BEST_OBJECT_POS);
+    let height = config.get_or_default(keys::BED_PRINTABLE_HEIGHT);
+    let center = config.get_or_default(keys::BED_BEST_OBJECT_POSITION);
     arrange::Options {
         skirt,
         by_object,

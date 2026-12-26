@@ -86,7 +86,7 @@ impl Tips<'_> {
         dense: bool,
     ) -> &mut Node {
         let gap = self.tree.gap;
-        let interface = if dense { self.tree.object.config.support.support_interface_top_layers } else { 0 };
+        let interface = if dense { self.tree.object.config.support.interface.top_layers } else { 0 };
         self.nodes.push(Node {
             position,
             radius,
@@ -109,7 +109,7 @@ impl Tips<'_> {
         let dense = !under_tip && units_to_mm(units_to_mm(area.area())) > LEAST_INTERFACE;
         let bounds = area.bounds();
         let radius = (bounds.size().length_mm() / 2.0).clamp(MIN_RADIUS, self.tree.radius);
-        let spread = mm_to_units_f64(self.tree.object.config.support.tree_support_branch_distance);
+        let spread = mm_to_units_f64(self.tree.object.config.support.tree.branch_distance);
         let shared = Arc::new(overhang.clone());
         let contour = area.contour();
         for i in 0..contour.len() {
@@ -239,8 +239,8 @@ impl Tree<'_> {
     /// Points for tips inside of overhangs, turned so that they do not line up with the object.
     fn grid(&self) -> Vec<Point> {
         let support = &self.object.config.support;
-        let step = mm_to_units_f64(support.tree_support_branch_distance.max(support.max_bridge_length / 2.0))
-            .max(1.0);
+        let step =
+            mm_to_units_f64(support.tree.branch_distance.max(support.max_bridge_length / 2.0)).max(1.0);
         let turn = Rotation::new(22.0_f64.to_radians());
         // The center of the model, not that of its layers.
         let bounds = self.object.bounds;

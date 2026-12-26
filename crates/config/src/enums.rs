@@ -6,7 +6,7 @@
 
 use crate::value::{ConfigEnum, EnumInfo};
 
-macro_rules! canonical {
+macro_rules! own {
     ($orca:literal) => {
         $orca
     };
@@ -30,8 +30,8 @@ macro_rules! config_enums {
             const INFO: &'static EnumInfo =
                 &EnumInfo {
                     type_name: stringify!($name),
-                    names: &[$($text,)+],
-                    canonical: &[$(canonical!($text $($new)?),)+],
+                    orca_names: &[$($text,)+],
+                    names: &[$(own!($text $($new)?),)+],
                 };
 
             fn index(self) -> u8 {
@@ -158,7 +158,7 @@ config_enums! {
     }
 
     /// How filaments are assigned to extruders.
-    FilamentMapMode {
+    FilamentAssignment {
         AutoForFlush = "Auto For Flush" => "auto_for_flush",
         AutoForMatch = "Auto For Match" => "auto_for_match",
         Manual = "Manual" => "manual",
@@ -178,9 +178,9 @@ config_enums! {
     /// Which walls get fuzzy skin.
     FuzzySkin {
         PaintedOnly = "none" => "painted_only",
-        External = "external" => "contour",
+        Contour = "external" => "contour",
         Hole = "hole",
-        All = "all" => "contour_and_hole",
+        ContourAndHole = "all" => "contour_and_hole",
         AllWalls = "allwalls" => "all_walls",
         Disabled = "disabled_fuzzy" => "disabled",
     }
@@ -195,7 +195,7 @@ config_enums! {
     /// Which solid surfaces get gap fill.
     GapFillTarget {
         Everywhere = "everywhere",
-        TopBottom = "topbottom" => "top_and_bottom",
+        TopAndBottom = "topbottom" => "top_and_bottom",
         Nowhere = "nowhere",
     }
 
@@ -238,7 +238,7 @@ config_enums! {
     }
 
     /// Colours of the IMEX zones.
-    ImexTheme {
+    ZoneColors {
         Standard = "standard",
         Deuteranopia = "deuteranopia",
         Tritanopia = "tritanopia",
@@ -246,7 +246,7 @@ config_enums! {
     }
 
     /// Where the first tool sits on an IMEX machine.
-    ImexToolLayout {
+    FirstToolPosition {
         FrontLeft = "front-left" => "front_left",
         FrontRight = "front-right" => "front_right",
         RearLeft = "rear-left" => "rear_left",
@@ -300,22 +300,22 @@ config_enums! {
         Ei3 = "EI3" => "ei3",
         ThreeHumpEi = "3HUMP_EI" => "three_hump_ei",
         Daa = "DAA" => "daa",
-        Disable = "Disable" => "disabled",
+        Disabled = "Disable" => "disabled",
     }
 
     /// Whether small internal bridges are dropped.
     InternalBridgeFilter {
-        Disabled = "disabled" => "full",
+        Full = "disabled" => "full",
         Limited = "limited",
-        NoFilter = "nofilter" => "none",
+        None = "nofilter" => "none",
     }
 
     /// Which surfaces to iron.
     IroningType {
         None = "no ironing" => "none",
-        AllTop = "top",
+        Top = "top",
         Topmost = "topmost",
-        AllSolid = "solid",
+        Solid = "solid",
     }
 
     /// Where Z hops are allowed.
@@ -335,7 +335,7 @@ config_enums! {
     }
 
     /// Nozzle material.
-    NozzleType {
+    NozzleMaterial {
         Undefined = "undefine" => "undefined",
         HardenedSteel = "hardened_steel",
         StainlessSteel = "stainless_steel",
@@ -344,13 +344,13 @@ config_enums! {
     }
 
     /// Melt zone of a nozzle. `Hybrid` means an extruder holds nozzles of several types.
-    NozzleVolumeType {
+    NozzleFlow {
         Standard = "Standard" => "standard",
-        HighFlow = "High Flow" => "high",
+        High = "High Flow" => "high",
         Hybrid = "Hybrid" => "hybrid",
-        TpuHighFlow = "TPU High Flow" => "tpu_high",
-        E3dHighFlow = "E3D High Flow" => "e3d_high",
-        ExtraHighFlow = "Extra High Flow" => "extra_high",
+        TpuHigh = "TPU High Flow" => "tpu_high",
+        E3dHigh = "E3D High Flow" => "e3d_high",
+        ExtraHigh = "Extra High Flow" => "extra_high",
     }
 
     /// Overhang from which the overhang fan speed applies.
@@ -366,8 +366,8 @@ config_enums! {
     /// Whether to touch power-loss recovery.
     PowerLossRecovery {
         PrinterConfiguration = "printer_configuration",
-        Enable = "enable" => "enabled",
-        Disable = "disable" => "disabled",
+        Enabled = "enable" => "enabled",
+        Disabled = "disable" => "disabled",
     }
 
     /// How much to prime.
@@ -391,8 +391,8 @@ config_enums! {
         ByObject = "by object" => "by_object",
     }
 
-    /// Kinematics.
-    PrinterStructure {
+    /// How the head and the bed are moved.
+    Kinematics {
         Undefined = "undefine" => "undefined",
         CoreXy = "corexy" => "core_xy",
         I3 = "i3",
@@ -422,8 +422,8 @@ config_enums! {
     /// Which contours get scarf seams.
     ScarfSeam {
         None = "none",
-        External = "external" => "contour",
-        All = "all" => "contour_and_hole",
+        Contour = "external" => "contour",
+        ContourAndHole = "all" => "contour_and_hole",
     }
 
     /// Where layers start their walls.
@@ -438,7 +438,7 @@ config_enums! {
     /// Whether a tool order was customised.
     SequenceChoice {
         Auto = "Auto" => "auto",
-        Customize = "Customize" => "custom",
+        Custom = "Customize" => "custom",
     }
 
     /// One skirt or one per object.
@@ -563,29 +563,29 @@ config_enums! {
     }
 
     /// Prime tower implementation.
-    WipeTowerType {
+    PrimeTowerType {
         Type1 = "type1",
         Type2 = "type2",
     }
 
     /// Outline of the prime tower.
-    WipeTowerWallType {
+    PrimeTowerWall {
         Rectangle = "rectangle",
         Cone = "cone",
         Rib = "rib",
     }
 }
 
-impl NozzleVolumeType {
+impl NozzleFlow {
     /// The number that `filament_volume_map` and printers use. Four is reserved.
     pub fn wire_id(self) -> i32 {
         match self {
             Self::Standard => 0,
-            Self::HighFlow => 1,
+            Self::High => 1,
             Self::Hybrid => 2,
-            Self::TpuHighFlow => 3,
-            Self::E3dHighFlow => 5,
-            Self::ExtraHighFlow => 6,
+            Self::TpuHigh => 3,
+            Self::E3dHigh => 5,
+            Self::ExtraHigh => 6,
         }
     }
 

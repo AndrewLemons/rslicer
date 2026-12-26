@@ -3,7 +3,7 @@
 //! Orca: tests/libslic3r/test_config.cpp, test_exclusion_volumes.cpp, test_filament_mixer.cpp, test_parameter_utils.cpp
 
 use glam::DVec2;
-use rslicer_config::enums::{BedExcludeVolumeMode, FilamentMapMode, PrintSequence};
+use rslicer_config::enums::{BedExcludeVolumeMode, FilamentAssignment, PrintSequence};
 use rslicer_config::exclusions::{self, ExcludedVolume, Exclusion, Exclusions};
 use rslicer_config::mixed::{self, Gradient, GradientCurve, MixProblem, MixedFilaments};
 use rslicer_config::normalize::{normalize, settle_prime_tower};
@@ -13,7 +13,7 @@ use rslicer_config::{DynamicConfig, Lookup, OptionId, PrintConfig, Settings, key
 
 fn set(config: &mut DynamicConfig, entries: &[(&str, &str)]) {
     for (key, value) in entries {
-        config.set_text(OptionId::from_key(key).unwrap(), value).unwrap();
+        config.set_orca_text(OptionId::from_orca_name(key).unwrap(), value).unwrap();
     }
 }
 
@@ -34,7 +34,7 @@ mod validation {
     fn errors(entries: &[(&str, &str)]) -> Vec<(&'static str, Reason)> {
         let mut config = DynamicConfig::defaults();
         set(&mut config, entries);
-        validate(&config, true).into_iter().map(|e| (e.id.key(), e.reason)).collect()
+        validate(&config, true).into_iter().map(|e| (e.id.orca_name().unwrap(), e.reason)).collect()
     }
 
     #[test]
@@ -88,7 +88,7 @@ mod validation {
         ] {
             assert_eq!(errors(&[(key, written)]), [], "{key}");
             let mut settings = config(&[(key, written), ("wall_loops", "3")]);
-            let id = OptionId::from_key(key).unwrap();
+            let id = OptionId::from_orca_name(key).unwrap();
             assert_eq!(correct_misprints(&mut settings), [(id, written.to_owned(), meant.to_owned())]);
             assert_eq!(settings.text(id).as_deref(), Some(meant));
             assert_eq!(correct_misprints(&mut settings), []);
@@ -132,9 +132,9 @@ mod validation {
         ];
         assert_eq!(key(&relative), ["extruder_offset"]);
         let mut own = config(&[("nozzle_diameter", "0.4,0.4"), ("bed_exclude_volume_mode", "per_extruder")]);
-        own.set(keys::EXTRUDER_BED_EXCLUDE_VOLUMES, [volume.into()].into());
+        own.set(keys::EXTRUDER_EXCLUDED_VOLUMES, [volume.into()].into());
         assert_eq!(validate(&own, false), []);
-        own.set(keys::EXTRUDER_BED_EXCLUDE_VOLUMES, [volume.into(), "nonsense".into()].into());
+        own.set(keys::EXTRUDER_EXCLUDED_VOLUMES, [volume.into(), "nonsense".into()].into());
         assert_eq!(validate(&own, false)[0].reason, Reason::ExcludedVolumes);
     }
 }
@@ -147,10 +147,10 @@ mod normalization {
         let mut c =
             config(&[("extruder", "3"), ("outer_wall_filament_id", "2"), ("inner_wall_filament_id", "0")]);
         normalize(&mut c);
-        assert_eq!(c.get(keys::OUTER_WALL_FILAMENT_ID), Some(2));
-        assert_eq!(c.get(keys::INNER_WALL_FILAMENT_ID), Some(3));
-        assert_eq!(c.get(keys::TOP_SURFACE_FILAMENT_ID), Some(3));
-        assert!(!c.contains(keys::EXTRUDER) && !c.contains(keys::SUPPORT_FILAMENT));
+        assert_eq!(c.get(keys::FILAMENT_FOR_OUTER_WALL), Some(2));
+        assert_eq!(c.get(keys::FILAMENT_FOR_INNER_WALL), Some(3));
+        assert_eq!(c.get(keys::FILAMENT_FOR_TOP_SURFACE), Some(3));
+        assert!(!c.contains(keys::FILAMENT_FOR_OBJECT) && !c.contains(keys::FILAMENT_FOR_SUPPORT));
 
         let mut c = config(&[("extruder", "0")]);
         normalize(&mut c);
@@ -162,11 +162,11 @@ mod normalization {
         let mut c =
             config(&[("spiral_mode", "1"), ("retract_when_changing_layer", "1,1"), ("resolution", "0")]);
         normalize(&mut c);
-        assert_eq!(c.text(keys::RETRACT_WHEN_CHANGING_LAYER).unwrap(), "0,0");
-        assert_eq!(c.text(keys::FILAMENT_RETRACT_WHEN_CHANGING_LAYER).unwrap(), "0");
+        assert_eq!(c.text(keys::RETRACTION_ON_LAYER_CHANGE).unwrap(), "0,0");
+        assert_eq!(c.text(keys::FILAMENT_RETRACTION_ON_LAYER_CHANGE).unwrap(), "0");
         assert_eq!(c.get(keys::WALL_LOOPS), Some(1));
         assert_eq!(c.text(keys::SPARSE_INFILL_DENSITY).unwrap(), "0%");
-        assert_eq!(c.get(keys::RESOLUTION), Some(0.001));
+        assert_eq!(c.get(keys::SLICING_RESOLUTION), Some(0.001));
     }
 
     #[test]
@@ -174,9 +174,11 @@ mod normalization {
         let run = |extra: &[(&str, &str)], objects, filaments| {
             let mut c = config(&[("enable_prime_tower", "1")]);
             set(&mut c, extra);
-            let changed: Vec<_> =
-                settle_prime_tower(&mut c, objects, filaments).iter().map(|id| id.key()).collect();
-            (c.get(keys::ENABLE_PRIME_TOWER).unwrap(), changed)
+            let changed: Vec<_> = settle_prime_tower(&mut c, objects, filaments)
+                .iter()
+                .map(|id| id.orca_name().unwrap())
+                .collect();
+            (c.get(keys::PRIME_TOWER_ENABLED).unwrap(), changed)
         };
         let tower = (true, vec!["independent_support_layer_height"]);
         let none = (false, vec!["enable_prime_tower"]);
@@ -197,7 +199,7 @@ mod queries_ {
     fn object_distance() {
         let distance = |sequence, radius| {
             let mut c = config(&[("extruder_clearance_radius", radius)]);
-            c.set(keys::PRINT_SEQUENCE, sequence);
+            c.set(keys::SEQUENCE_MODE, sequence);
             queries::min_object_distance(&c)
         };
         close(distance(PrintSequence::ByObject, "12"), 12.0);
@@ -254,8 +256,8 @@ mod queries_ {
     fn layer_sequences() {
         let read = |count: i32, list: &[i32]| {
             let mut c = DynamicConfig::new();
-            c.set(keys::OTHER_LAYERS_PRINT_SEQUENCE_NUMS, count);
-            c.set(keys::OTHER_LAYERS_PRINT_SEQUENCE, list.iter().copied().collect());
+            c.set(keys::PROJECT_OTHER_LAYERS_FILAMENT_ORDER_COUNT, count);
+            c.set(keys::PROJECT_OTHER_LAYERS_FILAMENT_ORDER, list.iter().copied().collect());
             let sequences = queries::layer_sequences(&c);
             if !sequences.is_empty() {
                 let mut again = DynamicConfig::new();
@@ -375,7 +377,7 @@ mod exclusion {
         let mut own = two_extruders(&[area, ("bed_exclude_volume_mode", "per_extruder")]);
         assert_eq!(Exclusions::of(&own).mode(), BedExcludeVolumeMode::Shared);
         let texts = ["0..25;0x0,8x0,8x8,0x8|40..60;20x20,30x20,30x30,20x30".into(), "".into()];
-        own.set(keys::EXTRUDER_BED_EXCLUDE_VOLUMES, texts.into());
+        own.set(keys::EXTRUDER_EXCLUDED_VOLUMES, texts.into());
         assert_eq!(by_extruder(&own).iter().map(Vec::len).collect::<Vec<_>>(), [3, 1]);
         assert_eq!(Exclusions::of(&own).all().len(), 3);
     }
@@ -415,18 +417,18 @@ mod exclusion {
         let mut shared = two_extruders(&[]);
         exclusions::add_volumes(&mut shared, new);
         let expected = format!("10..30;0x0,10x0,10x10,0x10|{new}");
-        assert_eq!(shared.get(keys::BED_EXCLUDE_VOLUMES).as_deref(), Some(&*expected));
+        assert_eq!(shared.get(keys::BED_EXCLUDED_VOLUMES).as_deref(), Some(&*expected));
 
         let mut own = two_extruders(&[("bed_exclude_volume_mode", "per_extruder")]);
-        own.set(keys::EXTRUDER_BED_EXCLUDE_VOLUMES, ["".into(), "60x60,70x60,70x70".into()].into());
+        own.set(keys::EXTRUDER_EXCLUDED_VOLUMES, ["".into(), "60x60,70x60,70x70".into()].into());
         exclusions::add_volumes(&mut own, new);
-        let texts = own.get(keys::EXTRUDER_BED_EXCLUDE_VOLUMES).unwrap();
+        let texts = own.get(keys::EXTRUDER_EXCLUDED_VOLUMES).unwrap();
         assert_eq!((&*texts[0], &*texts[1]), (new, &*format!("60x60,70x60,70x70|{new}")));
     }
 
     #[test]
     fn extruders_of_filaments() {
-        use FilamentMapMode::{AutoForMatch, Manual};
+        use FilamentAssignment::{AutoForMatch, Manual};
         let extruder = exclusions::extruder_for_filament;
         assert_eq!(extruder(0, &[2, 1], Manual, false, true, 2), Some(1));
         assert_eq!(extruder(1, &[2, 1], Manual, false, true, 2), Some(0));
@@ -442,7 +444,7 @@ mod mixing {
 
     fn slots(is_mixed: &str, components: &[&str]) -> DynamicConfig {
         let mut c = config(&[("filament_is_mixed", is_mixed)]);
-        c.set(keys::FILAMENT_MIXED_COMPONENTS, components.iter().map(|s| (*s).into()).collect());
+        c.set(keys::MIXED_FILAMENT_COMPONENTS, components.iter().map(|s| (*s).into()).collect());
         c
     }
 
@@ -470,7 +472,7 @@ mod mixing {
         for (deleted, expected) in [(1, "1,2"), (0, "0,2")] {
             let mut c = slots("0,0,0,1", &["", "", "", "1,3"]);
             mixed::forget_filament(&mut c, deleted);
-            assert_eq!(&*c.get(keys::FILAMENT_MIXED_COMPONENTS).unwrap()[3], expected);
+            assert_eq!(&*c.get(keys::MIXED_FILAMENT_COMPONENTS).unwrap()[3], expected);
         }
     }
 
@@ -479,7 +481,7 @@ mod mixing {
         assert_eq!(mixed::format_shares(&[1, 2]), "0.3333,0.6667");
         let mut c = slots("0,0,1,1", &["", "", "1,2", "1,2"]);
         let half: std::sync::Arc<str> = "0.5000,0.5000".into();
-        c.set(keys::FILAMENT_MIXED_SUBLAYER_RATIOS, ["".into(), "".into(), half.clone(), half].into());
+        c.set(keys::MIXED_FILAMENT_SUBLAYER_RATIOS, ["".into(), "".into(), half.clone(), half].into());
         assert_eq!(MixedFilaments::of(&c).find(&[1, 2], &[1, 1]), Some(2));
         set(&mut c, &[("filament_mixed_gradient", "0,0,1,0")]);
         let m = MixedFilaments::of(&c);
@@ -509,14 +511,14 @@ mod mixing {
     fn validation() {
         let problems = |config: &DynamicConfig| -> Vec<_> {
             let errors = MixedFilaments::of(config).validate();
-            errors.into_iter().map(|e| (e.id.key(), e.reason)).collect()
+            errors.into_iter().map(|e| (e.id.orca_name().unwrap(), e.reason)).collect()
         };
         assert_eq!(problems(&slots("0,0", &["", "1,2"])), [("filament_is_mixed", Reason::NoMixedFilament)]);
 
         let check = |components: &str, shares: &str| {
             let mut c = slots("0,0,1,1", &["", "", components, "1,2"]);
             c.set(
-                keys::FILAMENT_MIXED_SUBLAYER_RATIOS,
+                keys::MIXED_FILAMENT_SUBLAYER_RATIOS,
                 ["".into(), "".into(), shares.into(), "".into()].into(),
             );
             let mut found = problems(&c);

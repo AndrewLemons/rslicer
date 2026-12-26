@@ -240,7 +240,7 @@ impl Drop for Handle {
 fn low_on_plate(plate: &Plate, print: &Print) -> Option<Problem> {
     let start = print.layers.iter().filter(|layer| layer.section == Section::Start);
     let start: String = start.map(|layer| &*layer.text).collect();
-    let shift = height_shift(&start, print.config.output.gcode_flavor);
+    let shift = height_shift(&start, print.config.gcode.flavor);
     // Without it, the check before slicing has seen everything.
     low_first_layer(&plate.config, shift).filter(|_| plate.is_bambu && shift != 0.0)
 }
@@ -596,10 +596,7 @@ impl Run {
 /// The model, if an infill pattern follows its surface.
 fn infill_guide(object: &PrintObject, step: Step) -> Result<Option<Mesh>, SliceError> {
     let follows = |region: &Arc<RegionConfig>| {
-        matches!(
-            region.infill.sparse_infill_pattern,
-            InfillPattern::AdaptiveCubic | InfillPattern::SupportCubic
-        )
+        matches!(region.sparse_infill.pattern, InfillPattern::AdaptiveCubic | InfillPattern::SupportCubic)
     };
     if !object.region_configs().iter().any(follows) {
         return Ok(None);
@@ -620,7 +617,7 @@ fn contoured(
     object: &PrintObject,
     paths: Layered<Toolpaths>,
 ) -> Result<Layered<Toolpaths>, SliceError> {
-    if !object.region_configs().iter().any(|region| region.contouring.zaa_enabled) {
+    if !object.region_configs().iter().any(|region| region.z_contouring.enabled) {
         return Ok(paths);
     }
     let mesh = solid_mesh(object, step)?;

@@ -1,0 +1,320 @@
+# Settings of the printer or the process that a filament can replace. Each has the name of the one it replaces after `filament`.
+
+[defaults]
+scope = "none"
+presets = ["filament"]
+
+[filament.ironing.flow]
+orca = "filament_ironing_flow"
+type = "[percent?]"
+scope = "region"
+default = ["nil"]
+min = 0
+max = 100
+label = "Ironing flow"
+unit = "%"
+mode = "advanced"
+per = "filament_variant"
+steps = ["infill"]
+harm = "other"
+tooltip = """
+Filament-specific override for ironing flow. This allows you to customize the ironing flow for each filament \
+type. Too high value results in overextrusion on the surface."""
+
+[filament.ironing.line_spacing]
+orca = "filament_ironing_spacing"
+type = "[float?]"
+scope = "region"
+default = ["nil"]
+min = 0
+max = 1
+label = "Ironing line spacing"
+unit = "mm"
+mode = "advanced"
+per = "filament_variant"
+steps = ["infill"]
+harm = "none"
+tooltip = """
+Filament-specific override for ironing line spacing. This allows you to customize the spacing between ironing \
+lines for each filament type."""
+
+[filament.ironing.inset]
+orca = "filament_ironing_inset"
+type = "[float?]"
+scope = "region"
+default = ["nil"]
+min = 0
+max = 100
+label = "Ironing inset"
+unit = "mm"
+mode = "advanced"
+per = "filament_variant"
+steps = ["infill"]
+harm = "none"
+tooltip = """
+Filament-specific override for ironing inset. This allows you to customize the distance to keep from the edges \
+when ironing for each filament type."""
+
+[filament.ironing.speed]
+orca = "filament_ironing_speed"
+type = "[float?]"
+scope = "region"
+default = ["nil"]
+min = 1
+label = "Ironing speed"
+unit = "mm/s"
+mode = "advanced"
+per = "filament_variant"
+steps = ["infill"]
+harm = "none"
+tooltip = """
+Filament-specific override for ironing speed. This allows you to customize the print speed of ironing lines for \
+each filament type."""
+
+[filament.retraction.length]
+orca = "filament_retraction_length"
+type = "[float?]"
+default = [0.8]
+label = "Length"
+full_label = "Retraction Length"
+unit = "mm"
+per = "filament_variant"
+harm = "limit"
+tooltip = """
+Some amount of material in extruder is pulled back to avoid ooze during long travel. Set zero to disable \
+retraction."""
+
+[filament.z_hop.height]
+orca = "filament_z_hop"
+type = "[float?]"
+default = [0.4]
+min = 0
+max = 5
+label = "Z-hop height"
+unit = "mm"
+per = "filament_variant"
+harm = "collision"
+tooltip = """
+Whenever there is a retraction, the nozzle is lifted a little to create clearance between the nozzle and the \
+print. This prevents the nozzle from hitting the print when traveling more. Using spiral lines to lift Z can \
+prevent stringing."""
+
+[filament.z_hop.type]
+orca = "filament_z_hop_types"
+type = "[enum:LiftType?]"
+default = ["slope"]
+label = "Z-hop type"
+mode = "advanced"
+per = "filament_variant"
+choices = [
+    ["auto", "Auto"],
+    ["normal", "Normal"],
+    ["slope", "Slope"],
+    ["spiral", "Spiral"],
+]
+harm = "none"
+tooltip = "Type of Z-hop."
+
+[filament.z_hop.above]
+orca = "filament_retract_lift_above"
+type = "[float?]"
+default = [0]
+min = 0
+label = "Only lift Z above"
+unit = "mm"
+mode = "advanced"
+per = "filament_variant"
+# Heights above which something begins or ends, which may be as high as the highest printer.
+limits = [0, 214700]
+harm = "none"
+tooltip = "If you set this to a positive value, Z lift will only take place above the specified absolute Z."
+
+[filament.z_hop.below]
+orca = "filament_retract_lift_below"
+type = "[float?]"
+default = [0]
+min = 0
+label = "Only lift Z below"
+unit = "mm"
+mode = "advanced"
+per = "filament_variant"
+# Heights above which something begins or ends, which may be as high as the highest printer.
+limits = [0, 214700]
+harm = "none"
+tooltip = "If you set this to a positive value, Z lift will only take place below the specified absolute Z."
+
+[filament.z_hop.surfaces]
+orca = "filament_retract_lift_enforce"
+type = "[enum:LiftSurfaces?]"
+default = ["all"]
+label = "On surfaces"
+mode = "advanced"
+per = "filament_variant"
+choices = [["all", "All Surfaces"], ["top", "Top Only"], ["bottom", "Bottom Only"], ["top_and_bottom", "Top and Bottom"]]
+harm = "none"
+tooltip = "Enforce Z-Hop behavior. This setting is impacted by the above settings (Only lift Z above/below)."
+
+[filament.retraction.speed]
+orca = "filament_retraction_speed"
+type = "[float?]"
+default = [30]
+label = "Retraction speed"
+full_label = "Retraction speed"
+unit = "mm/s"
+mode = "advanced"
+per = "filament_variant"
+limits = [0, 1000]
+harm = "limit"
+tooltip = "Speed for retracting filament from the nozzle."
+
+[filament.retraction.deretraction_speed]
+orca = "filament_deretraction_speed"
+type = "[float?]"
+default = [0]
+label = "Deretraction speed"
+full_label = "Deretraction speed"
+unit = "mm/s"
+mode = "advanced"
+per = "filament_variant"
+limits = [0, 1000]
+harm = "limit"
+tooltip = "Speed for reloading filament into the nozzle. Zero means same speed of retraction."
+
+[filament.retraction.extra_restart_length]
+orca = "filament_retract_restart_extra"
+type = "[float?]"
+default = [0]
+label = "Extra length on restart"
+unit = "mm"
+mode = "advanced"
+per = "filament_variant"
+harm = "limit"
+tooltip = """
+When the retraction is compensated after the travel move, the extruder will push this additional amount of \
+filament. This setting is rarely needed."""
+
+[filament.retraction.min_travel]
+orca = "filament_retraction_minimum_travel"
+type = "[float?]"
+default = [2]
+label = "Travel distance threshold"
+unit = "mm"
+mode = "advanced"
+per = "filament_variant"
+harm = "none"
+tooltip = "Only trigger retraction when the travel distance is longer than this threshold."
+
+[filament.retraction.tool_change.length]
+orca = "filament_retract_length_toolchange"
+type = "[float?]"
+default = [10]
+label = "Retraction Length (Toolchange)"
+unit = "mm"
+mode = "advanced"
+per = "filament_variant"
+harm = "limit"
+tooltip = """
+When retraction is triggered before changing tool, filament is pulled back by the specified amount (the length \
+is measured on raw filament, before it enters the extruder)."""
+
+[filament.retraction.tool_change.extra_restart_length]
+orca = "filament_retract_restart_extra_toolchange"
+type = "[float?]"
+default = [0]
+label = "Extra length on restart (Toolchange)"
+unit = "mm"
+mode = "advanced"
+per = "filament_variant"
+harm = "limit"
+tooltip = """
+When the retraction is compensated after changing tool, the extruder will push this additional amount of \
+filament."""
+
+[filament.wipe.distance]
+orca = "filament_wipe_distance"
+type = "[float?]"
+default = [1]
+min = 0
+label = "Wipe distance"
+unit = "mm"
+mode = "advanced"
+per = "filament_variant"
+harm = "none"
+tooltip = """
+Describe how long the nozzle will move along the last path when retracting.
+
+Depending on how long the wipe operation lasts, how fast and long the extruder/filament retraction settings are, \
+a retraction move may be needed to retract the remaining filament.
+
+Setting a value in the retract amount before wipe setting below will perform any excess retraction before the \
+wipe, else it will be performed after."""
+
+[filament.retraction.on_layer_change]
+orca = "filament_retract_when_changing_layer"
+type = "[bool?]"
+default = [false]
+label = "Retract on layer change"
+mode = "advanced"
+per = "filament_variant"
+harm = "none"
+tooltip = "This forces a retraction on layer changes."
+
+[filament.wipe.enabled]
+orca = "filament_wipe"
+type = "[bool?]"
+default = [false]
+label = "Wipe while retracting"
+mode = "advanced"
+per = "filament_variant"
+harm = "none"
+tooltip = """
+This moves the nozzle along the last extrusion path when retracting to clean any leaked material on the nozzle. \
+This can minimize blobs when printing a new part after traveling."""
+
+[filament.retraction.before_wipe]
+orca = "filament_retract_before_wipe"
+type = "[percent?]"
+default = ["100%"]
+label = "Retract amount before wipe"
+unit = "%"
+mode = "advanced"
+per = "filament_variant"
+harm = "none"
+tooltip = "This is the length of fast retraction before a wipe, relative to retraction length."
+
+[filament.retraction.after_wipe]
+orca = "filament_retract_after_wipe"
+type = "[percent?]"
+default = ["0%"]
+label = "Retract amount after wipe"
+unit = "%"
+mode = "advanced"
+per = "filament_variant"
+harm = "none"
+tooltip = """
+This is the length of fast retraction after wipe, relative to retraction length.
+The value will be clamped by 100% minus the retract amount before the wipe value."""
+
+[filament.retraction.cut.enabled]
+orca = "filament_long_retractions_when_cut"
+type = "[bool?]"
+default = [false]
+label = "Long retraction when cut (beta)"
+per = "filament_variant"
+harm = "limit"
+tooltip = """
+Experimental feature: Retracting and cutting off the filament at a longer distance during changes to minimize \
+purge. While this reduces flush significantly, it may also raise the risk of nozzle clogs or other printing \
+problems."""
+
+[filament.retraction.cut.length]
+orca = "filament_retraction_distances_when_cut"
+type = "[float?]"
+default = [18]
+# Like that of the printer.
+min = 0
+max = 50
+label = "Retraction distance when cut"
+per = "filament_variant"
+harm = "limit"
+tooltip = "Experimental feature: Retraction length before cutting off during filament change."

@@ -88,8 +88,7 @@ impl<'a> Tracer<'a> {
         let same = !has_inner
             || cx.object.filament(cx.region, FlowRole::OuterWall)
                 == cx.object.filament(cx.region, FlowRole::InnerWall);
-        let inner_first =
-            cx.config.walls.wall_sequence != WallSequence::OuterInner && !cx.outer_first_for_brim();
+        let inner_first = cx.config.wall.order != WallSequence::OuterInner && !cx.outer_first_for_brim();
         for outer in if same { [None, None] } else { [Some(!inner_first), Some(inner_first)] } {
             let mut group = out.group(info);
             if outer != Some(true) {
@@ -181,8 +180,10 @@ impl<'a> Tracer<'a> {
     // Orca: PerimeterGenerator.cpp::reorient_perimeters and detect_steep_overhang
     fn turn(&self, walls: &mut [Traced]) {
         let cx = self.cx;
-        let config = &cx.config.walls;
-        let Some(below) = cx.below.filter(|_| config.overhang_reverse && cx.number % 2 == 1) else { return };
+        let overhang = &cx.config.overhang;
+        let Some(below) = cx.below.filter(|_| overhang.reversal.enabled && cx.number % 2 == 1) else {
+            return;
+        };
         let mut steep = [false, false];
         for hole in [false, true] {
             let mut walls = walls.iter().filter(|wall| wall.wall.closed && wall.wall.hole == hole);
@@ -190,7 +191,7 @@ impl<'a> Tracer<'a> {
                 || self.fuzzy.affects(hole)
                 || walls.any(|wall| {
                     let flow = if wall.wall.inset == 0 { &cx.outer } else { &cx.inner };
-                    let threshold = config.overhang_reverse_threshold.over(flow.width());
+                    let threshold = overhang.reversal.threshold.over(flow.width());
                     let reach = (threshold - 0.5 * flow.width()) * UNITS_PER_MM;
                     let overhangs = wall.parts.iter().any(|part| part.overhang);
                     threshold < 1e-4 || (overhangs && reach <= cx.nozzle / 2.0) || {
@@ -204,7 +205,7 @@ impl<'a> Tracer<'a> {
         }
         for wall in walls.iter_mut().filter(|wall| wall.wall.closed && steep[usize::from(wall.wall.hole)]) {
             let is_outer = wall.wall.inset == 0 && wall.parts.iter().any(|part| !part.overhang);
-            if !(is_outer && config.overhang_reverse_internal_only) {
+            if !(is_outer && overhang.reversal.inner_walls_only) {
                 reverse(&mut wall.parts);
             }
         }
@@ -213,7 +214,7 @@ impl<'a> Tracer<'a> {
     /// Loops that hang in the air go last, those close to supported ones first. Those that touch nothing wait for infill.
     // Orca: PerimeterGenerator.cpp::defer_unsupported_loops
     fn defer_unsupported(&self, walls: &mut [Traced]) {
-        if !self.cx.config.walls.unsupported_wall_last {
+        if !self.cx.config.wall.unsupported_last {
             return;
         }
         walls.sort_by_key(Traced::hangs);

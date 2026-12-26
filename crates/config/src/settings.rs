@@ -29,7 +29,7 @@ impl<T: Setting> Field for T {
     }
 }
 
-/// The options of one topic; one struct per file in `options/`.
+/// The options of one topic; one struct for each file in `options/` and scope.
 pub trait Group {
     fn ids(&self) -> &'static [OptionId];
     fn field(&self, index: usize) -> &dyn Field;
@@ -59,10 +59,10 @@ impl Derived for PrintConfig {}
 
 impl Derived for RegionConfig {
     fn derived(&self, step: Step) -> u64 {
-        let density = self.infill.sparse_infill_density.0;
+        let density = self.sparse_infill.density.0;
         if step == Step::Support {
             // Which filaments the region prints with.
-            let used = [density > 0.0, self.shells.top_shell_layers > 0, self.shells.bottom_shell_layers > 0];
+            let used = [density > 0.0, self.top_shell.layers > 0, self.bottom_shell.layers > 0];
             return used.iter().fold(0, |bits, used| bits << 1 | *used as u64);
         }
         if step != Step::Walls {
@@ -71,10 +71,10 @@ impl Derived for RegionConfig {
         let facts = [
             density <= 0.0,
             density >= 100.0,
-            self.shells.top_surface_density.0 <= 0.0,
-            self.shells.top_surface_expansion <= 0.0,
+            self.top_surface.density.0 <= 0.0,
+            self.top_surface.expansion <= 0.0,
             // Without a speed for it, there is no gap fill.
-            self.speed.gap_infill_speed.iter().any(|v| *v <= 0.0),
+            self.speed.gap_fill.iter().any(|v| *v <= 0.0),
         ];
         facts.iter().fold(0, |bits, fact| bits << 1 | *fact as u64)
     }
@@ -84,7 +84,7 @@ impl Derived for ObjectConfig {
     fn derived(&self, step: Step) -> u64 {
         match step {
             // Supports without a gap carry the overhangs, which are then not treated as bridges.
-            Step::Slice => (self.support.enable_support && self.support.support_top_z_distance == 0.0) as u64,
+            Step::Slice => (self.support.enabled && self.support.top_z_distance == 0.0) as u64,
             Step::Walls => self.brim_needs_outer_walls_first() as u64,
             _ => 0,
         }
@@ -96,11 +96,8 @@ impl ObjectConfig {
     ///
     /// Orca: PerimeterGenerator.cpp::brim_puts_outer_walls_first
     pub fn brim_needs_outer_walls_first(&self) -> bool {
-        self.brim.brim_width > 0.0
-            && matches!(
-                self.brim.brim_type,
-                BrimType::Outer | BrimType::OuterAndInner | BrimType::LeadingEdge
-            )
+        self.brim.width > 0.0
+            && matches!(self.brim.r#type, BrimType::Outer | BrimType::OuterAndInner | BrimType::LeadingEdge)
     }
 }
 
@@ -114,7 +111,7 @@ pub trait Settings: Groups + Derived + Default + Clone + PartialEq {
                 if let Some(value) = source.value(*id)
                     && !group.field_mut(i).set(*id, value)
                 {
-                    tracing::warn!(option = id.key(), ?value, "ignoring a value of the wrong type");
+                    tracing::warn!(option = id.path(), ?value, "ignoring a value of the wrong type");
                 }
             }
         }

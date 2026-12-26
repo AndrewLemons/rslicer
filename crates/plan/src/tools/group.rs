@@ -14,7 +14,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use rslicer_config::color::{Lab, Rgb};
-use rslicer_config::enums::NozzleVolumeType;
+use rslicer_config::enums::NozzleFlow;
 use rslicer_print::ToolId;
 
 use super::order::{ChangeCosts, Needs, least_waste, order};
@@ -33,7 +33,7 @@ const TRY_ALL: usize = 20_000;
 pub struct Nozzle {
     /// The extruder.
     pub tool: ToolId,
-    pub volume: NozzleVolumeType,
+    pub volume: NozzleFlow,
 }
 
 /// What grouping has to know about a filament of the project.
@@ -49,9 +49,9 @@ pub struct Filament {
     pub only_supports: bool,
     /// Extruders that must not print it, one bit for each.
     pub avoid_tools: u32,
-    pub avoid_volumes: Vec<NozzleVolumeType>,
+    pub avoid_volumes: Vec<NozzleFlow>,
     /// The type of nozzle that the user wants for it.
-    pub volume: Option<NozzleVolumeType>,
+    pub volume: Option<NozzleFlow>,
 }
 
 /// A filament in the printer.
@@ -330,7 +330,7 @@ impl Grouping<'_> {
         tool: impl Fn(u16) -> ToolId,
         number: impl Fn(u16) -> i32,
     ) -> Result<NozzleMap, GroupError> {
-        let mut taken: Vec<Option<(ToolId, Option<NozzleVolumeType>, i32)>> = vec![None; self.nozzles.len()];
+        let mut taken: Vec<Option<(ToolId, Option<NozzleFlow>, i32)>> = vec![None; self.nozzles.len()];
         let used = self.used();
         let mut map = Vec::with_capacity(used.len());
         for f in &used {

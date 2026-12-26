@@ -42,27 +42,27 @@ fn limit(list: &List<f64>, extruder: usize) -> f64 {
 
 impl Commands {
     pub fn new(config: &PrintConfig) -> Self {
-        let filaments = config.filament.filament_diameter.len().max(1);
-        let change = &config.filament_change;
+        let filaments = config.material.diameter.len().max(1);
+        let filament_change = &config.filament_change;
         let bambu = is_bambu(config);
-        let has_tools = filaments > 1 || change.manual_filament_change;
+        let has_tools = filaments > 1 || filament_change.manual;
         Self {
-            flavor: config.output.gcode_flavor,
+            flavor: config.gcode.flavor,
             bambu,
-            absolute_e: !config.output.use_relative_e_distances,
-            comments: config.output.gcode_comments,
+            absolute_e: !config.output.relative_extrusion,
+            comments: config.output.comments,
             has_tools,
-            has_extruders: config.extruders.nozzle_diameter.len() > 1,
-            heats_tools: has_tools && !change.single_extruder_multi_material,
-            manual_change: change.manual_filament_change,
-            auxiliary_fan: config.cooling.auxiliary_fan,
-            min_fan: config.cooling.part_cooling_fan_min_pwm.max(0) as f32,
+            has_extruders: config.nozzle.diameter.len() > 1,
+            heats_tools: has_tools && !config.multi_material.single_extruder,
+            manual_change: filament_change.manual,
+            auxiliary_fan: config.capabilities.auxiliary_fan,
+            min_fan: config.fan.min_power.max(0) as f32,
             decel_factor: config
-                .travel
-                .accel_to_decel_enable
-                .then_some(config.travel.accel_to_decel_factor.0),
-            jerk_ze: [&config.limits.machine_max_jerk_z, &config.limits.machine_max_jerk_e]
-                .map(|l| limit(l, 0)),
+                .acceleration
+                .to_deceleration
+                .enabled
+                .then_some(config.acceleration.to_deceleration.factor.0),
+            jerk_ze: [&config.limits.max_jerk.z, &config.limits.max_jerk.e].map(|l| limit(l, 0)),
             extruders: (0..filaments).map(|f| extruder_of(config, f)).collect(),
         }
     }
@@ -312,13 +312,13 @@ impl Commands {
 // Orca: GCode.cpp::GCode::set_object_info
 pub fn object_definitions(config: &PrintConfig, objects: &[ObjectLabel]) -> String {
     let mut out = String::new();
-    if !config.output.exclude_object || is_bambu(config) {
+    if !config.output.exclude_object.enabled || is_bambu(config) {
         return out;
     }
     let n = |v: f64| general_with(v, 6);
     for o in objects.iter().filter(|o| !o.name.is_empty()) {
         let (name, number) = (&o.name, o.number);
-        let _ = match config.output.gcode_flavor {
+        let _ = match config.gcode.flavor {
             F::Klipper => {
                 let _ = write!(
                     out,
@@ -344,9 +344,9 @@ pub fn object_definitions(config: &PrintConfig, objects: &[ObjectLabel]) -> Stri
 // Orca: GCode.cpp::GCode::print_machine_envelope
 pub fn machine_limits(config: &PrintConfig, filaments: &[usize]) -> String {
     let mut out = String::new();
-    let flavor = config.output.gcode_flavor;
-    let l = &config.limits;
-    if l.emit_machine_limits_to_gcode && matches!(flavor, F::MarlinLegacy | F::Marlin2 | F::RepRapFirmware) {
+    let flavor = config.gcode.flavor;
+    let limits = &config.limits;
+    if limits.write_to_gcode && matches!(flavor, F::MarlinLegacy | F::Marlin2 | F::RepRapFirmware) {
         let rrf = flavor == F::RepRapFirmware;
         let max = |list: &List<f64>| {
             let used = filaments.iter().map(|&f| limit(list, extruder_of(config, f)));
@@ -359,22 +359,22 @@ pub fn machine_limits(config: &PrintConfig, filaments: &[usize]) -> String {
         let _ = writeln!(
             out,
             "M201 X{} Y{} Z{} E{}",
-            whole(&l.machine_max_acceleration_x),
-            whole(&l.machine_max_acceleration_y),
-            whole(&l.machine_max_acceleration_z),
-            whole(&l.machine_max_acceleration_e)
+            whole(&limits.max_acceleration.x),
+            whole(&limits.max_acceleration.y),
+            whole(&limits.max_acceleration.z),
+            whole(&limits.max_acceleration.e)
         );
         let _ = writeln!(
             out,
             "M203 X{} Y{} Z{} E{}",
-            speed(&l.machine_max_speed_x),
-            speed(&l.machine_max_speed_y),
-            speed(&l.machine_max_speed_z),
-            speed(&l.machine_max_speed_e)
+            speed(&limits.max_speed.x),
+            speed(&limits.max_speed.y),
+            speed(&limits.max_speed.z),
+            speed(&limits.max_speed.e)
         );
-        let print = whole(&l.machine_max_acceleration_extruding);
-        let retract = whole(&l.machine_max_acceleration_retracting);
-        let travel = whole(&l.machine_max_acceleration_travel);
+        let print = whole(&limits.max_acceleration.extruding);
+        let retract = whole(&limits.max_acceleration.retracting);
+        let travel = whole(&limits.max_acceleration.travel);
         let _ = match flavor {
             F::RepRapFirmware => {
                 writeln!(out, "M204 P{print} T{travel} ; sets acceleration (P, T), mm/sec^2")
@@ -390,24 +390,24 @@ pub fn machine_limits(config: &PrintConfig, filaments: &[usize]) -> String {
             out,
             "{} X{} Y{} Z{} E{} ; sets the jerk limits, mm/{}",
             if rrf { "M566" } else { "M205" },
-            jerk(&l.machine_max_jerk_x),
-            jerk(&l.machine_max_jerk_y),
-            jerk(&l.machine_max_jerk_z),
-            jerk(&l.machine_max_jerk_e),
+            jerk(&limits.max_jerk.x),
+            jerk(&limits.max_jerk.y),
+            jerk(&limits.max_jerk.z),
+            jerk(&limits.max_jerk.e),
             if rrf { "min" } else { "sec" }
         );
-        let deviation = max(&l.machine_max_junction_deviation);
+        let deviation = max(&limits.max_junction_deviation);
         if flavor == F::Marlin2 && deviation > 0.0 {
             let _ = writeln!(out, "M205 J{}", fixed(deviation, 3));
         }
-        if l.input_shaping_emit {
+        if config.input_shaping.write_to_gcode {
             input_shaping(config, &mut out);
         }
     }
-    let recovery = match config.output.enable_power_loss_recovery {
+    let recovery = match config.output.power_loss_recovery {
         PowerLossRecovery::PrinterConfiguration => return out,
-        PowerLossRecovery::Enable => 1,
-        PowerLossRecovery::Disable => 0,
+        PowerLossRecovery::Enabled => 1,
+        PowerLossRecovery::Disabled => 0,
     };
     if is_bambu(config) {
         let _ = writeln!(out, "M1003 S{recovery}");
@@ -419,26 +419,25 @@ pub fn machine_limits(config: &PrintConfig, filaments: &[usize]) -> String {
 
 // Orca: GCodeWriter.cpp::GCodeWriter::set_input_shaping
 fn input_shaping(config: &PrintConfig, out: &mut String) {
-    let rrf = config.output.gcode_flavor == F::RepRapFirmware;
-    if !rrf && config.output.gcode_flavor != F::Marlin2 {
+    let rrf = config.gcode.flavor == F::RepRapFirmware;
+    if !rrf && config.gcode.flavor != F::Marlin2 {
         return;
     }
-    let l = &config.limits;
-    if l.input_shaping_type == InputShaper::Disable {
+    if config.input_shaping.r#type == InputShaper::Disabled {
         let _ = writeln!(out, "M593 F0.00 {}0.000", if rrf { 'S' } else { 'D' });
         return;
     }
-    let mut axes = vec![('X', l.input_shaping_freq_x, l.input_shaping_damp_x)];
+    let mut axes = vec![('X', config.input_shaping.frequency_x, config.input_shaping.damping_x)];
     // RepRapFirmware shapes both axes alike.
     if !rrf {
-        axes.push(('Y', l.input_shaping_freq_y, l.input_shaping_damp_y));
+        axes.push(('Y', config.input_shaping.frequency_y, config.input_shaping.damping_y));
     }
     for (axis, frequency, damping) in axes {
         let mut args = String::new();
         if !rrf {
             let _ = write!(args, " {axis}");
-        } else if !matches!(l.input_shaping_type, InputShaper::Default | InputShaper::Daa) {
-            let _ = write!(args, " P\"{}\"", l.input_shaping_type.name());
+        } else if !matches!(config.input_shaping.r#type, InputShaper::Default | InputShaper::Daa) {
+            let _ = write!(args, " P\"{}\"", config.input_shaping.r#type.orca_name());
         }
         if frequency > 0.0 {
             let _ = write!(args, " F{}", fixed(frequency, 2));
@@ -455,7 +454,7 @@ fn input_shaping(config: &PrintConfig, out: &mut String) {
 /// Sets the modes that the rest of the file relies on. Goes after the start G-code, which may have changed them.
 // Orca: GCodeWriter.cpp::GCodeWriter::preamble
 pub fn preamble(config: &PrintConfig) -> String {
-    let flavor = config.output.gcode_flavor;
+    let flavor = config.gcode.flavor;
     let mut out = String::new();
     if flavor != F::MakerWare {
         out.push_str("G90\nG21\n");
@@ -463,7 +462,7 @@ pub fn preamble(config: &PrintConfig) -> String {
     if matches!(flavor, F::Mach3 | F::MakerWare | F::Sailfish | F::Machinekit | F::NoExtrusion) {
         return out;
     }
-    if config.output.use_relative_e_distances {
+    if config.output.relative_extrusion {
         out.push_str("M83 ; use relative distances for extrusion\n");
     } else {
         out.push_str("M82 ; use absolute distances for extrusion\n");
@@ -474,5 +473,5 @@ pub fn preamble(config: &PrintConfig) -> String {
 
 /// Ends the program. Goes after the end G-code.
 pub fn postamble(config: &PrintConfig) -> &'static str {
-    if config.output.gcode_flavor == F::Machinekit { "M2 ; end of program\n" } else { "" }
+    if config.gcode.flavor == F::Machinekit { "M2 ; end of program\n" } else { "" }
 }

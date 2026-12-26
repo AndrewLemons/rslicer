@@ -104,9 +104,9 @@ impl PrintObject {
     /// they cannot get to the edge of the bed or an excluded area, so that moving the object does not change its support.
     pub(crate) fn room_for_branches(&self, print: &PrintConfig) -> Option<MultiPolygon> {
         let support = &self.config.support;
-        let is_tree = matches!(support.support_type, SupportType::TreeAuto | SupportType::TreeManual);
+        let is_tree = matches!(support.r#type, SupportType::TreeAuto | SupportType::TreeManual);
         let bed: Polygon = print.bed.printable_area.iter().map(|p| Point::from_mm(*p)).collect();
-        if !support.enable_support || !is_tree || bed.len() < 3 {
+        if !support.enabled || !is_tree || bed.len() < 3 {
             return None;
         }
         let mut bed = bed.merged();
@@ -230,7 +230,8 @@ impl Plate {
             return None;
         }
         let mut snapshot = snapshot.clone();
-        Arc::make_mut(&mut snapshot.config).set(keys::FILAMENT_MAP, filament_map.into_iter().collect());
+        Arc::make_mut(&mut snapshot.config)
+            .set(keys::PROJECT_FILAMENT_TO_EXTRUDER, filament_map.into_iter().collect());
         Self::new(&snapshot).ok()
     }
 
@@ -252,7 +253,7 @@ impl Plate {
             })
             .collect();
         // Projects have an entry for each plate.
-        for key in [keys::WIPE_TOWER_X, keys::WIPE_TOWER_Y] {
+        for key in [keys::PROJECT_PRIME_TOWER_X, keys::PROJECT_PRIME_TOWER_Y] {
             let position =
                 full.get_or_default(key).at(snapshot.about.plate_number.saturating_sub(1) as usize);
             full.set(key, [position].into_iter().collect());
@@ -263,7 +264,7 @@ impl Plate {
 
         let typed = |full: &DynamicConfig| PrintConfig::from_lookup(&Layers(&[&resolved, full, &Defaults]));
         let print = typed(&full);
-        let is_bambu = print.output.printer_model.starts_with("Bambu Lab");
+        let is_bambu = print.bookkeeping.printer_model.starts_with("Bambu Lab");
         let tools = Arc::new(Tools::new(&print, is_bambu));
         let count = tools.filament_count();
         let plate = RegionConfig::from_lookup(&full);
@@ -272,9 +273,9 @@ impl Plate {
         let gradient_per_part: Vec<bool> = (0..count)
             .map(|i| {
                 let is = |list: &rslicer_config::List<bool>| list.get(i) == Some(&true);
-                is(&print.mixing.filament_is_mixed)
-                    && is(&print.mixing.filament_mixed_gradient)
-                    && is(&print.mixing.filament_mixed_gradient_per_part)
+                is(&print.mixed_filament.enabled)
+                    && is(&print.mixed_filament.gradient.enabled)
+                    && is(&print.mixed_filament.gradient.per_part)
                     && mixed.components(i).len() == 2
             })
             .collect();
@@ -301,7 +302,7 @@ impl Plate {
                         z_scale: shrinkage.z,
                         plate: &plate,
                         overrides,
-                        growth: config.slicing.xy_contour_compensation,
+                        growth: config.xy_compensation.contour,
                         gradient_per_part: &gradient_per_part,
                     });
                     let regions = match regions {
@@ -333,14 +334,14 @@ impl Plate {
         let mut is_settled = normalize::settle_prime_tower(&mut full, copies, used).is_empty();
         // A nozzle that all filaments share never waits. The reference refuses to slice.
         let is_on = |key| full.get_or_default(key);
-        if is_on(keys::ENABLE_PRIME_TOWER)
-            && is_on(keys::OOZE_PREVENTION)
-            && is_on(keys::SINGLE_EXTRUDER_MULTI_MATERIAL)
+        if is_on(keys::PRIME_TOWER_ENABLED)
+            && is_on(keys::OOZE_PREVENTION_ENABLED)
+            && is_on(keys::MULTI_MATERIAL_SINGLE_EXTRUDER)
         {
-            full.set(keys::OOZE_PREVENTION, false);
+            full.set(keys::OOZE_PREVENTION_ENABLED, false);
             is_settled = false;
             let note = Problem::warning(Reason::OozePreventionWithTower);
-            notes.push(note.with_setting(keys::OOZE_PREVENTION));
+            notes.push(note.with_setting(keys::OOZE_PREVENTION_ENABLED));
         }
         let print = if is_settled {
             print
@@ -406,11 +407,10 @@ fn finish(
     let edited = HeightProfile::from_knots(object.heights.to_vec(), &slicing);
     let profile = edited.unwrap_or_else(|| HeightProfile::from_ranges(&slicing, &ranges));
     // Orca: PrintObjectSlice.cpp::compute_slice_z
-    let offsets = regions.regions.iter().filter(|r| r.contouring.zaa_enabled).map(|r| r.contouring.zaa_min_z);
-    let options = PlanOptions {
-        precise_height: config.slicing.precise_z_height,
-        slice_offset: offsets.reduce(f64::min),
-    };
+    let offsets =
+        regions.regions.iter().filter(|r| r.z_contouring.enabled).map(|r| r.z_contouring.min_height);
+    let options =
+        PlanOptions { precise_height: config.layer.precise_z, slice_offset: offsets.reduce(f64::min) };
     let plan = LayerPlan::new(&slicing, &profile, options)?;
     let filaments = object_filaments(&object, &config, &regions.regions, tools);
     let Copies { offsets, numbers, .. } = copies;
@@ -432,16 +432,16 @@ fn finish(
 
 /// Whether the object can have a brim. Automatic ones do not go by the width that is set.
 pub(crate) fn has_brim(config: &ObjectConfig) -> bool {
-    match config.brim.brim_type {
+    match config.brim.r#type {
         BrimType::None => false,
         BrimType::Auto | BrimType::Painted => true,
-        _ => config.brim.brim_width > 0.0,
+        _ => config.brim.width > 0.0,
     }
 }
 
 pub(crate) fn has_support(config: &ObjectConfig) -> bool {
     let support = &config.support;
-    support.enable_support || support.raft_layers > 0 || support.enforce_support_layers > 0
+    support.enabled || config.raft.layers > 0 || support.enforced_layers > 0
 }
 
 // Orca: PrintObject.cpp::PrintObject::object_extruders, Print.cpp::Print::support_material_extruders
@@ -458,8 +458,8 @@ fn object_filaments(
     let colors = painted_colors(&object.parts, tools.filament_count());
     used.extend(colors.into_iter().map(|c| tools.filament(c.into())));
     if has_support(config) {
-        used.extend(FilamentId::from_config(config.support.support_filament));
-        used.extend(FilamentId::from_config(config.support.support_interface_filament));
+        used.extend(FilamentId::from_config(config.filament_for.support));
+        used.extend(FilamentId::from_config(config.filament_for.support_interface));
     }
     used.sort_unstable();
     used.dedup();
@@ -482,8 +482,8 @@ fn used_filaments(
     used.extend(
         snapshot.custom_gcode.tool_changes(tools.filament_count()).map(|(_, f)| FilamentId::from_index(f)),
     );
-    let tower = print.tower.wipe_tower_filament;
-    if full.get_or_default(keys::ENABLE_PRIME_TOWER) && tower > 0 && used.iter().any(|f| *f != used[0]) {
+    let tower = print.filament_for.prime_tower;
+    if full.get_or_default(keys::PRIME_TOWER_ENABLED) && tower > 0 && used.iter().any(|f| *f != used[0]) {
         used.push(tools.filament(tower));
     }
     used.sort_unstable();
@@ -496,8 +496,8 @@ fn used_filaments(
 // Orca: PrintApply.cpp::Print::update_shrinkage_compensation
 fn shrinkage_compensation(print: &PrintConfig, filaments: &[FilamentId]) -> DVec3 {
     let of = |f: FilamentId| {
-        let filament = &print.filament;
-        (filament.filament_shrink.at(f.index()).0, filament.filament_shrinkage_compensation_z.at(f.index()).0)
+        let material = &print.material;
+        (material.shrinkage_xy.at(f.index()).0, material.shrinkage_z.at(f.index()).0)
     };
     let mut all = filaments.iter().map(|f| of(*f));
     match all.next() {

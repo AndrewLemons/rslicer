@@ -238,11 +238,11 @@ mod tests {
             ["--printer", "bambu/p1s", "--process", "bambu/standard-0.20", "--filament", "bambu/pla-basic"];
         let mut config = read(&given).unwrap().for_models(true).unwrap().config;
         for (key, value) in changes {
-            let id = OptionId::from_key(key).unwrap();
+            let id = OptionId::from_orca_name(key).unwrap();
             // The same for all nozzles.
             let is_list = !value.contains(';');
             let slots = config.value(id).and_then(Value::list_len).filter(|_| is_list).unwrap_or(1).max(1);
-            config.set_text(id, &vec![*value; slots].join(",")).unwrap();
+            config.set_orca_text(id, &vec![*value; slots].join(",")).unwrap();
         }
         Project { config, ..Project::default() }
     }
@@ -269,7 +269,7 @@ mod tests {
             let names: Vec<&str> = honest.iter().map(|(key, _)| *key).collect();
             let config = &mut declared.config;
             let names = [names.join(";"); 1].map(Arc::from);
-            config.set(keys::DIFFERENT_SETTINGS_TO_SYSTEM, names.iter().cycle().take(3).cloned().collect());
+            config.set(keys::BOOKKEEPING_CHANGED_SETTINGS, names.iter().cycle().take(3).cloned().collect());
             assert_eq!(told(&declared, &[]), "", "{honest:?}");
         }
         for (key, value) in [
@@ -290,17 +290,17 @@ mod tests {
             ("z_offset", "-0.9"),
         ] {
             let mut project_of = project(&[(key, value)]);
-            let id = OptionId::from_key(key).unwrap();
+            let id = OptionId::from_orca_name(key).unwrap();
             let own = project_of.config.text(id);
             let known = project(&[]).config.text(id);
             for (declared, is_own) in
                 [(Some([key; 3]), true), (Some(["wall_loops", "", "wall_loops"]), false), (None, false)]
             {
                 let config = &mut project_of.config;
-                config.remove(keys::DIFFERENT_SETTINGS_TO_SYSTEM);
+                config.remove(keys::BOOKKEEPING_CHANGED_SETTINGS);
                 if let Some(names) = declared {
                     config
-                        .set(keys::DIFFERENT_SETTINGS_TO_SYSTEM, names.map(Arc::from).into_iter().collect());
+                        .set(keys::BOOKKEEPING_CHANGED_SETTINGS, names.map(Arc::from).into_iter().collect());
                 }
                 let (chosen, text) = take(&project_of, &[]);
                 assert!(text.contains(id.name()) && text.lines().count() == 1, "{key} {declared:?}: {text}");
@@ -318,7 +318,7 @@ mod tests {
     #[test]
     fn projects_do_not_move_the_cutter() {
         let config = take(&project(&[("start_end_points", "900x900")]), &[]).0.config;
-        assert_eq!(config.text(keys::START_END_POINTS.id).unwrap(), "30x-3,54x245");
+        assert_eq!(config.text(keys::PROJECT_CUTTER_PATH.id).unwrap(), "30x-3,54x245");
     }
 
     #[test]
@@ -331,17 +331,17 @@ mod tests {
         ]);
         let config = &mut old.config;
         // The file is from before there were several variants of nozzles, so it has one value for a filament.
-        for key in [keys::FILAMENT_EXTRUDER_VARIANT.id, keys::FILAMENT_SELF_INDEX.id] {
+        for key in [keys::BOOKKEEPING_FILAMENT_VARIANTS.id, keys::BOOKKEEPING_FILAMENT_INDICES.id] {
             config.remove(key);
         }
-        config.remove(keys::DIFFERENT_SETTINGS_TO_SYSTEM);
+        config.remove(keys::BOOKKEEPING_CHANGED_SETTINGS);
         for args in [&[][..], &["--process", "bambu/optimal-0.16"]] {
             let config = take(&old, args).0.config;
-            assert_eq!(config.get(keys::MACHINE_START_GCODE), known.get(keys::MACHINE_START_GCODE));
-            let heat = config.get_or_default(keys::NOZZLE_TEMPERATURE_RANGE_HIGH);
-            assert_eq!(heat, known.get_or_default(keys::NOZZLE_TEMPERATURE_RANGE_HIGH));
-            assert_eq!(config.get_or_default(keys::NOZZLE_TEMPERATURE).first(), Some(&220));
-            for id in [keys::NOZZLE_TEMPERATURE.id, keys::FILAMENT_EXTRUDER_VARIANT.id] {
+            assert_eq!(config.get(keys::GCODE_START), known.get(keys::GCODE_START));
+            let heat = config.get_or_default(keys::TEMPERATURE_MAX_NOZZLE);
+            assert_eq!(heat, known.get_or_default(keys::TEMPERATURE_MAX_NOZZLE));
+            assert_eq!(config.get_or_default(keys::TEMPERATURE_NOZZLE).first(), Some(&220));
+            for id in [keys::TEMPERATURE_NOZZLE.id, keys::BOOKKEEPING_FILAMENT_VARIANTS.id] {
                 assert_eq!(config.value(id).and_then(Value::list_len), Some(heat.len()), "{id}");
             }
         }
@@ -376,10 +376,10 @@ mod tests {
             project.document.plates.at_mut(0).settings.set_value(id, value).unwrap();
             told(&project, &[])
         };
-        assert_eq!(on_plate(keys::INITIAL_LAYER_PRINT_HEIGHT.id, 0.2.into()), "");
-        let low = on_plate(keys::INITIAL_LAYER_PRINT_HEIGHT.id, 0.1.into());
+        assert_eq!(on_plate(keys::LAYER_FIRST_LAYER_HEIGHT.id, 0.2.into()), "");
+        let low = on_plate(keys::LAYER_FIRST_LAYER_HEIGHT.id, 0.1.into());
         assert!(low.contains("layer.first_layer_height (0.1, usually 0.2)"), "{low}");
-        let hot = on_plate(keys::NOZZLE_TEMPERATURE.id, Value::Ints([Some(400)].into_iter().collect()));
+        let hot = on_plate(keys::TEMPERATURE_NOZZLE.id, Value::Ints([Some(400)].into_iter().collect()));
         assert!(hot.contains("temperature.nozzle"), "{hot}");
     }
 
@@ -395,7 +395,7 @@ mod tests {
         let parts = (0..20_000).map(|i| {
             let mut part = rslicer_model::Part::new("Part", mesh.clone());
             part.settings.set(keys::WALL_LOOPS, 1 + i % 100);
-            part.settings.set(keys::SPARSE_INFILL_SPEED, vec![10.0 + f64::from(i)].into());
+            part.settings.set(keys::SPEED_SPARSE_INFILL, vec![10.0 + f64::from(i)].into());
             part
         });
         document.append(rslicer_model::Object::new("Object", parts));
@@ -410,16 +410,16 @@ mod tests {
         let files =
             [("bed_custom_texture", "//192.0.2.1/share/bed.svg"), ("bed_custom_model", "/tmp/bed.stl")];
         let config = take(&project(&files), &[]).0.config;
-        assert_eq!(&*config.get_or_default(keys::BED_CUSTOM_TEXTURE), "");
-        assert_eq!(&*config.get_or_default(keys::BED_CUSTOM_MODEL), "");
+        assert_eq!(&*config.get_or_default(keys::BOOKKEEPING_BED_TEXTURE), "");
+        assert_eq!(&*config.get_or_default(keys::BOOKKEEPING_BED_MODEL), "");
     }
 
     /// The defaults of the settings belong to no printer.
     #[test]
     fn projects_have_to_know_their_printer() {
         let needed = [
-            keys::PRINTABLE_AREA.id,
-            keys::PRINTABLE_HEIGHT.id,
+            keys::BED_PRINTABLE_AREA.id,
+            keys::BED_PRINTABLE_HEIGHT.id,
             keys::NOZZLE_DIAMETER.id,
             keys::GCODE_FLAVOR.id,
         ];
@@ -435,7 +435,7 @@ mod tests {
                 assert!(error.downcast_ref::<crate::Hinted>().unwrap().hint.contains("--printer"), "{text}");
             }
             let config = take(&project, &["--printer", "bambu/x1-carbon"]).0.config;
-            assert_eq!(config.get_or_default(keys::PRINTABLE_HEIGHT), 250.0);
+            assert_eq!(config.get_or_default(keys::BED_PRINTABLE_HEIGHT), 250.0);
         }
     }
 }

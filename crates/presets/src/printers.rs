@@ -110,7 +110,7 @@ impl Libraries {
         printer: &PrinterInUse,
         facts: &Facts,
     ) -> Result<bool, ChainError> {
-        let key = keys::SINGLE_EXTRUDER_MULTI_MATERIAL;
+        let key = keys::MULTI_MATERIAL_SINGLE_EXTRUDER;
         let settings = self.chain(Kind::Printer, &printer.preset)?.resolve(facts);
         Ok(printer.edits.get(key).or_else(|| settings.get(key)).unwrap_or(false))
     }

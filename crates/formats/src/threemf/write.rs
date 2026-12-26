@@ -275,7 +275,7 @@ impl<R: Read> Read for Hashed<'_, R> {
 }
 
 pub(super) fn bed(config: &DynamicConfig) -> Option<DVec2> {
-    let area = config.get(keys::PRINTABLE_AREA).filter(|area| area.len() >= 3)?;
+    let area = config.get(keys::BED_PRINTABLE_AREA).filter(|area| area.len() >= 3)?;
     let bounds: Aabb<_> = area.iter().map(|p| DVec2::new(p.x, p.y)).collect();
     // The reference counts whole millimetres.
     Some(bounds.size().floor()).filter(|size| size.min_element() > 0.0)
@@ -586,7 +586,7 @@ fn project_settings(document: &Document, config: &DynamicConfig, foreign: &Dynam
     let foreign = foreign.iter().filter(|(id, _)| !id.is_setting() && !id.is_connection());
     config.apply(&foreign.map(|(id, value)| (id, value.clone())).collect());
     if document.plates.iter().any(|plate| plate.tower.is_some()) {
-        let axes = [(keys::WIPE_TOWER_X, 0), (keys::WIPE_TOWER_Y, 1)];
+        let axes = [(keys::PROJECT_PRIME_TOWER_X, 0), (keys::PROJECT_PRIME_TOWER_Y, 1)];
         for (key, axis) in axes {
             let old = config.get_or_default(key);
             let place = |(index, plate): (usize, &Arc<Plate>)| {

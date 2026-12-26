@@ -446,8 +446,11 @@ fn unknown_kinds_of_nozzles_count_as_standard() {
         ("filament_volume_map", "0,2,1,3"),
     ]);
     let read = read(write(&document)).document;
-    assert_eq!(read.plates[0].settings.get(keys::FILAMENT_MAP), Some(vec![1, 2, 1].into()));
-    assert_eq!(read.plates[0].settings.get(keys::FILAMENT_VOLUME_MAP), Some(vec![0, 0, 1, 0].into()));
+    assert_eq!(read.plates[0].settings.get(keys::PROJECT_FILAMENT_TO_EXTRUDER), Some(vec![1, 2, 1].into()));
+    assert_eq!(
+        read.plates[0].settings.get(keys::PROJECT_FILAMENT_TO_NOZZLE_FLOW),
+        Some(vec![0, 0, 1, 0].into())
+    );
 }
 
 // test_3mf.cpp: BBS 3MF round-trips distinct IMEX state across multiple plates, and does not emit it in primary mode
@@ -459,16 +462,16 @@ fn plates_keep_how_several_heads_print_on_them() {
     let states = [("copy_mode", "1:2"), ("a<b>&\"'c", "2:4,3:5"), ("primary", "")];
     for (index, (mode, heads)) in states.into_iter().enumerate() {
         let mut settings = settings(&[("skirt_start_angle", "12.5")]);
-        settings.set(keys::IMEX_PARALLEL_MODE, mode.into());
-        settings.set(keys::IMEX_HEAD_FILAMENT_MAP, heads.into());
+        settings.set(keys::INDEPENDENT_EXTRUDERS_MODE, mode.into());
+        settings.set(keys::INDEPENDENT_EXTRUDERS_HEAD_FILAMENT_MAP, heads.into());
         document.plates.at_mut(index).settings = settings;
     }
     let read = read(write(&document)).document;
     for (plate, (mode, heads)) in read.plates.iter().zip(states) {
         let is_single = mode == "primary";
         let expected = |text: &str| (!is_single).then(|| text.into());
-        assert_eq!(plate.settings.get(keys::IMEX_PARALLEL_MODE), expected(mode));
-        assert_eq!(plate.settings.get(keys::IMEX_HEAD_FILAMENT_MAP), expected(heads));
+        assert_eq!(plate.settings.get(keys::INDEPENDENT_EXTRUDERS_MODE), expected(mode));
+        assert_eq!(plate.settings.get(keys::INDEPENDENT_EXTRUDERS_HEAD_FILAMENT_MAP), expected(heads));
         assert_eq!(plate.settings.get(keys::SKIRT_START_ANGLE), Some(12.5));
     }
 }
@@ -485,10 +488,10 @@ fn plates_keep_how_a_calibration_is_read() {
         step: 0.0,
         values: vec![230.0, 225.0],
     });
-    plate.settings.set(keys::SPIRAL_MODE, true);
+    plate.settings.set(keys::SPIRAL_VASE_ENABLED, true);
     plate.settings.set(keys::LAYER_HEIGHT, 0.32);
-    plate.settings.set(keys::NOZZLE_TEMPERATURE, [230, 230].into_iter().collect());
-    plate.settings.set(keys::ENABLE_PRESSURE_ADVANCE, [false].into_iter().collect());
+    plate.settings.set(keys::TEMPERATURE_NOZZLE, [230, 230].into_iter().collect());
+    plate.settings.set(keys::PRESSURE_ADVANCE_ENABLED, [false].into_iter().collect());
     let data = Export::new(&document, Some(document.project())).write(Cursor::new(Vec::new()));
     let data = data.unwrap().into_inner();
     let read = open(data.clone()).unwrap().document;
@@ -503,10 +506,12 @@ fn plates_keep_how_a_calibration_is_read() {
         });
         open(data).unwrap()
     };
-    for (key, value) in [("z_offset", "-2"), ("hot_plate_temp", "120"), ("machine_start_gcode", "G28")] {
-        let layer = r#"rslicer:setting:layer_height" value="0.32""#;
+    for (key, value) in
+        [("bed.z_offset", "-2"), ("temperature.bed.high_temperature", "120"), ("gcode.start", "G28")]
+    {
+        let layer = r#"rslicer:setting:layer.height" value="0.32""#;
         let read = change(layer, &format!(r#"rslicer:setting:{key}" value="{value}""#));
-        let id = rslicer_config::OptionId::from_key(key).unwrap();
+        let id = rslicer_config::OptionId::from_path(key).unwrap();
         assert!(read.document.plates[0].settings.text(id).is_none(), "{key}");
         assert_eq!(read.report.invalid.iter().map(|p| p.id).collect::<Vec<_>>(), [id]);
     }
@@ -518,7 +523,7 @@ fn plates_keep_how_a_calibration_is_read() {
         assert_eq!(read.report.is_clean(), is_fine);
     }
     let read = change("value=\"230,230\"", "value=\"300,300\"");
-    assert!(read.document.plates[0].settings.text(keys::NOZZLE_TEMPERATURE.id).is_none());
+    assert!(read.document.plates[0].settings.text(keys::TEMPERATURE_NOZZLE.id).is_none());
     for (from, to) in [("temperature 2 0 230", "temperature 2 0 9999"), ("rslicer:calibration", "other")] {
         let read = change(from, to);
         let plate = &read.document.plates[0];
@@ -567,7 +572,7 @@ fn seam_modifiers_look_like_plain_modifiers_to_others() {
     let object = document.objects.at_mut(0);
     let mut part = Part::new("Helper", cube(2.0)).with_kind(PartKind::Seam(SeamModifier::Right));
     part.settings = settings(&[("extruder", "2"), ("sparse_infill_density", "95%")]);
-    part.settings.set(keys::NOTES, notes.into());
+    part.settings.set(keys::NOTES_PROCESS, notes.into());
     object.parts.push(part);
     let data = write(&document);
     let text = entry(&data, SETTINGS);
@@ -763,10 +768,11 @@ fn names_are_cut() {
 #[test]
 fn projects_have_no_way_to_a_printer() {
     let private: Vec<OptionId> = OptionId::all().filter(|id| id.is_connection()).collect();
-    let fields: String = private.iter().map(|id| format!(",\"{id}\":\"hunter2\"")).collect();
+    let fields: String =
+        private.iter().map(|id| format!(",\"{}\":\"hunter2\"", id.orca_name().unwrap())).collect();
     let preset = format!("{{\"name\":\"Mine\",\"new_option\":[\"kept\"]{fields}}}");
     let mut document = painted_cube();
-    private.iter().for_each(|id| document.project_mut().unwrap().set_text(*id, "hunter2").unwrap());
+    private.iter().for_each(|id| document.project_mut().unwrap().set_orca_text(*id, "hunter2").unwrap());
     document.info.edit().presets = [preset.as_str(), &preset[1..]]
         .map(|json| EmbeddedPreset { kind: PresetKind::Printer, json: json.into() })
         .to_vec();

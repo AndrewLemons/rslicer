@@ -22,25 +22,25 @@ struct Settings {
 /// Four filaments in one nozzle, where changes between neighbours are the cheapest. Layers of 0.2 mm.
 fn settings() -> Settings {
     let mut print = PrintConfig::default();
-    print.extruders.nozzle_diameter = List::from(vec![0.4]);
-    print.filament.filament_diameter = List::from(vec![1.75; 4]);
-    print.filament.filament_soluble = List::from(vec![false; 4]);
-    print.filament.filament_is_support = List::from(vec![false; 4]);
-    print.filament_change.single_extruder_multi_material = true;
-    print.first_layer.initial_layer_print_height = 0.2;
-    print.tower.enable_prime_tower = true;
+    print.nozzle.diameter = List::from(vec![0.4]);
+    print.material.diameter = List::from(vec![1.75; 4]);
+    print.material.soluble = List::from(vec![false; 4]);
+    print.material.for_support = List::from(vec![false; 4]);
+    print.multi_material.single_extruder = true;
+    print.layer.first_layer_height = 0.2;
+    print.prime_tower.enabled = true;
     let volume = |i: i32| 100.0 * f64::from((i / 4 - i % 4).abs());
-    print.flush.flush_volumes_matrix = List::from((0..16).map(volume).collect::<Vec<_>>());
-    print.flush.flush_multiplier = List::from(vec![1.0]);
+    print.project.flush_volumes = List::from((0..16).map(volume).collect::<Vec<_>>());
+    print.project.flush_multiplier = List::from(vec![1.0]);
     let mut object = ObjectConfig::default();
-    object.slicing.layer_height = 0.2;
+    object.layer.height = 0.2;
     let mut region = RegionConfig::default();
-    region.walls.outer_wall_filament_id = 1;
-    region.walls.inner_wall_filament_id = 1;
-    region.infill.sparse_infill_filament_id = 1;
-    region.shells.internal_solid_filament_id = 1;
-    region.shells.top_surface_filament_id = 1;
-    region.shells.bottom_surface_filament_id = 1;
+    region.filament_for.outer_wall = 1;
+    region.filament_for.inner_wall = 1;
+    region.filament_for.sparse_infill = 1;
+    region.filament_for.internal_solid_infill = 1;
+    region.filament_for.top_surface = 1;
+    region.filament_for.bottom_surface = 1;
     Settings { print, object, region }
 }
 
@@ -153,7 +153,7 @@ fn one_filament_needs_no_changes() {
 #[test]
 fn layers_start_with_the_loaded_filament() {
     let mut settings = settings();
-    settings.region.infill.sparse_infill_filament_id = 2;
+    settings.region.filament_for.sparse_infill = 2;
     let plan = plan_of(&settings, &[Model::new(&settings)]);
     let sequences = sequences(&plan.passes[0]);
     assert_eq!(sequences.len(), LAYERS);
@@ -165,7 +165,7 @@ fn layers_start_with_the_loaded_filament() {
 #[test]
 fn towers_end_at_the_last_change() {
     let mut settings = settings();
-    settings.region.infill.sparse_infill_filament_id = 2;
+    settings.region.filament_for.sparse_infill = 2;
     let mut model = Model::new(&settings);
     // Infill on the lower half only.
     let fills = |i| if i < 5 { lines(&[(Role::SparseInfill, 20.0)]) } else { Toolpaths::new() };
@@ -185,15 +185,15 @@ fn towers_end_at_the_last_change() {
 #[test]
 fn users_and_cycles_set_the_order() {
     let mut settings = settings();
-    settings.region.infill.sparse_infill_filament_id = 2;
-    settings.print.sequence.first_layer_print_sequence = List::from(vec![2, 1, 3, 4]);
-    settings.print.sequence.toolchange_ordering = ToolChangeOrder::Cyclic;
+    settings.region.filament_for.sparse_infill = 2;
+    settings.print.project.first_layer_filament_order = List::from(vec![2, 1, 3, 4]);
+    settings.print.sequence.tool_order = ToolChangeOrder::Cyclic;
     let plan = plan_of(&settings, &[Model::new(&settings)]);
     let first = sequences(&plan.passes[0]);
     assert_eq!(first[0], [1, 0]);
     assert_eq!(first[1..], vec![vec![0, 1]; LAYERS - 1]);
 
-    settings.print.sequence.toolchange_cyclic_order = "2, x, 9,1,2".into();
+    settings.print.sequence.cyclic_tool_order = "2, x, 9,1,2".into();
     let plan = plan_of(&settings, &[Model::new(&settings)]);
     assert_eq!(sequences(&plan.passes[0]), vec![vec![1, 0]; LAYERS]);
 }
@@ -212,10 +212,10 @@ fn cyclic_orders_are_read_leniently() {
 #[test]
 fn support_takes_what_is_loaded() {
     let mut settings = settings();
-    settings.object.support.support_filament = 0;
-    settings.object.support.support_interface_filament = 2;
-    settings.region.walls.outer_wall_filament_id = 3;
-    settings.region.infill.sparse_infill_filament_id = 3;
+    settings.object.filament_for.support = 0;
+    settings.object.filament_for.support_interface = 2;
+    settings.region.filament_for.outer_wall = 3;
+    settings.region.filament_for.sparse_infill = 3;
     let support = [(0.2, Role::Support), (0.4, Role::SupportInterface), (0.6, Role::SupportInterface)];
     let model = Model::new(&settings).with_support(&support);
     let plan = plan_of(&settings, std::slice::from_ref(&model));
@@ -231,9 +231,9 @@ fn support_takes_what_is_loaded() {
 #[test]
 fn infill_takes_up_purges() {
     let mut settings = settings();
-    settings.region.infill.sparse_infill_filament_id = 2;
-    settings.region.shells.internal_solid_filament_id = 2;
-    settings.object.purge.flush_into_infill = true;
+    settings.region.filament_for.sparse_infill = 2;
+    settings.region.filament_for.internal_solid_infill = 2;
+    settings.object.flush.into_infill = true;
     let mut model = Model::new(&settings).copies(2);
     // Solid infill keeps the second filament on each layer.
     let fills = || lines(&[(Role::SparseInfill, 20.0), (Role::SolidInfill, 20.0)]);
@@ -258,10 +258,10 @@ fn infill_takes_up_purges() {
 #[test]
 fn soluble_filaments_take_no_purge() {
     let mut settings = settings();
-    settings.region.infill.sparse_infill_filament_id = 2;
-    settings.object.purge.flush_into_infill = true;
-    settings.object.purge.flush_into_objects = true;
-    settings.print.filament.filament_soluble = List::from(vec![true, true, false, false]);
+    settings.region.filament_for.sparse_infill = 2;
+    settings.object.flush.into_infill = true;
+    settings.object.flush.into_object = true;
+    settings.print.material.soluble = List::from(vec![true, true, false, false]);
     let plan = plan_of(&settings, &[Model::new(&settings)]);
     assert!(plan.passes[0].layers.iter().all(|l| !l.has_takers()));
     assert_eq!(plan.stats.volume(), 100.0 * LAYERS as f64);
@@ -270,10 +270,10 @@ fn soluble_filaments_take_no_purge() {
 #[test]
 fn objects_are_printed_one_by_one() {
     let mut settings = settings();
-    settings.print.sequence.print_sequence = PrintSequence::ByObject;
+    settings.print.sequence.mode = PrintSequence::ByObject;
     let mut other = self::settings();
-    other.region.walls.outer_wall_filament_id = 2;
-    other.region.infill.sparse_infill_filament_id = 2;
+    other.region.filament_for.outer_wall = 2;
+    other.region.filament_for.sparse_infill = 2;
     other.print = settings.print.clone();
     let plan = plan_of(&settings, &[Model::new(&settings).copies(2), Model::new(&other)]);
     let passes: Vec<_> = plan.passes.iter().map(|p| p.object).collect();
@@ -311,9 +311,9 @@ fn the_slider_changes_filaments_of_a_single_coloured_print() {
 #[test]
 fn printers_with_a_nozzle_for_each_filament_do_not_flush() {
     let mut settings = settings();
-    settings.print.extruders.nozzle_diameter = List::from(vec![0.4; 4]);
-    settings.print.filament_change.single_extruder_multi_material = false;
-    settings.region.infill.sparse_infill_filament_id = 2;
+    settings.print.nozzle.diameter = List::from(vec![0.4; 4]);
+    settings.print.multi_material.single_extruder = false;
+    settings.region.filament_for.sparse_infill = 2;
     let plan = plan_of(&settings, &[Model::new(&settings)]);
     assert_eq!((plan.stats.changes, plan.stats.flushes), (LAYERS as u32, 0));
     assert_eq!(plan.nozzle_of[..2], [0, 1]);
@@ -322,11 +322,11 @@ fn printers_with_a_nozzle_for_each_filament_do_not_flush() {
 #[test]
 fn two_nozzles_share_the_filaments() {
     let mut settings = settings();
-    settings.print.extruders.nozzle_diameter = List::from(vec![0.4; 2]);
-    let one = settings.print.flush.flush_volumes_matrix.to_vec();
-    settings.print.flush.flush_volumes_matrix = List::from([one.clone(), one].concat());
-    settings.print.flush.flush_multiplier = List::from(vec![1.0; 2]);
-    settings.region.infill.sparse_infill_filament_id = 2;
+    settings.print.nozzle.diameter = List::from(vec![0.4; 2]);
+    let one = settings.print.project.flush_volumes.to_vec();
+    settings.print.project.flush_volumes = List::from([one.clone(), one].concat());
+    settings.print.project.flush_multiplier = List::from(vec![1.0; 2]);
+    settings.region.filament_for.sparse_infill = 2;
     let plan =
         plan_with(&settings, &[Model::new(&settings)], &CustomGcode::default(), |r| r.maps_filaments = true);
     assert_ne!(plan.nozzle_of[0], plan.nozzle_of[1]);
@@ -339,7 +339,7 @@ fn two_nozzles_share_the_filaments() {
 #[test]
 fn filaments_have_to_exist() {
     let mut settings = settings();
-    settings.object.support.support_interface_filament = 7;
+    settings.object.filament_for.support_interface = 7;
     let model = Model::new(&settings).with_support(&[(0.4, Role::SupportInterface)]);
     let object = Object { context: &model.context, layers: &model.layers, copies: 1 };
     let custom = CustomGcode::default();

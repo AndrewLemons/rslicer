@@ -35,17 +35,18 @@ pub(crate) fn inherits_nil(id: OptionId) -> bool {
 /// Orca: Preset.cpp::extend_default_config_length, Preset::normalize
 pub fn normalize(kind: Kind, config: &mut DynamicConfig) {
     match kind {
-        Kind::Printer if !config.get_or_default(keys::SINGLE_EXTRUDER_MULTI_MATERIAL) => {
+        Kind::Printer if !config.get_or_default(keys::MULTI_MATERIAL_SINGLE_EXTRUDER) => {
             let nozzles = config.get_or_default(keys::NOZZLE_DIAMETER).len();
             set_extruder_count(config, nozzles);
         }
         Kind::Filament => {
-            let count = config.get_or_default(keys::FILAMENT_DIAMETER).len();
+            let count = config.get_or_default(keys::MATERIAL_DIAMETER).len();
             let is_per_filament = |id: &OptionId| {
                 id.def().is_list
                     && Table::of(*id).is_none()
-                    && !id.key().starts_with("filament_dev_")
-                    && ![keys::COMPATIBLE_PRINTERS.id, keys::COMPATIBLE_PRINTS.id].contains(id)
+                    && !is_drying(*id)
+                    && ![keys::BOOKKEEPING_COMPATIBLE_PRINTERS.id, keys::BOOKKEEPING_COMPATIBLE_PROCESSES.id]
+                        .contains(id)
             };
             for id in config.ids().filter(is_per_filament).collect::<Vec<_>>() {
                 let Some(value) = config.value(id).filter(|v| v.list_len() != Some(count)) else { continue };
@@ -55,6 +56,11 @@ pub fn normalize(kind: Kind, config: &mut DynamicConfig) {
         }
         _ => {}
     }
+}
+
+/// Whether a setting is about drying: those have a list for each filament, in one with those of the others.
+pub fn is_drying(id: OptionId) -> bool {
+    id.is_grouped_with(keys::DRYING_SOFTENING_TEMPERATURE) || id == keys::BOOKKEEPING_DRYING_VALUE_COUNT.id
 }
 
 /// Completes a vendor preset after [`derive`]. Only presets that users can choose are normalized.

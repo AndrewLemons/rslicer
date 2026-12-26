@@ -71,7 +71,7 @@ pub(super) struct Prepared {
 impl Surroundings {
     fn new(object: &Object, part: &Part, z: f64) -> Self {
         let layers = &object.layers;
-        let interior = object.context.print.travel.reduce_crossing_wall.then(|| interior(object, part, z));
+        let interior = object.context.print.travel.avoid_crossing_walls.then(|| interior(object, part, z));
         let mut out = Self { interior: interior.flatten(), ..Self::default() };
         if let Some(i) = part.support
             && let Some(support) = layers.support.as_ref().and_then(|s| s.get(i as usize))
@@ -124,7 +124,7 @@ impl Surroundings {
 
     /// A way inside the object, relative to it, that crosses few walls.
     pub fn detour(&self, object: &Object, from: Point, to: Point) -> Option<Vec<Point>> {
-        let longest = object.context.print.travel.max_travel_detour_distance;
+        let longest = object.context.print.travel.max_detour;
         self.interior.as_ref().map(|interior| interior.detour(from, to, longest))
     }
 
@@ -141,7 +141,7 @@ impl Prepared {
             .iter()
             .map(|p| Surroundings::new(&input.objects[p.object as usize], p, layer.tools.z))
             .collect();
-        let kinds = &input.config.retraction.z_hop_types;
+        let kinds = &input.config.z_hop.r#type;
         let overhangs = match kinds.contains(&LiftType::Auto) {
             true => overhangs(input, layer.tools.z),
             false => vec![],
@@ -194,7 +194,7 @@ fn interior(object: &Object, part: &Part, z: f64) -> Option<Interior> {
             let top = surfaces.region(region).filter(|(surface, _)| surface.kind == SurfaceKind::Top);
             let top: MultiPolygon = top.map(|(_, area)| area).collect();
             // The walls cover the edge of it, and passing over them leaves no marks.
-            let walls = f64::from(context.region(region).walls.wall_loops.max(0));
+            let walls = f64::from(context.region(region).wall.loops.max(0));
             visible.extend(top.offset(-(walls + 0.6) * spacing * UNITS_PER_MM).iter());
         }
     }

@@ -68,15 +68,15 @@ const TOLERANCE: f64 = 0.2;
 
 impl SequentialClearance {
     pub fn of(printer: &impl Lookup, skirt: f64) -> Self {
-        let is_shield = printer.get(keys::DRAFT_SHIELD).is_some_and(|s| s != DraftShield::Disabled);
+        let is_shield = printer.get(keys::SKIRT_DRAFT_SHIELD).is_some_and(|s| s != DraftShield::Disabled);
         let nozzle = printer.get_or_default(keys::NOZZLE_HEIGHT);
-        let shield = is_shield || highest(printer, printer.get_or_default(keys::SKIRT_HEIGHT)) > nozzle;
+        let shield = is_shield || highest(printer, printer.get_or_default(keys::SKIRT_LAYERS)) > nozzle;
         Self {
             // Orca names the diameter a radius.
-            radius: 0.5 * printer.get_or_default(keys::EXTRUDER_CLEARANCE_RADIUS),
-            rod: printer.get_or_default(keys::EXTRUDER_CLEARANCE_HEIGHT_TO_ROD),
-            lid: printer.get_or_default(keys::EXTRUDER_CLEARANCE_HEIGHT_TO_LID),
-            printable_height: printer.get_or_default(keys::PRINTABLE_HEIGHT),
+            radius: 0.5 * printer.get_or_default(keys::CLEARANCE_RADIUS),
+            rod: printer.get_or_default(keys::CLEARANCE_HEIGHT_TO_ROD),
+            lid: printer.get_or_default(keys::CLEARANCE_HEIGHT_TO_LID),
+            printable_height: printer.get_or_default(keys::BED_PRINTABLE_HEIGHT),
             nozzle,
             skirt,
             shield: shield && skirt > 0.0,
@@ -124,7 +124,7 @@ impl Reach {
 
     /// Compensation moves the walls, and everything around them.
     fn grown(self, object: &impl Lookup) -> Self {
-        let by = object.get_or_default(keys::XY_CONTOUR_COMPENSATION).max(0.0);
+        let by = object.get_or_default(keys::XY_COMPENSATION_CONTOUR).max(0.0);
         Self { base: self.base + by, tall: self.tall + by }
     }
 
@@ -135,7 +135,7 @@ impl Reach {
             object.get_or_default(keys::SUPPORT_TYPE),
             SupportType::TreeAuto | SupportType::TreeManual
         );
-        let support = match (object.get_or_default(keys::ENABLE_SUPPORT), is_tree) {
+        let support = match (object.get_or_default(keys::SUPPORT_ENABLED), is_tree) {
             (false, _) => 0.0,
             (true, true) => 12.0,
             (true, false) => 6.0,
@@ -156,7 +156,7 @@ impl Reach {
 
 fn brim(object: &impl Lookup) -> f64 {
     let width = object.get_or_default(keys::BRIM_WIDTH);
-    if width > 0.0 { width + object.get_or_default(keys::BRIM_OBJECT_GAP).max(0.0) } else { 0.0 }
+    if width > 0.0 { width + object.get_or_default(keys::BRIM_GAP).max(0.0) } else { 0.0 }
 }
 
 /// About as wide as an automatic brim gets around a block that is printed fast in a material that warps.
@@ -423,7 +423,7 @@ mod tests {
         let has_shield = |pairs: &[(&str, &str)]| {
             let mut config = DynamicConfig::new();
             for (key, value) in [("nozzle_height", "4"), ("nozzle_diameter", "0.4")].iter().chain(pairs) {
-                config.set_text(OptionId::from_key(key).unwrap(), value).unwrap();
+                config.set_orca_text(OptionId::from_orca_name(key).unwrap(), value).unwrap();
             }
             SequentialClearance::of(&config, 3.0).shield
         };
@@ -452,7 +452,7 @@ mod tests {
         let settings = |pairs: &[(&str, &str)]| {
             let mut config = DynamicConfig::new();
             for (key, value) in pairs {
-                config.set_text(OptionId::from_key(key).unwrap(), value).unwrap();
+                config.set_orca_text(OptionId::from_orca_name(key).unwrap(), value).unwrap();
             }
             config
         };

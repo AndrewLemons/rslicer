@@ -24,9 +24,9 @@ struct Item {
 
 // Orca: Print.cpp::Print::_make_skirt
 pub fn skirts(job: &Job, plate: &Plate<'_>, brims: &[Area]) -> Result<Vec<Skirt>, SliceError> {
-    let config = &plate.print.skirt;
-    let is_shield = config.draft_shield == DraftShield::Enabled;
-    if config.skirt_loops <= 0 || config.skirt_height <= 0 && !is_shield {
+    let skirt = &plate.print.skirt;
+    let is_shield = skirt.draft_shield == DraftShield::Enabled;
+    if skirt.loops <= 0 || skirt.layers <= 0 && !is_shield {
         return Ok(Vec::new());
     }
     let line = line(plate, Role::Skirt)?;
@@ -52,24 +52,24 @@ pub fn skirts(job: &Job, plate: &Plate<'_>, brims: &[Area]) -> Result<Vec<Skirt>
     let loops = |hull: &Polygon| {
         let loops = loops(plate, hull, &line);
         let count = loops.chain_count();
-        if count < usize::try_from(config.skirt_loops).unwrap_or(0) {
+        if count < usize::try_from(skirt.loops).unwrap_or(0) {
             job.warn(Warning::SkirtCut { is_gone: count == 0 });
         }
         loops
     };
-    if config.skirt_type == SkirtType::Combined {
+    if skirt.r#type == SkirtType::Combined {
         let all: Vec<usize> = (0..items.len()).collect();
         let loops = loops(&hull_of(&all));
         return Ok(if loops.is_empty() { Vec::new() } else { vec![Skirt { copies: Vec::new(), loops }] });
     }
-    let reach = config.skirt_distance + f64::from(config.skirt_loops) * line.spacing;
+    let reach = skirt.distance + f64::from(skirt.loops) * line.spacing;
     let mut out = Vec::new();
     for group in groups(&items, mm_to_units_f64(reach), hull_of) {
         let copies: Vec<_> = group.iter().filter_map(|&i| items[i].copy).collect();
         match copies.len() {
             0 => continue,
             1 => {}
-            _ if plate.print.sequence.print_sequence == PrintSequence::ByObject => {
+            _ if plate.print.sequence.mode == PrintSequence::ByObject => {
                 return Err(failed(
                     "skirts around single objects do not fit between them. Move the objects apart, make brims \
                      and skirts smaller, or use one skirt for all",
@@ -119,7 +119,7 @@ fn hulls(plate: &Plate<'_>, is_shield: bool) -> Vec<Polygon> {
         let last = if is_shield {
             layers.len()
         } else {
-            layers.len().min(usize::try_from(plate.print.skirt.skirt_height).unwrap_or(0))
+            layers.len().min(usize::try_from(plate.print.skirt.layers).unwrap_or(0))
         };
         last.checked_sub(1).map_or(0.0, |i| layers[i].print_z)
     };
@@ -158,13 +158,12 @@ fn room(plate: &Plate<'_>) -> MultiPolygon {
 
 /// Loops around a hull, as many as fit on the bed.
 fn loops(plate: &Plate<'_>, hull: &Polygon, line: &Line) -> Toolpaths {
-    let config = &plate.print.skirt;
+    let skirt = &plate.print.skirt;
     let spacing = line.spacing;
     // In mm of filament per mm of line. Every filament has to be primed with a minimum length.
-    let filament = &plate.print.filament;
     let use_of = |f: &FilamentId| {
-        let radius = filament.filament_diameter.at(f.index()) / 2.0;
-        f64::from(line.style.flow) * filament.filament_flow_ratio.at(f.index())
+        let radius = plate.print.material.diameter.at(f.index()) / 2.0;
+        f64::from(line.style.flow) * plate.print.flow.ratio.at(f.index())
             / (std::f64::consts::PI * radius * radius)
     };
     let to_prime: Vec<f64> =
@@ -173,13 +172,13 @@ fn loops(plate: &Plate<'_>, hull: &Polygon, line: &Line) -> Toolpaths {
 
     let bed = room(plate);
     let mut rings: Vec<Polygon> = Vec::new();
-    let mut left = config.skirt_loops;
-    let mut distance = config.skirt_distance + spacing / 2.0;
+    let mut left = skirt.loops;
+    let mut distance = skirt.distance + spacing / 2.0;
     while left > 0 {
         let around = hull.offset_with(distance * UNITS_PER_MM, ROUND);
         let Some(ring) = around.rings().next().map(|r| r.simplified(RESOLUTION)) else { break };
         // At the edge of the bed the loops get closer together.
-        let outside = (config.skirt_loops as f64 - 1.0 - rings.len() as f64).max(0.0);
+        let outside = (skirt.loops as f64 - 1.0 - rings.len() as f64).max(0.0);
         let inset = (outside * spacing + f64::from(line.style.width) / 2.0) * UNITS_PER_MM;
         let ring = if bed.is_empty() || ring.difference(&bed).is_empty() {
             ring
@@ -196,11 +195,11 @@ fn loops(plate: &Plate<'_>, hull: &Polygon, line: &Line) -> Toolpaths {
         rings.push(ring);
         distance += spacing;
         left -= 1;
-        if config.min_skirt_length > 0.0
+        if skirt.min_length > 0.0
             && let Some(used) = to_prime.get(current)
         {
             primed += length * used;
-            if primed < config.min_skirt_length {
+            if primed < skirt.min_length {
                 left = left.max(1);
             } else if current + 1 < to_prime.len() {
                 (current, primed) = (current + 1, 0.0);

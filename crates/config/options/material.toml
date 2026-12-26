@@ -1,0 +1,211 @@
+# What a filament is.
+
+[defaults]
+scope = "print"
+presets = ["filament"]
+
+[material.printable_extruders]
+orca = "filament_printable"
+type = "[int]"
+default = [3]
+label = "Filament printable"
+mode = "develop"
+per = "filament"
+steps = ["support"]
+# Bits for the nozzles.
+limits = [0, 2147483647]
+harm = "none"
+tooltip = "The filament is printable in extruder."
+
+[material.extruder_compatibility]
+orca = "filament_extruder_compatibility"
+type = "[int]"
+default = [0]
+label = "Filament-extruder compatibility"
+mode = "develop"
+per = "filament"
+steps = ["slice"]
+# Bits for the nozzles.
+limits = [0, 2147483647]
+unread = "facts"
+harm = "none"
+tooltip = """
+A single 32-bit int encoding the compatibility level of a filament across all extruders (up to 10). Every 3 bits \
+represent one extruder (bits [3*i, 3*i+2] for extruder i). 0: printable, 1: error, 2: critical warning, 3: \
+warning, 4-7: reserved."""
+
+[material.color]
+orca = "default_filament_colour"
+type = "[string]"
+default = [""]
+label = "Default color"
+mode = "advanced"
+per = "filament"
+steps = ["gcode"]
+editor = "color"
+is_name = true
+unread = "workspace"
+harm = "none"
+tooltip = """
+Default filament color.
+Right click to reset value to system default."""
+
+[material.min_nozzle_hardness]
+orca = "required_nozzle_HRC"
+type = "[int]"
+default = [0]
+min = 0
+max = 500
+label = "Required nozzle HRC"
+mode = "develop"
+per = "filament"
+steps = ["gcode"]
+harm = "none"
+tooltip = """
+Minimum HRC of nozzle required to print the filament. A value of 0 means no checking of the nozzle's HRC."""
+
+[material.diameter]
+orca = "filament_diameter"
+type = "[float]"
+default = [1.75]
+min = 0
+label = "Diameter"
+unit = "mm"
+per = "filament"
+steps = ["skirt_brim", "gcode"]
+limits = [0, 100]
+harm = "other"
+tooltip = """
+Filament diameter is used to calculate extrusion variables in G-code, so it is important that this is accurate \
+and precise."""
+
+[material.shrinkage_xy]
+orca = "filament_shrink"
+type = "[percent]"
+default = ["100%"]
+min = 50
+max = 150
+label = "Shrinkage (XY)"
+unit = "%"
+mode = "advanced"
+per = "filament"
+steps = ["slice"]
+harm = "other"
+tooltip = """
+Enter the shrinkage percentage that the filament will get after cooling (94% if you measure 94mm instead of \
+100mm). The part will be scaled in XY to compensate. For multi-material prints, ensure filament shrinkage \
+matches across all used filaments.
+Be sure to allow enough space between objects, as this compensation is done after the checks."""
+
+[material.shrinkage_z]
+orca = "filament_shrinkage_compensation_z"
+type = "[percent]"
+default = ["100%"]
+min = 50
+max = 150
+label = "Shrinkage (Z)"
+unit = "%"
+mode = "advanced"
+per = "filament"
+steps = ["slice"]
+harm = "other"
+tooltip = """
+Enter the shrinkage percentage that the filament will get after cooling (94% if you measure 94mm instead of \
+100mm). The part will be scaled in Z to compensate."""
+
+[material.adhesiveness]
+orca = "filament_adhesiveness_category"
+type = "[int]"
+default = [0]
+min = 0
+label = "Adhesiveness Category"
+mode = "develop"
+per = "filament"
+steps = ["tools"]
+limits = [0, 100000]
+harm = "none"
+tooltip = "Filament category."
+
+[material.density]
+orca = "filament_density"
+type = "[float]"
+default = [0]
+min = 0
+label = "Density"
+unit = "g/cm³"
+mode = "advanced"
+per = "filament"
+steps = ["gcode"]
+limits = [0, 1000000]
+harm = "none"
+tooltip = "Filament density, for statistical purposes only."
+
+[material.type]
+orca = "filament_type"
+type = "[string]"
+default = ["PLA"]
+label = "Type"
+per = "filament"
+steps = ["tools"]
+choices = [
+    "ABS", "ABS-CF", "ABS-GF", "ASA", "ASA-CF", "ASA-GF", "ASA-AERO", "BVOH", "CoPE", "EVA", "FLEX", "HIPS",
+    "PA", "PA-CF", "PA-GF", "PA6", "PA6-CF", "PA6-GF", "PA11", "PA11-CF", "PA11-GF", "PA12", "PA12-CF",
+    "PA12-GF", "PAHT", "PAHT-CF", "PAHT-GF", "PC", "PC-ABS", "PC-CF", "PC-PBT", "PCL", "PCTG", "PE", "PE-CF",
+    "PE-GF", "PEI-1010", "PEI-1010-CF", "PEI-1010-GF", "PEI-9085", "PEI-9085-CF", "PEI-9085-GF", "PEEK",
+    "PEEK-CF", "PEEK-GF", "PEKK", "PEKK-CF", "PES", "PET", "PET-CF", "PET-GF", "PETG", "PETG-CF", "PETG-GF",
+    "PHA", "PI", "PLA", "PLA-AERO", "PLA-CF", "POM", "PP", "PP-CF", "PP-GF", "PPA-CF", "PPA-GF", "PPS",
+    "PPS-CF", "PPSU", "PSU", "PVA", "PVB", "PVDF", "SBS", "TPI", "TPS", "TPU",
+]
+editor = "number_or_choice"
+is_name = true
+harm = "other"
+tooltip = "Filament material type"
+
+[material.soluble]
+orca = "filament_soluble"
+type = "[bool]"
+default = [false]
+label = "Soluble material"
+mode = "advanced"
+per = "filament"
+steps = ["support"]
+harm = "none"
+tooltip = "Soluble material is commonly used to print supports and support interfaces."
+
+[material.for_support]
+orca = "filament_is_support"
+type = "[bool]"
+default = [false]
+label = "Support material"
+mode = "advanced"
+per = "filament"
+steps = ["support"]
+harm = "none"
+tooltip = "Support material is commonly used to print supports and support interfaces."
+
+[material.price]
+orca = "filament_cost"
+type = "[float]"
+default = [0]
+min = 0
+label = "Price"
+unit = "money/kg"
+mode = "advanced"
+per = "filament"
+steps = ["gcode"]
+limits = [0, 1000000]
+harm = "none"
+tooltip = "Filament price, for statistical purposes only."
+
+[material.vendor]
+orca = "filament_vendor"
+type = "[string]"
+default = ["(Undefined)"]
+label = "Vendor"
+mode = "advanced"
+per = "filament"
+steps = ["gcode"]
+cli = false
+is_name = true
+harm = "none"
+tooltip = "Vendor of filament. For show only."

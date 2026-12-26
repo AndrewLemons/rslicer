@@ -195,7 +195,7 @@ pub(super) fn failed(layer: Option<LayerId>, reason: impl ToString) -> SliceErro
 /// Whether copies are visited one after the other as listed, instead of island by island.
 pub(super) fn goes_by_list(input: &Input) -> bool {
     let sequence = &input.config.sequence;
-    sequence.print_sequence == PrintSequence::ByObject || sequence.print_order == PrintOrder::ObjectList
+    sequence.mode == PrintSequence::ByObject || sequence.object_order == PrintOrder::ObjectList
 }
 
 /// Whether a unit only irons.

@@ -5,7 +5,7 @@
 
 use std::collections::BTreeMap;
 
-use rslicer_config::enums::{ExtruderType, NozzleType, NozzleVolumeType};
+use rslicer_config::enums::{ExtruderType, NozzleFlow, NozzleMaterial};
 use rslicer_config::file_value::{Holds, decode_value, encode};
 use rslicer_config::validate::correct_misprints;
 use rslicer_config::variants::{Columns, Table, nozzle_type_of, variant_name};
@@ -39,7 +39,7 @@ pub struct Machine {
     /// The nozzles that can be mounted in each tool, the one it comes with first.
     pub flows: Vec<Vec<Flow>>,
     /// What the nozzle in each tool is made of.
-    pub materials: Vec<NozzleType>,
+    pub materials: Vec<NozzleMaterial>,
     /// How such a printer is reached, as far as presets have a word for it.
     pub host: Option<&'static str>,
     extruders: Vec<ExtruderType>,
@@ -75,7 +75,7 @@ pub struct Corpus {
 /// Whether new presets hold a setting. What presets of Orca say about themselves or about other presets, the new ones say
 /// in their header, their section or not at all. What nozzle is installed is no setting either.
 fn is_kept(kind: Kind, id: OptionId) -> bool {
-    let nozzle = [keys::NOZZLE_DIAMETER.id, keys::NOZZLE_VOLUME_TYPE.id, keys::NOZZLE_TYPE.id];
+    let nozzle = [keys::NOZZLE_DIAMETER.id, keys::NOZZLE_FLOW.id, keys::NOZZLE_MATERIAL.id];
     kind.has(id)
         && id.is_in(PresetKind::ALL[kind as usize])
         && !(kind == Kind::Printer && nozzle.contains(&id))
@@ -85,31 +85,31 @@ pub fn micrometres(diameter: f64) -> u32 {
     (diameter * 1000.0).round() as u32
 }
 
-fn flow_of(nozzle: NozzleVolumeType) -> Flow {
+fn flow_of(nozzle: NozzleFlow) -> Flow {
     match nozzle {
-        NozzleVolumeType::Standard | NozzleVolumeType::Hybrid => Flow::Standard,
-        NozzleVolumeType::HighFlow => Flow::High,
-        NozzleVolumeType::E3dHighFlow => Flow::E3dHigh,
-        NozzleVolumeType::TpuHighFlow => Flow::TpuHigh,
-        NozzleVolumeType::ExtraHighFlow => Flow::ExtraHigh,
+        NozzleFlow::Standard | NozzleFlow::Hybrid => Flow::Standard,
+        NozzleFlow::High => Flow::High,
+        NozzleFlow::E3dHigh => Flow::E3dHigh,
+        NozzleFlow::TpuHigh => Flow::TpuHigh,
+        NozzleFlow::ExtraHigh => Flow::ExtraHigh,
     }
 }
 
-pub fn nozzle_of(flow: Flow) -> NozzleVolumeType {
+pub fn nozzle_of(flow: Flow) -> NozzleFlow {
     match flow {
-        Flow::Standard => NozzleVolumeType::Standard,
-        Flow::High => NozzleVolumeType::HighFlow,
-        Flow::E3dHigh => NozzleVolumeType::E3dHighFlow,
-        Flow::TpuHigh => NozzleVolumeType::TpuHighFlow,
-        Flow::ExtraHigh => NozzleVolumeType::ExtraHighFlow,
+        Flow::Standard => NozzleFlow::Standard,
+        Flow::High => NozzleFlow::High,
+        Flow::E3dHigh => NozzleFlow::E3dHigh,
+        Flow::TpuHigh => NozzleFlow::TpuHigh,
+        Flow::ExtraHigh => NozzleFlow::ExtraHigh,
     }
 }
 
 /// Printers of Bambu Lab have a protocol of their own, which Orca knows by the maker. The agent of others tells more than
 /// the type of their host if there is one.
 fn host(preset: SystemPreset<'static>, config: &DynamicConfig) -> Option<&'static str> {
-    let agent = config.get(keys::PRINTER_AGENT).unwrap_or_default().to_lowercase();
-    let host = config.get(keys::HOST_TYPE).map(|host| host.canonical());
+    let agent = config.get(keys::CONNECTION_AGENT).unwrap_or_default().to_lowercase();
+    let host = config.get(keys::CONNECTION_HOST_TYPE).map(|host| host.name());
     let own = (preset.vendor().id() == "BBL").then_some("bambu");
     let known = |name: &str| HOST_TYPES.iter().copied().find(|known| *known == name);
     own.or_else(|| known(&agent)).or_else(|| known(host?))
@@ -120,9 +120,9 @@ impl Machine {
         let diameters = config.get_or_default(keys::NOZZLE_DIAMETER);
         let count = diameters.len().max(1);
         let types = config.get_or_default(keys::EXTRUDER_TYPE);
-        let materials = config.get_or_default(keys::NOZZLE_TYPE);
-        let first = config.get_or_default(keys::DEFAULT_NOZZLE_VOLUME_TYPE);
-        let lists = config.get_or_default(keys::EXTRUDER_VARIANT_LIST);
+        let materials = config.get_or_default(keys::NOZZLE_MATERIAL);
+        let first = config.get_or_default(keys::BOOKKEEPING_DEFAULT_NOZZLE_FLOWS);
+        let lists = config.get_or_default(keys::BOOKKEEPING_EXTRUDER_VARIANTS);
         let flows: Vec<_> = (0..count)
             .map(|tool| {
                 let list = lists.at(tool);
@@ -267,8 +267,13 @@ impl Corpus {
     pub fn read(library: &'static Library, report: &mut Report) -> Result<Self, PackError> {
         let mut values = Values::default();
         let unstated = values.intern("\0unstated".into());
-        let options =
-            Kind::ALL.map(|kind| OptionId::all().filter(|id| is_kept(kind, *id)).collect::<Vec<_>>());
+        // In the order of Orca's names. Where several values would do equally well as the common one, the first to come up
+        // is taken, so another order, as after renaming a setting here, would shuffle the files of the library.
+        let options = Kind::ALL.map(|kind| {
+            let mut options: Vec<_> = OptionId::all().filter(|id| is_kept(kind, *id)).collect();
+            options.sort_by_key(|id| id.orca_name());
+            options
+        });
         let defaults = Kind::ALL.map(|kind| {
             let defaults = kind.defaults();
             let ids = options[kind as usize].iter();

@@ -215,8 +215,8 @@ fn risk(harm: Harm, whose: &str, id: OptionId, value: &Value, usual: &Value, fix
         format!("{name}{whose}: {new} instead of {old}")
     };
     let fingerprint = match harm {
-        Harm::Gcode => fingerprint(&[id.key(), &gcode(value)]),
-        _ => fingerprint(&[id.key(), &text::format_value(value), &text::format_value(usual)]),
+        Harm::Gcode => fingerprint(&[id.path(), &gcode(value)]),
+        _ => fingerprint(&[id.path(), &text::format_value(value), &text::format_value(usual)]),
     };
     Risk { group: Some(harm), text, lines, fix, fingerprint }
 }
@@ -331,8 +331,8 @@ fn instead_of(old: &Setup, mut mine: Setup) -> Setup {
     if let Some(last) = mine.filaments.last().cloned() {
         mine.filaments.resize(old.filaments.len().max(mine.filaments.len()), last);
     }
-    if let Some(colors) = old.project.get(keys::FILAMENT_COLOUR) {
-        mine.project.set(keys::FILAMENT_COLOUR, colors);
+    if let Some(colors) = old.project.get(keys::PROJECT_FILAMENT_COLORS) {
+        mine.project.set(keys::PROJECT_FILAMENT_COLORS, colors);
     }
     mine
 }
@@ -462,7 +462,7 @@ impl Judge<'_> {
     fn limits(&self) -> String {
         let Ok(composition) = self.libraries.compose(self.setup) else { return String::new() };
         let all = composition.printer.settings.iter().filter(|(id, _)| is_risky(*id));
-        all.map(|(id, value)| format!("{} {}\n", id.key(), text::format_value(value))).collect()
+        all.map(|(id, value)| format!("{} {}\n", id.path(), text::format_value(value))).collect()
     }
 
     /// What goes too far on plates, objects, parts and height ranges.
@@ -607,7 +607,7 @@ impl Judge<'_> {
             let is_hot = match hottest {
                 Some(hottest) => {
                     let mut heat = DynamicConfig::default();
-                    heat.set(keys::NOZZLE_TEMPERATURE, vec![hottest].into());
+                    heat.set(keys::TEMPERATURE_NOZZLE, vec![hottest].into());
                     !self.libraries.overlay_risks(&setup, &self.strangers, &[&heat])?.is_empty()
                 }
                 None => false,
@@ -1175,7 +1175,7 @@ mod tests {
         assert_eq!(w.risk_question.as_ref().unwrap().safe, Safe::Printer("X1 Carbon".into()));
         w.answer_risks(false);
         assert_eq!(w.key(Scope::Printer, 0), Some(&key(X1C)));
-        assert_eq!(w.config().get_or_default(keys::Z_OFFSET), 0.0);
+        assert_eq!(w.config().get_or_default(keys::BED_Z_OFFSET), 0.0);
         assert_eq!((w.document().filament_count(), w.document().objects.len()), (2, 1));
         // Without a printer to go to, there is only the way back.
         let mut w = with_prefs(Prefs::default());
@@ -1191,9 +1191,9 @@ mod tests {
         let mut w = workspace();
         open(&mut w, &path);
         w.answer_risks(false);
-        assert_eq!(w.config().get_or_default(keys::Z_OFFSET), 0.0);
+        assert_eq!(w.config().get_or_default(keys::BED_Z_OFFSET), 0.0);
         w.run(Command::Undo);
-        assert_eq!(w.config().get_or_default(keys::Z_OFFSET), -2.0);
+        assert_eq!(w.config().get_or_default(keys::BED_Z_OFFSET), -2.0);
         assert_eq!(asked(&w), ["Z offset: -2 mm instead of 0 mm"]);
         w.answer_risks(true);
         w.run(Command::Redo);
@@ -1264,7 +1264,7 @@ mod tests {
         let (_folder, path) = from_a_stranger(|w| {
             w.edit("Change", None, |document| {
                 let id = document.objects[0].id;
-                document.object_mut(id).unwrap().settings.set(keys::Z_OFFSET, -2.0);
+                document.object_mut(id).unwrap().settings.set(keys::BED_Z_OFFSET, -2.0);
             });
         });
         let mut w = workspace();
@@ -1375,7 +1375,7 @@ mod tests {
                     let plate = w.plate();
                     w.edit("Change", None, |document| {
                         let settings = &mut document.plates.get_mut(plate).unwrap().settings;
-                        settings.set(keys::INITIAL_LAYER_PRINT_HEIGHT, height);
+                        settings.set(keys::LAYER_FIRST_LAYER_HEIGHT, height);
                     });
                 });
                 assert!(
@@ -1401,14 +1401,14 @@ mod tests {
         old.presets = None;
         for declared in [Some("wall_loops;"), None] {
             let setup = &mut old.config;
-            setup.remove(keys::DIFFERENT_SETTINGS_TO_SYSTEM);
+            setup.remove(keys::BOOKKEEPING_CHANGED_SETTINGS);
             if let Some(names) = declared {
                 let names = [names, "", ""].map(Arc::from).into_iter().collect();
-                setup.set(keys::DIFFERENT_SETTINGS_TO_SYSTEM, names);
+                setup.set(keys::BOOKKEEPING_CHANGED_SETTINGS, names);
             }
             w.begin_file(files::Origin::of(&folder.path().join("old.3mf")), (*old).clone());
             assert_eq!(asked(&w), Vec::<&str>::new());
-            let start = w.config().get_or_default(keys::MACHINE_START_GCODE);
+            let start = w.config().get_or_default(keys::GCODE_START);
             assert!(!start.contains("an older one"));
             assert_eq!(w.config().get_or_default(keys::WALL_LOOPS), 5);
             assert!(w.notes.iter().any(|note| note.text.contains("another version of its presets")));
@@ -1426,10 +1426,10 @@ mod tests {
         // From another program, and without a printer.
         file.presets = None;
         let ids: Vec<_> = file.config.ids().filter(|id| id.is_in(Kind::Printer)).collect();
-        let ids = ids.into_iter().chain([keys::PRINTER_SETTINGS_ID.id]);
+        let ids = ids.into_iter().chain([keys::BOOKKEEPING_PRINTER_PRESET.id]);
         ids.for_each(|id| _ = file.config.remove(id));
         w.begin_file(files::Origin::of(&path), *file);
-        assert_eq!(w.config().get_or_default(keys::Z_OFFSET), -2.0);
+        assert_eq!(w.config().get_or_default(keys::BED_Z_OFFSET), -2.0);
         assert!(w.risk_question.is_none(), "{:?}", asked(&w));
     }
 

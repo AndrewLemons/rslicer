@@ -35,16 +35,16 @@ impl Tools {
     // Orca: Slicing.cpp::min_layer_height_from_nozzle, max_layer_height_from_nozzle and
     // Print.cpp::Print::get_extruder_id
     pub fn new(config: &PrintConfig, mapped: bool) -> Self {
-        let extruders = &config.extruders;
-        let count = extruders.nozzle_diameter.as_slice().len().max(1);
+        let (nozzle, layer) = (&config.nozzle, &config.layer);
+        let count = nozzle.diameter.as_slice().len().max(1);
         let nozzles = (0..count)
             .map(|i| {
-                let diameter = extruders.nozzle_diameter.at(i);
-                let min_layer_height = match extruders.min_layer_height.at(i) {
+                let diameter = nozzle.diameter.at(i);
+                let min_layer_height = match layer.min_height.at(i) {
                     0.0 => DEFAULT_MIN_LAYER_HEIGHT,
                     min => min.max(MIN_LAYER_HEIGHT),
                 };
-                let max_layer_height = match extruders.max_layer_height.at(i) {
+                let max_layer_height = match layer.max_height.at(i) {
                     0.0 => 0.75 * diameter,
                     max => max,
                 };
@@ -55,11 +55,11 @@ impl Tools {
                 }
             })
             .collect();
-        let filaments = config.filament.filament_diameter.as_slice().len().max(1);
+        let filaments = config.material.diameter.as_slice().len().max(1);
         let tools = (0..filaments)
             .map(|filament| {
                 let tool = if mapped && count > 1 {
-                    usize::try_from(config.sequence.filament_map.at(filament) - 1).unwrap_or(0)
+                    usize::try_from(config.project.filament_to_extruder.at(filament) - 1).unwrap_or(0)
                 } else {
                     filament
                 };
@@ -145,19 +145,19 @@ impl ObjectContext {
     ) -> Result<Flow, FlowError> {
         let nozzle = self.tools.nozzle(self.filament(region, role)).diameter;
         let config = self.region(region);
-        let first = self.print.first_layer.initial_layer_line_width;
+        let first = self.print.line_width.first_layer;
         let setting = match role {
             _ if self.is_on_bed(layer) && first.number() > 0.0 => first,
-            FlowRole::OuterWall => config.walls.outer_wall_line_width,
-            FlowRole::InnerWall => config.walls.inner_wall_line_width,
-            FlowRole::SparseInfill => config.infill.sparse_infill_line_width,
-            FlowRole::SolidInfill => config.shells.internal_solid_infill_line_width,
-            FlowRole::TopSurface => config.shells.top_surface_line_width,
+            FlowRole::OuterWall => config.line_width.outer_wall,
+            FlowRole::InnerWall => config.line_width.inner_wall,
+            FlowRole::SparseInfill => config.line_width.sparse_infill,
+            FlowRole::SolidInfill => config.line_width.internal_solid_infill,
+            FlowRole::TopSurface => config.line_width.top_surface,
             FlowRole::Support | FlowRole::SupportInterface | FlowRole::SupportTransition => {
-                self.config.support.support_line_width
+                self.config.line_width.support
             }
         };
-        Flow::new(role.resolve_width(setting, self.config.slicing.line_width, nozzle), height, nozzle)
+        Flow::new(role.resolve_width(setting, self.config.line_width.default, nozzle), height, nozzle)
     }
 
     /// The flow for lines over a void. `thick` bridges are round threads as wide as the nozzle, others are normal
@@ -170,10 +170,10 @@ impl ObjectContext {
         layer: LayerId,
         thick: bool,
     ) -> Result<Flow, FlowError> {
-        let shells = &self.region(region).shells;
+        let config = self.region(region);
         let nozzle = self.tools.nozzle(self.filament(region, role)).diameter;
-        let width = Some(shells.bridge_line_width.over(nozzle)).filter(|&w| w > 0.0);
-        let ratio = if shells.bridge_flow > 0.0 { shells.bridge_flow } else { 1.0 };
+        let width = Some(config.line_width.bridge.over(nozzle)).filter(|&w| w > 0.0);
+        let ratio = if config.flow_ratio.bridge > 0.0 { config.flow_ratio.bridge } else { 1.0 };
         if thick {
             return Flow::bridging(width.unwrap_or(nozzle) * ratio.sqrt(), nozzle);
         }
@@ -188,12 +188,8 @@ impl ObjectContext {
         if role == FlowRole::SupportTransition {
             return Flow::bridging(nozzle, nozzle);
         }
-        let line_width = self.config.slicing.line_width;
-        Flow::new(
-            role.resolve_width(self.config.support.support_line_width, line_width, nozzle),
-            height,
-            nozzle,
-        )
+        let line_width = self.config.line_width.default;
+        Flow::new(role.resolve_width(self.config.line_width.support, line_width, nozzle), height, nozzle)
     }
 
     /// The flow for support and raft on the bed.
@@ -201,18 +197,18 @@ impl ObjectContext {
     pub fn support_first_layer_flow(&self) -> Result<Flow, FlowError> {
         let nozzle = self.support_nozzle(FlowRole::Support);
         let positive = |w: FloatOrPercent| w.number() > 0.0;
-        let setting = Some(self.print.first_layer.initial_layer_line_width)
+        let setting = Some(self.print.line_width.first_layer)
             .filter(|&w| positive(w))
-            .unwrap_or(self.config.support.support_line_width);
-        let width = FlowRole::Support.resolve_width(setting, self.config.slicing.line_width, nozzle);
+            .unwrap_or(self.config.line_width.support);
+        let width = FlowRole::Support.resolve_width(setting, self.config.line_width.default, nozzle);
         Flow::new(width, self.slicing.first_layer_height, nozzle)
     }
 
     fn support_nozzle(&self, role: FlowRole) -> f64 {
-        let support = &self.config.support;
+        let filament_for = &self.config.filament_for;
         let filament = match role {
-            FlowRole::SupportInterface => support.support_interface_filament,
-            _ => support.support_filament,
+            FlowRole::SupportInterface => filament_for.support_interface,
+            _ => filament_for.support,
         };
         self.tools.nozzle(self.tools.filament(filament)).diameter
     }
@@ -221,13 +217,13 @@ impl ObjectContext {
     pub fn filament(&self, region: RegionId, role: FlowRole) -> FilamentId {
         let config = self.region(region);
         self.tools.filament(match role {
-            FlowRole::OuterWall => config.walls.outer_wall_filament_id,
-            FlowRole::InnerWall => config.walls.inner_wall_filament_id,
-            FlowRole::SparseInfill => config.infill.sparse_infill_filament_id,
-            FlowRole::SolidInfill => config.shells.internal_solid_filament_id,
-            FlowRole::TopSurface => config.shells.top_surface_filament_id,
-            FlowRole::Support | FlowRole::SupportTransition => self.config.support.support_filament,
-            FlowRole::SupportInterface => self.config.support.support_interface_filament,
+            FlowRole::OuterWall => config.filament_for.outer_wall,
+            FlowRole::InnerWall => config.filament_for.inner_wall,
+            FlowRole::SparseInfill => config.filament_for.sparse_infill,
+            FlowRole::SolidInfill => config.filament_for.internal_solid_infill,
+            FlowRole::TopSurface => config.filament_for.top_surface,
+            FlowRole::Support | FlowRole::SupportTransition => self.config.filament_for.support,
+            FlowRole::SupportInterface => self.config.filament_for.support_interface,
         })
     }
 
@@ -239,26 +235,29 @@ impl ObjectContext {
     // Orca: ToolOrdering.cpp::LayerTools::extruder
     pub fn group_filament(&self, region: RegionId, roles: Roles, inner_walls: bool) -> Option<FilamentId> {
         let config = self.region(region);
-        let (walls, shells) = (&config.walls, &config.shells);
+        let filament_for = &config.filament_for;
         let has = |role| roles.contains(role);
         let setting = if roles.intersects(Roles::SUPPORT) {
-            let support = &self.config.support;
             let interface = !has(Role::Support) && !has(Role::SupportTransition);
-            let own = if interface { support.support_interface_filament } else { support.support_filament };
+            let own = if interface {
+                self.config.filament_for.support_interface
+            } else {
+                self.config.filament_for.support
+            };
             return FilamentId::from_config(own);
         } else if roles.intersects(Roles::INFILL) {
             // Gap fill goes along with the lines next to it.
             let mut filled = roles.iter().filter(|&r| r != Role::GapFill);
             match (filled.next(), filled.next()) {
-                (Some(Role::SparseInfill), None) => config.infill.sparse_infill_filament_id,
-                (Some(Role::TopSurface | Role::Ironing), None) => shells.top_surface_filament_id,
-                (Some(Role::BottomSurface), None) => shells.bottom_surface_filament_id,
-                _ => shells.internal_solid_filament_id,
+                (Some(Role::SparseInfill), None) => config.filament_for.sparse_infill,
+                (Some(Role::TopSurface | Role::Ironing), None) => filament_for.top_surface,
+                (Some(Role::BottomSurface), None) => filament_for.bottom_surface,
+                _ => filament_for.internal_solid_infill,
             }
-        } else if inner_walls || (!roles.intersects(Roles::WALLS) && walls.wall_loops > 1) {
-            walls.inner_wall_filament_id
+        } else if inner_walls || (!roles.intersects(Roles::WALLS) && config.wall.loops > 1) {
+            filament_for.inner_wall
         } else {
-            walls.outer_wall_filament_id
+            filament_for.outer_wall
         };
         Some(self.tools.filament(setting))
     }
@@ -267,16 +266,16 @@ impl ObjectContext {
 /// Adds the filaments that a region prints with to `out`. Slicing parameters depend on them.
 // Orca: PrintRegion.cpp::PrintRegion::collect_object_printing_extruders
 pub fn region_filaments(config: &RegionConfig, tools: &Tools, has_brim: bool, out: &mut Vec<FilamentId>) {
-    let (walls, infill, shells) = (&config.walls, &config.infill, &config.shells);
-    let sparse = infill.sparse_infill_density.0 > 0.0;
-    let (top, bottom) = (shells.top_shell_layers > 0, shells.bottom_shell_layers > 0);
+    let (wall, filament_for) = (&config.wall, &config.filament_for);
+    let sparse = config.sparse_infill.density.0 > 0.0;
+    let (top, bottom) = (config.top_shell.layers > 0, config.bottom_shell.layers > 0);
     for (used, filament) in [
-        (walls.wall_loops > 0 || has_brim, walls.outer_wall_filament_id),
-        (walls.wall_loops > 1, walls.inner_wall_filament_id),
-        (sparse, infill.sparse_infill_filament_id),
-        (sparse || top || bottom, shells.internal_solid_filament_id),
-        (top, shells.top_surface_filament_id),
-        (bottom, shells.bottom_surface_filament_id),
+        (wall.loops > 0 || has_brim, filament_for.outer_wall),
+        (wall.loops > 1, filament_for.inner_wall),
+        (sparse, config.filament_for.sparse_infill),
+        (sparse || top || bottom, filament_for.internal_solid_infill),
+        (top, filament_for.top_surface),
+        (bottom, filament_for.bottom_surface),
     ] {
         let filament = tools.filament(filament);
         if used && !out.contains(&filament) {
@@ -303,18 +302,18 @@ mod tests {
     ) -> ObjectContext {
         let (mut print, mut config, mut region) =
             (PrintConfig::default(), ObjectConfig::default(), RegionConfig::default());
-        print.extruders.nozzle_diameter = List::from(vec![0.4, 0.6]);
-        print.filament.filament_diameter = List::from(vec![1.75; 4]);
-        print.sequence.filament_map = List::from(vec![2, 2, 1, 1]);
-        print.first_layer.initial_layer_print_height = 0.3;
-        print.first_layer.initial_layer_line_width = FloatOrPercent::Value(0.0);
-        config.slicing.layer_height = 0.2;
-        config.slicing.line_width = FloatOrPercent::Value(0.0);
-        region.walls.outer_wall_filament_id = 1;
-        region.walls.inner_wall_filament_id = 2;
-        region.infill.sparse_infill_filament_id = 3;
-        region.shells.internal_solid_filament_id = 4;
-        region.shells.top_surface_filament_id = 9;
+        print.nozzle.diameter = List::from(vec![0.4, 0.6]);
+        print.material.diameter = List::from(vec![1.75; 4]);
+        print.project.filament_to_extruder = List::from(vec![2, 2, 1, 1]);
+        print.layer.first_layer_height = 0.3;
+        print.line_width.first_layer = FloatOrPercent::Value(0.0);
+        config.layer.height = 0.2;
+        config.line_width.default = FloatOrPercent::Value(0.0);
+        region.filament_for.outer_wall = 1;
+        region.filament_for.inner_wall = 2;
+        region.filament_for.sparse_infill = 3;
+        region.filament_for.internal_solid_infill = 4;
+        region.filament_for.top_surface = 9;
         edit(&mut print, &mut config, &mut region);
         let tools = Tools::new(&print, mapped);
         let slicing = SlicingParams::new(&print, &config, &tools, &[], 2.0, 1.0).unwrap();
@@ -362,8 +361,8 @@ mod tests {
     fn nozzles_limit_layer_heights() {
         let c = context(
             |p, _, _| {
-                p.extruders.min_layer_height = List::from(vec![0.0, 0.001]);
-                p.extruders.max_layer_height = List::from(vec![0.0, 0.5]);
+                p.layer.min_height = List::from(vec![0.0, 0.001]);
+                p.layer.max_height = List::from(vec![0.0, 0.5]);
             },
             false,
         );
@@ -376,10 +375,10 @@ mod tests {
     fn widths_come_from_the_settings() {
         let c = context(
             |p, o, r| {
-                p.first_layer.initial_layer_line_width = FloatOrPercent::Value(0.55);
-                o.slicing.line_width = FloatOrPercent::Percent(100.0);
-                r.walls.outer_wall_line_width = FloatOrPercent::Value(0.42);
-                r.walls.inner_wall_line_width = FloatOrPercent::Value(0.0);
+                p.line_width.first_layer = FloatOrPercent::Value(0.55);
+                o.line_width.default = FloatOrPercent::Percent(100.0);
+                r.line_width.outer_wall = FloatOrPercent::Value(0.42);
+                r.line_width.inner_wall = FloatOrPercent::Value(0.0);
             },
             false,
         );
@@ -393,9 +392,9 @@ mod tests {
         // On a raft, no object layer is the first layer.
         let c = context(
             |p, o, r| {
-                p.first_layer.initial_layer_line_width = FloatOrPercent::Value(0.55);
-                o.support.raft_layers = 2;
-                r.walls.outer_wall_line_width = FloatOrPercent::Value(0.42);
+                p.line_width.first_layer = FloatOrPercent::Value(0.55);
+                o.raft.layers = 2;
+                r.line_width.outer_wall = FloatOrPercent::Value(0.42);
             },
             false,
         );
@@ -407,9 +406,9 @@ mod tests {
     fn bridges_are_thick_or_thin() {
         let c = context(
             |_, _, r| {
-                r.shells.bridge_flow = 0.81;
-                r.shells.bridge_line_width = FloatOrPercent::Value(0.0);
-                r.walls.outer_wall_line_width = FloatOrPercent::Value(0.45);
+                r.flow_ratio.bridge = 0.81;
+                r.line_width.bridge = FloatOrPercent::Value(0.0);
+                r.line_width.outer_wall = FloatOrPercent::Value(0.45);
             },
             false,
         );
@@ -421,14 +420,14 @@ mod tests {
 
     #[test]
     fn support_widths() {
-        let c = context(|_, o, _| o.support.support_line_width = FloatOrPercent::Value(0.0), false);
+        let c = context(|_, o, _| o.line_width.support = FloatOrPercent::Value(0.0), false);
         assert_close(c.support_flow(FlowRole::Support, 0.2).unwrap().width(), 0.4);
         assert!(c.support_flow(FlowRole::SupportTransition, 0.2).unwrap().is_bridging());
     }
 
     #[test]
     fn groups_have_one_filament() {
-        let c = context(|_, o, _| o.support.support_interface_filament = 2, false);
+        let c = context(|_, o, _| o.filament_for.support_interface = 2, false);
         let filament = |roles: &[Role]| c.group_filament(REGION, Roles::of(roles), false).map(|f| f.0);
         let walls = |roles: &[(Role, u8)]| {
             let mut toolpaths = Toolpaths::new();
@@ -465,11 +464,11 @@ mod tests {
             region_filaments(c.region(REGION), &c.tools, false, &mut out);
             out.iter().map(|f| f.0).collect::<Vec<_>>()
         };
-        assert_eq!(used(|r| r.walls.wall_loops = 2), [0, 1, 2, 3]);
+        assert_eq!(used(|r| r.wall.loops = 2), [0, 1, 2, 3]);
         let hollow = |r: &mut RegionConfig| {
-            r.walls.wall_loops = 1;
-            r.infill.sparse_infill_density = Percent(0.0);
-            (r.shells.top_shell_layers, r.shells.bottom_shell_layers) = (0, 0);
+            r.wall.loops = 1;
+            r.sparse_infill.density = Percent(0.0);
+            (r.top_shell.layers, r.bottom_shell.layers) = (0, 0);
         };
         assert_eq!(used(hollow), [0]);
     }

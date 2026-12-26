@@ -17,9 +17,9 @@ pub(super) fn combine_infill(
     fill: &mut State,
 ) -> Result<(), SliceError> {
     for region in object.region_ids() {
-        let infill = &object.region(region).infill;
-        let density = infill.sparse_infill_density.0;
-        if !infill.infill_combination || density <= 0.0 {
+        let infill = &object.region(region).sparse_infill;
+        let density = infill.density.0;
+        if !infill.combination.enabled || density <= 0.0 {
             continue;
         }
         let groups = groups(object, region);
@@ -41,7 +41,7 @@ pub(super) fn combine_infill(
 fn groups(object: &ObjectContext, region: RegionId) -> Vec<(usize, usize)> {
     let nozzle = |role| object.tools.nozzle(object.filament(region, role)).diameter;
     let nozzle = nozzle(FlowRole::SparseInfill).min(nozzle(FlowRole::SolidInfill));
-    let limit = object.region(region).infill.infill_combination_max_layer_height.over(nozzle);
+    let limit = object.region(region).sparse_infill.combination.max_layer_height.over(nozzle);
     let max_height = if limit > 0.0 { limit.min(nozzle) } else { nozzle };
     let mut out = Vec::new();
     let mut height = 0.0;
@@ -69,11 +69,11 @@ fn combine(
     count: usize,
 ) -> Vec<super::areas::Areas> {
     let config = object.region(region);
-    let solid = config.infill.sparse_infill_density.0 >= 100.0;
+    let solid = config.sparse_infill.density.0 >= 100.0;
     let (kind, pattern) = if solid {
-        (InternalSolid, config.shells.internal_solid_infill_pattern)
+        (InternalSolid, config.solid_infill.pattern)
     } else {
-        (Internal, config.infill.sparse_infill_pattern)
+        (Internal, config.sparse_infill.pattern)
     };
     let ids = (first..first + count).map(LayerId::from_index);
     let mut out: Vec<_> = ids.clone().map(|i| fill[i][region.index()].clone()).collect();

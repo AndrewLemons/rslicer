@@ -412,7 +412,7 @@ impl Shell {
 
     /// Painted supports are not printed while supports are off.
     fn supports_off(&mut self, ui: &mut Ui) {
-        if self.workspace.number(Scope::Print, 0, keys::ENABLE_SUPPORT) != 0.0 {
+        if self.workspace.number(Scope::Print, 0, keys::SUPPORT_ENABLED) != 0.0 {
             return;
         }
         let c = colors(ui);

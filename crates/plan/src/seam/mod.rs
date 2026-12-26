@@ -94,9 +94,9 @@ impl Seams {
         layers: &ObjectLayers,
         surface: &Surface<'_>,
     ) -> Result<Self, SliceError> {
-        let is_staggered = context.config.beads.staggered_inner_seams;
+        let is_staggered = context.config.seam.staggered_inner;
         let Some(walls) = &layers.walls else { return Ok(Self { layers: vec![], is_staggered }) };
-        let mode = context.config.beads.seam_position;
+        let mode = context.config.seam.position;
         let judge = Judge { mode };
         let heights: Vec<f32> = context.plan.layers().iter().map(|l| l.slice_z as f32).collect();
         let sees = matches!(mode, SeamPosition::Aligned | SeamPosition::AlignedBack | SeamPosition::Nearest);

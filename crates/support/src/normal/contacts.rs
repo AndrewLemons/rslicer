@@ -38,7 +38,7 @@ impl Normal<'_> {
         let mut obstacle = MultiPolygon::new();
         let mut area;
         if layer == 0 {
-            let expansion = mm_to_units_f64(object.config.support.raft_expansion);
+            let expansion = mm_to_units_f64(object.config.raft.expansion);
             area = if expansion > 0.0 { overhangs.offset(expansion) } else { overhangs.clone() };
         } else {
             let covered = self.covered.get(layer).filter(|c| !c.is_empty());
@@ -108,7 +108,7 @@ impl Normal<'_> {
             let bottom = layer.checked_sub(2).map_or(slicing.object_bottom(), |i| layers[i].print_z);
             return vec![Slab { height: lower.height, ..slab(bottom, layers[layer].bottom_z()) }];
         }
-        let independent = self.object.print.tower.independent_support_layer_height;
+        let independent = self.object.print.support.independent_layer_height;
         let gap = slicing.support_top.gap;
         let mut contact = if independent {
             let z = layers[layer].bottom_z() - gap;
@@ -132,7 +132,7 @@ impl Normal<'_> {
         }
         let mut out = vec![contact];
         if independent
-            && self.object.config.surfaces.thick_bridges
+            && self.object.config.bridge.thick
             && !overhanging(self.object, self.input, layer).is_empty()
         {
             let z = layers[layer].print_z - thread(self.object) - gap;

@@ -86,7 +86,7 @@ fn libraries_extend_each_other() {
     assert!(libraries.is_offered(silk, &first));
     let ratio = |facts| {
         let chain = libraries.chain(Kind::Filament, &key("b:silk")).unwrap();
-        chain.resolve(facts).text(keys::FILAMENT_FLOW_RATIO).unwrap()
+        chain.resolve(facts).text(keys::FLOW_RATIO).unwrap()
     };
     assert_eq!(ratio(&first), "0.95");
     assert_eq!(ratio(&libraries.facts(&key("one"), None).unwrap()), "0.9");

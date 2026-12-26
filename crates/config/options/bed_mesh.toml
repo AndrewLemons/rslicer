@@ -1,0 +1,74 @@
+# The area that is probed before a print.
+
+[defaults]
+scope = "print"
+presets = ["printer"]
+
+[bed_mesh.min]
+orca = "bed_mesh_min"
+type = "point"
+default = "-99999,-99999"
+label = "Bed mesh min"
+unit = "mm"
+mode = "advanced"
+steps = ["gcode"]
+# Presets write "no limit" like this.
+limits = [-100000, 100000]
+harm = "collision"
+tooltip = """
+This option sets the min point for the allowed bed mesh area. Due to the probe's XY offset, most printers are \
+unable to probe the entire bed. To ensure the probe point does not go outside the bed area, the minimum and \
+maximum points of the bed mesh should be set appropriately. OrcaSlicer ensures that \
+adaptive_bed_mesh_min/adaptive_bed_mesh_max values do not exceed these min/max points. This information can \
+usually be obtained from your printer manufacturer.
+
+The default setting is (-99999, -99999), which means there are no limits, thus allowing probing across the \
+entire bed."""
+
+[bed_mesh.max]
+orca = "bed_mesh_max"
+type = "point"
+default = "99999,99999"
+label = "Bed mesh max"
+unit = "mm"
+mode = "advanced"
+steps = ["gcode"]
+# Presets write "no limit" like this.
+limits = [-100000, 100000]
+harm = "collision"
+tooltip = """
+This option sets the max point for the allowed bed mesh area. Due to the probe's XY offset, most printers are \
+unable to probe the entire bed. To ensure the probe point does not go outside the bed area, the minimum and \
+maximum points of the bed mesh should be set appropriately. OrcaSlicer ensures that \
+adaptive_bed_mesh_min/adaptive_bed_mesh_max values do not exceed these min/max points. This information can \
+usually be obtained from your printer manufacturer.
+
+The default setting is (99999, 99999), which means there are no limits, thus allowing probing across the entire \
+bed."""
+
+[bed_mesh.probe_distance]
+orca = "bed_mesh_probe_distance"
+type = "point"
+default = "50,50"
+min = 0
+label = "Probe point distance"
+unit = "mm"
+mode = "advanced"
+steps = ["gcode"]
+harm = "none"
+tooltip = """
+This option sets the preferred distance between probe points (grid size) for the X and Y directions, with the \
+default being 50mm for both X and Y."""
+
+[bed_mesh.adaptive_margin]
+orca = "adaptive_bed_mesh_margin"
+type = "float"
+default = 0
+label = "Mesh margin"
+unit = "mm"
+mode = "advanced"
+steps = ["gcode"]
+harm = "none"
+tooltip = """
+This option determines the additional distance by which the adaptive bed mesh area should be expanded in the XY \
+directions."""

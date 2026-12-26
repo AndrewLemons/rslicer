@@ -83,7 +83,7 @@ impl Tree {
             })?;
             self.resolve(&read(&path)?.0, depth + 1)
         };
-        let parent = match file.config.get(keys::INHERITS).filter(|name| !name.is_empty()) {
+        let parent = match file.config.get(keys::BOOKKEEPING_INHERITS).filter(|name| !name.is_empty()) {
             Some(name) => Some(find(&name)?.0),
             None => None,
         };

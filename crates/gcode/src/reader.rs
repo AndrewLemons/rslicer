@@ -132,7 +132,7 @@ impl Probe {
     pub fn print_config(&self) -> PrintConfig {
         let mut config = self.config.as_ref().map(PrintConfig::from_lookup).unwrap_or_default();
         if let Some(flavor) = self.flavor {
-            config.output.gcode_flavor = flavor;
+            config.gcode.flavor = flavor;
         }
         config
     }
@@ -175,7 +175,7 @@ impl GcodeFile {
     fn read(source: impl BufRead, probe: Probe) -> io::Result<Self> {
         let config = probe.print_config();
         let mut reader = GcodeReader::new(source, Dialect::new(&config), probe.producer);
-        reader.filament_diameter = config.filament.filament_diameter.at(0) as f32;
+        reader.filament_diameter = config.material.diameter.at(0) as f32;
         let layers = reader.by_ref().collect::<io::Result<_>>()?;
         Ok(Self { probe, layers, objects: reader.objects, notes: reader.notes })
     }

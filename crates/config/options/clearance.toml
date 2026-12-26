@@ -1,0 +1,55 @@
+# Room around the nozzle, for printing one object after the other.
+
+[defaults]
+scope = "print"
+presets = ["printer"]
+
+[clearance.distance_to_rod]
+orca = "extruder_clearance_dist_to_rod"
+type = "float"
+default = 40
+min = 0
+label = "Distance to rod"
+unit = "mm"
+mode = "advanced"
+steps = ["slice"]
+harm = "collision"
+tooltip = """
+Horizontal distance of the nozzle tip to the rod's farther edge. Used for collision avoidance in by-object \
+printing."""
+
+[clearance.height_to_rod]
+orca = "extruder_clearance_height_to_rod"
+type = "float"
+default = 40
+min = 0
+label = "Height to rod"
+unit = "mm"
+mode = "advanced"
+steps = ["gcode"]
+harm = "collision"
+tooltip = "Distance from the nozzle tip to the lower rod. Used for collision avoidance in by-object printing."
+
+[clearance.height_to_lid]
+orca = "extruder_clearance_height_to_lid"
+type = "float"
+default = 120
+min = 0
+label = "Height to lid"
+unit = "mm"
+mode = "advanced"
+steps = ["gcode"]
+harm = "collision"
+tooltip = "Distance from the nozzle tip to the lid. Used for collision avoidance in by-object printing."
+
+[clearance.radius]
+orca = "extruder_clearance_radius"
+type = "float"
+default = 40
+min = 0
+label = "Radius"
+unit = "mm"
+mode = "advanced"
+steps = ["gcode"]
+harm = "collision"
+tooltip = "Clearance radius around extruder: used for collision avoidance in by-object printing."

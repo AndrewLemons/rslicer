@@ -79,8 +79,8 @@ fn files_come_as_a_library() {
     let setup = Setup::new(printer.key.clone(), process.key.clone(), [filament.key.clone()]);
     let config = libraries.compose(&setup).unwrap().config;
     assert_eq!(config.get(keys::RETRACTION_LENGTH).unwrap()[0], 0.6);
-    assert_eq!(&*config.get(keys::PRINTER_MODEL).unwrap(), "Shop One");
-    assert_eq!(config.get(keys::NOZZLE_TEMPERATURE).unwrap()[0], 199);
+    assert_eq!(&*config.get(keys::BOOKKEEPING_PRINTER_MODEL).unwrap(), "Shop One");
+    assert_eq!(config.get(keys::TEMPERATURE_NOZZLE).unwrap()[0], 199);
     let lost =
         write("lost.json", r#"{"type": "filament", "name": "Lost", "from": "User", "inherits": "Nothing"}"#);
     let error = load_files(&libraries, &[&lost]).unwrap_err();
@@ -102,13 +102,13 @@ fn changes_of_the_project_are_changes_of_its_presets() {
     let libraries = official();
     let mut setup = start(&libraries, "voron/2.4-350");
     setup.filaments.push(setup.filaments[0].clone());
-    let usual = libraries.compose(&setup).unwrap().config.get(keys::FILAMENT_FLOW_RATIO).unwrap()[0];
+    let usual = libraries.compose(&setup).unwrap().config.get(keys::FLOW_RATIO).unwrap()[0];
     setup.project.set(keys::WALL_LOOPS, 7);
-    setup.project.set(keys::FILAMENT_FLOW_RATIO, vec![usual, 0.5].into());
-    setup.project.set(keys::Z_HOP, vec![1.25].into());
+    setup.project.set(keys::FLOW_RATIO, vec![usual, 0.5].into());
+    setup.project.set(keys::Z_HOP_HEIGHT, vec![1.25].into());
     // These belong to no preset.
-    setup.project.set(keys::FLUSH_MULTIPLIER, vec![0.5].into());
-    let changed = described(&libraries, &setup).options.get(keys::DIFFERENT_SETTINGS_TO_SYSTEM).unwrap();
+    setup.project.set(keys::PROJECT_FLUSH_MULTIPLIER, vec![0.5].into());
+    let changed = described(&libraries, &setup).options.get(keys::BOOKKEEPING_CHANGED_SETTINGS).unwrap();
     let changed: Vec<&str> = changed.iter().map(|one| &**one).collect();
     assert_eq!(changed, ["wall_loops", "", "filament_flow_ratio", "z_hop"]);
 }
@@ -118,16 +118,16 @@ fn presets_are_for_the_printers_that_orca_names() {
     let libraries = official();
     let options = described(&libraries, &start(&libraries, "voron/2.4-350")).options;
     // Ours is for what all of these are based on.
-    let printers = options.get(keys::PRINT_COMPATIBLE_PRINTERS).unwrap();
+    let printers = options.get(keys::BOOKKEEPING_PROCESS_COMPATIBLE_PRINTERS).unwrap();
     for name in ["Voron 2.4 250 0.4 nozzle", "Voron 2.4 350 0.4 nozzle", "Voron Trident 300 0.4 nozzle"] {
         assert!(printers.iter().any(|one| &**one == name), "{name} in {printers:?}");
     }
     // Orca's own id. What a printer of Bambu Lab calls it is only for that printer.
     let options = described(&libraries, &start(&libraries, "bambu/p1s")).options;
-    assert_eq!(&*options.get(keys::FILAMENT_IDS).unwrap()[0], "OFoiVqVM");
+    assert_eq!(&*options.get(keys::BOOKKEEPING_FILAMENT_IDS).unwrap()[0], "OFoiVqVM");
     let options = described(&libraries, &start(&libraries, "creality/k2")).options;
-    assert_eq!(options.get(keys::HOST_TYPE), Some(HostType::CrealityPrint));
-    assert_eq!(&*options.get(keys::PRINTER_AGENT).unwrap(), "crealityprint");
+    assert_eq!(options.get(keys::CONNECTION_HOST_TYPE), Some(HostType::CrealityPrint));
+    assert_eq!(&*options.get(keys::CONNECTION_AGENT).unwrap(), "crealityprint");
 }
 
 /// Orca's configuration of the files of a vendor has what is in the files, even where the library knows better.
@@ -167,17 +167,20 @@ fn files_of_a_vendor_are_described_as_they_are() {
         describe_stated(&libraries, setup, &composition, &files.stated).unwrap().options
     };
     let options = describe(&setup);
-    let printers = options.get(keys::PRINT_COMPATIBLE_PRINTERS).unwrap();
+    let printers = options.get(keys::BOOKKEEPING_PROCESS_COMPATIBLE_PRINTERS).unwrap();
     assert_eq!(
         printers.iter().map(|one| &**one).collect::<Vec<_>>(),
         ["Voron 2.4 350 0.4 nozzle", "A Voron of old"]
     );
-    assert_eq!(&*options.get(keys::DEFAULT_PRINT_PROFILE).unwrap(), "Mine of old");
-    assert_eq!(&*options.get(keys::PRINTER_SETTINGS_ID).unwrap(), "Voron 2.4 350 0.4 nozzle");
-    assert_eq!(&*options.get(keys::PRINT_SETTINGS_ID).unwrap(), "0.20mm Standard @Voron");
+    assert_eq!(&*options.get(keys::BOOKKEEPING_DEFAULT_PROCESS).unwrap(), "Mine of old");
+    assert_eq!(&*options.get(keys::BOOKKEEPING_PRINTER_PRESET).unwrap(), "Voron 2.4 350 0.4 nozzle");
+    assert_eq!(&*options.get(keys::BOOKKEEPING_PROCESS_PRESET).unwrap(), "0.20mm Standard @Voron");
     // They say nothing about other printers.
     setup.printer = start(&libraries, "bambu/p1s").printer;
-    assert_ne!(options.get(keys::DEFAULT_PRINT_PROFILE), describe(&setup).get(keys::DEFAULT_PRINT_PROFILE));
+    assert_ne!(
+        options.get(keys::BOOKKEEPING_DEFAULT_PROCESS),
+        describe(&setup).get(keys::BOOKKEEPING_DEFAULT_PROCESS)
+    );
 }
 
 /// A project that says what it changes has the rest from the presets, which may have changed since.
@@ -190,16 +193,16 @@ fn differences_that_a_project_does_not_declare_are_told() {
     config.apply(&described(&libraries, &setup).options);
     config.set(keys::TOP_SHELL_LAYERS, 11);
     config
-        .set_value(keys::START_END_POINTS.id, config.value(keys::PRINTABLE_AREA.id).unwrap().clone())
+        .set_value(keys::PROJECT_CUTTER_PATH.id, config.value(keys::BED_PRINTABLE_AREA.id).unwrap().clone())
         .unwrap();
     let opened = open(&libraries, Saved { config: &config, presets: &[] }, None).unwrap();
     assert_eq!(opened.setup.process.edits, setup.process.edits);
     let told: Vec<_> = opened.followed.iter().map(|one| (&one.place, one.id)).collect();
-    let cutter = (&Place::Project, keys::START_END_POINTS.id);
+    let cutter = (&Place::Project, keys::PROJECT_CUTTER_PATH.id);
     assert_eq!(told, [cutter, (&Place::Process, keys::TOP_SHELL_LAYERS.id)]);
     assert_eq!(opened.followed[1].saved, 11.into());
     // Without any declaration nobody knows what is a change, so that all are.
-    config.remove(keys::DIFFERENT_SETTINGS_TO_SYSTEM);
+    config.remove(keys::BOOKKEEPING_CHANGED_SETTINGS);
     let opened = open(&libraries, Saved { config: &config, presets: &[] }, None).unwrap();
     assert_eq!(opened.setup.process.edits.get(keys::TOP_SHELL_LAYERS), Some(11));
 }

@@ -1,0 +1,63 @@
+# The fan that takes air out of the chamber.
+
+[defaults]
+scope = "print"
+presets = ["filament"]
+
+[exhaust_fan.enabled]
+orca = "activate_air_filtration"
+type = "[bool]"
+default = [false]
+label = "Activate air filtration"
+per = "filament_variant"
+steps = ["gcode"]
+harm = "none"
+tooltip = """
+Activate for better air filtration.
+G-code command: M106 P3 S(0-255)"""
+
+[exhaust_fan.during_print]
+orca = "activate_air_filtration_during_print"
+type = "[bool]"
+default = [true]
+full_label = "During print"
+per = "filament_variant"
+steps = ["gcode"]
+harm = "none"
+tooltip = "Enable this to override the fan speed set in custom G-code during print."
+
+[exhaust_fan.on_completion]
+orca = "activate_air_filtration_on_completion"
+type = "[bool]"
+default = [true]
+full_label = "On completion"
+per = "filament_variant"
+steps = ["gcode"]
+harm = "none"
+tooltip = "Enable this to override the fan speed set in custom G-code after print completion."
+
+[exhaust_fan.during_print_speed]
+orca = "during_print_exhaust_fan_speed"
+type = "[int]"
+default = [60]
+min = 0
+max = 100
+label = "Fan speed"
+unit = "%"
+per = "filament_variant"
+steps = ["gcode"]
+harm = "none"
+tooltip = "Speed of exhaust fan during printing. This speed will override the speed in filament custom G-code."
+
+[exhaust_fan.on_completion_speed]
+orca = "complete_print_exhaust_fan_speed"
+type = "[int]"
+default = [80]
+min = 0
+max = 100
+label = "Fan speed"
+unit = "%"
+per = "filament_variant"
+steps = ["gcode"]
+harm = "none"
+tooltip = "Speed of exhaust fan after printing completes."

@@ -1,0 +1,313 @@
+# What belongs to a project instead of a preset.
+
+[defaults]
+scope = "print"
+presets = ["project"]
+
+[project.flush_load_unload_volumes]
+orca = "flush_volumes_vector"
+type = "[float]"
+default = [140, 140, 140, 140, 140, 140, 140, 140]
+label = "Purging volumes - load/unload volumes"
+steps = ["tools"]
+limits = [0, 100000]
+unread = "workspace"
+harm = "none"
+
+[project.flush_volumes]
+orca = "flush_volumes_matrix"
+type = "[float]"
+default = [0, 280, 280, 280, 280, 0, 280, 280, 280, 280, 0, 280, 280, 280, 280, 0]
+label = "Purging volumes"
+steps = ["tools"]
+limits = [0, 100000]
+harm = "none"
+
+[project.flush_multiplier]
+orca = "flush_multiplier"
+type = "[float]"
+default = [0.3]
+label = "Flush multiplier"
+per = "extruder"
+steps = ["tools"]
+limits = [0, 1000]
+harm = "none"
+tooltip = """
+The actual flushing volumes is equal to the flush multiplier value multiplied by the flushing volumes in the \
+table."""
+
+[project.flush_fast_multiplier]
+orca = "flush_multiplier_fast"
+type = "[float]"
+default = [1.2]
+label = "Flush multiplier (Fast mode)"
+per = "extruder"
+steps = ["tools"]
+limits = [0, 1000]
+harm = "none"
+tooltip = "The flush multiplier used in fast purge mode."
+
+[project.first_layer_filament_order]
+orca = "first_layer_print_sequence"
+type = "[int]"
+default = [0]
+min = 0
+max = 16
+label = "First layer print sequence"
+steps = ["tools"]
+harm = "none"
+
+[project.other_layers_filament_order]
+orca = "other_layers_print_sequence"
+type = "[int]"
+default = [0]
+min = 0
+max = 16
+label = "Other layers print sequence"
+steps = ["tools"]
+harm = "none"
+
+[project.other_layers_filament_order_count]
+orca = "other_layers_print_sequence_nums"
+type = "int"
+default = 0
+label = "The number of other layers print sequence"
+steps = ["tools"]
+harm = "none"
+
+[project.filament_to_extruder]
+orca = "filament_map"
+type = "[int]"
+default = [1]
+label = "Filament map to extruder"
+mode = "develop"
+per = "filament"
+steps = ["tools"]
+limits = [-1, 64]
+harm = "none"
+tooltip = "Filament map to extruder."
+
+[project.filament_to_extruder_2]
+orca = "filament_map_2"
+type = "[int]"
+default = [1]
+label = "Filament map plus for multi nozzle"
+mode = "develop"
+per = "filament"
+steps = ["slice"]
+limits = [-1, 64]
+harm = "none"
+tooltip = "Filament map to the index identified by extruder and nozzle_volume_type"
+
+[project.filament_to_nozzle_flow]
+orca = "filament_volume_map"
+type = "[int]"
+default = [0]
+mode = "develop"
+per = "filament"
+steps = ["tools"]
+harm = "none"
+tooltip = "The flow type of the nozzle that prints each filament."
+
+[project.filament_assignment]
+orca = "filament_map_mode"
+type = "enum:FilamentAssignment"
+default = "auto_for_flush"
+label = "filament mapping mode"
+mode = "advanced"
+steps = ["tools"]
+choices = [["auto_for_flush", "Auto For Flush"], ["auto_for_match", "Auto For Match"], ["manual", "Manual"], ["nozzle_manual", "Nozzle Manual"]]
+harm = "none"
+tooltip = "Filament mapping mode used as plate param."
+
+[project.filament_to_nozzle]
+orca = "filament_nozzle_map"
+type = "[int]"
+default = [1]
+mode = "develop"
+per = "filament"
+steps = ["tools"]
+harm = "none"
+tooltip = "The nozzle that prints each filament."
+
+[project.prime_volume_mode]
+orca = "prime_volume_mode"
+type = "enum:PrimeVolumeMode"
+default = "default"
+label = "Prime volume mode"
+mode = "develop"
+steps = ["tools"]
+choices = [["default", "Default"], ["saving", "Saving"], ["fast", "Fast"]]
+harm = "none"
+tooltip = "Selects how the wipe-tower prime and flush volumes are computed on multi-extruder printers."
+
+[project.prime_tower_x]
+orca = "wipe_tower_x"
+type = "[float]"
+default = [15]
+mode = "develop"
+steps = ["tools"]
+limits = [-10000, 10000]
+harm = "none"
+tooltip = "Left edge of the prime tower on each plate."
+
+[project.prime_tower_y]
+orca = "wipe_tower_y"
+type = "[float]"
+default = [220]
+mode = "develop"
+steps = ["tools"]
+limits = [-10000, 10000]
+harm = "none"
+tooltip = "Front edge of the prime tower on each plate."
+
+[project.filament_colors]
+orca = "filament_colour"
+type = "[string]"
+presets = ["filament"]
+default = ["#F2754E"]
+label = "Color"
+mode = "advanced"
+per = "filament"
+steps = ["gcode"]
+editor = "color"
+is_name = true
+harm = "none"
+tooltip = "Only used as a visual help on UI."
+
+[project.cutter_path]
+orca = "start_end_points"
+type = "[point]"
+default = ["30x-3", "54x245"]
+label = "Start end points"
+mode = "develop"
+steps = ["gcode"]
+readonly = true
+harm = "collision"
+tooltip = "The start and end points which are from the cutter area to the excess chute."
+
+[project.has_scarf_seam]
+orca = "has_scarf_joint_seam"
+type = "bool"
+default = false
+mode = "advanced"
+steps = ["gcode"]
+harm = "none"
+tooltip = "Whether any object of the project has scarf seams."
+
+[project.calibration_marks]
+orca = "bbl_calib_mark_logo"
+type = "bool"
+default = true
+label = "Show auto-calibration marks"
+mode = "advanced"
+steps = ["gcode"]
+unread = "inert"
+harm = "none"
+
+[project.first_layer_filament_order_mode]
+orca = "first_layer_sequence_choice"
+type = "enum:SequenceChoice"
+scope = "none"
+default = "auto"
+label = "First layer filament sequence"
+choices = [["auto", "Auto"], ["custom", "Customize"]]
+unread = "workspace"
+harm = "none"
+
+[project.other_layers_filament_order_mode]
+orca = "other_layers_sequence_choice"
+type = "enum:SequenceChoice"
+scope = "none"
+default = "auto"
+label = "Other layers filament sequence"
+choices = [["auto", "Auto"], ["custom", "Customize"]]
+unread = "workspace"
+harm = "none"
+
+[project.filament_multi_colors]
+orca = "filament_multi_colour"
+type = "[string]"
+scope = "none"
+default = [""]
+per = "filament"
+harm = "none"
+tooltip = "All colors of each filament, separated by spaces."
+
+[project.filament_color_types]
+orca = "filament_colour_type"
+type = "[string]"
+scope = "none"
+default = ["1"]
+per = "filament"
+harm = "none"
+tooltip = "How the colors of each filament with several of them go together, in the numbers that Bambu Lab uses."
+
+[project.nozzle_count]
+orca = "extruder_nozzle_count"
+type = "[int]"
+scope = "none"
+default = [1]
+label = "extruder nozzle count"
+mode = "develop"
+per = "extruder"
+unread = "inert"
+harm = "none"
+tooltip = "extruder nozzle count"
+
+[project.nozzle_flows]
+orca = "extruder_nozzle_volume_type"
+type = "[enum:NozzleFlow]"
+scope = "none"
+default = ["standard"]
+label = "Extruder nozzle volume type"
+mode = "develop"
+per = "extruder"
+choices = [["standard", "Standard"], ["high", "High Flow"], ["tpu_high", "TPU High Flow"], ["e3d_high", "E3D High Flow"], ["extra_high", "Extra High Flow"]]
+unread = "inert"
+harm = "none"
+tooltip = "Nozzle volume type per physical nozzle of an extruder."
+
+[project.dynamic_filament_assignment]
+orca = "enable_filament_dynamic_map"
+type = "bool"
+scope = "none"
+default = false
+label = "Enable filament dynamic map"
+mode = "develop"
+unread = "workspace"
+harm = "none"
+tooltip = "Enable dynamic filament mapping during print."
+
+[project.has_filament_switcher]
+orca = "has_filament_switcher"
+type = "bool"
+scope = "none"
+default = false
+label = "Has filament switcher"
+mode = "develop"
+harm = "other"
+tooltip = "Printer has a filament switcher hardware (e.g., AMS)."
+
+[project.hotend_as_extruder]
+orca = "handle_hotend_as_extruder"
+type = "bool"
+scope = "none"
+default = false
+mode = "develop"
+# Read, but neither set by a printer profile nor shown to users.
+unread = "inert"
+harm = "none"
+tooltip = "Whether preheating treats each hotend as an extruder of its own."
+
+[project.max_temperature_drop_on_extruder_change]
+orca = "filament_max_temperature_drop_when_ec"
+type = "[float]"
+scope = "none"
+default = [0]
+mode = "develop"
+per = "filament"
+unread = "inert"
+harm = "heat"
+heats = "nozzle"
+tooltip = "How far each filament can cool down while another extruder prints. Has no effect yet."

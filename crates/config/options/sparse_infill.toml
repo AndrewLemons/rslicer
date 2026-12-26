@@ -1,0 +1,533 @@
+# Infill with gaps.
+
+[defaults]
+scope = "region"
+presets = ["process"]
+
+[sparse_infill.direction]
+orca = "infill_direction"
+type = "float"
+default = 45
+min = 0
+max = 360
+label = "Sparse infill direction"
+unit = "°"
+mode = "advanced"
+steps = ["shells"]
+harm = "none"
+tooltip = "This is the angle for sparse infill pattern, which controls the start or main direction of lines."
+
+[sparse_infill.density]
+orca = "sparse_infill_density"
+type = "percent"
+default = "20%"
+min = 0
+max = 100
+label = "Sparse infill density"
+unit = "%"
+steps = ["shells"]
+harm = "none"
+tooltip = """
+Density of internal sparse infill, 100% turns all sparse infill into solid infill and internal solid infill \
+pattern will be used."""
+
+[sparse_infill.align_to_model]
+orca = "align_infill_direction_to_model"
+type = "bool"
+default = false
+label = "Align directions to model"
+mode = "advanced"
+steps = ["walls"]
+harm = "none"
+tooltip = """
+Aligns infill, bridge, ironing, and top/bottom surface directions to follow the model's orientation on the build \
+plate.
+When enabled, these directions rotate together with the model so the printed features keep their intended \
+orientation relative to the part, preserving optimal strength and surface characteristics regardless of how the \
+model is placed."""
+
+[sparse_infill.line_count]
+orca = "fill_multiline"
+type = "int"
+default = 1
+min = 1
+max = 10
+label = "Fill Multiline"
+steps = ["shells"]
+harm = "none"
+tooltip = "Using multiple lines for the infill pattern, if supported by infill pattern."
+
+[sparse_infill.adaptive.mode]
+orca = "adaptive_infill_mode"
+type = "enum:AdaptiveInfillMode"
+default = "disabled"
+label = "Adaptive density (experimental)"
+mode = "advanced"
+steps = ["shells"]
+choices = [
+    ["disabled", "Disabled"],
+    ["distance_warp", "Distance warp"],
+    ["smooth_blend", "Smooth blend"],
+    ["stepped_shells", "Stepped shells"],
+    ["lobes", "Lobes"],
+    ["normal_z", "Normal Z"],
+    ["normal_y", "Normal Y"],
+    ["normal_x", "Normal X"],
+]
+harm = "none"
+tooltip = """
+Grades the Gyroid and TPMS infill inside the object: its cells grow from the surface of the object towards its \
+center. The sparse infill density is used at the surface and the interior density at the center.
+Distance warp, Smooth blend and Stepped shells follow the distance to the nearest surface, including the top and \
+bottom, with the interior density at the point farthest from it:
+ - Distance warp: one continuous pattern, stretched and sheared where the distance changes across directions, as \
+in plates and long parts.
+ - Smooth blend: the patterns of neighbouring densities blended into each other, with small loops where they \
+meet.
+ - Stepped shells: shells of the regular pattern at densities about 1.5 times apart, their lines joined along \
+the shell boundaries.
+ - Lobes: follows the 3D shape of the object, including its top and bottom. Every lobe, a part joined to the \
+rest by a narrower neck, is graded towards its own center.
+ - Normal Z, Y or X: follows the sections of the object normal to that axis, so the density does not change \
+along it."""
+
+[sparse_infill.adaptive.interior_density]
+orca = "adaptive_infill_interior_density"
+type = "percent"
+default = "5%"
+min = 1
+max = 100
+label = "Interior density"
+unit = "%"
+mode = "advanced"
+steps = ["shells"]
+harm = "none"
+tooltip = "Density of the adaptive infill at the center of the object."
+
+[sparse_infill.adaptive.gradient]
+orca = "adaptive_infill_gradient"
+type = "enum:AdaptiveInfillGradient"
+default = "linear"
+label = "Adaptive gradient"
+mode = "advanced"
+steps = ["shells"]
+choices = [
+    ["linear", "Linear"],
+    ["quadratic", "Quadratic"],
+    ["exponential", "Exponential"],
+]
+harm = "none"
+tooltip = """
+How the density changes from the surface to the center of the object.
+Linear: the density changes at a constant rate.
+Quadratic: the density stays close to the sparse infill density near the surface and changes faster towards the \
+center.
+Exponential: the density changes quickly just below the surface and levels off towards the center."""
+
+[sparse_infill.optimize_gyroid]
+orca = "gyroid_optimized"
+type = "bool"
+default = false
+label = "Z-buckling bias optimization (experimental)"
+steps = ["infill"]
+harm = "none"
+tooltip = """
+Tightens the gyroid wave along the Z (vertical) axis at low infill density to shorten the effective vertical \
+column length and improve Z-axis compression buckling resistance. Filament use is preserved. No effect at ~30% \
+sparse infill density and above. Only applies when Sparse infill pattern is set to Gyroid."""
+
+[sparse_infill.pattern]
+orca = "sparse_infill_pattern"
+type = "enum:InfillPattern"
+default = "cross_hatch"
+label = "Sparse infill pattern"
+steps = ["shells"]
+choices = [
+    ["rectilinear", "Rectilinear"],
+    ["aligned_rectilinear", "Aligned Rectilinear"],
+    ["zig_zag", "Zig Zag"],
+    ["cross_zag", "Cross Zag"],
+    ["locked_zag", "Locked Zag"],
+    ["line", "Line"],
+    ["grid", "Grid"],
+    ["triangles", "Triangles"],
+    ["tri_hexagon", "Tri-hexagon"],
+    ["cubic", "Cubic"],
+    ["adaptive_cubic", "Adaptive Cubic"],
+    ["quarter_cubic", "Quarter Cubic"],
+    ["support_cubic", "Support Cubic"],
+    ["lightning", "Lightning"],
+    ["honeycomb", "Honeycomb"],
+    ["honeycomb_3d", "3D Honeycomb"],
+    ["lateral_honeycomb", "Lateral Honeycomb"],
+    ["lateral_lattice", "Lateral Lattice"],
+    ["cross_hatch", "Cross Hatch"],
+    ["tpms_d", "TPMS-D"],
+    ["tpms_fk", "TPMS-FK"],
+    ["gyroid", "Gyroid"],
+    ["concentric", "Concentric"],
+    ["hilbert_curve", "Hilbert Curve"],
+    ["archimedean_chords", "Archimedean Chords"],
+    ["octagram_spiral", "Octagram Spiral"],
+]
+harm = "none"
+tooltip = "This is the line pattern for internal sparse infill."
+
+[sparse_infill.smoothing]
+orca = "sparse_infill_smooth_factor"
+type = "percent"
+default = "0%"
+min = 0
+max = 100
+label = "Sparse infill smooth factor"
+unit = "%"
+mode = "advanced"
+steps = ["shells"]
+harm = "none"
+tooltip = """
+Controls how strongly sparse infill corners are rounded. 0% keeps the original sharp path, while 100% produces \
+the largest possible curves between adjacent infill lines."""
+
+[sparse_infill.combination.enabled]
+orca = "infill_combination"
+type = "bool"
+default = false
+label = "Infill combination"
+mode = "advanced"
+steps = ["shells"]
+harm = "none"
+tooltip = """
+Automatically combine sparse infill of several layers to print together in order to reduce time. Walls are still \
+printed with original layer height."""
+
+[sparse_infill.shift_step]
+orca = "infill_shift_step"
+type = "float"
+default = 0.4
+min = 0
+max = 10
+label = "Infill shift step"
+unit = "mm"
+mode = "advanced"
+steps = ["shells"]
+harm = "none"
+tooltip = "This parameter adds a slight displacement to each layer of infill to create a cross texture."
+
+[sparse_infill.rotation_template]
+orca = "sparse_infill_rotate_template"
+type = "string"
+default = ""
+label = "Sparse infill rotation template"
+unit = "°"
+mode = "advanced"
+steps = ["shells"]
+harm = "none"
+tooltip = """
+Rotate the sparse infill direction per layer using a template of angles. Enter comma-separated degrees (e.g., \
+'0,30,60,90'). Angles are applied in order by layer and repeat when the list ends.
+
+Advanced syntax is supported: '+5' rotates +5° every layer; '+5#5' rotates +5° every 5 layers. See the Wiki for \
+details.
+
+When a template is set, the standard infill direction setting is ignored.
+
+Note: some infill patterns (e.g., Gyroid) control rotation themselves; use with care."""
+
+[sparse_infill.skeleton.density]
+orca = "skeleton_infill_density"
+type = "percent"
+default = "25%"
+min = 0
+max = 100
+label = "Skeleton infill density"
+unit = "%"
+mode = "advanced"
+steps = ["shells"]
+harm = "none"
+tooltip = """
+The remaining part of the model contour after removing a certain depth from the surface is called the skeleton. \
+This parameter is used to adjust the density of this section. When two regions have the same sparse infill \
+settings but different skeleton densities, their skeleton areas will develop overlapping sections. Default is as \
+same as infill density."""
+
+[sparse_infill.skin.density]
+orca = "skin_infill_density"
+type = "percent"
+default = "25%"
+min = 0
+max = 100
+label = "Skin infill density"
+unit = "%"
+mode = "advanced"
+steps = ["shells"]
+harm = "none"
+tooltip = """
+The portion of the model's outer surface within a certain depth range is called the skin. This parameter is used \
+to adjust the density of this section. When two regions have the same sparse infill settings but different skin \
+densities, this area will not be split into two separate regions. Default is as same as infill density."""
+
+[sparse_infill.skin.depth]
+orca = "skin_infill_depth"
+type = "float"
+default = 2
+min = 0
+max = 100
+label = "Skin infill depth"
+unit = "mm"
+mode = "advanced"
+steps = ["shells"]
+harm = "none"
+tooltip = "The parameter sets the depth of skin."
+
+[sparse_infill.skin.lock_depth]
+orca = "infill_lock_depth"
+type = "float"
+default = 1
+min = 0
+max = 100
+label = "Infill lock depth"
+unit = "mm"
+mode = "advanced"
+steps = ["shells"]
+harm = "none"
+tooltip = "The parameter sets the overlapping depth between the interior and skin."
+
+[sparse_infill.skin.line_width]
+orca = "skin_infill_line_width"
+zero_is = "line_width.default"
+type = "float_or_percent"
+default = "100%"
+min = 0
+ratio_over = "nozzle.diameter"
+label = "Skin line width"
+unit = "mm"
+mode = "advanced"
+steps = ["shells"]
+harm = "none"
+nozzle_sized = true
+tooltip = "Adjust the line width of the selected skin paths."
+
+[sparse_infill.skeleton.line_width]
+orca = "skeleton_infill_line_width"
+zero_is = "line_width.default"
+type = "float_or_percent"
+default = "100%"
+min = 0
+ratio_over = "nozzle.diameter"
+label = "Skeleton line width"
+unit = "mm"
+mode = "advanced"
+steps = ["shells"]
+harm = "none"
+nozzle_sized = true
+tooltip = "Adjust the line width of the selected skeleton paths."
+
+[sparse_infill.symmetric_y]
+orca = "symmetric_infill_y_axis"
+type = "bool"
+default = false
+label = "Symmetric infill Y axis"
+mode = "advanced"
+steps = ["shells"]
+harm = "none"
+tooltip = """
+If the model has two parts that are symmetric about the Y axis, and you want these parts to have symmetric \
+textures, please click this option on one of the parts."""
+
+[sparse_infill.complete_tops]
+orca = "infill_complete_top"
+type = "bool"
+default = false
+label = "Fill pattern tops"
+mode = "advanced"
+steps = ["shells"]
+harm = "none"
+tooltip = "Choose this option if you want to completely fill in the tops of the infill pattern"
+
+[sparse_infill.combination.max_layer_height]
+orca = "infill_combination_max_layer_height"
+type = "float_or_percent"
+default = "100%"
+min = 0
+label = "Infill combination - Max layer height"
+unit = "mm or %"
+mode = "advanced"
+steps = ["shells"]
+harm = "none"
+nozzle_sized = true
+tooltip = """
+Maximum layer height for the combined sparse infill.
+
+Set it to 0 or 100% to use the nozzle diameter (for maximum reduction in print time) or a value of ~80% to \
+maximize sparse infill strength.
+
+The number of layers over which infill is combined is derived by dividing this value with the layer height and \
+rounded down to the nearest decimal.
+
+Use either absolute mm values (eg. 0.32mm for a 0.4mm nozzle) or % values (eg 80%). This value must not be \
+larger than the nozzle diameter."""
+
+[sparse_infill.lateral_lattice.angle_1]
+orca = "lateral_lattice_angle_1"
+type = "float"
+default = -45
+min = -75
+max = 75
+label = "Lateral lattice angle 1"
+unit = "°"
+mode = "advanced"
+steps = ["infill"]
+harm = "none"
+tooltip = "The angle of the first set of Lateral lattice elements in the Z direction. Zero is vertical."
+
+[sparse_infill.lateral_lattice.angle_2]
+orca = "lateral_lattice_angle_2"
+type = "float"
+default = 45
+min = -75
+max = 75
+label = "Lateral lattice angle 2"
+unit = "°"
+mode = "advanced"
+steps = ["infill"]
+harm = "none"
+tooltip = "The angle of the second set of Lateral lattice elements in the Z direction. Zero is vertical."
+
+[sparse_infill.overhang_angle]
+orca = "infill_overhang_angle"
+type = "float"
+default = 60
+min = 15
+max = 75
+label = "Infill overhang angle"
+unit = "°"
+mode = "advanced"
+steps = ["infill"]
+harm = "none"
+tooltip = "The angle of the infill angled lines. 60° will result in a pure honeycomb."
+
+[sparse_infill.lightning.overhang_angle]
+orca = "lightning_overhang_angle"
+type = "float"
+default = 45
+min = 5
+max = 85
+label = "Lightning overhang angle"
+unit = "°"
+mode = "expert"
+steps = ["shells"]
+harm = "none"
+tooltip = "Maximum overhang angle for Lightning infill support propagation."
+
+[sparse_infill.lightning.prune_angle]
+orca = "lightning_prune_angle"
+type = "float"
+default = 45
+min = 5
+max = 85
+label = "Prune angle"
+unit = "°"
+mode = "expert"
+steps = ["shells"]
+harm = "none"
+tooltip = """
+Controls how aggressively short or unsupported Lightning branches are pruned.
+This angle is converted internally to a per-layer distance."""
+
+[sparse_infill.lightning.straightening_angle]
+orca = "lightning_straightening_angle"
+type = "float"
+default = 45
+min = 5
+max = 85
+label = "Straightening angle"
+unit = "°"
+mode = "expert"
+steps = ["shells"]
+harm = "none"
+tooltip = "Maximum straightening angle used to simplify Lightning branches."
+
+[sparse_infill.anchor_length]
+orca = "infill_anchor"
+type = "float_or_percent"
+default = "400%"
+percent_above = 1000
+ratio_over = "line_width.sparse_infill"
+label = "Sparse infill anchor length"
+unit = "mm or %"
+mode = "advanced"
+steps = ["infill"]
+choices = [
+    ["0", "0 (no open anchors)"],
+    ["1", "1 mm"],
+    ["2", "2 mm"],
+    ["5", "5 mm"],
+    ["10", "10 mm"],
+    ["1000", "1000 (unlimited)"],
+]
+editor = "number_or_choice"
+harm = "none"
+tooltip = """
+Connect an infill line to an internal perimeter with a short segment of an additional perimeter. If expressed as \
+percentage (example: 15%) it is calculated over infill extrusion width. Orca Slicer tries to connect two close \
+infill lines to a short perimeter segment. If no such perimeter segment shorter than infill_anchor_max is found, \
+the infill line is connected to a perimeter segment at just one side and the length of the perimeter segment \
+taken is limited to this parameter, but no longer than anchor_length_max.
+Set this parameter to zero to disable anchoring perimeters connected to a single infill line."""
+
+[sparse_infill.max_anchor_length]
+orca = "infill_anchor_max"
+type = "float_or_percent"
+default = "20"
+percent_above = 1000
+ratio_over = "line_width.sparse_infill"
+label = "Maximum length of the infill anchor"
+unit = "mm or %"
+mode = "advanced"
+steps = ["infill"]
+choices = [
+    ["0", "0 (Simple connect)"],
+    ["1", "1 mm"],
+    ["2", "2 mm"],
+    ["5", "5 mm"],
+    ["10", "10 mm"],
+    ["1000", "1000 (unlimited)"],
+]
+editor = "number_or_choice"
+harm = "none"
+tooltip = """
+Connect an infill line to an internal perimeter with a short segment of an additional perimeter. If expressed as \
+percentage (example: 15%) it is calculated over infill extrusion width. Orca Slicer tries to connect two close \
+infill lines to a short perimeter segment. If no such perimeter segment shorter than this parameter is found, \
+the infill line is connected to a perimeter segment at just one side and the length of the perimeter segment \
+taken is limited to infill_anchor, but no longer than this parameter.
+If set to 0, the old algorithm for infill connection will be used, it should create the same result as with 1000 \
+& 0."""
+
+[sparse_infill.wall_overlap]
+orca = "infill_wall_overlap"
+type = "percent"
+default = "15%"
+ratio_over = "line_width.inner_wall"
+label = "Infill/wall overlap"
+unit = "%"
+mode = "advanced"
+steps = ["walls"]
+harm = "none"
+tooltip = """
+This allows the infill area to be enlarged slightly to overlap with walls for better bonding. The percentage \
+value is relative to the inner wall line width. Set this value to ~10-15% to minimize potential over extrusion \
+and accumulation of material resulting in rough top surfaces."""
+
+[sparse_infill.min_area]
+orca = "minimum_sparse_infill_area"
+type = "float"
+default = 15
+min = 0
+label = "Minimum sparse infill threshold"
+unit = "mm²"
+mode = "advanced"
+steps = ["shells"]
+harm = "none"
+tooltip = """
+Sparse infill areas which are smaller than this threshold value are replaced by internal solid infill."""

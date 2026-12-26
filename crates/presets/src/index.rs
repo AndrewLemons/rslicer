@@ -92,8 +92,8 @@ impl Shown {
                 Self { brand: section.maker.as_deref().map(Into::into), ..Self::default() }
             }
             Kind::Filament => Self {
-                brand: text(keys::FILAMENT_VENDOR.id),
-                material: text(keys::FILAMENT_TYPE.id),
+                brand: text(keys::MATERIAL_VENDOR.id),
+                material: text(keys::MATERIAL_TYPE.id),
                 layer_height: None,
             },
             Kind::Process => Self {

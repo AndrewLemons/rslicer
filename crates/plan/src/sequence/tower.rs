@@ -3,7 +3,7 @@
 //! The [`tower`](crate::tower) comes with all moves that are printed on it. What is between them happens here: getting
 //! there and leaving again, and the change of the filament.
 
-use rslicer_config::enums::{GcodeFlavor, LiftType, WipeTowerType};
+use rslicer_config::enums::{GcodeFlavor, LiftType, PrimeTowerType};
 use rslicer_gcode::variables::{ChangeFilament, Place};
 use rslicer_gcode::{Cmd, Mark};
 use rslicer_geometry::glam::DVec2;
@@ -39,7 +39,7 @@ impl<'t> Turn<'t> {
 
 impl Printer<'_> {
     fn units_of(&self, z: f64) -> i32 {
-        mm_to_units(z + self.input.config.first_layer.z_offset)
+        mm_to_units(z + self.input.config.bed.z_offset)
     }
 
     /// Prints what a filament has to at the tower, and changes to it if it is not in use yet.
@@ -54,7 +54,7 @@ impl Printer<'_> {
         let (stop, z) = (turn.stop, self.units_of(turn.z));
         let is_change = self.writer.nozzle.filament() != Some(filament.index());
         // The tower is made for speeds that the user must not change at the printer. Few firmwares can restore those.
-        let flavor = self.input.config.output.gcode_flavor;
+        let flavor = self.input.config.gcode.flavor;
         let has_backup = is_change && matches!(flavor, GcodeFlavor::MarlinLegacy | GcodeFlavor::Marlin2);
         if has_backup {
             self.writer.nozzle.layer_mut().push_text("M220 B\nM220 S100");
@@ -197,7 +197,7 @@ impl Printer<'_> {
 
     /// Whether filaments are flushed elsewhere, so that the tower only gets nozzles ready.
     pub fn primes_only(&self) -> bool {
-        self.bambu || self.input.config.tower.wipe_tower_type == WipeTowerType::Type1
+        self.bambu || self.input.config.prime_tower.r#type == PrimeTowerType::Type1
     }
 
     /// Tells the template for a change what is special about one at the tower.
@@ -216,7 +216,7 @@ impl Printer<'_> {
         let is_same_extruder =
             old.is_some_and(|old| self.input.tools.tool(old) == self.input.tools.tool(new));
         let stays_close = stop.before.is_some() && is_same_extruder && self.has_other_nozzle(old, new);
-        event.wipe_avoid_perimeter = print.tower.prime_tower_skip_points && !stays_close;
+        event.wipe_avoid_perimeter = print.prime_tower.skip_points && !stays_close;
         let bounds = shape.footprint.bounds();
         let (min, max) = (bounds.min.to_mm(), bounds.max.to_mm());
         // Orca: GCode.cpp::get_wipe_avoid_pos_x
@@ -225,7 +225,7 @@ impl Printer<'_> {
             event.wipe_avoid_pos_x = x;
         }
         if self.writer.layer > 0 && !stop.is_interface {
-            let cooling = &print.filament_change.filament_cooling_before_tower;
+            let cooling = &print.prime_tower.temperature_drop;
             event.filament_cooling_before_tower =
                 (0..self.input.tools.filament_count()).map(|f| cooling.at(f)).collect();
         }

@@ -162,7 +162,8 @@ mod tests {
         assert_eq!(printer.name(), "One 0.4");
         assert_eq!(printer.model().unwrap().name(), "One");
         let config = printer.resolve().unwrap();
-        let text = |key: &str| config.text(rslicer_config::OptionId::from_key(key).unwrap()).unwrap();
+        let text =
+            |key: &str| config.orca_text(rslicer_config::OptionId::from_orca_name(key).unwrap()).unwrap();
         assert_eq!(text("retraction_length"), "3");
         assert_eq!(text("machine_start_gcode"), "G28\\nG1");
         // What is included comes on top of the parent.

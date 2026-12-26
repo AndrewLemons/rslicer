@@ -17,7 +17,7 @@ looked through, see [below](#files-for-printers).
 
 ## Programs
 
-- Only `post_process` can start programs. `rslicer_gcode::post_process` needs an `Approval`, which can only be made from
+- Only `output.post_processing_scripts` can start programs. `rslicer_gcode::post_process` needs an `Approval`, which can only be made from
   `Scripts` and holds for exactly that text. Without one it returns `NotApproved` and runs nothing.
 - An approval never comes from a project, a preset, a bundle or G-code. The app asks and remembers hashes in its own
   data. The command line shows and refuses all commands unless `--allow-scripts` is given, those from a file named with
@@ -46,7 +46,7 @@ An approved script can do everything that the user can. We approve commands, not
   resolvers, which open any path.
 - Models can use files in their own folder, after links are resolved. Projects can only use what they contain.
 - Names in archives are never used as paths. Bundles of presets are unpacked under names that `is_valid_name` accepts.
-- Presets from elsewhere lose the picture and model of the bed (`bed_custom_texture`, `bed_custom_model`), unless their
+- Presets from elsewhere lose the picture and model of the bed (`bookkeeping.bed_texture`, `bookkeeping.bed_model`), unless their
   bundle contains them. The settings of a project lose them too.
 - The manifest of a vendor lists only files in the vendor's folder.
 - Whatever is opened by a path from a file is checked first: a regular file, of limited size. Devices and pipes never
@@ -149,7 +149,7 @@ An approved script can do everything that the user can. We approve commands, not
 - Not only objects are in the way of the next one: a raft or skirt that gets higher than the nozzle counts like the object,
   and a draft shield or high skirt around all objects is an error if they are printed one after another. There is no prime
   tower then.
-- `z_offset` and the height of the first layer count as one value. Below 0.05 mm, or a quarter of the height, there is a warning,
+- `bed.z_offset` and the height of the first layer count as one value. Below 0.05 mm, or a quarter of the height, there is a warning,
   also below the bed: owners correct wrong endstops with the offset. More than 1 mm below the bed is an error, and so is a first
   layer that is not above it without the offset. For printers of Bambu Lab, what the G-code at the start takes off for the
   kind of plate (`G29.1`) counts too, which is known after slicing.

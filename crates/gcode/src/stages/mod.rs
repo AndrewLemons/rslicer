@@ -51,7 +51,7 @@ impl Pipeline {
     // Orca: GCode.cpp::GCode::process_layers
     pub fn new(config: &PrintConfig) -> Result<Self, StageError> {
         let mut stages: Vec<Box<dyn Stage>> = vec![Box::new(Paths::new(config)?)];
-        let spiral = config.spiral.spiral_mode;
+        let spiral = config.spiral_vase.enabled;
         if spiral {
             stages.push(Box::new(SpiralVase::new(config)));
         }

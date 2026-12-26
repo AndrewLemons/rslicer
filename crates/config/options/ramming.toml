@@ -1,0 +1,195 @@
+# Forming the tip of a filament before it is taken out.
+
+[defaults]
+scope = "print"
+presets = ["filament"]
+
+[ramming.enabled]
+orca = "enable_filament_ramming"
+type = "bool"
+default = true
+label = "Enable filament ramming"
+mode = "advanced"
+presets = ["printer"]
+steps = ["tools"]
+harm = "none"
+tooltip = "Enable filament ramming"
+
+[ramming.parameters]
+orca = "filament_ramming_parameters"
+form = "ramming"
+type = "[string]"
+default = ["120 100 6.6 6.8 7.2 7.6 7.9 8.2 8.7 9.4 9.9 10.0| 0.05 6.6 0.45 6.8 0.95 7.8 1.45 8.3 1.95 9.7 2.45 10 2.95 7.6 3.45 7.6 3.95 7.6 4.45 7.6 4.95 7.6"]
+label = "Ramming parameters"
+mode = "advanced"
+per = "filament"
+steps = ["tools"]
+harm = "limit"
+tooltip = "This string is edited by RammingDialog and contains ramming specific parameters."
+
+[ramming.multi_tool.enabled]
+orca = "filament_multitool_ramming"
+type = "[bool]"
+default = [false]
+label = "Enable ramming for multi-tool setups"
+mode = "advanced"
+per = "filament_variant"
+steps = ["tools"]
+harm = "limit"
+tooltip = """
+Perform ramming when using multi-tool printer (i.e. when the 'Single Extruder Multimaterial' in Printer Settings \
+is unchecked). When checked, a small amount of filament is rapidly extruded on the wipe tower just before the \
+tool change. This option is only used when the wipe tower is enabled."""
+
+[ramming.multi_tool.volume]
+orca = "filament_multitool_ramming_volume"
+type = "[float]"
+default = [10]
+min = 0
+label = "Multi-tool ramming volume"
+unit = "mm³"
+mode = "advanced"
+per = "filament_variant"
+steps = ["tools"]
+limits = [0, 100000]
+harm = "limit"
+tooltip = "The volume to be rammed before the tool change."
+
+[ramming.multi_tool.flow]
+orca = "filament_multitool_ramming_flow"
+type = "[float]"
+default = [10]
+min = 0
+label = "Multi-tool ramming flow"
+unit = "mm³/s"
+mode = "advanced"
+per = "filament_variant"
+steps = ["tools"]
+harm = "limit"
+tooltip = "Flow used for ramming the filament before the tool change."
+
+[ramming.extruder_change.length]
+orca = "filament_change_length"
+type = "[float]"
+default = [10]
+min = 0
+label = "Filament ramming length"
+unit = "mm"
+mode = "advanced"
+per = "filament"
+steps = ["support"]
+harm = "limit"
+tooltip = """
+When changing the extruder, it is recommended to extrude a certain length of filament from the original \
+extruder. This helps minimize nozzle oozing."""
+
+[ramming.hotend_change.length]
+orca = "filament_change_length_nc"
+type = "[float]"
+default = [10]
+min = 0
+label = "Hotend change"
+unit = "mm"
+mode = "advanced"
+per = "filament"
+steps = ["tools"]
+harm = "limit"
+tooltip = """
+When changing the hotend, it is recommended to extrude a certain length of filament from the original nozzle. \
+This helps minimize nozzle oozing."""
+
+[ramming.extruder_change.travel_time]
+orca = "filament_ramming_travel_time"
+type = "[float?]"
+default = [0]
+min = 0
+label = "Extruder change"
+unit = "s"
+mode = "advanced"
+per = "filament_variant"
+steps = ["tools"]
+harm = "none"
+tooltip = """
+To prevent oozing, the nozzle will perform a reverse travel movement for a certain period after the ramming is \
+complete. The setting define the travel time."""
+
+[ramming.extruder_change.pre_cooling_temperature]
+orca = "filament_pre_cooling_temperature"
+type = "[int?]"
+default = [0]
+min = 0
+label = "Extruder change"
+unit = "℃"
+mode = "advanced"
+per = "filament_variant"
+steps = ["tools"]
+harm = "heat"
+heats = "nozzle"
+tooltip = """
+To prevent oozing, the nozzle temperature will be cooled during ramming. Therefore, the ramming time must be \
+greater than the cooldown time. 0 means disabled."""
+
+[ramming.extruder_change.volumetric_speed]
+orca = "filament_ramming_volumetric_speed"
+type = "[float?]"
+default = [-1]
+min = -1
+max = 200
+label = "Extruder change"
+unit = "mm³/s"
+mode = "advanced"
+per = "filament_variant"
+steps = ["tools"]
+harm = "limit"
+tooltip = """
+The maximum volumetric speed for ramming before extruder change, where -1 means using the maximum volumetric \
+speed."""
+
+[ramming.hotend_change.travel_time]
+orca = "filament_ramming_travel_time_nc"
+type = "[float?]"
+default = [0]
+min = 0
+label = "Hotend change"
+unit = "s"
+mode = "advanced"
+per = "filament_variant"
+steps = ["tools"]
+harm = "none"
+tooltip = """
+To prevent oozing, the nozzle will perform a reverse travel movement for a certain period after the ramming is \
+complete. The setting define the travel time."""
+
+[ramming.hotend_change.pre_cooling_temperature]
+orca = "filament_pre_cooling_temperature_nc"
+type = "[int?]"
+default = [0]
+min = 0
+label = "Hotend change"
+unit = "℃"
+mode = "advanced"
+per = "filament_variant"
+steps = ["tools"]
+harm = "heat"
+heats = "nozzle"
+tooltip = """
+To prevent oozing, the nozzle temperature will be cooled during ramming. 0 means disabled.
+
+Note: only a cooldown command and fan activation are triggered, reaching the target temperature is not \
+guaranteed."""
+
+[ramming.hotend_change.volumetric_speed]
+orca = "filament_ramming_volumetric_speed_nc"
+type = "[float?]"
+default = [-1]
+min = -1
+max = 200
+label = "Hotend change"
+unit = "mm³/s"
+mode = "advanced"
+per = "filament_variant"
+steps = ["tools"]
+harm = "limit"
+tooltip = """
+The maximum volumetric speed for ramming before a hotend change, where -1 means using the maximum volumetric \
+speed."""

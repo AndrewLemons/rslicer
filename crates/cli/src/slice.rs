@@ -355,12 +355,13 @@ pub fn load(args: &Input, given: &Given, room: f64) -> Result<Loaded> {
     } else {
         let known: Vec<Color> = chosen
             .config
-            .get_or_default(keys::FILAMENT_COLOUR)
+            .get_or_default(keys::PROJECT_FILAMENT_COLORS)
             .iter()
             .map(|color| Color::parse(color).unwrap_or(Color::rgb(255, 255, 255)))
             .collect();
         // Presets do not say which colour is loaded. If nobody does, filaments get the colours of the models.
-        let is_chosen = given.sets(keys::FILAMENT_COLOUR) || known.windows(2).any(|pair| pair[0] != pair[1]);
+        let is_chosen =
+            given.sets(keys::PROJECT_FILAMENT_COLORS) || known.windows(2).any(|pair| pair[0] != pair[1]);
         let filaments = if is_chosen { Filaments::Colored(&known) } else { Filaments::Any(filaments) };
         let found = colors::assign(files, filaments)?;
         if let Some(colors) = &found.chosen {
@@ -602,7 +603,7 @@ mod tests {
                     setup.filaments.push(setup.filaments[0].clone());
                 }
                 let config = Chosen::new(setup.clone(), libraries.clone(), Vec::new()).unwrap().config;
-                let is_belt = config.get_or_default(keys::BELT_PRINTER);
+                let is_belt = config.get_or_default(keys::BELT_ENABLED);
                 let middle = rslicer_model::BuildVolume::of(&config).outline.bounds().center();
                 let mut document = Document::default();
                 for i in 0..colors {
@@ -671,7 +672,7 @@ mod tests {
             setup.filaments.push(setup.filaments[0].clone());
             let mut config = libraries.compose(&setup).unwrap().config;
             for (key, value) in extra {
-                config.set_text(OptionId::from_key(key).unwrap(), value).unwrap();
+                config.set_orca_text(OptionId::from_orca_name(key).unwrap(), value).unwrap();
             }
             let mut document = Document::default();
             for i in 0..2 {
@@ -805,7 +806,7 @@ mod tests {
             mmu_segmented_region_max_width mmu_segmented_region_interlocking_depth flush_multiplier
             bridge_density top_surface_density nozzle_diameter layer_height";
         let ids = |keys: &str| -> Vec<OptionId> {
-            let id = |key| OptionId::from_key(key).unwrap_or_else(|| panic!("no option {key}"));
+            let id = |key| OptionId::from_orca_name(key).unwrap_or_else(|| panic!("no option {key}"));
             keys.split_ascii_whitespace().map(id).collect()
         };
         let small = |id: OptionId| -> BTreeSet<String> {

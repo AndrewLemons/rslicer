@@ -5,7 +5,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use rslicer_config::names::clean_name;
-use rslicer_config::{DynamicConfig, LoadReport, Loader, OptionId, Problem, keys};
+use rslicer_config::{DynamicConfig, LoadReport, Loader, OptionId, Problem, keys, text};
 use rslicer_emboss::MAX_CHARS;
 use rslicer_geometry::glam::{DAffine3, DVec3};
 use rslicer_model::{
@@ -205,18 +205,18 @@ fn read_text(element: &Element, notes: &mut Notes) -> TextStyle {
 
 /// The settings of a plate and the names that they have in the file.
 const PLATE_SETTINGS: [(&str, OptionId); 12] = [
-    ("bed_type", keys::CURR_BED_TYPE.id),
-    ("print_sequence", keys::PRINT_SEQUENCE.id),
-    ("first_layer_print_sequence", keys::FIRST_LAYER_PRINT_SEQUENCE.id),
-    ("other_layers_print_sequence", keys::OTHER_LAYERS_PRINT_SEQUENCE.id),
-    ("other_layers_print_sequence_nums", keys::OTHER_LAYERS_PRINT_SEQUENCE_NUMS.id),
-    ("spiral_mode", keys::SPIRAL_MODE.id),
+    ("bed_type", keys::BED_TYPE.id),
+    ("print_sequence", keys::SEQUENCE_MODE.id),
+    ("first_layer_print_sequence", keys::PROJECT_FIRST_LAYER_FILAMENT_ORDER.id),
+    ("other_layers_print_sequence", keys::PROJECT_OTHER_LAYERS_FILAMENT_ORDER.id),
+    ("other_layers_print_sequence_nums", keys::PROJECT_OTHER_LAYERS_FILAMENT_ORDER_COUNT.id),
+    ("spiral_mode", keys::SPIRAL_VASE_ENABLED.id),
     ("skirt_start_angle", keys::SKIRT_START_ANGLE.id),
-    ("imex_parallel_mode", keys::IMEX_PARALLEL_MODE.id),
-    ("imex_head_filament_map", keys::IMEX_HEAD_FILAMENT_MAP.id),
-    ("filament_map_mode", keys::FILAMENT_MAP_MODE.id),
-    ("filament_maps", keys::FILAMENT_MAP.id),
-    ("filament_volume_maps", keys::FILAMENT_VOLUME_MAP.id),
+    ("imex_parallel_mode", keys::INDEPENDENT_EXTRUDERS_MODE.id),
+    ("imex_head_filament_map", keys::INDEPENDENT_EXTRUDERS_HEAD_FILAMENT_MAP.id),
+    ("filament_map_mode", keys::PROJECT_FILAMENT_ASSIGNMENT.id),
+    ("filament_maps", keys::PROJECT_FILAMENT_TO_EXTRUDER.id),
+    ("filament_volume_maps", keys::PROJECT_FILAMENT_TO_NOZZLE_FLOW.id),
 ];
 
 /// Whether every plate can have this setting.
@@ -267,7 +267,7 @@ pub(super) fn read_plate(element: &Element, plate: &mut Plate, report: &mut Load
             "first_layer_print_sequence" | "other_layers_print_sequence" => list(value, |n| n),
             _ => value.to_owned(),
         };
-        if plate.settings.set_text(*id, &value).is_err() {
+        if plate.settings.set_orca_text(*id, &value).is_err() {
             report.invalid.push(Problem { id: *id, text: clean_name(&value) });
         }
     }
@@ -275,7 +275,7 @@ pub(super) fn read_plate(element: &Element, plate: &mut Plate, report: &mut Load
 
 /// Takes over a setting that a test print has on its plate.
 fn read_own(name: &str, value: &str, plate: &mut Plate, report: &mut LoadReport) {
-    let Some(id) = OptionId::from_key(name) else { return refuse(report, name) };
+    let Some(id) = OptionId::from_path(name) else { return refuse(report, name) };
     let mut read = DynamicConfig::new();
     let is_fine =
         read.set_text(id, value).is_ok() && plate.trial.as_ref().is_some_and(|trial| trial.allows(id, &read));
@@ -306,10 +306,8 @@ pub(super) fn put(out: &mut String, indent: usize, key: &str, value: &str) {
 }
 
 fn put_settings(out: &mut String, indent: usize, settings: &DynamicConfig, prefix: &str) {
-    for id in settings.ids() {
-        if let Some(text) = settings.text(id) {
-            put(out, indent, &format!("{prefix}{id}"), &text);
-        }
+    for (name, _, value) in settings.orca_settings() {
+        put(out, indent, &format!("{prefix}{name}"), &text::format_orca(value));
     }
 }
 
@@ -440,9 +438,9 @@ pub(super) fn write_plate(out: &mut String, plate: &Plate, number: usize) {
     put(out, 4, "plater_id", &number.to_string());
     put(out, 4, "plater_name", &plate.name);
     put(out, 4, "locked", if plate.locked { "true" } else { "false" });
-    let has_mode = plate.settings.text(keys::FILAMENT_MAP_MODE.id).is_some();
+    let has_mode = plate.settings.text(keys::PROJECT_FILAMENT_ASSIGNMENT.id).is_some();
     for (key, id) in PLATE_SETTINGS {
-        let Some(text) = plate.settings.text(id) else { continue };
+        let Some(text) = plate.settings.orca_text(id) else { continue };
         let is_used = match key {
             "imex_parallel_mode" => !text.is_empty() && text != SINGLE_HEAD,
             "imex_head_filament_map" => !text.is_empty(),
@@ -467,7 +465,7 @@ pub(super) fn write_plate(out: &mut String, plate: &Plate, number: usize) {
             continue;
         }
         if let Some(text) = plate.settings.text(id) {
-            put(out, 4, &format!("{OWN_SETTING}{}", id.key()), &text);
+            put(out, 4, &format!("{OWN_SETTING}{}", id.path()), &text);
         }
     }
 }

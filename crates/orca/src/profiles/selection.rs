@@ -2,11 +2,12 @@
 
 use std::sync::Arc;
 
+use rslicer_config::enums::BedType;
 use rslicer_config::normalize::normalize;
 use rslicer_config::variants::resize_mixed_filaments;
 use rslicer_config::{
-    DynamicConfig, Element, Key, List, Lookup, OptionId, SetError, Setting, Value, format_thumbnails, keys,
-    parse_thumbnails,
+    ConfigEnum, DynamicConfig, Element, Key, List, Lookup, OptionId, Per, SetError, Setting, Value,
+    format_thumbnails, keys, parse_thumbnails,
 };
 use rslicer_presets::{DEFAULT_COLOR, flush_matrix};
 
@@ -18,31 +19,31 @@ use super::preset::Preset;
 ///
 /// Orca: PresetBundle.cpp::s_project_options
 const PROJECT_OPTIONS: &[OptionId] = &[
-    keys::FLUSH_VOLUMES_VECTOR.id,
-    keys::FLUSH_VOLUMES_MATRIX.id,
-    keys::FILAMENT_COLOUR.id,
-    keys::FILAMENT_COLOUR_TYPE.id,
-    keys::FILAMENT_MULTI_COLOUR.id,
-    keys::WIPE_TOWER_X.id,
-    keys::WIPE_TOWER_Y.id,
-    keys::CURR_BED_TYPE.id,
-    keys::FLUSH_MULTIPLIER.id,
-    keys::FLUSH_MULTIPLIER_FAST.id,
-    keys::PRIME_VOLUME_MODE.id,
-    keys::NOZZLE_VOLUME_TYPE.id,
-    keys::FILAMENT_MAP_MODE.id,
-    keys::FILAMENT_MAP.id,
-    keys::FILAMENT_VOLUME_MAP.id,
-    keys::FILAMENT_NOZZLE_MAP.id,
-    keys::HAS_FILAMENT_SWITCHER.id,
-    keys::ENABLE_FILAMENT_DYNAMIC_MAP.id,
-    keys::FILAMENT_IS_MIXED.id,
-    keys::FILAMENT_MIXED_COMPONENTS.id,
-    keys::FILAMENT_MIXED_SUBLAYER_RATIOS.id,
-    keys::FILAMENT_MIXED_GRADIENT.id,
-    keys::FILAMENT_MIXED_GRADIENT_RANGE.id,
-    keys::FILAMENT_MIXED_GRADIENT_CURVE.id,
-    keys::FILAMENT_MIXED_GRADIENT_PER_PART.id,
+    keys::PROJECT_FLUSH_LOAD_UNLOAD_VOLUMES.id,
+    keys::PROJECT_FLUSH_VOLUMES.id,
+    keys::PROJECT_FILAMENT_COLORS.id,
+    keys::PROJECT_FILAMENT_COLOR_TYPES.id,
+    keys::PROJECT_FILAMENT_MULTI_COLORS.id,
+    keys::PROJECT_PRIME_TOWER_X.id,
+    keys::PROJECT_PRIME_TOWER_Y.id,
+    keys::BED_TYPE.id,
+    keys::PROJECT_FLUSH_MULTIPLIER.id,
+    keys::PROJECT_FLUSH_FAST_MULTIPLIER.id,
+    keys::PROJECT_PRIME_VOLUME_MODE.id,
+    keys::NOZZLE_FLOW.id,
+    keys::PROJECT_FILAMENT_ASSIGNMENT.id,
+    keys::PROJECT_FILAMENT_TO_EXTRUDER.id,
+    keys::PROJECT_FILAMENT_TO_NOZZLE_FLOW.id,
+    keys::PROJECT_FILAMENT_TO_NOZZLE.id,
+    keys::PROJECT_HAS_FILAMENT_SWITCHER.id,
+    keys::PROJECT_DYNAMIC_FILAMENT_ASSIGNMENT.id,
+    keys::MIXED_FILAMENT_ENABLED.id,
+    keys::MIXED_FILAMENT_COMPONENTS.id,
+    keys::MIXED_FILAMENT_SUBLAYER_RATIOS.id,
+    keys::MIXED_FILAMENT_GRADIENT_ENABLED.id,
+    keys::MIXED_FILAMENT_GRADIENT_RANGE.id,
+    keys::MIXED_FILAMENT_GRADIENT_CURVE.id,
+    keys::MIXED_FILAMENT_GRADIENT_PER_PART.id,
 ];
 
 /// A preset in use, with changes that are not saved in it.
@@ -136,30 +137,28 @@ impl Selection {
     ///
     /// Orca: Preset.cpp::Preset::get_default_bed_type
     pub fn use_default_bed(&mut self) {
-        let mut name = self.printer.get_or_default(keys::DEFAULT_BED_TYPE);
+        let mut name = self.printer.get_or_default(keys::BED_DEFAULT_TYPE);
         if name.is_empty() {
-            let model = self.printer.get_or_default(keys::PRINTER_MODEL);
+            let model = self.printer.get_or_default(keys::BOOKKEEPING_PRINTER_MODEL);
             let mut models = Library::embedded().vendors().flat_map(|v| v.models());
             let model = models.find(|m| m.name() == &*model);
             name = model.and_then(|m| m.field("default_bed_type")).unwrap_or_default().into();
         }
-        let choices = keys::CURR_BED_TYPE.id.def().choices;
-        // Old presets count the plates from one.
-        let number = name.parse().ok().and_then(|i: usize| i.checked_sub(1));
-        let bed = choices.iter().enumerate().find(|(i, c)| c.value == &*name || number == Some(*i));
-        let bed = bed.map_or("High Temp Plate", |(_, choice)| choice.value);
-        self.project.set_text(keys::CURR_BED_TYPE.id, bed).expect("one of the choices");
+        // Old presets have a number. The first of the enum stands for no choice.
+        let number = name.parse().ok().and_then(BedType::from_index);
+        let bed = BedType::from_orca_name(&name).or(number).filter(|bed| *bed != BedType::Default);
+        self.project.set(keys::BED_TYPE, bed.unwrap_or(BedType::HighTemp));
     }
 
     /// Gives the options that have a value for each nozzle the right length, and the nozzles their usual types.
     fn fit_nozzles(&mut self) {
         let count = self.nozzle_count();
-        let types = self.printer.get_or_default(keys::DEFAULT_NOZZLE_VOLUME_TYPE);
-        self.project.set(keys::NOZZLE_VOLUME_TYPE, (0..count).map(|i| types.at(i)).collect());
+        let types = self.printer.get_or_default(keys::BOOKKEEPING_DEFAULT_NOZZLE_FLOWS);
+        self.project.set(keys::NOZZLE_FLOW, (0..count).map(|i| types.at(i)).collect());
         // The usual factor makes up for flushing into the objects and is only for the first nozzle.
-        let factors = self.project.get_or_default(keys::FLUSH_MULTIPLIER);
+        let factors = self.project.get_or_default(keys::PROJECT_FLUSH_MULTIPLIER);
         let factors = (0..count).map(|i| factors.get(i).copied().unwrap_or(1.0));
-        self.project.set(keys::FLUSH_MULTIPLIER, factors.collect());
+        self.project.set(keys::PROJECT_FLUSH_MULTIPLIER, factors.collect());
     }
 
     pub fn add_filament(&mut self, filament: impl Into<Choice>) {
@@ -188,19 +187,19 @@ impl Selection {
         let count = self.filaments.len();
         self.filaments.push(filament);
         let project = &mut self.project;
-        push(project, keys::FILAMENT_COLOUR, count, || color.into());
-        push(project, keys::FILAMENT_MULTI_COLOUR, count, || color.into());
-        push(project, keys::FILAMENT_COLOUR_TYPE, count, || "1".into());
-        push(project, keys::FILAMENT_MAP, count, || 1);
-        push(project, keys::FILAMENT_VOLUME_MAP, count, || 0);
-        push(project, keys::FILAMENT_NOZZLE_MAP, count, || 0);
+        push(project, keys::PROJECT_FILAMENT_COLORS, count, || color.into());
+        push(project, keys::PROJECT_FILAMENT_MULTI_COLORS, count, || color.into());
+        push(project, keys::PROJECT_FILAMENT_COLOR_TYPES, count, || "1".into());
+        push(project, keys::PROJECT_FILAMENT_TO_EXTRUDER, count, || 1);
+        push(project, keys::PROJECT_FILAMENT_TO_NOZZLE_FLOW, count, || 0);
+        push(project, keys::PROJECT_FILAMENT_TO_NOZZLE, count, || 0);
         resize_mixed_filaments(project, count, count + 1);
         self.resize_flush_vector();
     }
 
     /// Two values for each filament: loading and unloading.
     fn resize_flush_vector(&mut self) {
-        let key = keys::FLUSH_VOLUMES_VECTOR;
+        let key = keys::PROJECT_FLUSH_LOAD_UNLOAD_VOLUMES;
         let list = self.project.get_or_default(key);
         let value = list.first().copied().unwrap_or(140.0);
         let count = self.filaments.len() * 2;
@@ -210,7 +209,7 @@ impl Selection {
     /// Computes from colours and materials how much to purge between filaments, replacing any edited volumes.
     pub fn update_flush_volumes(&mut self) {
         let matrix = flush_matrix(&self.merge());
-        self.project.set(keys::FLUSH_VOLUMES_MATRIX, matrix);
+        self.project.set(keys::PROJECT_FLUSH_VOLUMES, matrix);
     }
 
     fn merge(&self) -> DynamicConfig {
@@ -243,7 +242,7 @@ impl Selection {
 
 /// Whether a project option has a value for each filament.
 fn is_per_filament(id: OptionId) -> bool {
-    id.key().starts_with("filament_") && id.def().is_list
+    id.def().per == Some(Per::Filament)
 }
 
 /// Brings values into their usual form.
@@ -254,8 +253,8 @@ fn settle(config: &mut DynamicConfig) {
         // One filament changer with four slots for each nozzle, until somebody says what is there.
         config.set(keys::EXTRUDER_AMS_COUNT, (0..nozzles).map(|_| "1#0|4#1".into()).collect());
     }
-    let format = config.get_or_default(keys::THUMBNAILS_FORMAT);
-    if let Ok(thumbnails) = parse_thumbnails(&config.get_or_default(keys::THUMBNAILS), format) {
-        config.set(keys::THUMBNAILS, format_thumbnails(&thumbnails).into());
+    let format = config.get_or_default(keys::OUTPUT_THUMBNAIL_FORMAT);
+    if let Ok(thumbnails) = parse_thumbnails(&config.get_or_default(keys::OUTPUT_THUMBNAILS), format) {
+        config.set(keys::OUTPUT_THUMBNAILS, format_thumbnails(&thumbnails).into());
     }
 }

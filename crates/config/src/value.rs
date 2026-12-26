@@ -139,19 +139,19 @@ impl<T: fmt::Debug> fmt::Debug for List<T> {
 pub struct EnumInfo {
     pub type_name: &'static str,
     /// Spellings in Orca's files, by variant index.
-    pub names: &'static [&'static str],
+    pub orca_names: &'static [&'static str],
     /// Spellings in our own files, the interface and the command line, by variant index: lower case with `_`.
-    pub canonical: &'static [&'static str],
+    pub names: &'static [&'static str],
 }
 
 impl EnumInfo {
-    pub fn index_of(&self, name: &str) -> Option<u8> {
-        self.names.iter().position(|n| *n == name).map(|i| i as u8)
+    pub fn index_of_orca_name(&self, name: &str) -> Option<u8> {
+        self.orca_names.iter().position(|n| *n == name).map(|i| i as u8)
     }
 
-    /// As [`index_of`](Self::index_of) for our own spelling.
-    pub fn index_of_canonical(&self, name: &str) -> Option<u8> {
-        self.canonical.iter().position(|n| *n == name).map(|i| i as u8)
+    /// As [`index_of_orca_name`](Self::index_of_orca_name) for our own spelling.
+    pub fn index_of(&self, name: &str) -> Option<u8> {
+        self.names.iter().position(|n| *n == name).map(|i| i as u8)
     }
 }
 
@@ -163,21 +163,21 @@ pub trait ConfigEnum: Copy + PartialEq + fmt::Debug + Send + Sync + 'static {
     fn from_index(index: u8) -> Option<Self>;
 
     /// The spelling in Orca's files.
+    fn orca_name(self) -> &'static str {
+        Self::INFO.orca_names[self.index() as usize]
+    }
+
+    fn from_orca_name(name: &str) -> Option<Self> {
+        Self::from_index(Self::INFO.index_of_orca_name(name)?)
+    }
+
+    /// The spelling in our own files.
     fn name(self) -> &'static str {
         Self::INFO.names[self.index() as usize]
     }
 
     fn from_name(name: &str) -> Option<Self> {
         Self::from_index(Self::INFO.index_of(name)?)
-    }
-
-    /// The spelling in our own files.
-    fn canonical(self) -> &'static str {
-        Self::INFO.canonical[self.index() as usize]
-    }
-
-    fn from_canonical(name: &str) -> Option<Self> {
-        Self::from_index(Self::INFO.index_of_canonical(name)?)
     }
 }
 
@@ -193,12 +193,12 @@ impl EnumValue {
         Self { info: E::INFO, index: value.index() }
     }
 
-    pub fn from_name(info: &'static EnumInfo, name: &str) -> Option<Self> {
-        info.index_of(name).map(|index| Self { info, index })
+    pub fn from_orca_name(info: &'static EnumInfo, name: &str) -> Option<Self> {
+        info.index_of_orca_name(name).map(|index| Self { info, index })
     }
 
-    pub fn from_canonical(info: &'static EnumInfo, name: &str) -> Option<Self> {
-        info.index_of_canonical(name).map(|index| Self { info, index })
+    pub fn from_name(info: &'static EnumInfo, name: &str) -> Option<Self> {
+        info.index_of(name).map(|index| Self { info, index })
     }
 
     pub fn info(self) -> &'static EnumInfo {
@@ -210,13 +210,13 @@ impl EnumValue {
     }
 
     /// The spelling in Orca's files.
-    pub fn name(self) -> &'static str {
-        self.info.names[self.index as usize]
+    pub fn orca_name(self) -> &'static str {
+        self.info.orca_names[self.index as usize]
     }
 
     /// The spelling in our own files.
-    pub fn canonical(self) -> &'static str {
-        self.info.canonical[self.index as usize]
+    pub fn name(self) -> &'static str {
+        self.info.names[self.index as usize]
     }
 
     pub fn get<E: ConfigEnum>(self) -> Option<E> {
@@ -232,7 +232,7 @@ impl PartialEq for EnumValue {
 
 impl fmt::Debug for EnumValue {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}::{:?}", self.info.type_name, self.name())
+        write!(f, "{}::{:?}", self.info.type_name, self.orca_name())
     }
 }
 

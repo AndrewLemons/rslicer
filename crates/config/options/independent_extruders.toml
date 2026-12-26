@@ -1,0 +1,204 @@
+# Independent X extruders (IDEX, IQEX).
+
+[defaults]
+scope = "print"
+presets = ["printer"]
+
+[independent_extruders.enabled]
+orca = "is_imex"
+type = "bool"
+default = false
+label = "IDEX/IQEX Printer"
+mode = "advanced"
+steps = ["slice"]
+harm = "collision"
+tooltip = """
+Enable parallel printing for printers with multiple independent carriages (IDEX, IQEX, and similar)."""
+
+[independent_extruders.firmware_managed_zones]
+orca = "imex_firmware_managed_zones"
+type = "bool"
+default = false
+label = "Firmware-managed zones"
+mode = "advanced"
+steps = ["gcode"]
+unread = "refused"
+harm = "collision"
+tooltip = """
+When enabled, the slicer emits G-code with the primary zone's contents centered on bed origin (0,0). The printer \
+firmware is responsible for placing copies/mirrors at each physical zone position. Enable only on printers \
+whose firmware applies its own zone offsets in copy/mirror mode (e.g. RepRapFirmware IDEX duplication mode). Has \
+no effect in Primary mode."""
+
+[independent_extruders.gantry_count]
+orca = "imex_gantry_count"
+type = "int"
+default = 1
+min = 1
+max = 2
+label = "Gantry Count"
+mode = "advanced"
+steps = ["slice"]
+unread = "refused"
+harm = "collision"
+tooltip = """
+Number of independent Y-axis gantries. 1 for IDEX/single-rail IQEX. 2 for dual-gantry systems (divides bed into \
+rows)."""
+
+[independent_extruders.tools_per_gantry]
+orca = "imex_tools_per_gantry"
+type = "int"
+default = 2
+min = 1
+max = 4
+label = "Tools per Gantry"
+mode = "advanced"
+steps = ["slice"]
+unread = "refused"
+harm = "collision"
+tooltip = "Number of independent toolheads per gantry along X. 2 for IDEX-style."
+
+[independent_extruders.first_tool_position]
+orca = "imex_tool_layout"
+type = "enum:FirstToolPosition"
+default = "front_left"
+label = "Tool 1 Position"
+mode = "advanced"
+steps = ["slice"]
+choices = [
+    ["front_left", "Front-left"],
+    ["front_right", "Front-right"],
+    ["rear_left", "Rear-left"],
+    ["rear_right", "Rear-right"],
+]
+unread = "refused"
+harm = "collision"
+tooltip = """
+Physical position on the bed where tool T1 is located. Determines how tool indices map to bed zones. For \
+single-gantry setups (IDEX) only left/right matters; for dual-gantry setups (IQEX) all four corners are \
+selectable (front = lower Y / near the operator, rear = higher Y / back of machine)."""
+
+[independent_extruders.nozzle_clearance_x]
+orca = "imex_nozzle_clearance_x"
+type = "float"
+default = 30
+min = 0
+label = "Nozzle Clearance X"
+unit = "mm"
+mode = "advanced"
+steps = ["slice"]
+unread = "refused"
+harm = "collision"
+tooltip = """
+Distance (mm) from the nozzle to the collision-side carriage edge in X. Used to calculate the width of the \
+collision exclusion strip at each X boundary."""
+
+[independent_extruders.nozzle_clearance_y]
+orca = "imex_nozzle_clearance_y"
+type = "float"
+default = 30
+min = 0
+label = "Nozzle Clearance Y"
+unit = "mm"
+mode = "advanced"
+steps = ["slice"]
+unread = "refused"
+harm = "collision"
+tooltip = """
+Distance (mm) from the nozzle to the collision-side carriage edge in Y. Used to calculate the width of the \
+collision exclusion strip at each Y boundary."""
+
+[independent_extruders.carriage_margin]
+orca = "imex_carriage_margin"
+type = "float"
+default = 0
+min = 0
+max = 200
+label = "Safety Margin"
+unit = "mm"
+mode = "advanced"
+steps = []
+unread = "refused"
+harm = "collision"
+tooltip = """
+Non-blocking advisory clearance strip (mm) drawn inside the primary zone at each carriage boundary. Parts placed \
+within this strip will still slice; it is a visual reminder to leave extra clearance near the zone edge."""
+
+[independent_extruders.zone_colors]
+orca = "imex_viz_theme"
+type = "enum:ZoneColors"
+default = "standard"
+label = "Visualization Theme"
+mode = "advanced"
+steps = []
+choices = [
+    ["standard", "Standard"],
+    ["deuteranopia", "Deuteranopia / Protanopia (red-green)"],
+    ["tritanopia", "Tritanopia (blue-yellow)"],
+    ["high_contrast", "High Contrast"],
+]
+unread = "refused"
+harm = "none"
+tooltip = "Color theme for IDEX/IQEX bed zone visualization. Choose a colorblind-friendly theme if needed."
+
+[independent_extruders.mode]
+orca = "imex_parallel_mode"
+type = "string"
+default = "primary"
+label = "IDEX/IQEX Print Mode"
+mode = "advanced"
+presets = ["process"]
+steps = ["slice"]
+harm = "collision"
+tooltip = """
+Name of the active IDEX/IQEX parallel print mode, or "primary" for single-carriage printing. Requires IDEX/IQEX \
+Printer enabled in the Printer preset (Printer → Multimaterial → IDEX/IQEX Configuration)."""
+
+[independent_extruders.head_filament_map]
+orca = "imex_head_filament_map"
+type = "string"
+default = ""
+label = "IDEX/IQEX head filament map"
+mode = "develop"
+presets = ["process"]
+steps = ["slice"]
+unread = "refused"
+harm = "collision"
+tooltip = """
+Per-plate override mapping physical heads to filament slots (1-based). Empty means each head uses the first \
+filament that the printer's physical extruder map routes to it."""
+
+[independent_extruders.mode_names]
+orca = "imex_mode_names"
+type = "[string]"
+default = []
+label = "IDEX/IQEX Mode Names"
+mode = "advanced"
+steps = ["gcode"]
+is_name = true
+harm = "none"
+tooltip = "Display names for each user-defined IDEX/IQEX parallel print mode."
+
+[independent_extruders.mode_active_tools]
+orca = "imex_mode_active_tools"
+type = "[string]"
+default = []
+label = "IDEX/IQEX Mode Active Tools"
+mode = "advanced"
+steps = ["slice"]
+unread = "refused"
+harm = "collision"
+tooltip = """
+Tool role assignments for each mode. Format: "idx:P,idx:C,idx:M" where P=Primary, C=Copy, M=Mirror (e.g. \
+"0:P,1:C,2:M,3:M"). Managed by the IDEX/IQEX Modes editor in the Printer preset."""
+
+[independent_extruders.mode_gcode]
+orca = "imex_mode_gcodes"
+gcode = true
+type = "[string]"
+default = []
+label = "IDEX/IQEX Mode G-codes"
+mode = "advanced"
+steps = ["gcode"]
+harm = "gcode"
+tooltip = "G-code or macro call to inject at print start for each mode."

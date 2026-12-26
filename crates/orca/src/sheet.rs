@@ -6,7 +6,7 @@
 
 use std::sync::Arc;
 
-use rslicer_config::enums::{ExtruderType, NozzleVolumeType};
+use rslicer_config::enums::{ExtruderType, NozzleFlow};
 use rslicer_config::file_value::{Holds, decode_value, encode};
 use rslicer_config::variants::{Table, is_filament_override, nozzle_type_of, variant_name};
 use rslicer_config::{ConfigEnum, DynamicConfig, EnumValue, List, Lookup, OptionId, Per, Value, keys};
@@ -14,7 +14,7 @@ use rslicer_presets::{Chain, Conditions, Facts, Kind, Part, Stated, When};
 
 /// Settings that say what is installed in a printer. Files of ours do not state them.
 pub(crate) const INSTALLED: [OptionId; 3] =
-    [keys::NOZZLE_DIAMETER.id, keys::NOZZLE_VOLUME_TYPE.id, keys::NOZZLE_TYPE.id];
+    [keys::NOZZLE_DIAMETER.id, keys::NOZZLE_FLOW.id, keys::NOZZLE_MATERIAL.id];
 
 /// A nozzle in a tool: what an element of a list can be for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -22,25 +22,24 @@ pub(crate) struct Spot {
     /// Counted from 1.
     pub tool: u32,
     pub extruder: ExtruderType,
-    pub flow: NozzleVolumeType,
+    pub flow: NozzleFlow,
 }
 
 impl Spot {
-    const USUAL: Self =
-        Self { tool: 1, extruder: ExtruderType::DirectDrive, flow: NozzleVolumeType::Standard };
+    const USUAL: Self = Self { tool: 1, extruder: ExtruderType::DirectDrive, flow: NozzleFlow::Standard };
 
     pub fn of(facts: &Facts) -> Self {
         Self {
             tool: facts.tool.unwrap_or(1).max(1),
             extruder: facts.extruder.as_deref().and_then(word).unwrap_or(ExtruderType::DirectDrive),
-            flow: facts.nozzle_flow.as_deref().and_then(word).unwrap_or(NozzleVolumeType::Standard),
+            flow: facts.nozzle_flow.as_deref().and_then(word).unwrap_or(NozzleFlow::Standard),
         }
     }
 
     /// `Direct Drive High Flow`
     fn parse(variant: &str, tool: u32) -> Option<Self> {
         let flow = nozzle_type_of(variant)?;
-        let is_bowden = variant.trim().starts_with(ExtruderType::Bowden.name());
+        let is_bowden = variant.trim().starts_with(ExtruderType::Bowden.orca_name());
         let extruder = if is_bowden { ExtruderType::Bowden } else { ExtruderType::DirectDrive };
         Some(Self { tool, extruder, flow })
     }
@@ -53,17 +52,13 @@ impl Spot {
     fn facts(&self) -> Facts {
         Facts::default()
             .with_tool(self.tool)
-            .with_extruder(canonical(self.extruder))
-            .with_nozzle_flow(canonical(self.flow))
+            .with_extruder(self.extruder.name())
+            .with_nozzle_flow(self.flow.name())
     }
 }
 
 pub(crate) fn word<E: ConfigEnum>(word: &str) -> Option<E> {
-    EnumValue::from_canonical(E::INFO, word)?.get()
-}
-
-pub(crate) fn canonical<E: ConfigEnum>(value: E) -> &'static str {
-    EnumValue::new(value).canonical()
+    EnumValue::from_name(E::INFO, word)?.get()
 }
 
 /// A config of Orca with what the elements of its lists are for.
@@ -489,8 +484,8 @@ fn tell_apart(kind: Kind, cases: &[Case], index: usize) -> (Conditions, Vec<usiz
         match *part {
             MODE => conditions.mode = vec![if own.is_quiet { "quiet" } else { "normal" }.into()],
             TOOL => conditions.tool = vec![own.spot.tool],
-            FLOW => conditions.nozzle_flow = vec![canonical(own.spot.flow).into()],
-            _ => conditions.extruder = vec![canonical(own.spot.extruder).into()],
+            FLOW => conditions.nozzle_flow = vec![own.spot.flow.name().into()],
+            _ => conditions.extruder = vec![own.spot.extruder.name().into()],
         }
     }
     (conditions, met)
@@ -503,7 +498,7 @@ mod tests {
     fn config(settings: &[(&str, &str)]) -> DynamicConfig {
         let mut config = DynamicConfig::new();
         for (key, value) in settings {
-            config.set_text(OptionId::from_key(key).unwrap(), value).unwrap();
+            config.set_orca_text(OptionId::from_orca_name(key).unwrap(), value).unwrap();
         }
         config
     }

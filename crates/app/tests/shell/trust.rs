@@ -144,8 +144,8 @@ fn a_project_that_could_damage_the_printer_says_so_once() {
     click(&mut harness, USUAL);
     let values = |w: &Workspace| {
         let config = w.config();
-        let heat = config.get_or_default(keys::NOZZLE_TEMPERATURE)[0];
-        (heat, config.get_or_default(keys::Z_OFFSET), config.get_or_default(keys::WALL_LOOPS))
+        let heat = config.get_or_default(keys::TEMPERATURE_NOZZLE)[0];
+        (heat, config.get_or_default(keys::BED_Z_OFFSET), config.get_or_default(keys::WALL_LOOPS))
     };
     assert_eq!(values(workspace(&mut harness)), (220, 0.0, 5));
     workspace(&mut harness).run(Command::Undo);
@@ -220,7 +220,7 @@ fn a_strange_printer_is_swapped_for_that_of_the_user() {
     settle(&mut harness);
     let w = workspace(&mut harness);
     assert_eq!(w.key(Scope::Printer, 0), Some(&key(X1C)));
-    assert_eq!(w.config().get_or_default(keys::Z_OFFSET), 0.0);
+    assert_eq!(w.config().get_or_default(keys::BED_Z_OFFSET), 0.0);
     assert!(!harness.state().shell.is_asking());
 }
 
@@ -238,7 +238,7 @@ fn ordinary_projects_open_without_a_question() {
     let mut harness = window(1200.0, 780.0);
     workspace(&mut harness).open(&path, None);
     settle(&mut harness);
-    assert_eq!(workspace(&mut harness).config().get_or_default(keys::Z_OFFSET), -0.05);
+    assert_eq!(workspace(&mut harness).config().get_or_default(keys::BED_Z_OFFSET), -0.05);
     assert!(!harness.state().shell.is_asking());
 }
 

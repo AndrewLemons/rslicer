@@ -61,7 +61,7 @@ impl<'a> Filler<'a> {
         let Group { region, recipe, .. } = group;
         let config = self.object.region(*region);
         let span = &self.object.plan[layer];
-        let resolution = self.object.print.output.resolution * UNITS_PER_MM;
+        let resolution = self.object.print.slicing.resolution * UNITS_PER_MM;
         let body = self.body(layer, group, area);
         Request {
             area,
@@ -90,14 +90,14 @@ impl<'a> Filler<'a> {
             order: recipe.order,
             surface_center: match recipe.role {
                 Role::SparseInfill => None,
-                Role::TopSurface | Role::BottomSurface => Some(config.shells.center_of_surface_pattern),
+                Role::TopSurface | Role::BottomSurface => Some(config.solid_infill.pattern_center),
                 _ => Some(SurfaceCenter::EachSurface),
             },
             spiral_last: self.spiral_last(recipe),
             resolution,
             nozzle: self.nozzle,
-            gap: config.seam.seam_gap.over(recipe.flow.nozzle()) * UNITS_PER_MM,
-            config: recipe.sparse.unwrap_or(&config.infill),
+            gap: config.seam.gap.over(recipe.flow.nozzle()) * UNITS_PER_MM,
+            config: recipe.sparse.unwrap_or(&config.sparse_infill),
         }
     }
 
@@ -105,19 +105,19 @@ impl<'a> Filler<'a> {
     // Orca: Fill.cpp::infill_body
     fn body(&self, layer: LayerId, group: &Group<'a>, area: ExPolygonRef<'_>) -> Option<usize> {
         use InfillPattern::{ArchimedeanChords, OctagramSpiral};
-        let shells = &self.object.region(group.region).shells;
+        let solid = &self.object.region(group.region).solid_infill;
         let Recipe { role, pattern, .. } = group.recipe;
         let alone = group.recipe.separated
             || follows_surface(pattern)
             || matches!(role, Role::TopSurface | Role::BottomSurface)
-                && shells.center_of_surface_pattern == SurfaceCenter::EachModel
+                && solid.pattern_center == SurfaceCenter::EachModel
                 && matches!(pattern, ArchimedeanChords | OctagramSpiral);
         alone.then(|| self.guides.body(layer, &self.islands[layer], &area)).flatten()
     }
 
     /// Whether this is the top of a flow calibration.
     fn spiral_last(&self, recipe: &Recipe<'_>) -> bool {
-        recipe.role == Role::TopSurface && self.object.config.surfaces.calib_flowrate_topinfill_special_order
+        recipe.role == Role::TopSurface && self.object.config.top_surface.calibration_order
     }
 
     /// The direction of sparse lines, in radians.
@@ -126,12 +126,12 @@ impl<'a> Filler<'a> {
     }
 
     pub(crate) fn keeps_direction(&self, region: RegionId) -> bool {
-        let contouring = &self.object.region(region).contouring;
-        contouring.zaa_enabled && contouring.zaa_dont_alternate_fill_direction
+        let contouring = &self.object.region(region).z_contouring;
+        contouring.enabled && contouring.constant_fill_direction
     }
 
     pub(crate) fn rotation_of(&self, region: RegionId) -> f64 {
-        if self.object.region(region).infill.align_infill_direction_to_model { self.rotation } else { 0.0 }
+        if self.object.region(region).sparse_infill.align_to_model { self.rotation } else { 0.0 }
     }
 
     /// The lines of sparse infill that bridges on the next layer can rest on.
@@ -220,11 +220,11 @@ impl<'a> Filler<'a> {
         out: &mut Toolpaths,
     ) -> Result<(), SliceError> {
         let request = self.request(layer, group, area);
-        let infill = request.config;
+        let sparse_infill = request.config;
         let [skin, core] = patterns::skin_and_core(&request);
         let parts = [
-            (core, infill.skeleton_infill_density, infill.skeleton_infill_line_width),
-            (skin, infill.skin_infill_density, infill.skin_infill_line_width),
+            (core, sparse_infill.skeleton.density, sparse_infill.skeleton.line_width),
+            (skin, sparse_infill.skin.density, sparse_infill.skin.line_width),
         ];
         for (i, (part, density, width)) in parts.into_iter().enumerate() {
             if density.0 <= 0.0 {
@@ -320,9 +320,9 @@ impl<'a> Filler<'a> {
     }
 
     fn fills_gaps(&self, group: &Group<'_>) -> bool {
-        let wanted = match self.object.config.surfaces.gap_fill_target {
+        let wanted = match self.object.config.gap_fill.surfaces {
             GapFillTarget::Everywhere => true,
-            GapFillTarget::TopBottom => group.recipe.role != Role::SolidInfill,
+            GapFillTarget::TopAndBottom => group.recipe.role != Role::SolidInfill,
             GapFillTarget::Nowhere => false,
         };
         wanted && group.recipe.density >= 1.0 && !group.recipe.role.is_bridge() && !group.recipe.narrow
@@ -351,7 +351,7 @@ impl<'a> Filler<'a> {
             let thick: MultiPolygon = coverage(strokes);
             covered = if covered.is_empty() { thick } else { covered.union(&thick) };
         }
-        let min_length = self.object.region(group.region).walls.filter_out_gap_fill;
+        let min_length = self.object.region(group.region).gap_fill.min_length;
         gaps::find(&within, &covered, &group.recipe.flow, mm_to_units_f64(min_length))
     }
 }

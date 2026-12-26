@@ -32,20 +32,20 @@ const PRINTERS: [(&str, f64); 10] = [
 /// Settings for ordinary prints that a test must not follow.
 const HOSTILE: [(&str, &str); 26] = [
     ("support.enabled", "1"),
-    ("support.type", "tree(auto)"),
+    ("support.type", "tree_auto"),
     ("raft.layers", "2"),
-    ("sequence.mode", "by object"),
+    ("sequence.mode", "by_object"),
     ("layer.first_layer_height", "0.3"),
     ("spiral_vase.enabled", "1"),
-    ("fuzzy_skin.walls", "allwalls"),
+    ("fuzzy_skin.walls", "all_walls"),
     ("ironing.type", "top"),
-    ("seam.scarf.walls", "all"),
+    ("seam.scarf.walls", "contour_and_hole"),
     ("wall.alternate_extra", "1"),
     ("layer.precise_z", "1"),
     ("skirt.draft_shield", "enabled"),
     ("prime_tower.enabled", "1"),
     ("slicing.mode", "even_odd"),
-    ("timelapse.type", "1"),
+    ("timelapse.type", "smooth"),
     ("speed.slow_layers", "9"),
     ("overhang.reversal.enabled", "1"),
     ("overhang.make_printable.enabled", "1"),
@@ -190,7 +190,7 @@ fn printed(job: &SliceRequest, name: &str) -> Vec<Line> {
     let path = sliced.gcode.save("", &path, &Scripting::Skip, &JobCtx::detached()).unwrap();
     let file = GcodeFile::open(&path).unwrap();
 
-    let radius = file.probe.print_config().filament.filament_diameter.at(0) / 2.0;
+    let radius = file.probe.print_config().material.diameter.at(0) / 2.0;
     let area = std::f64::consts::PI * radius * radius;
     let (mut celsius, mut advance) = (0.0, f64::NAN);
     let tool = job.document.plate(job.plate).unwrap().trial.as_ref().unwrap().filament;
@@ -329,11 +329,11 @@ fn the_flow_is_the_one_for_the_height() {
             let index = made.trial.index_at(line.z).unwrap();
             let (value, flow) = (made.trial.values[index], line.volume * line.speed / line.length());
             assert!((flow / value - 1.0).abs() < 0.03, "{name} at {}: {flow} for {value}", line.z);
-            assert!(line.speed <= config.get_or_default(keys::MACHINE_MAX_SPEED_X).at(0) + 0.1, "{name}");
+            assert!(line.speed <= config.get_or_default(keys::LIMITS_MAX_SPEED_X).at(0) + 0.1, "{name}");
             tried[index] = true;
         }
         assert!(tried.iter().all(|tried| *tried), "{name}: {tried:?}");
-        let usual = job.filament(made.trial.filament, keys::FILAMENT_MAX_VOLUMETRIC_SPEED.id);
+        let usual = job.filament(made.trial.filament, keys::FLOW_MAX_VOLUMETRIC_SPEED.id);
         assert!(made.trial.values[0] < 0.6 * usual, "{name}: {:?} around {usual}", made.trial.values);
     });
 }
@@ -342,7 +342,7 @@ fn the_flow_is_the_one_for_the_height() {
 fn each_tile_gets_its_flow() {
     on_all(Calibration::FlowRate, |made, job, lines, name| {
         let middle = job.volume.outline.bounds().center();
-        let filament = job.filament(made.trial.filament, keys::FILAMENT_FLOW_RATIO.id);
+        let filament = job.filament(made.trial.filament, keys::FLOW_RATIO.id);
         assert!((made.trial.values[4] - filament).abs() < 1e-4, "{name}");
         let of_tile = |place: Option<DVec2>| {
             let center = middle + place.unwrap();
@@ -442,7 +442,7 @@ fn files_keep_every_setting() {
                     assert_eq!(Trial::from_text(&made.trial.to_text()).as_ref(), Some(&made.trial));
                     let mut ids = made.settings.ids();
                     if let Some(id) = ids.find(|id| !made.trial.allows(*id, &made.settings)) {
-                        panic!("{printer:?}, {kind:?}: {} = {:?}", id.key(), made.settings.text(id));
+                        panic!("{printer:?}, {kind:?}: {} = {:?}", id.path(), made.settings.text(id));
                     }
                 }
             }

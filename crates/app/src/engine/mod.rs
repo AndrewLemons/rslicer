@@ -212,7 +212,7 @@ impl SliceRequest {
     /// Whether objects are printed one after the other, each from the plate up.
     pub fn is_by_object(&self) -> bool {
         let copies = self.document.on_plate(self.plate).filter(|(_, copy)| copy.printable);
-        self.config.get_or_default(keys::PRINT_SEQUENCE) == PrintSequence::ByObject && copies.count() > 1
+        self.config.get_or_default(keys::SEQUENCE_MODE) == PrintSequence::ByObject && copies.count() > 1
     }
 
     /// Whether the plate is a test print. These hang over on purpose, and supports would spoil them.
@@ -306,7 +306,7 @@ impl Fix {
             Self::Arrange => "Arrange",
             Self::DropToPlate => "Drop to plate",
             Self::Repair => "Repair",
-            Self::TurnOn(id) if id == keys::ENABLE_SUPPORT.id => "Turn on supports",
+            Self::TurnOn(id) if id == keys::SUPPORT_ENABLED.id => "Turn on supports",
             Self::TurnOn(_) => "Turn on",
         }
     }

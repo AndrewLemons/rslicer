@@ -32,8 +32,7 @@ pub(super) fn is_clear(
     obstacles: &[Obstacle],
 ) -> bool {
     let skirt = &config.skirt;
-    let has_wall =
-        skirt.draft_shield != DraftShield::Disabled || skirt.skirt_loops > 0 && skirt.skirt_height > 1;
+    let has_wall = skirt.draft_shield != DraftShield::Disabled || skirt.loops > 0 && skirt.layers > 1;
     let sinks = levels.iter().any(|[print, tower]| print - tower > EPSILON_MM);
     if !sinks {
         return true;
@@ -41,32 +40,28 @@ pub(super) fn is_clear(
     if has_wall {
         return false;
     }
-    let bed = &config.bed;
+    let clearance = &config.clearance;
     // The nozzle rises along circles that reach beyond the tower.
-    let lifts = (0..config.retraction.z_hop.len()).map(|f| {
-        let slope = config.retraction.travel_slope.at(f).to_radians().atan();
-        if slope > 0.0 { 2.0 * config.retraction.z_hop.at(f) / (TAU * slope) } else { 0.0 }
+    let lifts = (0..config.z_hop.height.len()).map(|f| {
+        let slope = config.z_hop.slope_angle.at(f).to_radians().atan();
+        if slope > 0.0 { 2.0 * config.z_hop.height.at(f) / (TAU * slope) } else { 0.0 }
     });
     let reach = lifts.fold(0.0, f64::max);
     let grown = |by: f64| footprint.offset_with((reach + by) * UNITS_PER_MM, ROUND);
     let zone = grown(0.0);
-    let (tip, body) = (grown(NOZZLE_TIP), grown(bed.extruder_clearance_radius));
-    let rows = zone.bounds().inflated(bed.extruder_clearance_dist_to_rod * UNITS_PER_MM);
+    let (tip, body) = (grown(NOZZLE_TIP), grown(clearance.radius));
+    let rows = zone.bounds().inflated(clearance.distance_to_rod * UNITS_PER_MM);
     obstacles.iter().filter(|o| !o.hull.is_empty()).all(|obstacle| {
         let rises = levels.iter().map(|[print, tower]| print.min(obstacle.top) - tower);
         let rise = rises.fold(0.0, f64::max);
         let hull = convex_hull(obstacle.hull.iter().copied());
         let bounds = hull.bounds();
         let is_under_rod = bounds.min.y < rows.max.y && bounds.max.y > rows.min.y;
-        let mut allowed = if is_under_rod {
-            bed.extruder_clearance_height_to_rod
-        } else {
-            bed.extruder_clearance_height_to_lid
-        };
+        let mut allowed = if is_under_rod { clearance.height_to_rod } else { clearance.height_to_lid };
         if tip.overlaps(&hull) {
             allowed = 0.0;
         } else if body.overlaps(&hull) {
-            allowed = allowed.min(bed.nozzle_height);
+            allowed = allowed.min(config.nozzle.height);
         }
         rise <= allowed + EPSILON_MM
     })
@@ -88,13 +83,13 @@ mod tests {
     fn the_toolhead_needs_room_beside_a_low_tower() {
         // Orca: test_wipe_tower.cpp, compacted_wipe_tower_clearance
         let mut config = PrintConfig::default();
-        config.retraction.z_hop = List::from(vec![0.0]);
-        config.skirt.skirt_loops = 0;
-        config.bed.extruder_clearance_radius = 60.0;
-        config.bed.extruder_clearance_dist_to_rod = 30.0;
-        config.bed.extruder_clearance_height_to_rod = 34.0;
-        config.bed.extruder_clearance_height_to_lid = 90.0;
-        config.bed.nozzle_height = 4.0;
+        config.z_hop.height = List::from(vec![0.0]);
+        config.skirt.loops = 0;
+        config.clearance.radius = 60.0;
+        config.clearance.distance_to_rod = 30.0;
+        config.clearance.height_to_rod = 34.0;
+        config.clearance.height_to_lid = 90.0;
+        config.nozzle.height = 4.0;
         let tower = square(0.0, 0.0);
         let clear = |config: &PrintConfig, x, y, top, height: f64| {
             let obstacle = Obstacle { hull: square(x, y), top };

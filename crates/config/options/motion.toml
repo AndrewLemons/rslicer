@@ -1,0 +1,22 @@
+# How the printer moves.
+
+[defaults]
+scope = "print"
+presets = ["printer"]
+
+[motion.kinematics]
+orca = "printer_structure"
+type = "enum:Kinematics"
+default = "undefined"
+label = "Printer structure"
+mode = "develop"
+steps = ["slice"]
+choices = [
+    ["undefined", "Undefined"],
+    ["core_xy", "CoreXY"],
+    ["i3", "I3"],
+    ["h_bot", "Hbot"],
+    ["delta", "Delta"],
+]
+harm = "other"
+tooltip = "The physical arrangement and components of a printing device."

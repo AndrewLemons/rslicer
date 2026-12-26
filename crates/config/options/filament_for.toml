@@ -1,0 +1,144 @@
+# Which filament prints what.
+
+[defaults]
+scope = "region"
+presets = ["process"]
+
+[filament_for.sparse_infill]
+orca = "sparse_infill_filament_id"
+type = "int"
+default = 0
+min = 0
+label = "Infill"
+mode = "advanced"
+steps = ["shells", "support"]
+editor = "int_or_choice"
+harm = "none"
+tooltip = """
+Filament to print internal sparse infill.
+"Default" uses the active object/part filament."""
+
+[filament_for.internal_solid_infill]
+orca = "internal_solid_filament_id"
+type = "int"
+default = 0
+min = 0
+label = "Internal solid infill"
+mode = "advanced"
+steps = ["shells", "support"]
+editor = "int_or_choice"
+harm = "none"
+tooltip = """
+Filament to print internal solid infill.
+"Default" uses the active object/part filament."""
+
+[filament_for.top_surface]
+orca = "top_surface_filament_id"
+type = "int"
+default = 0
+min = 0
+label = "Top surface"
+mode = "advanced"
+steps = ["shells", "support"]
+editor = "int_or_choice"
+harm = "none"
+tooltip = """
+Filament to print top surface.
+"Default" uses the active object/part filament."""
+
+[filament_for.bottom_surface]
+orca = "bottom_surface_filament_id"
+type = "int"
+default = 0
+min = 0
+label = "Bottom surface"
+mode = "advanced"
+steps = ["shells", "support"]
+editor = "int_or_choice"
+harm = "none"
+tooltip = """
+Filament to print bottom surface.
+"Default" uses the active object/part filament."""
+
+[filament_for.outer_wall]
+orca = "outer_wall_filament_id"
+type = "int"
+default = 0
+min = 0
+label = "Outer walls"
+mode = "advanced"
+steps = ["walls", "support"]
+editor = "int_or_choice"
+harm = "none"
+tooltip = """
+Filament to print outer walls.
+"Default" uses the active object/part filament."""
+
+[filament_for.inner_wall]
+orca = "inner_wall_filament_id"
+type = "int"
+default = 0
+min = 0
+label = "Inner walls"
+mode = "advanced"
+steps = ["walls", "support"]
+editor = "int_or_choice"
+harm = "none"
+tooltip = """
+Filament to print inner walls.
+"Default" uses the active object/part filament."""
+
+[filament_for.support]
+orca = "support_filament"
+type = "int"
+scope = "object"
+default = 0
+min = 0
+label = "Support/raft base"
+steps = ["support"]
+editor = "int_or_choice"
+harm = "none"
+tooltip = """
+Filament to print support base and raft.
+"Default" means no specific filament for support and current filament is used."""
+
+[filament_for.support_interface]
+orca = "support_interface_filament"
+type = "int"
+scope = "object"
+default = 0
+min = 0
+label = "Support/raft interface"
+steps = ["support"]
+editor = "int_or_choice"
+harm = "none"
+tooltip = """
+Filament to print support interface.
+"Default" means no specific filament for support interface and current filament is used."""
+
+[filament_for.prime_tower]
+orca = "wipe_tower_filament"
+type = "int"
+scope = "print"
+default = 0
+min = 0
+label = "Wipe tower"
+mode = "advanced"
+steps = ["tools"]
+editor = "int_or_choice"
+harm = "none"
+tooltip = """
+The extruder to use when printing perimeter of the wipe tower. Set to 0 to use the one that is available \
+(non-soluble would be preferred)."""
+
+[filament_for.object]
+orca = "extruder"
+type = "int"
+scope = "none"
+presets = ["project"]
+default = 0
+min = 0
+label = "Extruder"
+mode = "advanced"
+editor = "int_or_choice"
+harm = "none"

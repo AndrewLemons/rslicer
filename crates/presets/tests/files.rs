@@ -450,12 +450,12 @@ fn new_files_have_one_layout() {
     }));
     let stated = |id, value| rslicer_presets::Stated { id, value, line: 0 };
     preset.settings = vec![
-        stated(keys::MACHINE_START_GCODE.id, Value::Str("G28\nM104 S{temp} ; \"x\\y\"\n".into())),
+        stated(keys::GCODE_START.id, Value::Str("G28\nM104 S{temp} ; \"x\\y\"\n".into())),
         stated(keys::RETRACTION_LENGTH.id, Value::Floats([Some(1.0)].into())),
-        stated(keys::RETRACT_BEFORE_WIPE.id, Value::Percents([Some(Percent(70.0))].into())),
-        stated(keys::PRINTABLE_HEIGHT.id, Value::Float(250.0)),
+        stated(keys::RETRACTION_BEFORE_WIPE.id, Value::Percents([Some(Percent(70.0))].into())),
+        stated(keys::BED_PRINTABLE_HEIGHT.id, Value::Float(250.0)),
         // The later one counts.
-        stated(keys::PRINTABLE_HEIGHT.id, Value::Float(255.5)),
+        stated(keys::BED_PRINTABLE_HEIGHT.id, Value::Float(255.5)),
     ];
     preset.when = vec![When {
         conditions: Conditions { nozzle: vec![0.6], ..Conditions::default() },
@@ -544,7 +544,7 @@ fn values_can_be_tables() {
                 line_width = \"120%\"\nline_spacing = \"100%\"\nflow = [6.6, 7.2]\ncurve = [[0.05, 6.6], [0.45, 7.2]]\n";
     let mut file = PresetFile::parse(text, "a.toml").unwrap();
     assert_eq!(file.preset().problems, []);
-    let id = keys::FILAMENT_RAMMING_PARAMETERS.id;
+    let id = keys::RAMMING_PARAMETERS.id;
     assert_eq!(file.preset().settings[0].id, id);
     let other = Value::Strs(["100 100 5 6| 0.05 6.6 0.45 7.2".into()].into());
     file.set(Scope::Always, id, &other).unwrap();

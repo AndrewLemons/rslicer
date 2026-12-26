@@ -1,0 +1,169 @@
+# Loops around the first layer, to hold it down.
+
+[defaults]
+scope = "object"
+presets = ["process"]
+
+[brim.width]
+orca = "brim_width"
+type = "float"
+default = 0
+min = 0
+max = 100
+label = "Brim width"
+unit = "mm"
+steps = ["support"]
+harm = "none"
+tooltip = "This is the distance from the model to the outermost brim line."
+
+[brim.leading_length]
+orca = "leading_brim_length"
+type = "float"
+default = 0
+min = 0
+max = 100
+label = "Leading brim length"
+unit = "mm"
+mode = "advanced"
+steps = ["support"]
+unread = "refused"
+harm = "none"
+tooltip = """
+Belt printers only. Extends the brim AHEAD of the object along the belt, on every downhill-facing edge of its \
+contact area - both the object's first contact with the belt and any island that lands later. This apron is laid \
+onto the belt before the object reaches it, so the leading edge has something already stuck down to hold on to.
+
+Measured on the belt surface, and added on top of Brim width: the brim reaches Brim-object gap + Leading brim \
+length + Brim width ahead of the object. Set Brim-object gap to 0, or the apron will not touch the object it is \
+meant to anchor.
+
+On a tilted belt each layer lays one strip of the brim, so the thickness of the resulting brim sheet is set by \
+flow rather than by layer height. Use Brim flow ratio to tune it.
+
+Set to 0 to disable."""
+
+[brim.extra_width]
+orca = "extra_brim_width"
+type = "float"
+default = 0
+min = 0
+max = 100
+label = "Extra brim width"
+unit = "mm"
+mode = "advanced"
+steps = ["support"]
+unread = "refused"
+harm = "none"
+tooltip = """
+Belt printers only. Widens the brim SIDEWAYS, across the belt, without extending it further ahead of or behind \
+the object. Use it when a part needs more grip along its length than Brim width alone gives.
+
+Measured on the belt surface, and added on top of Brim width: the brim reaches Brim-object gap + Brim width + \
+Extra brim width to either side of the object. To extend the brim ahead of the object instead, use Leading brim \
+length.
+
+Set to 0 to disable."""
+
+[brim.type]
+orca = "brim_type"
+type = "enum:BrimType"
+default = "auto"
+label = "Brim type"
+steps = ["support"]
+choices = [
+    ["auto", "Auto"],
+    ["ears", "Mouse ear"],
+    ["painted", "Painted"],
+    ["outer", "Outer brim only"],
+    ["inner", "Inner brim only"],
+    ["outer_and_inner", "Outer and inner brim"],
+    ["none", "No-brim"],
+    ["leading_edge", "Leading edge only"],
+]
+harm = "none"
+tooltip = """
+This controls the generation of the brim at outer and/or inner side of models. Auto means the brim width is \
+analyzed and calculated automatically."""
+
+[brim.gap]
+orca = "brim_object_gap"
+type = "float"
+default = 0
+min = 0
+max = 2
+label = "Brim-object gap"
+unit = "mm"
+mode = "advanced"
+steps = ["support"]
+harm = "none"
+tooltip = """
+This creates a gap between the innermost brim line and the object and can make the brim easier to remove."""
+
+[brim.follow_compensated_outline]
+orca = "brim_use_efc_outline"
+type = "bool"
+default = false
+label = "Brim follows compensated outline"
+mode = "advanced"
+steps = ["support"]
+harm = "none"
+tooltip = """
+When enabled, the brim is aligned with the first-layer perimeter geometry after Elephant Foot Compensation is \
+applied.
+This option is intended for cases where Elephant Foot Compensation significantly alters the first-layer \
+footprint.
+
+If your current setup already works well, enabling it may be unnecessary and can cause the brim to fuse with \
+upper layers."""
+
+[brim.ears.max_angle]
+orca = "brim_ears_max_angle"
+type = "float"
+default = 125
+min = 0
+max = 180
+label = "Brim ear max angle"
+unit = "°"
+mode = "advanced"
+steps = ["support"]
+harm = "none"
+tooltip = """
+Maximum angle to let a brim ear appear.
+If set to 0, no brim will be created.
+If set to ~180, brim will be created on everything but straight sections."""
+
+[brim.ears.detection_radius]
+orca = "brim_ears_detection_length"
+type = "float"
+default = 1
+min = 0
+label = "Brim ear detection radius"
+unit = "mm"
+mode = "advanced"
+steps = ["support"]
+harm = "none"
+tooltip = """
+The geometry will be decimated before detecting sharp angles. This parameter indicates the minimum length of the \
+deviation for the decimation.
+0 to deactivate."""
+
+[brim.ears.outer_only]
+orca = "brim_ears_outer_only"
+type = "bool"
+default = false
+label = "Brim ears outer only"
+mode = "advanced"
+steps = ["support"]
+harm = "none"
+tooltip = "Generate mouse ears only on the outer contour of the model, excluding holes and enclosed sections."
+
+[brim.combine]
+orca = "combine_brims"
+type = "bool"
+scope = "print"
+default = false
+label = "Combine brims"
+mode = "advanced"
+steps = ["skirt_brim"]
+harm = "none"
+tooltip = "Combine multiple brims into one when they are close to each other. This can improve brim adhesion."

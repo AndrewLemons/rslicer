@@ -94,8 +94,8 @@ impl Nozzle {
     pub fn new(config: &PrintConfig, filaments: Vec<FilamentMotion>) -> Self {
         let interpreter = Interpreter::new(Dialect::new(config));
         let state = interpreter.state().clone();
-        let flavor = config.output.gcode_flavor;
-        let decel = config.travel.accel_to_decel_factor.fraction();
+        let flavor = config.gcode.flavor;
+        let decel = config.acceleration.to_deceleration.factor.fraction();
         Self {
             layer: Layer::new(Section::Start, 0, 0.0, 0.0, state.clone()),
             state,
@@ -114,12 +114,12 @@ impl Nozzle {
             wipe: Vec::new(),
             wipe_top: 0,
             flavor,
-            cruise_ratio: (flavor == GcodeFlavor::Klipper && config.travel.accel_to_decel_enable)
+            cruise_ratio: (flavor == GcodeFlavor::Klipper && config.acceleration.to_deceleration.enabled)
                 .then_some((1.0 - decel) as f32),
-            firmware_retraction: config.retraction.use_firmware_retraction,
-            absolute_e: !config.output.use_relative_e_distances,
-            arcs: config.output.enable_arc_fitting != ArcFitting::Disabled,
-            resolution: config.output.resolution * UNITS_PER_MM,
+            firmware_retraction: config.retraction.by_firmware,
+            absolute_e: !config.output.relative_extrusion,
+            arcs: config.output.arc_fitting != ArcFitting::Disabled,
+            resolution: config.slicing.resolution * UNITS_PER_MM,
         }
     }
 
@@ -742,10 +742,10 @@ mod tests {
     #[test]
     fn firmware_retracts_before_wiping() {
         let mut config = PrintConfig::default();
-        config.retraction.wipe = List::from(vec![true]);
-        config.retraction.wipe_distance = List::from(vec![2.0]);
-        config.retraction.retract_before_wipe = List::from(vec![rslicer_config::Percent(80.0)]);
-        config.retraction.use_firmware_retraction = true;
+        config.wipe.enabled = List::from(vec![true]);
+        config.wipe.distance = List::from(vec![2.0]);
+        config.retraction.before_wipe = List::from(vec![rslicer_config::Percent(80.0)]);
+        config.retraction.by_firmware = true;
         let motion = FilamentMotion::new(&config, &Tools::new(&config, false), FilamentId(0));
         let mut nozzle = Nozzle::new(&config, vec![motion]);
         nozzle.set_filament(0);
@@ -772,7 +772,7 @@ mod tests {
     fn templates_do_not_change_the_mode_of_the_extruder() {
         for relative in [false, true] {
             let mut config = PrintConfig::default();
-            config.output.use_relative_e_distances = relative;
+            config.output.relative_extrusion = relative;
             let motion = FilamentMotion::new(&config, &Tools::new(&config, false), FilamentId(0));
             let mut nozzle = Nozzle::new(&config, vec![motion]);
             nozzle.set_filament(0);
@@ -788,8 +788,8 @@ mod tests {
     #[test]
     fn wipes_above_the_slope() {
         let mut config = PrintConfig::default();
-        config.retraction.wipe = List::from(vec![true]);
-        config.retraction.wipe_distance = List::from(vec![2.0]);
+        config.wipe.enabled = List::from(vec![true]);
+        config.wipe.distance = List::from(vec![2.0]);
         let motion = FilamentMotion::new(&config, &Tools::new(&config, false), FilamentId(0));
         let mut nozzle = Nozzle::new(&config, vec![motion]);
         nozzle.set_filament(0);

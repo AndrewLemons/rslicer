@@ -49,17 +49,17 @@ pub fn branches(
 impl Plan<'_> {
     pub(super) fn tree_raft(&self, index: usize, pen: &mut Pen<'_>) -> Result<(), SliceError> {
         let params = self.params;
-        let support = &self.object.config.support;
+        let (raft, support) = (&self.object.config.raft, &self.object.config.support);
         let layer = &self.layers[index];
         let on_bed = index == 0;
-        let first_density = support.raft_first_layer_density.fraction();
+        let first_density = raft.first_layer_density.fraction();
         let has_interface = |i: usize| {
             self.layers.get(i).is_some_and(|l| l.slabs.iter().any(|s| s.kind == Kind::RaftInterface))
         };
         let is_top = has_interface(index) && !has_interface(index + 1);
         let loose = {
             let spacing = params.interface_flow.spacing();
-            (spacing / (spacing + support.support_interface_spacing)).min(1.0)
+            (spacing / (spacing + support.interface.top_spacing)).min(1.0)
         };
         for slab in &layer.slabs {
             let flow = params.base_flow.with_height(slab.height)?;
@@ -85,13 +85,13 @@ impl Plan<'_> {
                     pen.draw(&slab.area, &look(density, FRAC_PI_2, Role::SupportInterface, Walls::None));
                 }
                 _ => {
-                    let count = usize::from(support.tree_support_wall_count > 0);
+                    let count = usize::from(support.wall_count > 0);
                     pen.draw(&slab.area, &look(loose, FRAC_PI_2, Role::Support, Walls::Loops(count)));
                 }
             }
             if is_top && slab.kind == Kind::RaftInterface && params.ironing.is_some() {
                 // What the object stands on.
-                let expansion = mm_to_units_f64(support.raft_first_layer_expansion);
+                let expansion = mm_to_units_f64(raft.first_layer_expansion);
                 let foot = slab.area.intersection(&self.first_layer.offset(expansion));
                 self.iron(index, &foot.offset_with(-0.5 * mm_to_units_f64(flow.spacing()), SQUARE), pen);
             }
@@ -104,7 +104,7 @@ impl Plan<'_> {
         let support = &self.object.config.support;
         let layer = &self.layers[index];
         let on_bed = layer.print_z - layer.height < EPSILON_MM;
-        let wall_count = support.tree_support_wall_count.max(0) as usize;
+        let wall_count = support.wall_count.max(0) as usize;
         let angle = params.interface_angle_at(self.turns[index]);
         for slab in &layer.slabs {
             let base_flow = params.base_flow.with_height(slab.height)?;
@@ -112,7 +112,7 @@ impl Plan<'_> {
             match slab.kind {
                 Kind::Base | Kind::Branch | Kind::LeaningBranch if on_bed => {
                     let flow = &params.first_flow;
-                    let density = support.raft_first_layer_density.fraction();
+                    let density = self.object.config.raft.first_layer_density.fraction();
                     let hatch = Hatch::lines(density, flow, params.base_angle);
                     pen.draw(&slab.area, &self.look(index, hatch, Role::Support, flow, Walls::SheathFirst));
                 }
@@ -127,7 +127,7 @@ impl Plan<'_> {
                 }
                 Kind::Base => {
                     // The gap between lines is the same at all heights.
-                    let distance = support.support_base_pattern_spacing + base_flow.spacing();
+                    let distance = support.pattern_spacing + base_flow.spacing();
                     let density = (base_flow.spacing() / distance).min(1.0);
                     let hatch = Hatch { density, ..Hatch::base(params, &base_flow, params.base_angle) };
                     let look = self.look(index, hatch, Role::Support, &base_flow, Walls::None);

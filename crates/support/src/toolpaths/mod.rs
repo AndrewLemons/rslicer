@@ -30,10 +30,9 @@ pub fn toolpaths(
 ) -> Result<Vec<SupportLayer>, SliceError> {
     let layers = stack.layers();
     let support = &object.config.support;
-    let is_tree =
-        support.enable_support && is_tree(support.support_type) && params.style != SupportStyle::Organic;
+    let is_tree = support.enabled && is_tree(support.r#type) && params.style != SupportStyle::Organic;
     let turns = if is_tree { tree::interface_turns(&layers) } else { interface_turns(&layers) };
-    let branches = if is_tree && support.support_base_pattern == SupportPattern::Lightning {
+    let branches = if is_tree && support.pattern == SupportPattern::Lightning {
         Some(tree::branches(job, object, params, &layers)?)
     } else {
         None
@@ -169,7 +168,7 @@ impl Plan<'_> {
         let Some(slab) = of(&[Kind::RaftBase, Kind::RaftInterface]) else { return Ok(()) };
         let role = if slab.kind == Kind::RaftBase { Role::Support } else { Role::SupportInterface };
         if index == 0 {
-            let density = self.object.config.support.raft_first_layer_density.fraction();
+            let density = self.object.config.raft.first_layer_density.fraction();
             let flow = &params.first_flow;
             let hatch = Hatch::lines(density, flow, params.raft_first_angle);
             pen.draw(&slab.area, &self.look(index, hatch, role, flow, Walls::SheathFirst));
@@ -206,7 +205,7 @@ impl Plan<'_> {
         let params = self.params;
         let support = &self.object.config.support;
         let layer = &self.layers[index];
-        let is_organic = support.enable_support && params.style == SupportStyle::Organic;
+        let is_organic = support.enabled && params.style == SupportStyle::Organic;
         let find =
             |kinds: &[Kind]| layer.slabs.iter().find(|s| kinds.contains(&s.kind)).map(|s| Sheet::new(s));
         let mut contact = find(&[Kind::TopContact]);
@@ -221,7 +220,7 @@ impl Plan<'_> {
         let (has_top, has_bottom) = (params.top.layers > 0, params.bottom.layers > 0);
         let ironed = contact.as_ref().filter(|_| has_top && params.ironing.is_some()).map(|c| c.area.clone());
         let mut loops = Vec::new();
-        if let Some(sheet) = contact.as_mut().filter(|_| has_top && support.support_interface_loop_pattern)
+        if let Some(sheet) = contact.as_mut().filter(|_| has_top && support.interface.loops)
             && let Some(i) = at(&self.stack.top_contacts, sheet.print_z)
         {
             let width = mm_to_units_f64(params.interface_flow.width());
@@ -293,7 +292,7 @@ impl Plan<'_> {
         let support = &self.object.config.support;
         let turn = self.turns[index];
         let (has_top, has_bottom) = (params.top.layers > 0, params.bottom.layers > 0);
-        let crosses = support.support_base_pattern == SupportPattern::RectilinearGrid && index % 2 == 1;
+        let crosses = support.pattern == SupportPattern::RectilinearGrid && index % 2 == 1;
         let base_angle = if crosses { params.interface_angle } else { params.base_angle };
         let dense = |density: f64| {
             Hatch::contact(params, density, &params.interface_flow, params.interface_angle_at(turn))
@@ -301,14 +300,13 @@ impl Plan<'_> {
         let (hatch, flow, role) = match sheet.kind {
             Kind::Base | Kind::Branch => {
                 if sheet.print_z - sheet.height < EPSILON_MM {
-                    let density = support.raft_first_layer_density.fraction();
+                    let density = self.object.config.raft.first_layer_density.fraction();
                     let flow = &params.first_flow;
                     let hatch = Hatch::lines(density, flow, params.interface_angle);
                     return Ok(self.look(index, hatch, Role::Support, flow, Walls::SheathFirst));
                 }
                 let is_tree = sheet.kind == Kind::Branch;
-                let is_hollow =
-                    matches!(support.support_base_pattern, SupportPattern::Hollow | SupportPattern::Default);
+                let is_hollow = matches!(support.pattern, SupportPattern::Hollow | SupportPattern::Default);
                 let walls = match () {
                     () if is_tree && is_hollow => Walls::Hollow { double_above: params.double_wall_area },
                     () if is_tree || params.walled => Walls::Sheath,

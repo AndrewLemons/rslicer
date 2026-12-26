@@ -78,7 +78,7 @@ const OWN_METADATA: [&str; 6] = [
 /// The JSON of a preset without how to reach a printer, passwords above all. The rest stays as it is, even what this version
 /// does not know. `None` for damaged text that seems to have such settings.
 fn without_connections(json: &str) -> Option<Cow<'_, str>> {
-    let private = || OptionId::all().filter(|id| id.is_connection()).map(OptionId::key);
+    let private = || OptionId::all().filter(|id| id.is_connection()).filter_map(OptionId::orca_name);
     match serde_json::from_str(json) {
         Ok(serde_json::Value::Object(mut fields)) => {
             let count = fields.len();

@@ -1,0 +1,126 @@
+# The extruders of a printer.
+
+[defaults]
+scope = "print"
+presets = ["printer"]
+
+[extruder.printable_area]
+orca = "extruder_printable_area"
+type = "[points]"
+default = []
+label = "Extruder printable area"
+mode = "advanced"
+per = "extruder"
+steps = ["slice"]
+editor = "single_line"
+harm = "collision"
+
+[extruder.excluded_volumes]
+orca = "extruder_bed_exclude_volumes"
+form = "volumes"
+type = "[string]"
+default = [""]
+label = "Extruder collision volumes"
+mode = "advanced"
+per = "extruder"
+steps = ["support"]
+editor = "single_line"
+harm = "collision"
+tooltip = """
+Collision volumes used only by this extruder in individual mode. Use the same polygon and optional Z-range \
+format as the shared collision volumes. Leave empty for no collision volumes on this extruder. Automatic \
+arrangement conservatively uses the bounding box of a non-convex volume."""
+
+[extruder.printable_height]
+orca = "extruder_printable_height"
+type = "[float]"
+default = [0]
+min = 0
+# Like `printable_height`. Orca has 1000, which its interface does not check, but the SeeMeCNC BOSSdelta has 2100.
+max = 214700
+label = "Extruder printable height"
+unit = "mm"
+mode = "advanced"
+per = "extruder"
+steps = ["slice"]
+harm = "collision"
+tooltip = "Maximum printable height of this extruder which is limited by mechanism of printer."
+
+[extruder.offset]
+orca = "extruder_offset"
+type = "[point]"
+default = ["0x0"]
+label = "Extruder offset"
+unit = "mm"
+mode = "advanced"
+per = "extruder"
+steps = ["support"]
+harm = "collision"
+
+[extruder.color]
+orca = "extruder_colour"
+type = "[string]"
+default = [""]
+label = "Extruder Color"
+mode = "advanced"
+per = "extruder"
+steps = ["gcode"]
+editor = "color"
+is_name = true
+harm = "none"
+tooltip = "Only used as a visual help on UI."
+
+[extruder.physical_map]
+orca = "physical_extruder_map"
+type = "[int]"
+default = [0]
+label = "Map the logical extruder to physical extruder"
+mode = "develop"
+per = "extruder"
+steps = ["slice"]
+harm = "other"
+tooltip = "Map the logical extruder to physical extruder."
+
+[extruder.type]
+orca = "extruder_type"
+type = "[enum:ExtruderType]"
+default = ["direct_drive"]
+label = "Type"
+mode = "advanced"
+per = "extruder"
+steps = ["slice"]
+choices = [["direct_drive", "Direct Drive"], ["bowden", "Bowden"]]
+harm = "other"
+tooltip = """
+This setting is only used for initial value of manual calibration of pressure advance. Bowden extruder usually \
+has larger PA value. This setting doesn't influence normal slicing."""
+
+[extruder.ams_count]
+orca = "extruder_ams_count"
+type = "[string]"
+default = []
+label = "Extruder AMS count"
+presets = ["project"]
+per = "extruder"
+steps = ["tools"]
+harm = "none"
+tooltip = "AMS counts per extruder."
+
+[extruder.main]
+orca = "master_extruder_id"
+type = "int"
+default = 1
+label = "Master extruder id"
+steps = ["slice"]
+harm = "other"
+tooltip = "Default extruder id to place filament."
+
+[extruder.max_nozzle_count]
+orca = "extruder_max_nozzle_count"
+type = "[int?]"
+default = [1]
+mode = "develop"
+per = "extruder"
+steps = ["slice"]
+harm = "other"
+tooltip = "How many nozzles the extruder can choose from."

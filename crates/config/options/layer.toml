@@ -1,0 +1,97 @@
+# Heights of layers.
+
+[defaults]
+scope = "print"
+presets = ["process"]
+
+[layer.height]
+orca = "layer_height"
+type = "float"
+scope = "object"
+default = 0.2
+min = 0
+label = "Layer height"
+unit = "mm"
+steps = ["slice"]
+# Heights of layers, and gaps between them.
+limits = [-100, 100]
+harm = "none"
+nozzle_sized = true
+tooltip = """
+This is the height for each layer. Smaller layer heights give greater accuracy but longer printing time."""
+
+[layer.precise_z]
+orca = "precise_z_height"
+type = "bool"
+scope = "object"
+default = false
+label = "Precise Z height"
+mode = "advanced"
+steps = ["slice"]
+harm = "none"
+tooltip = """
+Enable this to get precise Z height of object after slicing. It will get the precise object height by \
+fine-tuning the layer heights of the last few layers. Note that this is an experimental parameter."""
+
+[layer.max_height]
+orca = "max_layer_height"
+type = "[float]"
+presets = ["printer"]
+default = [0]
+min = 0
+label = "Max"
+unit = "mm"
+mode = "advanced"
+per = "extruder"
+steps = ["walls", "support"]
+# Heights of layers, and gaps between them.
+limits = [-100, 100]
+harm = "none"
+nozzle_sized = true
+tooltip = """
+The highest printable layer height for the extruder. Used to limit the maximum layer height when enable adaptive \
+layer height."""
+
+[layer.min_height]
+orca = "min_layer_height"
+type = "[float]"
+presets = ["printer"]
+default = [0.07]
+min = 0
+label = "Min"
+unit = "mm"
+mode = "advanced"
+per = "extruder"
+steps = ["walls", "support"]
+# Heights of layers, and gaps between them.
+limits = [-100, 100]
+harm = "none"
+nozzle_sized = true
+tooltip = """
+The lowest printable layer height for the extruder. Used to limit the minimum layer height when enable adaptive \
+layer height."""
+
+[layer.first_layer_height]
+orca = "initial_layer_print_height"
+type = "float"
+default = 0.2
+min = 0
+label = "First layer height"
+unit = "mm"
+steps = ["slice"]
+# Heights of layers, and gaps between them.
+limits = [-100, 100]
+harm = "collision"
+nozzle_sized = true
+tooltip = "Height of the first layer. Making the first layer height thicker can improve build plate adhesion."
+
+[layer.mixed_color_sublayers]
+orca = "enable_mixed_color_sublayer"
+type = "bool"
+default = false
+label = "Mixed color sublayer"
+steps = ["slice"]
+harm = "none"
+tooltip = """
+Enable mixed color sublayer splitting. When enabled, layers containing mixed color filaments will be split into \
+sub-layers to achieve color mixing effects."""

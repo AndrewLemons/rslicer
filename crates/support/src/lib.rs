@@ -47,8 +47,8 @@ pub fn support(
     input: &SupportInput,
 ) -> Result<Vec<SupportLayer>, SliceError> {
     let support = &object.config.support;
-    if !support.enable_support
-        && support.enforce_support_layers == 0
+    if !support.enabled
+        && support.enforced_layers == 0
         && let Some(reason) = overhang::is_needed(job, object, input)?
     {
         job.warn(Warning::SupportRecommended { object: object.id, reason });
@@ -72,12 +72,12 @@ fn areas(
     input: &SupportInput,
     params: &Params,
 ) -> Result<Stack, SliceError> {
-    if object.print.belt.belt_printer {
+    if object.print.belt.enabled {
         let reason = "support for belt printers is not implemented yet".into();
         return Err(SliceError::Step { step: Step::Support, layer: None, reason });
     }
     let support = &object.config.support;
-    if support.enable_support && params::is_tree(support.support_type) {
+    if support.enabled && params::is_tree(support.r#type) {
         if params.style == SupportStyle::Organic {
             return organic::generate(job, object, input, params);
         }

@@ -131,16 +131,16 @@ pub fn width(object: &ObjectContext, moments: &Moments, bounds: Rect, height: f6
 // Orca: Model.cpp::Model::findMaxSpeed
 fn fastest(object: &ObjectContext) -> f64 {
     let of_region = object.regions.iter().flat_map(|r| {
-        let s = &r.config.speed;
+        let speed = &r.config.speed;
         [
-            s.inner_wall_speed.at(0),
-            s.outer_wall_speed.at(0),
-            s.sparse_infill_speed.at(0),
-            s.internal_solid_infill_speed.at(0),
-            s.top_surface_speed.at(0),
+            speed.inner_wall.at(0),
+            speed.outer_wall.at(0),
+            speed.sparse_infill.at(0),
+            speed.internal_solid_infill.at(0),
+            speed.top_surface.at(0),
         ]
     });
-    let max = of_region.fold(object.config.support.support_speed.at(0), f64::max);
+    let max = of_region.fold(object.config.speed.support.at(0), f64::max);
     if max > 0.0 { max } else { 250.0 }
 }
 
@@ -156,7 +156,7 @@ impl Material {
         let print: &PrintConfig = &object.print;
         let all = object.region_ids().map(|r| {
             let filament = object.filament(r, FlowRole::OuterWall);
-            Self::named(&print.filament.filament_type.at(filament.index()))
+            Self::named(&print.material.r#type.at(filament.index()))
         });
         all.reduce(|a, b| Self {
             adhesion: a.adhesion.max(b.adhesion),

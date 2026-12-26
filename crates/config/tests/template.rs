@@ -5,7 +5,7 @@ use rslicer_config::{Condition, DynamicConfig, Env, OptionId, Session, Template,
 fn config(entries: &[(&str, &str)]) -> DynamicConfig {
     let mut config = DynamicConfig::defaults();
     for (key, value) in entries {
-        config.set_text(OptionId::from_key(key).unwrap(), value).unwrap();
+        config.set_orca_text(OptionId::from_orca_name(key).unwrap(), value).unwrap();
     }
     config
 }
@@ -416,7 +416,7 @@ fn lists_without_an_index_follow_the_filament() {
     let render = |map: &str, filament, template: &str| {
         let mut settings = DynamicConfig::new();
         for (key, value) in [("filament_map", map), ("z_hop", "0.4,3"), ("nozzle_diameter", "0.4,0.6")] {
-            settings.set_text(OptionId::from_key(key).unwrap(), value).unwrap();
+            settings.set_orca_text(OptionId::from_orca_name(key).unwrap(), value).unwrap();
         }
         let env = Env { vars: &[&settings], filament, ..Env::default() };
         Template::parse(template).unwrap().render(env).unwrap()
@@ -568,7 +568,9 @@ fn settings_have_our_name_and_that_of_orca() {
 fn every_setting_can_be_named_in_a_template() {
     let config = DynamicConfig::defaults();
     for id in OptionId::all().filter(|id| id.is_setting() && id.def().overrides.is_none()) {
-        let template = Template::parse(&format!("{{size({}) == size({})}}", id.name(), id.key())).unwrap();
+        let template =
+            Template::parse(&format!("{{size({}) == size({})}}", id.name(), id.orca_name().unwrap()))
+                .unwrap();
         let env = Env { vars: &[&config], ..Env::default() };
         let is_list = id.def().is_list;
         assert_eq!(template.render(env).is_ok(), is_list, "{id}: {}", id.name());

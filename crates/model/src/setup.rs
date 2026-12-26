@@ -42,22 +42,22 @@ const FLUSH: f64 = 280.0;
 
 /// The colour of a filament slot.
 pub(crate) fn color(project: &DynamicConfig, slot: usize) -> Option<Color> {
-    Color::parse(project.get(keys::FILAMENT_COLOUR)?.get(slot)?)
+    Color::parse(project.get(keys::PROJECT_FILAMENT_COLORS)?.get(slot)?)
 }
 
 /// Gives one of `count` slots a single colour.
 pub(crate) fn set_color(project: &mut DynamicConfig, slot: usize, count: usize, color: Color) {
     let text = Arc::<str>::from(color.to_string());
-    for key in [keys::FILAMENT_COLOUR, keys::FILAMENT_MULTI_COLOUR] {
+    for key in [keys::PROJECT_FILAMENT_COLORS, keys::PROJECT_FILAMENT_MULTI_COLORS] {
         set_slot(project, key, slot, count, text.clone());
     }
     // Orca: 1 is a plain colour, 0 a gradient of several.
-    set_slot(project, keys::FILAMENT_COLOUR_TYPE, slot, count, "1".into());
+    set_slot(project, keys::PROJECT_FILAMENT_COLOR_TYPES, slot, count, "1".into());
 }
 
 /// Number of nozzles that filaments are flushed from.
 fn flushed_nozzles(project: &DynamicConfig) -> usize {
-    project.get(keys::FLUSH_MULTIPLIER).map_or(1, |m| m.len().max(1))
+    project.get(keys::PROJECT_FLUSH_MULTIPLIER).map_or(1, |m| m.len().max(1))
 }
 
 /// See [`Document::flush_volume`](crate::Document::flush_volume).
@@ -68,7 +68,7 @@ pub(crate) fn flush_volume(
     from: usize,
     to: usize,
 ) -> f64 {
-    let matrix = project.get(keys::FLUSH_VOLUMES_MATRIX).unwrap_or_default();
+    let matrix = project.get(keys::PROJECT_FLUSH_VOLUMES).unwrap_or_default();
     let is_valid = from < count && to < count && matrix.len() == count * count * flushed_nozzles(project);
     let stored = is_valid.then(|| matrix.get((nozzle * count + from) * count + to)).flatten();
     stored.copied().unwrap_or(if from == to { 0.0 } else { FLUSH })
@@ -82,7 +82,7 @@ fn resize_flush_matrix(
     count: usize,
     old: impl Fn(usize) -> Option<usize>,
 ) {
-    if project.value(keys::FLUSH_VOLUMES_MATRIX.id).is_none() {
+    if project.value(keys::PROJECT_FLUSH_VOLUMES.id).is_none() {
         return;
     }
     let nozzles = flushed_nozzles(project);
@@ -96,7 +96,7 @@ fn resize_flush_matrix(
             });
         }
     }
-    project.set(keys::FLUSH_VOLUMES_MATRIX, matrix.into());
+    project.set(keys::PROJECT_FLUSH_VOLUMES, matrix.into());
 }
 
 /// Makes room for one more filament behind `slot` others.
@@ -104,14 +104,16 @@ fn resize_flush_matrix(
 pub(crate) fn add_slot(project: &mut DynamicConfig, slot: usize, color: Color) {
     resize_flush_matrix(project, slot, slot + 1, |s| (s < slot).then_some(s));
     set_color(project, slot, slot + 1, color);
-    for (key, new) in
-        [(keys::FILAMENT_MAP, 1), (keys::FILAMENT_NOZZLE_MAP, 0), (keys::FILAMENT_VOLUME_MAP, 0)]
-    {
+    for (key, new) in [
+        (keys::PROJECT_FILAMENT_TO_EXTRUDER, 1),
+        (keys::PROJECT_FILAMENT_TO_NOZZLE, 0),
+        (keys::PROJECT_FILAMENT_TO_NOZZLE_FLOW, 0),
+    ] {
         if project.value(key.id).is_some() {
             set_slot(project, key, slot, slot + 1, new);
         }
     }
-    if project.value(keys::FILAMENT_IS_MIXED.id).is_some() {
+    if project.value(keys::MIXED_FILAMENT_ENABLED.id).is_some() {
         resize_mixed_filaments(project, slot, slot + 1);
     }
 }
@@ -161,20 +163,20 @@ fn set_slot<T: Clone + Default>(
 
 /// Options with an element for each filament slot, in projects and plates.
 const PER_SLOT: [OptionId; 14] = [
-    keys::FILAMENT_COLOUR.id,
-    keys::FILAMENT_MULTI_COLOUR.id,
-    keys::FILAMENT_COLOUR_TYPE.id,
-    keys::FILAMENT_MAP.id,
-    keys::FILAMENT_MAP_2.id,
-    keys::FILAMENT_NOZZLE_MAP.id,
-    keys::FILAMENT_VOLUME_MAP.id,
-    keys::FILAMENT_IS_MIXED.id,
-    keys::FILAMENT_MIXED_COMPONENTS.id,
-    keys::FILAMENT_MIXED_SUBLAYER_RATIOS.id,
-    keys::FILAMENT_MIXED_GRADIENT.id,
-    keys::FILAMENT_MIXED_GRADIENT_RANGE.id,
-    keys::FILAMENT_MIXED_GRADIENT_CURVE.id,
-    keys::FILAMENT_MIXED_GRADIENT_PER_PART.id,
+    keys::PROJECT_FILAMENT_COLORS.id,
+    keys::PROJECT_FILAMENT_MULTI_COLORS.id,
+    keys::PROJECT_FILAMENT_COLOR_TYPES.id,
+    keys::PROJECT_FILAMENT_TO_EXTRUDER.id,
+    keys::PROJECT_FILAMENT_TO_EXTRUDER_2.id,
+    keys::PROJECT_FILAMENT_TO_NOZZLE.id,
+    keys::PROJECT_FILAMENT_TO_NOZZLE_FLOW.id,
+    keys::MIXED_FILAMENT_ENABLED.id,
+    keys::MIXED_FILAMENT_COMPONENTS.id,
+    keys::MIXED_FILAMENT_SUBLAYER_RATIOS.id,
+    keys::MIXED_FILAMENT_GRADIENT_ENABLED.id,
+    keys::MIXED_FILAMENT_GRADIENT_RANGE.id,
+    keys::MIXED_FILAMENT_GRADIENT_CURVE.id,
+    keys::MIXED_FILAMENT_GRADIENT_PER_PART.id,
 ];
 
 pub(crate) fn drop_filament_slot(config: &mut DynamicConfig, slot: usize) {
@@ -191,16 +193,16 @@ pub(crate) fn drop_filament_slot(config: &mut DynamicConfig, slot: usize) {
 
 /// Process settings that name a filament, counted from one.
 const FILAMENT_NUMBERS: [Key<i32>; 10] = [
-    keys::EXTRUDER,
-    keys::SUPPORT_FILAMENT,
-    keys::SUPPORT_INTERFACE_FILAMENT,
-    keys::WIPE_TOWER_FILAMENT,
-    keys::OUTER_WALL_FILAMENT_ID,
-    keys::INNER_WALL_FILAMENT_ID,
-    keys::SPARSE_INFILL_FILAMENT_ID,
-    keys::INTERNAL_SOLID_FILAMENT_ID,
-    keys::TOP_SURFACE_FILAMENT_ID,
-    keys::BOTTOM_SURFACE_FILAMENT_ID,
+    keys::FILAMENT_FOR_OBJECT,
+    keys::FILAMENT_FOR_SUPPORT,
+    keys::FILAMENT_FOR_SUPPORT_INTERFACE,
+    keys::FILAMENT_FOR_PRIME_TOWER,
+    keys::FILAMENT_FOR_OUTER_WALL,
+    keys::FILAMENT_FOR_INNER_WALL,
+    keys::FILAMENT_FOR_SPARSE_INFILL,
+    keys::FILAMENT_FOR_INTERNAL_SOLID_INFILL,
+    keys::FILAMENT_FOR_TOP_SURFACE,
+    keys::FILAMENT_FOR_BOTTOM_SURFACE,
 ];
 
 /// Whether [`remap_filament_numbers`] would change anything.
@@ -242,19 +244,19 @@ mod tests {
     fn slots_keep_their_data() {
         let mut project = DynamicConfig::new();
         set_color(&mut project, 0, 1, Color::rgb(1, 1, 1));
-        project.set(keys::FLUSH_MULTIPLIER, [1.0, 1.0].into());
-        project.set(keys::FLUSH_VOLUMES_MATRIX, [0.0, 0.0].into());
+        project.set(keys::PROJECT_FLUSH_MULTIPLIER, [1.0, 1.0].into());
+        project.set(keys::PROJECT_FLUSH_VOLUMES, [0.0, 0.0].into());
         for i in 1..4 {
             add_slot(&mut project, i, Color::rgb(i as u8, i as u8, i as u8));
         }
-        let mut matrix = project.get(keys::FLUSH_VOLUMES_MATRIX).unwrap().to_vec();
+        let mut matrix = project.get(keys::PROJECT_FLUSH_VOLUMES).unwrap().to_vec();
         assert_eq!(matrix.len(), 32);
         for (i, volume) in matrix.iter_mut().enumerate().filter(|(_, v)| **v > 0.0) {
             *volume = i as f64;
         }
-        project.set(keys::FLUSH_VOLUMES_MATRIX, matrix.into());
-        project.set(keys::FILAMENT_IS_MIXED, [false, false, false, true].into());
-        project.set(keys::FILAMENT_MIXED_COMPONENTS, ["", "", "", "1,3"].map(Arc::from).into());
+        project.set(keys::PROJECT_FLUSH_VOLUMES, matrix.into());
+        project.set(keys::MIXED_FILAMENT_ENABLED, [false, false, false, true].into());
+        project.set(keys::MIXED_FILAMENT_COMPONENTS, ["", "", "", "1,3"].map(Arc::from).into());
         let volume = flush_volume(&project, 4, 1, 3, 2);
         remove_slot(&mut project, 1, 4);
         assert_eq!(flush_volume(&project, 3, 1, 2, 1), volume);

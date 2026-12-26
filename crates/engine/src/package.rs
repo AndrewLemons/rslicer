@@ -16,9 +16,7 @@ use std::io::{Read, Seek, Write};
 use std::path::Path;
 use std::sync::Arc;
 
-use rslicer_config::enums::{
-    BedType, ExtruderType, NozzleVolumeType, PrintSequence, PrinterStructure, TimelapseMode,
-};
+use rslicer_config::enums::{BedType, ExtruderType, Kinematics, NozzleFlow, PrintSequence, TimelapseMode};
 use rslicer_config::mixed::MixedFilaments;
 use rslicer_config::{ConfigEnum, DynamicConfig, Lookup, keys, queries};
 use rslicer_formats::FormatError;
@@ -93,7 +91,7 @@ fn with_export<T>(
     let mut document = document.clone();
     // As the project has them. The G-code says what became of them.
     let mut settings = (*plates.first().ok_or(PackageError::Empty)?.print.facts.settings).clone();
-    let count = settings.get(keys::FILAMENT_TYPE).map_or(1, |types| types.len());
+    let count = settings.get(keys::MATERIAL_TYPE).map_or(1, |types| types.len());
     complete_groups(&mut settings, count);
     let mut sliced = Vec::with_capacity(plates.len());
     for PackedPlate { plate, print, gcode, pictures } in plates {
@@ -101,9 +99,9 @@ fn with_export<T>(
         let pictures = pictures.map_or_else(|| package_pictures(&document, plate, &print.settings), Ok)?;
         let packed = document.plates.at_mut(index);
         packed.thumbnails = Some(pictures.into());
-        if packed.settings.get(keys::FILAMENT_MAP_MODE).is_none() {
-            let mode = settings.get_or_default(keys::FILAMENT_MAP_MODE);
-            packed.settings.set(keys::FILAMENT_MAP_MODE, mode);
+        if packed.settings.get(keys::PROJECT_FILAMENT_ASSIGNMENT).is_none() {
+            let mode = settings.get_or_default(keys::PROJECT_FILAMENT_ASSIGNMENT);
+            packed.settings.set(keys::PROJECT_FILAMENT_ASSIGNMENT, mode);
         }
         let info = print.slice_info(index + 1);
         sliced.push(SlicedPlate { info, gcode, layout: Some(print.layout(index + 1)) });
@@ -141,7 +139,7 @@ struct PrintedObject {
 
 impl Facts {
     pub fn new(snapshot: &Snapshot, plate: &Plate, input: &sequence::Input) -> Self {
-        let line = plate.print.first_layer.initial_layer_line_width;
+        let line = plate.print.line_width.first_layer;
         let nozzle = plate.config.get_or_default(keys::NOZZLE_DIAMETER).at(0);
         let half_line = (line.over(nozzle) / 2.0 * rslicer_geometry::UNITS_PER_MM).round();
         let mut objects: Vec<PrintedObject> = Vec::with_capacity(input.objects.len());
@@ -188,12 +186,12 @@ impl Print {
             |slot: usize| usize::from(self.tools.nozzle_of.get(slot).copied().unwrap_or_default());
         let diameters = settings.get_or_default(keys::NOZZLE_DIAMETER);
 
-        let codes = settings.get_or_default(keys::FILAMENT_IDS);
+        let codes = settings.get_or_default(keys::BOOKKEEPING_FILAMENT_IDS);
         let filaments = used().map(|(slot, filament)| {
             let nozzle = nozzle_of(slot);
             let code = codes.get(slot).map(|code| code.to_string()).unwrap_or_default();
             let code = if self.facts.is_bambu { code_of_printer(code) } else { code };
-            let volume = self.tools.nozzles.get(nozzle).map_or(NozzleVolumeType::Standard, |n| n.volume);
+            let volume = self.tools.nozzles.get(nozzle).map_or(NozzleFlow::Standard, |n| n.volume);
             UsedFilament {
                 slot,
                 kind: queries::filament_type(settings, slot, Some(&code)).0,
@@ -203,7 +201,7 @@ impl Print {
                 grams: filament.weight(filament.total()),
                 nozzles: vec![nozzle as i32],
                 nozzle_diameter: diameters.at(self.extruder(nozzle)),
-                nozzle_volume: volume.name().to_owned(),
+                nozzle_volume: volume.orca_name().to_owned(),
                 is_for_objects: filament.model > 0.0,
                 is_for_supports: filament.support > 0.0,
             }
@@ -211,9 +209,9 @@ impl Print {
         let filaments: Vec<UsedFilament> = filaments.collect();
         let mixed = |slot: &usize| MixedFilament {
             number: slot + 1,
-            kind: settings.get_or_default(keys::FILAMENT_TYPE).at(*slot).to_string(),
+            kind: settings.get_or_default(keys::MATERIAL_TYPE).at(*slot).to_string(),
             color: self.color(*slot),
-            components: settings.get_or_default(keys::FILAMENT_MIXED_COMPONENTS).at(*slot).to_string(),
+            components: settings.get_or_default(keys::MIXED_FILAMENT_COMPONENTS).at(*slot).to_string(),
         };
         let mut nozzles: Vec<i32> = filaments.iter().flat_map(|f| f.nozzles.iter().copied()).collect();
         nozzles.sort_unstable();
@@ -222,16 +220,16 @@ impl Print {
             id,
             extruder: self.extruder(id as usize) as i32 + 1,
             diameter: diameters.at(self.extruder(id as usize)).to_string(),
-            volume: self.tools.nozzles[id as usize].volume.name().to_owned(),
+            volume: self.tools.nozzles[id as usize].volume.orca_name().to_owned(),
         });
 
-        let model = settings.get_or_default(keys::PRINTER_MODEL);
+        let model = settings.get_or_default(keys::BOOKKEEPING_PRINTER_MODEL);
         let timelapse = settings.get_or_default(keys::TIMELAPSE_TYPE);
         SliceInfo {
             plate,
             extruder_types: bits(settings.get_or_default(keys::EXTRUDER_TYPE)),
             nozzle_volume_types: {
-                let types = settings.get_or_default(keys::NOZZLE_VOLUME_TYPE);
+                let types = settings.get_or_default(keys::NOZZLE_FLOW);
                 types.iter().map(|t| t.wire_id()).collect()
             },
             printer_model: model_id(&model).unwrap_or_default(),
@@ -242,7 +240,7 @@ impl Print {
             first_layer_seconds: self.estimate.normal.first_layer,
             leaves_plate: self.leaves_plate(),
             has_supports: used().any(|(_, f)| f.support > 0.0),
-            has_labels: self.facts.is_bambu || self.config.output.exclude_object,
+            has_labels: self.facts.is_bambu || self.config.output.exclude_object.enabled,
             has_dynamic_nozzles: false,
             has_filament_switcher: false,
             filament_maps: self.tools.filament_map(),
@@ -287,7 +285,7 @@ impl Print {
                 "area": round(size.x * size.y),
                 "bbox": corners(self.facts.tower),
                 "id": TOWER + plate.saturating_sub(1),
-                "layer_height": round(self.config.first_layer.initial_layer_print_height),
+                "layer_height": round(self.config.layer.first_layer_height),
                 "name": "wipe_tower",
             }));
         }
@@ -299,12 +297,12 @@ impl Print {
         json!({
             "bbox_all": corners(if all.is_empty() { Rect::default() } else { all }),
             "bbox_objects": entries,
-            "bed_type": bed_name(settings.get_or_default(keys::CURR_BED_TYPE)),
+            "bed_type": bed_name(settings.get_or_default(keys::BED_TYPE)),
             "filament_colors": used.iter().map(|slot| self.color(*slot)).collect::<Vec<_>>(),
             "filament_ids": used,
             "first_extruder": first,
             "first_layer_time": round(self.estimate.normal.first_layer),
-            "is_seq_print": settings.get_or_default(keys::PRINT_SEQUENCE) == PrintSequence::ByObject,
+            "is_seq_print": settings.get_or_default(keys::SEQUENCE_MODE) == PrintSequence::ByObject,
             "nozzle_diameter": diameters.at(self.extruder(nozzle.into())),
             "version": 2,
         })
@@ -312,7 +310,7 @@ impl Print {
     }
 
     fn color(&self, slot: usize) -> String {
-        self.settings.get_or_default(keys::FILAMENT_COLOUR).at(slot).to_string()
+        self.settings.get_or_default(keys::PROJECT_FILAMENT_COLORS).at(slot).to_string()
     }
 
     /// The extruder of a nozzle, counted from zero.
@@ -362,8 +360,8 @@ impl Print {
         // The head stays over the print for pictures, and the walls suffer.
         let settings = &*self.settings;
         let has_pictures = timelapse == TimelapseMode::Traditional
-            && !settings.get_or_default(keys::TIME_LAPSE_GCODE).is_empty();
-        let is_bed_moving = settings.get_or_default(keys::PRINTER_STRUCTURE) == PrinterStructure::I3;
+            && !settings.get_or_default(keys::GCODE_TIMELAPSE).is_empty();
+        let is_bed_moving = settings.get_or_default(keys::MOTION_KINEMATICS) == Kinematics::I3;
         let mut tools = self.tools.visits().map(|visit| self.tools.tool(visit));
         let first = tools.next();
         if has_pictures && (is_bed_moving || tools.any(|tool| Some(tool) != first)) {

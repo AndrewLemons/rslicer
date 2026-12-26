@@ -1,0 +1,128 @@
+# Passing over surfaces again to make them smooth.
+
+[defaults]
+scope = "region"
+presets = ["process"]
+
+[ironing.type]
+orca = "ironing_type"
+type = "enum:IroningType"
+default = "none"
+label = "Ironing type"
+mode = "advanced"
+steps = ["infill"]
+choices = [
+    ["none", "No ironing"],
+    ["top", "All top surfaces"],
+    ["topmost", "Topmost surface only"],
+    ["solid", "All solid layers"],
+]
+harm = "none"
+tooltip = """
+Ironing uses a small flow to print at the same height of a surface to make flat surfaces smoother. This setting \
+controls which layers are being ironed."""
+
+[ironing.pattern]
+orca = "ironing_pattern"
+type = "enum:InfillPattern"
+default = "rectilinear"
+label = "Ironing Pattern"
+mode = "advanced"
+steps = ["infill"]
+choices = [
+    ["rectilinear", "Rectilinear"],
+    ["concentric", "Concentric"],
+]
+harm = "none"
+tooltip = "The pattern that will be used when ironing."
+
+[ironing.flow]
+orca = "ironing_flow"
+type = "percent"
+default = "10%"
+min = 0
+max = 100
+ratio_over = "layer.height"
+label = "Ironing flow"
+unit = "%"
+mode = "advanced"
+steps = ["infill"]
+harm = "other"
+tooltip = """
+This is the amount of material to be extruded during ironing. It is relative to the flow of normal layer height. \
+Too high a value will result in overextrusion on the surface."""
+
+[ironing.line_spacing]
+orca = "ironing_spacing"
+type = "float"
+default = 0.1
+min = 0
+max = 1
+label = "Ironing line spacing"
+unit = "mm"
+mode = "advanced"
+steps = ["infill"]
+harm = "none"
+tooltip = "This is the distance between the lines used for ironing."
+
+[ironing.inset]
+orca = "ironing_inset"
+type = "float"
+default = 0
+min = 0
+max = 100
+label = "Ironing inset"
+unit = "mm"
+mode = "advanced"
+steps = ["infill"]
+harm = "none"
+tooltip = "The distance to keep from the edges. A value of 0 sets this to half of the nozzle diameter."
+
+[ironing.speed]
+orca = "ironing_speed"
+type = "float"
+default = 20
+min = 1
+label = "Ironing speed"
+unit = "mm/s"
+mode = "advanced"
+steps = ["infill"]
+harm = "none"
+tooltip = "This is the print speed for ironing lines."
+
+[ironing.direction]
+orca = "ironing_angle"
+type = "float"
+default = 0
+min = 0
+max = 359
+label = "Ironing angle offset"
+unit = "°"
+mode = "advanced"
+steps = ["infill"]
+harm = "none"
+tooltip = "The angle of ironing lines offset from the top surface."
+
+[ironing.fixed_direction]
+orca = "ironing_angle_fixed"
+type = "bool"
+default = false
+label = "Fixed ironing angle"
+mode = "advanced"
+steps = ["infill"]
+harm = "none"
+tooltip = "Use a fixed absolute angle for ironing."
+
+[ironing.expansion]
+orca = "ironing_expansion"
+type = "float"
+scope = "none"
+default = 0
+min = -100
+max = 100
+label = "Ironing expansion"
+unit = "mm"
+mode = "expert"
+unread = "inert"
+harm = "none"
+tooltip = "Expand or contract the ironing area."

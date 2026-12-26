@@ -278,7 +278,7 @@ fn a_quality_that_needs_another_filament_says_so() {
     let other = w.offers().processes.iter().find(|one| !one.name.contains("Benchy")).unwrap().key.clone();
     w.choose_quality(&other);
     assert_ne!(w.key(Scope::Filament, 0), Some(&filament));
-    for (id, value) in [(keys::FILAMENT_DENSITY.id, 1.31), (keys::FILAMENT_FLOW_RATIO.id, 0.91)] {
+    for (id, value) in [(keys::MATERIAL_DENSITY.id, 1.31), (keys::FLOW_RATIO.id, 0.91)] {
         assert_eq!(w.number(Scope::Filament, 0, id), value, "changes are carried over");
     }
     let note = w.notes.iter().find(|note| note.text.contains("which fits this quality")).unwrap().clone();
@@ -434,7 +434,7 @@ fn one_preset_goes_to_somebody_else() {
         settle(&mut other);
         assert!(other.has_own_preset(Kind::Filament, "Dried"), "{:?}", other.notes);
         other.choose_filament(0, &mine);
-        assert_eq!(other.number(Scope::Filament, 0, keys::FILAMENT_FLOW_RATIO), 0.91, "{name}");
+        assert_eq!(other.number(Scope::Filament, 0, keys::FLOW_RATIO), 0.91, "{name}");
         // It was one step.
         other.run(Command::Undo);
         other.run(Command::Undo);
@@ -1223,7 +1223,7 @@ fn overhangs_are_turned_towards_the_auxiliary_fan() {
     assert!(lean("left", "1") < -0.99, "turned to the left");
     assert!(lean("both", "1") < -0.99);
     assert!(lean("right", "1") > 0.99);
-    assert!(lean("undefine", "1") > 0.99 && lean("left", "0") > 0.99, "stays as it is");
+    assert!(lean("undefined", "1") > 0.99 && lean("left", "0") > 0.99, "stays as it is");
 }
 
 #[test]
@@ -1331,10 +1331,10 @@ fn copies_of_unsaved_work_have_no_keys_of_printers() {
     w.run(Command::AddCube);
     w.edit("Change", None, |document| {
         let setup = document.setup.as_mut().unwrap().edit();
-        setup.printer.edits.set_text(keys::PRINTHOST_APIKEY.id, "hunter2").unwrap();
+        setup.printer.edits.set_text(keys::CONNECTION_API_KEY.id, "hunter2").unwrap();
     });
     let key = |w: &Workspace| {
-        let key = w.setup().unwrap().printer.edits.get(keys::PRINTHOST_APIKEY);
+        let key = w.setup().unwrap().printer.edits.get(keys::CONNECTION_API_KEY);
         key.map(|key| key.to_string()).unwrap_or_default()
     };
     assert_eq!(key(&w), "hunter2");
@@ -1439,13 +1439,13 @@ fn a_plate_can_have_a_build_plate_of_its_own() {
     let mut w = workspace();
     let plate = w.plate();
     w.edit("Change", None, |d| {
-        d.plates.get_mut(plate).unwrap().settings.set(keys::CURR_BED_TYPE, BedType::Engineering);
+        d.plates.get_mut(plate).unwrap().settings.set(keys::BED_TYPE, BedType::Engineering);
     });
     assert_eq!(w.build_plate(), BedType::Engineering);
     w.choose_build_plate(BedType::HighTemp);
     assert_eq!(w.build_plate(), BedType::HighTemp, "what is chosen counts");
     let used = w.document().with_settings(w.document().plate(plate).map(|plate| &**plate), None, None, |s| {
-        s.get(keys::CURR_BED_TYPE)
+        s.get(keys::BED_TYPE)
     });
     assert_eq!(used, Some(BedType::HighTemp));
 }

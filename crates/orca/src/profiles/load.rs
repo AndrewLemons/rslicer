@@ -37,7 +37,7 @@ pub fn load_file(path: &Path, library: &Library) -> Result<Preset, LoadError> {
     {
         return Ok(Preset { kind, name, parent: None, filament_id, config: config? });
     }
-    let parent = match file.config.get(keys::INHERITS).filter(|name| !name.is_empty()) {
+    let parent = match file.config.get(keys::BOOKKEEPING_INHERITS).filter(|name| !name.is_empty()) {
         Some(parent) => {
             let missing =
                 || VendorError::NoParent { kind, name: name.to_string(), parent: parent.to_string() };

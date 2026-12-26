@@ -111,16 +111,16 @@ fn id(name: &str) -> OptionId {
 fn project(printer: &str, filaments: &[&str]) -> Document {
     let mut setup = Setup::new(key(printer), key("acme/standard"), filaments.iter().map(|one| key(one)));
     setup.printer.installed.nozzle = vec![0.2];
-    setup.printer.edits.set(keys::PRINTABLE_HEIGHT, 240.0);
+    setup.printer.edits.set(keys::BED_PRINTABLE_HEIGHT, 240.0);
     setup.process.edits.set(keys::WALL_LOOPS, 5);
     // One value for each kind of nozzle, and one that is left to the printer.
     let edits = &mut setup.filaments[0].edits;
-    edits.set(keys::FILAMENT_MAX_VOLUMETRIC_SPEED, vec![2.5, 2.0].into());
+    edits.set(keys::FLOW_MAX_VOLUMETRIC_SPEED, vec![2.5, 2.0].into());
     let lengths = Value::Floats([Some(0.3), None].into());
     edits.set_value(keys::FILAMENT_RETRACTION_LENGTH.id, lengths).unwrap();
     let colors = filaments.iter().map(|_| "#FF0000".into());
-    setup.project.set(keys::FILAMENT_COLOUR, colors.collect());
-    setup.project.set(keys::TRAVEL_SPEED, vec![321.0].into());
+    setup.project.set(keys::PROJECT_FILAMENT_COLORS, colors.collect());
+    setup.project.set(keys::SPEED_TRAVEL, vec![321.0].into());
     let mut document = Document::default();
     document.set_setup(setup);
     add(&mut document, "Cube", [Part::new("Cube", cube(10.0))], &[[50.0, 50.0]]);
@@ -328,7 +328,7 @@ fn another_version_of_a_library_is_used_and_shown() {
     assert_eq!(origins(&opened), [&changed, &Origin::Same, &Origin::Same]);
     let ids: Vec<OptionId> = opened.differences.iter().map(|one| one.id).collect();
     assert_eq!(ids.len(), 2, "{ids:?}");
-    assert!(ids.contains(&id("retraction.length")) && ids.contains(&keys::MACHINE_START_GCODE.id));
+    assert!(ids.contains(&id("retraction.length")) && ids.contains(&keys::GCODE_START.id));
     assert_eq!(config(&after, &other).get(keys::RETRACTION_LENGTH).unwrap()[0], 0.5);
     // The user can have the old values.
     assert_eq!(opened.keep_saved(), []);
@@ -356,7 +356,7 @@ fn missing_presets_are_made_up_or_named() {
     let (mut before, mut now) = (config(&document, &author()), config(&after, &other));
     // This is a text with a form of its own in our files.
     for config in [&mut before, &mut now] {
-        config.remove(keys::FILAMENT_RAMMING_PARAMETERS);
+        config.remove(keys::RAMMING_PARAMETERS);
     }
     assert_same_config(&before, &now);
 
@@ -426,9 +426,9 @@ fn other_programs_get_what_they_got_before() {
     assert_eq!(without(&save(&document, &libraries)), unzip(&plain));
 
     let mut options = DynamicConfig::new();
-    options.set(keys::PRINTER_SETTINGS_ID, "Garage".into());
+    options.set(keys::BOOKKEEPING_PRINTER_PRESET, "Garage".into());
     options.set(keys::WALL_LOOPS, 99);
-    options.set(keys::PRINTHOST_APIKEY, "secret".into());
+    options.set(keys::CONNECTION_API_KEY, "secret".into());
     let json = "{\"type\":\"machine\",\"name\":\"Garage\"}";
     let presets = vec![EmbeddedPreset { kind: rslicer_model::PresetKind::Printer, json: json.into() }];
     let mut document = document;
@@ -473,8 +473,8 @@ fn how_to_reach_a_printer_is_never_saved() {
     let libraries = computer([official(), library("my", "", &own)]);
     let mut document = project("my:garage", &["generic/pla"]);
     let setup = document.setup.as_mut().unwrap().edit();
-    setup.printer.edits.set(keys::PRINTHOST_APIKEY, "secret".into());
-    setup.project.set(keys::PRINTHOST_APIKEY, "secret".into());
+    setup.printer.edits.set(keys::CONNECTION_API_KEY, "secret".into());
+    setup.project.set(keys::CONNECTION_API_KEY, "secret".into());
     let carried = Carried::of(&document, &libraries, &BTreeMap::new()).unwrap();
     let export = Export { presets: Some(&carried), ..Export::new(&document, None) };
     for (name, data) in unzip(&export.write(Cursor::new(Vec::new())).unwrap().into_inner()) {

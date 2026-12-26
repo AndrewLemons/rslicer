@@ -88,8 +88,8 @@ pub fn slice(
     context.plan = plan.into();
 
     overhang::make_printable(job, &context, &mut layers)?;
-    let slicing = &context.config.slicing;
-    let has_growth = slicing.xy_contour_compensation != 0.0 || slicing.xy_hole_compensation != 0.0;
+    let xy_compensation = &context.config.xy_compensation;
+    let has_growth = xy_compensation.contour != 0.0 || xy_compensation.hole != 0.0;
     let is_colored = !painted_colors(&object.object.parts, context.tools.filament_count()).is_empty();
     let layers = paint::apply_colors(&phases, &context, object, layers)?;
     let (layers, is_fuzzy) = paint::apply_fuzzy_skin(&phases, &context, object, layers)?;
@@ -183,11 +183,10 @@ impl<'a> Phases<'a> {
 fn merged(context: &ObjectContext, regions: &[MultiPolygon], gap: f64) -> MultiPolygon {
     // Regions without any settings that make lines are a way to cut holes.
     let prints = |config: &RegionConfig| {
-        let shells = &config.shells;
-        shells.bottom_shell_layers > 0
-            || shells.top_shell_layers > 0
-            || config.infill.sparse_infill_density.0 > 0.0
-            || config.walls.wall_loops > 0
+        config.bottom_shell.layers > 0
+            || config.top_shell.layers > 0
+            || config.sparse_infill.density.0 > 0.0
+            || config.wall.loops > 0
     };
     let areas = context.regions.iter().zip(regions).filter(|(r, _)| prints(&r.config));
     areas.map(|(_, a)| a.offset(gap)).collect::<Vec<_>>().merged()

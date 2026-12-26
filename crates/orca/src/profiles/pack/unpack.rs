@@ -115,7 +115,7 @@ fn to_file(preset: SystemPreset) -> Result<ConfigFile, PackError> {
     let own_id = |preset: SystemPreset| preset.filament_id().to_owned();
     let mut config = preset.own()?;
     if let Some(parent) = preset.parent() {
-        config.set(keys::INHERITS, parent.name().into());
+        config.set(keys::BOOKKEEPING_INHERITS, parent.name().into());
     }
     let setting_id = preset.setting_id()?;
     let description = preset.description()?;

@@ -27,7 +27,7 @@ pub fn set_color(document: &mut Document, slot: usize, [r, g, b]: [u8; 3]) {
 
 /// The colour a slot starts with: that of the filament, if its preset says so.
 pub fn first_color(slot: usize, filament: Option<&Part>) -> [u8; 3] {
-    let colors = filament.map(|part| part.settings.get_or_default(keys::DEFAULT_FILAMENT_COLOUR));
+    let colors = filament.map(|part| part.settings.get_or_default(keys::MATERIAL_COLOR));
     match colors.iter().flat_map(|colors| colors.first()).find(|color| !color.is_empty()) {
         Some(color) => parse_color(color),
         None => FILAMENT_COLORS[slot % FILAMENT_COLORS.len()],
@@ -39,7 +39,7 @@ pub fn first_color(slot: usize, filament: Option<&Part>) -> [u8; 3] {
 pub fn gather_changes(setup: &mut Setup, composition: &Composition) {
     let ids: Vec<OptionId> = setup.project.ids().collect();
     // Colours and the like belong to the slots of the project, although Orca writes some of them into filaments.
-    for id in ids.into_iter().filter(|id| !id.name().starts_with("project.")) {
+    for id in ids.into_iter().filter(|id| !id.is_grouped_with(keys::PROJECT_FILAMENT_COLORS)) {
         let Some(value) = setup.project.value(id).cloned() else { continue };
         let is_taken = if id.is_in(PresetKind::Process) {
             setup.process.edits.set_value(id, value).is_ok()
@@ -158,7 +158,7 @@ pub(crate) mod tests {
         let mut document = project();
         let second = document.setup.as_ref().unwrap().filaments[0].clone();
         document.add_choice(second, Color::rgb(1, 2, 3));
-        let flow = keys::FILAMENT_FLOW_RATIO.id;
+        let flow = keys::FLOW_RATIO.id;
         let mut setup = Setup::clone(document.setup.as_ref().unwrap());
         let mut set = |id: OptionId, text: &str| setup.project.set_text(id, text).unwrap();
         set(keys::WALL_LOOPS.id, "7");

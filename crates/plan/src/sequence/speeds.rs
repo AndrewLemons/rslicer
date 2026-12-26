@@ -98,37 +98,36 @@ impl Settings<'_> {
     }
 
     fn flow_ratio(&self, role: Role, scarf: bool) -> f64 {
-        let f = &self.region.flow;
-        let mut ratio = f.print_flow_ratio * self.print.filament.filament_flow_ratio.at(self.filament);
+        let mut ratio = self.region.flow_ratio.overall * self.print.flow.ratio.at(self.filament);
         ratio *= match role {
-            Role::TopSurface => f.top_solid_infill_flow_ratio.at(self.tool),
-            Role::BottomSurface => f.bottom_solid_infill_flow_ratio,
-            Role::InternalBridge => self.region.shells.internal_bridge_flow,
-            Role::Brim => self.object.brim.brim_flow_ratio,
-            _ if scarf => self.region.seam.scarf_joint_flow_ratio,
+            Role::TopSurface => self.region.flow_ratio.top_surface.at(self.tool),
+            Role::BottomSurface => self.region.flow_ratio.bottom_surface,
+            Role::InternalBridge => self.region.flow_ratio.internal_bridge,
+            Role::Brim => self.object.flow_ratio.brim,
+            _ if scarf => self.region.seam.scarf.flow_ratio,
             _ => 1.0,
         };
-        if self.object.surfaces.set_other_flow_ratios {
+        if self.object.flow_ratio.per_feature {
             ratio *= match role {
-                Role::OuterWall => f.outer_wall_flow_ratio,
-                Role::InnerWall => f.inner_wall_flow_ratio,
-                Role::OverhangWall => f.overhang_flow_ratio,
-                Role::SparseInfill => f.sparse_infill_flow_ratio,
-                Role::SolidInfill => f.internal_solid_infill_flow_ratio,
-                Role::GapFill => f.gap_fill_flow_ratio,
-                Role::Support => self.object.support.support_flow_ratio,
-                Role::SupportInterface => self.object.support.support_interface_flow_ratio,
+                Role::OuterWall => self.region.flow_ratio.outer_wall,
+                Role::InnerWall => self.region.flow_ratio.inner_wall,
+                Role::OverhangWall => self.region.flow_ratio.overhang,
+                Role::SparseInfill => self.region.flow_ratio.sparse_infill,
+                Role::SolidInfill => self.region.flow_ratio.internal_solid_infill,
+                Role::GapFill => self.region.flow_ratio.gap_fill,
+                Role::Support => self.object.flow_ratio.support,
+                Role::SupportInterface => self.object.flow_ratio.support_interface,
                 _ => 1.0,
             };
             if self.first_layer && !matches!(role, Role::Brim | Role::Skirt) {
-                ratio *= f.first_layer_flow_ratio;
+                ratio *= self.region.flow_ratio.first_layer;
             }
         }
         ratio
     }
 
     fn max_flow(&self) -> f64 {
-        self.print.filament.filament_max_volumetric_speed.at(self.filament)
+        self.print.flow.max_volumetric_speed.at(self.filament)
     }
 
     /// `flow` in mm³ per mm.
@@ -141,27 +140,27 @@ impl Settings<'_> {
     fn wanted_speed(&self, role: Role, scarf: bool) -> f64 {
         let (n, r) = (self.tool, self.region);
         let wall = |speed: f64| match scarf {
-            true => speed.min(r.seam.scarf_joint_speed.over(speed)),
+            true => speed.min(r.seam.scarf.speed.over(speed)),
             false => speed,
         };
-        let bridge = r.speed.bridge_speed.at(n);
+        let bridge = r.speed.bridge.at(n);
         match role {
-            Role::InnerWall => wall(r.speed.inner_wall_speed.at(n)),
-            Role::OuterWall => wall(r.speed.outer_wall_speed.at(n)),
-            Role::InternalBridge => r.speed.internal_bridge_speed.at(n).over(bridge),
+            Role::InnerWall => wall(r.speed.inner_wall.at(n)),
+            Role::OuterWall => wall(r.speed.outer_wall.at(n)),
+            Role::InternalBridge => r.speed.internal_bridge.at(n).over(bridge),
             Role::OverhangWall | Role::SupportTransition | Role::Bridge => bridge,
-            Role::SparseInfill => r.speed.sparse_infill_speed.at(n),
-            Role::SolidInfill => r.speed.internal_solid_infill_speed.at(n),
-            Role::TopSurface => r.speed.top_surface_speed.at(n),
+            Role::SparseInfill => r.speed.sparse_infill.at(n),
+            Role::SolidInfill => r.speed.internal_solid_infill.at(n),
+            Role::TopSurface => r.speed.top_surface.at(n),
             Role::Ironing => {
-                let own = r.ironing.filament_ironing_speed.at(self.filament);
-                own.unwrap_or(r.ironing.ironing_speed)
+                let own = r.filament.ironing.speed.at(self.filament);
+                own.unwrap_or(r.ironing.speed)
             }
-            Role::BottomSurface => self.print.first_layer.initial_layer_infill_speed.at(n),
-            Role::GapFill => r.speed.gap_infill_speed.at(n),
-            Role::SupportInterface => self.object.support.support_interface_speed.at(n),
+            Role::BottomSurface => self.print.speed.first_layer_infill.at(n),
+            Role::GapFill => r.speed.gap_fill.at(n),
+            Role::SupportInterface => self.object.speed.support_interface.at(n),
             Role::Support | Role::Skirt | Role::Brim | Role::PrimeTower | Role::Custom => {
-                self.object.support.support_speed.at(n)
+                self.object.speed.support.at(n)
             }
         }
     }
@@ -171,41 +170,39 @@ impl Settings<'_> {
         let mut speed = speed.unwrap_or_else(|| self.wanted_speed(role, scarf));
         if speed == 0.0 && flow > 0.0 {
             // As fast as the filament melts.
-            let filament = &self.print.filament;
             let mut max = self.max_flow();
-            if filament.filament_adaptive_volumetric_speed.at(self.filament) {
-                let coefficients = filament.volumetric_speed_coefficients.get(self.filament);
+            if self.print.flow.adaptive_volumetric_speed.at(self.filament) {
+                let coefficients = self.print.flow.volumetric_speed_coefficients.get(self.filament);
                 let fitted =
                     |c: &std::sync::Arc<str>| fitted_flow(f64::from(style.height), f64::from(style.width), c);
                 max = max.min(coefficients.map_or(f64::MAX, fitted));
             }
             speed = max / flow;
         }
-        let first = &self.print.first_layer;
         let on_bed = |walls: bool| match walls {
-            true => first.initial_layer_speed.at(self.tool),
-            false => first.initial_layer_infill_speed.at(self.tool),
+            true => self.print.speed.first_layer.at(self.tool),
+            false => self.print.speed.first_layer_infill.at(self.tool),
         };
         if self.first_layer || self.over_raft {
             if role != Role::BottomSurface {
                 speed = on_bed(role.is_wall() || role == Role::Brim);
             }
-        } else if self.layer > 0 && i64::from(self.layer) < i64::from(first.slow_down_layers) {
+        } else if self.layer > 0 && i64::from(self.layer) < i64::from(self.print.speed.slow_layers) {
             let slowest = on_bed(role.is_wall());
             if slowest < speed {
-                let t = f64::from(self.layer) / f64::from(first.slow_down_layers);
+                let t = f64::from(self.layer) / f64::from(self.print.speed.slow_layers);
                 speed = speed.min(lerp(slowest, speed, t));
             }
         }
-        if role == Role::Skirt && self.print.skirt.skirt_speed > 0.0 {
-            speed = self.print.skirt.skirt_speed;
+        if role == Role::Skirt && self.print.speed.skirt > 0.0 {
+            speed = self.print.speed.skirt;
         }
-        let limits = &self.print.limits;
+        let resonance_avoidance = &self.print.resonance_avoidance;
         let wanted = speed;
         speed = self.capped(speed, flow);
-        if is_outer(role) && role == Role::OuterWall && limits.resonance_avoidance {
+        if is_outer(role) && role == Role::OuterWall && resonance_avoidance.enabled {
             // Stay out of a range of speeds at which the machine rings. Faster walls are not touched.
-            let (min, max) = (limits.min_resonance_avoidance_speed, limits.max_resonance_avoidance_speed);
+            let (min, max) = (resonance_avoidance.min_speed, resonance_avoidance.max_speed);
             if wanted <= max && speed < max {
                 speed = if speed < (min + max) / 2.0 { speed.min(min) } else { max };
             }
@@ -214,40 +211,40 @@ impl Settings<'_> {
     }
 
     pub fn acceleration(&self, role: Role) -> f64 {
-        let (m, n) = (&self.object.motion, self.tool);
-        let default = m.default_acceleration.at(n);
+        let (acceleration, n) = (&self.object.acceleration, self.tool);
+        let default = acceleration.default.at(n);
         if default <= 0.0 {
             return 0.0;
         }
         let over = |v: FloatOrPercent, base: f64| v.over(base);
-        let outer = m.outer_wall_acceleration.at(n);
+        let outer = acceleration.outer_wall.at(n);
         first_positive(
             [
-                (self.first_layer, m.initial_layer_acceleration.at(n)),
-                (role.is_bridge(), over(m.bridge_acceleration.at(n), outer)),
-                (role == Role::SparseInfill, over(m.sparse_infill_acceleration.at(n), default)),
-                (role == Role::SolidInfill, over(m.internal_solid_infill_acceleration.at(n), default)),
+                (self.first_layer, acceleration.first_layer.at(n)),
+                (role.is_bridge(), over(acceleration.bridge.at(n), outer)),
+                (role == Role::SparseInfill, over(acceleration.sparse_infill.at(n), default)),
+                (role == Role::SolidInfill, over(acceleration.internal_solid_infill.at(n), default)),
                 (is_outer(role), outer),
-                (role == Role::InnerWall, m.inner_wall_acceleration.at(n)),
-                (role == Role::TopSurface, m.top_surface_acceleration.at(n)),
+                (role == Role::InnerWall, acceleration.inner_wall.at(n)),
+                (role == Role::TopSurface, acceleration.top_surface.at(n)),
             ],
             default,
         )
     }
 
     pub fn jerk(&self, role: Role) -> f64 {
-        let (m, n) = (&self.object.motion, self.tool);
-        let default = m.default_jerk.at(n);
+        let (jerk, n) = (&self.object.jerk, self.tool);
+        let default = jerk.default.at(n);
         if default <= 0.0 {
             return 0.0;
         }
         first_positive(
             [
-                (self.first_layer, m.initial_layer_jerk.at(n)),
-                (is_outer(role), m.outer_wall_jerk.at(n)),
-                (role == Role::InnerWall, m.inner_wall_jerk.at(n)),
-                (role == Role::TopSurface, m.top_surface_jerk.at(n)),
-                (role.is_infill(), m.infill_jerk.at(n)),
+                (self.first_layer, jerk.first_layer.at(n)),
+                (is_outer(role), jerk.outer_wall.at(n)),
+                (role == Role::InnerWall, jerk.inner_wall.at(n)),
+                (role == Role::TopSurface, jerk.top_surface.at(n)),
+                (role.is_infill(), jerk.infill.at(n)),
             ],
             default,
         )
@@ -257,21 +254,21 @@ impl Settings<'_> {
     /// machine ringing where it shows.
     // Orca: GCode.cpp::GCode::travel_to
     pub fn travel_dynamics(&self, to: Role, short: bool) -> (f64, f64) {
-        let (m, n, first) = (&self.object.motion, self.tool, &self.print.first_layer);
-        let (acceleration, jerk) = (m.travel_acceleration.at(n), m.travel_jerk.at(n));
-        let (has_acceleration, has_jerk) = (m.default_acceleration.at(n) > 0.0, m.default_jerk.at(n) > 0.0);
-        let outer = m.outer_wall_acceleration.at(n);
+        let (accelerations, jerks, n) = (&self.object.acceleration, &self.object.jerk, self.tool);
+        let (acceleration, jerk) = (accelerations.travel.at(n), jerks.travel.at(n));
+        let (has_acceleration, has_jerk) = (accelerations.default.at(n) > 0.0, jerks.default.at(n) > 0.0);
+        let outer = accelerations.outer_wall.at(n);
         let (acceleration, jerk) = if self.first_layer {
             (
-                first.initial_layer_travel_acceleration.at(n).over(acceleration),
-                first.initial_layer_travel_jerk.at(n).over(jerk),
+                self.print.acceleration.first_layer_travel.at(n).over(acceleration),
+                self.print.jerk.first_layer_travel.at(n).over(jerk),
             )
         } else if short && is_outer(to) {
             let acceleration = match to {
-                Role::OverhangWall => m.bridge_acceleration.at(n).over(outer),
+                Role::OverhangWall => accelerations.bridge.at(n).over(outer),
                 _ => outer,
             };
-            (acceleration, m.outer_wall_jerk.at(n))
+            (acceleration, jerks.outer_wall.at(n))
         } else {
             (acceleration, jerk)
         };
@@ -281,62 +278,61 @@ impl Settings<'_> {
     /// How parts of a line that hang over are slowed down, or `None` if they are printed like the rest.
     pub fn slowdown(&self, style: &PathStyle, scarf: bool, pace: &Pace) -> Option<Slowdown> {
         let (role, n, s) = (style.role, self.tool, &self.region.speed);
-        let slows = s.enable_overhang_speed.at(n);
-        let cools = self.print.cooling.enable_overhang_bridge_fan.at(self.filament);
+        let slows = s.overhang.enabled.at(n);
+        let cools = self.print.fan.overhang.enabled.at(self.filament);
         let affected = role.is_bridge() || role.is_wall();
         let on_bed = self.first_layer || self.over_raft;
         if !(slows || cools) || !affected || on_bed || style.dry {
             return None;
         }
         let flow = f64::from(style.flow) * pace.flow_ratio;
-        let mut wall = if is_outer(role) { s.outer_wall_speed.at(n) } else { s.inner_wall_speed.at(n) };
+        let mut wall = if is_outer(role) { s.outer_wall.at(n) } else { s.inner_wall.at(n) };
         if wall == 0.0 {
             wall = self.max_flow() / flow;
         }
         wall = self.capped(wall, flow);
         if scarf {
-            wall = wall.min(self.region.seam.scarf_joint_speed.over(wall));
+            wall = wall.min(self.region.seam.scarf.speed.over(wall));
         }
         let level = |speed: FloatOrPercent| match speed.over(wall) {
             v if v < 0.5 => wall,
             v => v,
         };
-        let curled = s.slowdown_for_curled_perimeters.at(n);
-        let steepest = level(s.overhang_4_4_speed.at(n));
-        let bridge = s.bridge_speed.at(n);
+        let curled = s.overhang.slow_curled_walls.at(n);
+        let steepest = level(s.overhang.from_75_percent.at(n));
+        let bridge = s.bridge.at(n);
         let unsupported = if curled && role != Role::Bridge { steepest } else { bridge };
         let speeds = [
             wall,
-            level(s.overhang_1_4_speed.at(n)),
-            level(s.overhang_2_4_speed.at(n)),
-            level(s.overhang_3_4_speed.at(n)),
+            level(s.overhang.from_10_percent.at(n)),
+            level(s.overhang.from_25_percent.at(n)),
+            level(s.overhang.from_50_percent.at(n)),
             steepest,
             unsupported,
         ];
         let by_overlap = cools && !matches!(role, Role::Bridge | Role::OverhangWall);
-        let threshold = self.print.cooling.overhang_fan_threshold.at(self.filament);
+        let threshold = self.print.fan.overhang.threshold.at(self.filament);
         let fan = if by_overlap { fan_overlap(threshold) } else { None };
         Some(Slowdown::new(style, pace.speed, slows.then_some(speeds), fan, curled))
     }
 
     /// Whether the overhang fan cools a whole path, however much of it overlaps with the layer below.
     pub fn always_cooled(&self, role: Role) -> bool {
-        let cooling = &self.print.cooling;
-        cooling.enable_overhang_bridge_fan.at(self.filament)
+        let fan = &self.print.fan;
+        fan.overhang.enabled.at(self.filament)
             && role == Role::OuterWall
-            && cooling.overhang_fan_threshold.at(self.filament) == OverhangThreshold::P0
+            && fan.overhang.threshold.at(self.filament) == OverhangThreshold::P0
     }
 
     /// Whether short lines of a role get less flow.
     // Orca: GCode.cpp::GCode::_needSAFC
     pub fn eases_short(&self, role: Role) -> bool {
         use InfillPattern as P;
-        let s = &self.region.shells;
         let straight =
             |p| matches!(p, P::Rectilinear | P::AlignedRectilinear | P::Monotonic | P::MonotonicLine);
-        self.region.flow.small_area_infill_flow_compensation
-            && (self.first_layer && straight(s.bottom_surface_pattern)
-                || role == Role::SolidInfill && straight(s.internal_solid_infill_pattern)
-                || role == Role::TopSurface && straight(s.top_surface_pattern))
+        self.region.small_area_flow.enabled
+            && (self.first_layer && straight(self.region.bottom_surface.pattern)
+                || role == Role::SolidInfill && straight(self.region.solid_infill.pattern)
+                || role == Role::TopSurface && straight(self.region.top_surface.pattern))
     }
 }

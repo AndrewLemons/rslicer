@@ -1,0 +1,42 @@
+# Speeds that make a printer ring.
+
+[defaults]
+scope = "print"
+presets = ["printer"]
+
+[resonance_avoidance.enabled]
+orca = "resonance_avoidance"
+type = "bool"
+default = false
+label = "Resonance avoidance"
+mode = "advanced"
+steps = ["gcode"]
+harm = "none"
+tooltip = """
+By reducing the speed of the outer wall to avoid the resonance zone of the printer, ringing on the surface of \
+the model are avoided.
+Please turn this option off when testing ringing."""
+
+[resonance_avoidance.min_speed]
+orca = "min_resonance_avoidance_speed"
+type = "float"
+default = 70
+min = 0
+label = "Min"
+unit = "mm/s"
+mode = "advanced"
+steps = ["gcode"]
+harm = "none"
+tooltip = "Minimum speed of resonance avoidance."
+
+[resonance_avoidance.max_speed]
+orca = "max_resonance_avoidance_speed"
+type = "float"
+default = 120
+min = 0
+label = "Max"
+unit = "mm/s"
+mode = "advanced"
+steps = ["gcode"]
+harm = "none"
+tooltip = "Maximum speed of resonance avoidance."

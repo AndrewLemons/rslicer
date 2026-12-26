@@ -3,7 +3,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use rslicer_config::enums::{DraftShield, GcodeFlavor, LiftType, PowerLossRecovery, PrinterStructure};
+use rslicer_config::enums::{DraftShield, GcodeFlavor, Kinematics, LiftType, PowerLossRecovery};
+use rslicer_config::keys;
 use rslicer_gcode::variables::{BeforeLayerChange, LayerChange, WrappingDetection};
 use rslicer_gcode::{Cmd, Limit, Mark};
 use rslicer_geometry::glam::DVec2;
@@ -196,7 +197,7 @@ impl<'a> Printer<'a> {
             uses.iter_mut().zip(used).for_each(|(n, used)| *n += u32::from(used));
         }
         Self {
-            bambu: input.config.output.printer_model.starts_with("Bambu Lab"),
+            bambu: input.config.bookkeeping.printer_model.starts_with("Bambu Lab"),
             labels: input.objects.iter().map(|o| first_label(o.copies.len())).collect(),
             skirts: vec![(0, 0.0); input.skirts.len()],
             brims_done: vec![false; input.brims.len()],
@@ -240,8 +241,8 @@ impl<'a> Printer<'a> {
             self.take_picture(layer, prepared)?;
         }
         let mut has_picture = moment != Moment::BetweenLines;
-        let mut probes = input.config.bed.enable_wrapping_detection
-            && !input.config.templates.wrapping_detection_gcode.is_empty();
+        let mut probes =
+            input.config.clumping_detection.enabled && !input.config.gcode.clumping_detection.is_empty();
 
         for (i, visit) in layer.tools.visits.iter().enumerate() {
             let filament = visit.filament;
@@ -293,7 +294,7 @@ impl<'a> Printer<'a> {
     fn is_vase(&self, layer: &PrintLayer<'_>) -> bool {
         let print = &self.input.config;
         let [part] = layer.tools.parts[..] else { return false };
-        let Some(id) = part.layer.filter(|_| print.spiral.spiral_mode && part.support.is_none()) else {
+        let Some(id) = part.layer.filter(|_| print.spiral_vase.enabled && part.support.is_none()) else {
             return false;
         };
         let object = &self.input.objects[part.object as usize];
@@ -301,7 +302,7 @@ impl<'a> Printer<'a> {
         let number = i64::from(id.0);
         if number == 0 && !self.input.brims.is_empty()
             || has_shield
-            || number < i64::from(print.skirt.skirt_height)
+            || number < i64::from(print.skirt.layers)
             || toolpaths(object, &part, Source::Fills).is_some_and(|t| !t.is_empty())
         {
             return false;
@@ -310,8 +311,7 @@ impl<'a> Printer<'a> {
         for group in toolpaths(object, &part, Source::Walls).into_iter().flat_map(Toolpaths::groups) {
             walls[group.info().region.index()] += group.chains().len();
         }
-        let is_closed =
-            |r: usize| i64::from(object.context.regions[r].config.shells.bottom_shell_layers) > number;
+        let is_closed = |r: usize| i64::from(object.context.regions[r].config.bottom_shell.layers) > number;
         walls.iter().enumerate().all(|(r, &n)| n <= 1 && !(n > 0 && is_closed(r)))
     }
 
@@ -319,7 +319,7 @@ impl<'a> Printer<'a> {
     fn change_layer(&mut self, layer: &PrintLayer<'_>) -> Result<(), SliceError> {
         let input = self.input;
         let print = &*input.config;
-        let templates = &print.templates;
+        let gcode = &print.gcode;
         let (tools, z) = (layer.tools, layer.tools.z);
         let index = self.writer.layer + 1;
         let height = if layer.is_first { z } else { z - self.last_z };
@@ -336,40 +336,40 @@ impl<'a> Printer<'a> {
 
         let start = self.writer.nozzle.layer_mut().ops.len();
         let rise = |kind| if kind == LiftType::Auto { LiftType::Spiral } else { kind };
-        if self.writer.is_in_object() && !templates.before_layer_change_gcode.is_empty() {
+        if self.writer.is_in_object() && !gcode.before_layer_change.is_empty() {
             let kind = rise(self.writer.nozzle.motion().lift_kind);
             self.writer.retract(&self.settings_of(Some(layer)), Purpose::Travel, kind, false, None);
             self.writer.write_labels();
         }
         let event = BeforeLayerChange { layer_num: index, layer_z: z, max_layer_z };
-        self.writer.custom("before_layer_change_gcode", &templates.before_layer_change_gcode, &event)?;
+        self.writer.custom(keys::GCODE_BEFORE_LAYER_CHANGE.id, &gcode.before_layer_change, &event)?;
 
         self.writer.layer = index;
         let settings = self.settings_of(Some(layer));
         let motion = self.writer.nozzle.motion();
-        let to = mm_to_units(z + print.first_layer.z_offset);
+        let to = mm_to_units(z + print.bed.z_offset);
         if motion.retract_at_layer_change && self.writer.nozzle.would_move_to(to) {
             let kind = rise(motion.lift_kind);
             self.writer.retract(&settings, Purpose::Travel, kind, false, None);
         }
         self.writer.write_labels();
         // From above the finished objects only the next travel goes down, once it is there.
-        if print.spiral.spiral_mode && self.writer.nozzle.state().z < to {
+        if print.spiral_vase.enabled && self.writer.nozzle.state().z < to {
             self.writer.nozzle.go_to_z(to);
         }
         self.writer.nozzle.enter_layer(to, layer.is_first);
 
         if !self.takes_picture_between_lines() && !self.bambu {
             let event = self.picture_event(z);
-            self.writer.custom("time_lapse_gcode", &templates.time_lapse_gcode, &event)?;
+            self.writer.custom(keys::GCODE_TIMELAPSE.id, &gcode.timelapse, &event)?;
         }
         let event = self.layer_change_event(z);
-        self.writer.custom("layer_change_gcode", &templates.layer_change_gcode, &event)?;
+        self.writer.custom(keys::GCODE_LAYER_CHANGE.id, &gcode.layer_change, &event)?;
         // Marlin adds up relative positions too, and gets less precise the longer it does. Most templates start over by
         // themselves. The reference refuses to slice with those that do not.
         // Orca: Print.cpp::Print::validate
-        if print.output.use_relative_e_distances
-            && matches!(print.output.gcode_flavor, GcodeFlavor::MarlinLegacy | GcodeFlavor::Marlin2)
+        if print.output.relative_extrusion
+            && matches!(print.gcode.flavor, GcodeFlavor::MarlinLegacy | GcodeFlavor::Marlin2)
             && !self.bambu
         {
             let ops = &self.writer.nozzle.layer_mut().ops[start..];
@@ -378,21 +378,21 @@ impl<'a> Printer<'a> {
             }
         }
 
-        let motion = &settings.object.motion;
+        let (acceleration, jerk) = (&settings.object.acceleration, &settings.object.jerk);
         let n = settings.tool;
-        let accelerations = [motion.default_acceleration.at(n), motion.initial_layer_acceleration.at(n)];
-        let jerks = [motion.default_jerk.at(n), motion.initial_layer_jerk.at(n)];
+        let accelerations = [acceleration.default.at(n), acceleration.first_layer.at(n)];
+        let jerks = [jerk.default.at(n), jerk.first_layer.at(n)];
         let either =
             |values: [f64; 2], i: usize| if values[0] > 0.0 && values[1] > 0.0 { values[i] } else { 0.0 };
         if layer.is_first {
             self.writer.nozzle.set_dynamics(either(accelerations, 1), either(jerks, 1), false);
-            let deviation = motion.default_junction_deviation.at(n);
-            if print.output.gcode_flavor == GcodeFlavor::Marlin2 && deviation > 0.0 {
+            let deviation = jerk.junction_deviation.at(n);
+            if print.gcode.flavor == GcodeFlavor::Marlin2 && deviation > 0.0 {
                 self.writer.nozzle.push(Cmd::Limit(Limit::JunctionDeviation, deviation as f32));
             }
         } else if !self.left_first_layer {
             self.left_first_layer = true;
-            self.power_loss_recovery(print.output.enable_power_loss_recovery);
+            self.power_loss_recovery(print.output.power_loss_recovery);
             if self.bambu && print.output.scan_first_layer {
                 // Not a drop may fall on what the lidar looks at.
                 self.writer.retract(&settings, Purpose::Travel, LiftType::Normal, false, None);
@@ -412,13 +412,13 @@ impl<'a> Printer<'a> {
     pub fn power_loss_recovery(&mut self, mode: PowerLossRecovery) {
         let on = match mode {
             PowerLossRecovery::PrinterConfiguration => return,
-            PowerLossRecovery::Enable => 1,
-            PowerLossRecovery::Disable => 0,
+            PowerLossRecovery::Enabled => 1,
+            PowerLossRecovery::Disabled => 0,
         };
         let layer = self.writer.nozzle.layer_mut();
         if self.bambu {
             layer.push_text(&format!("M1003 S{on}"));
-        } else if self.input.config.output.gcode_flavor == GcodeFlavor::Marlin2 {
+        } else if self.input.config.gcode.flavor == GcodeFlavor::Marlin2 {
             layer.push_text(&format!("M413 S{on}"));
         }
     }
@@ -427,8 +427,8 @@ impl<'a> Printer<'a> {
     fn layer_change_event(&mut self, z: f64) -> LayerChange {
         let limits = &self.input.config.limits;
         let weight = self.writer.weight();
-        let slowest = limits.machine_max_acceleration_y.iter().copied().fold(1e10, f64::min);
-        let (force, bed) = (limits.machine_max_force_y, limits.machine_bed_mass_y);
+        let slowest = limits.max_acceleration.y.iter().copied().fold(1e10, f64::min);
+        let (force, bed) = (limits.max_force_y, limits.bed_mass_y);
         // Newtons to g mm/s².
         let loaded =
             if force > 0.0 && bed > 0.0 && weight > 0.0 { force * 1e6 / (bed + weight) } else { slowest };
@@ -457,14 +457,17 @@ impl<'a> Printer<'a> {
             most_used_physical_extruder_id: self.physical(self.most_used_tool),
             curr_physical_extruder_id: self.physical(tool),
         };
-        let templates = &self.input.config.templates;
-        self.writer.custom("wrapping_detection_gcode", &templates.wrapping_detection_gcode, &event)?;
+        self.writer.custom(
+            keys::GCODE_CLUMPING_DETECTION.id,
+            &self.input.config.gcode.clumping_detection,
+            &event,
+        )?;
         self.writer.nozzle.lose_position();
         Ok(())
     }
 
     pub(super) fn physical(&self, tool: usize) -> i32 {
-        self.input.config.extruders.physical_extruder_map.at(tool)
+        self.input.config.extruder.physical_map.at(tool)
     }
 
     /// The copies that a filament visits, and in which order it prints their islands.
@@ -518,14 +521,14 @@ impl<'a> Printer<'a> {
         let tour = self.tours.entry(filament).or_default();
         if tour.nodes != nodes {
             let points: Vec<Point> = nodes.iter().map(|n| n.at).collect();
-            let tower = &input.config.tower;
-            let has_tower = tower.enable_prime_tower && input.plan.filaments.len() > 1;
+            let project = &input.config.project;
+            let has_tower = input.config.prime_tower.enabled && input.plan.filaments.len() > 1;
             // The reference mixes up units here and always ends near the origin, which is as good without a tower.
             let end = match has_tower {
-                true => Point::from_mm(DVec2::new(tower.wipe_tower_x.at(0), tower.wipe_tower_y.at(0))),
+                true => Point::from_mm(DVec2::new(project.prime_tower_x.at(0), project.prime_tower_y.at(0))),
                 false => Point::ZERO,
             };
-            let mut order = tour::order(&points, input.config.sequence.print_order, Some(end));
+            let mut order = tour::order(&points, input.config.sequence.object_order, Some(end));
             // The layer ends where the tour starts.
             order.reverse();
             tour.stops = join_stops(&nodes, &order);
@@ -622,7 +625,7 @@ impl<'a> Printer<'a> {
         has_picture: &mut bool,
     ) -> Result<(), SliceError> {
         self.walls(scene, load, layer, WallPass::BeforeInfill)?;
-        let moves_bed = self.input.config.output.printer_structure == PrinterStructure::I3;
+        let moves_bed = self.input.config.motion.kinematics == Kinematics::I3;
         if !*has_picture && moves_bed && !load.fills.is_empty() {
             self.take_picture(layer, scene.prepared)?;
             *has_picture = true;
@@ -649,7 +652,7 @@ impl<'a> Printer<'a> {
             .iter()
             .filter(|unit| {
                 // On the bed, walls always go first, as they hold on better.
-                let infill_first = !layer.is_first && object.region(region_of(unit)).infill.is_infill_first;
+                let infill_first = !layer.is_first && object.region(region_of(unit)).wall.infill_first;
                 infill_first == (pass == WallPass::AfterInfill)
             })
             .collect();
@@ -737,17 +740,16 @@ impl<'a> Printer<'a> {
         prepared: &Prepared,
         filament: FilamentId,
     ) -> Result<(), SliceError> {
-        let print = &self.input.config.skirt;
         let Skirt { loops, .. } = &self.input.skirts[index];
         let (count, last) = self.skirts[index];
         let z = layer.tools.z;
-        let is_high = print.draft_shield == DraftShield::Enabled;
+        let is_high = self.input.config.skirt.draft_shield == DraftShield::Enabled;
         let is_wanted = match layer.is_first {
             true => count == 0,
             false => {
                 count > 0
                     && last < z - rslicer_geometry::EPSILON_MM
-                    && (i64::from(count) < i64::from(print.skirt_height) || is_high)
+                    && (i64::from(count) < i64::from(self.input.config.skirt.layers) || is_high)
             }
         };
         if !layer.tools.skirt || !is_wanted || loops.is_empty() {
@@ -755,9 +757,12 @@ impl<'a> Printer<'a> {
         }
         self.skirts[index] = (count + 1, z);
         let site = self.plate_site(layer, prepared, filament);
-        let speed = Some(site.settings.object.support.support_speed.at(site.settings.tool));
-        let skipped =
-            if !layer.is_first && print.single_loop_draft_shield { loops.chain_count() - 1 } else { 0 };
+        let speed = Some(site.settings.object.speed.support.at(site.settings.tool));
+        let skipped = if !layer.is_first && self.input.config.skirt.single_loop_after_first_layer {
+            loops.chain_count() - 1
+        } else {
+            0
+        };
         let mut buf = ChainBuf::default();
         for (i, chain) in loops.chains().enumerate().skip(skipped) {
             buf.clear();
@@ -771,8 +776,8 @@ impl<'a> Printer<'a> {
                 }
             }
             buf.set_info(chain.info());
-            let start =
-                (layer.is_first && i == 0).then(|| start_towards(chain.points(), print.skirt_start_angle));
+            let start = (layer.is_first && i == 0)
+                .then(|| start_towards(chain.points(), self.input.config.skirt.start_angle));
             let plan = RingPlan { supported: true, speed, start, ..RingPlan::default() };
             self.writer.ring(&mut buf, &plan, &site)?;
         }
@@ -795,7 +800,7 @@ impl<'a> Printer<'a> {
             }
             self.brims_done[i] = true;
             let site = self.plate_site(layer, prepared, filament);
-            let speed = Some(site.settings.object.support.support_speed.at(site.settings.tool));
+            let speed = Some(site.settings.object.speed.support.at(site.settings.tool));
             let mut buf = ChainBuf::default();
             for chain in brim.loops.chains() {
                 buf.load(chain);

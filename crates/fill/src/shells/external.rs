@@ -53,7 +53,7 @@ fn expand_region(
 ) -> Areas {
     let config = object.region(region);
     // Solid infill can be replaced by another right up to the wall. Sparse infill should not be lost for a mere anchor.
-    let (far, near) = match config.walls.wall_loops {
+    let (far, near) = match config.wall.loops {
         ..=0 => (f64::from(EPSILON), f64::from(EPSILON)),
         walls => {
             let walls = f64::from(walls - 1) * lines.inner.spacing();
@@ -70,13 +70,12 @@ fn expand_region(
     let mut out = Areas::default();
 
     // Bridges first: they need their anchors most.
-    let shells = &config.shells;
-    let own_angle = Some(shells.bridge_angle.to_radians()).filter(|&a| a > 0.0);
-    let align = if config.infill.align_infill_direction_to_model { rotation } else { 0.0 };
+    let own_angle = Some(config.bridge.direction.to_radians()).filter(|&a| a > 0.0);
+    let align = if config.sparse_infill.align_to_model { rotation } else { 0.0 };
     let bridge =
         |angle: f64| Surface { bridge_angle: Some(angle as f32), ..Surface::new(BottomBridge, thickness) };
     match own_angle {
-        Some(angle) if !shells.relative_bridge_angle => {
+        Some(angle) if !config.bridge.relative_direction => {
             let area = expand_into(fill.of(BottomBridge), &mut zones, closing);
             out.special.push((bridge(angle + align), area));
         }
@@ -91,12 +90,12 @@ fn expand_region(
     out.set(Top, expand_into(&top, &mut zones, closing));
 
     let [solid, sparse] = [0, 1].map(|i| std::mem::take(&mut zones[i].area));
-    if object.print.spiral.spiral_mode || config.infill.sparse_infill_density.0 <= 0.0 {
+    if object.print.spiral_vase.enabled || config.sparse_infill.density.0 <= 0.0 {
         out.set(InternalSolid, solid);
         out.set(Internal, sparse);
         return out;
     }
-    let min_area = shells.minimum_sparse_infill_area * UNITS_PER_MM * UNITS_PER_MM;
+    let min_area = config.sparse_infill.min_area * UNITS_PER_MM * UNITS_PER_MM;
     let (small, large): (Vec<_>, Vec<_>) = sparse.iter().partition(|area| area.area() <= min_area);
     out.set(InternalSolid, if small.is_empty() { solid } else { solid.union(&small) });
     out.set(Internal, large.into_iter().collect());

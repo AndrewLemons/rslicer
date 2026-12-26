@@ -547,7 +547,7 @@ fn layers_of_objects_printed_in_turn_can_all_be_reached() {
     let mut harness = with_cube();
     let w = workspace(&mut harness);
     w.run(Command::AddCylinder);
-    w.set_setting(&Target::Print, "sequence.mode", Some("by object"), None);
+    w.set_setting(&Target::Print, "sequence.mode", Some("by_object"), None);
     let pause = rslicer_config::CustomGcodeItem { print_z: 10.0, ..Default::default() };
     w.add_layer_event(pause);
     w.run(Command::Arrange);

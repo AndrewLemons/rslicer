@@ -5,7 +5,6 @@ use std::sync::Arc;
 
 use unicode_general_category::get_general_category;
 
-use crate::keys;
 use crate::option::OptionId;
 use crate::value::Value;
 
@@ -15,37 +14,6 @@ pub const MAX_NAME: usize = 256;
 
 /// More blanks than this next to each other are counted instead of shown.
 const MAX_BLANKS: usize = 8;
-
-/// Options that hold names, or words as short as names.
-const NAMES: &[OptionId] = &[
-    keys::PRINTER_SETTINGS_ID.id,
-    keys::PRINT_SETTINGS_ID.id,
-    keys::FILAMENT_SETTINGS_ID.id,
-    keys::PRESET_NAME.id,
-    keys::PRESET_NAMES.id,
-    keys::INHERITS.id,
-    keys::INHERITS_GROUP.id,
-    keys::COMPATIBLE_PRINTERS.id,
-    keys::COMPATIBLE_PRINTS.id,
-    keys::PRINT_COMPATIBLE_PRINTERS.id,
-    keys::UPWARD_COMPATIBLE_MACHINE.id,
-    keys::DEFAULT_PRINT_PROFILE.id,
-    keys::DEFAULT_FILAMENT_PROFILE.id,
-    keys::PRINTER_MODEL.id,
-    keys::PRINTER_VARIANT.id,
-    keys::PRINTER_EXTRUDER_VARIANT.id,
-    keys::PRINT_EXTRUDER_VARIANT.id,
-    keys::FILAMENT_EXTRUDER_VARIANT.id,
-    keys::FILAMENT_TYPE.id,
-    keys::FILAMENT_VENDOR.id,
-    keys::FILAMENT_IDS.id,
-    keys::FILAMENT_COLOUR.id,
-    keys::DEFAULT_FILAMENT_COLOUR.id,
-    keys::EXTRUDER_COLOUR.id,
-    keys::CURR_BED_TYPE.id,
-    keys::DEFAULT_BED_TYPE.id,
-    keys::IMEX_MODE_NAMES.id,
-];
 
 fn is_line_break(c: char) -> bool {
     c.is_control() || matches!(c, '\u{2028}' | '\u{2029}')
@@ -63,7 +31,7 @@ pub(crate) fn is_clean(name: &str) -> bool {
 
 /// Cleans the names in the value of an option, if it holds any.
 pub(crate) fn clean_value(id: OptionId, value: &mut Value) {
-    if !NAMES.contains(&id) {
+    if !id.def().is_name {
         return;
     }
     match value {
@@ -130,6 +98,7 @@ pub fn visible(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::keys;
 
     #[test]
     fn names_are_short_and_on_one_line() {
@@ -144,11 +113,11 @@ mod tests {
         let (file, report) = crate::ConfigFile::from_json(&text).unwrap();
         use crate::Lookup;
         assert_eq!(file.meta.name.len(), MAX_NAME);
-        assert_eq!(file.config.get(keys::PRINTER_SETTINGS_ID).unwrap().len(), MAX_NAME);
-        let filaments = file.config.get(keys::FILAMENT_SETTINGS_ID).unwrap();
+        assert_eq!(file.config.get(keys::BOOKKEEPING_PRINTER_PRESET).unwrap().len(), MAX_NAME);
+        let filaments = file.config.get(keys::BOOKKEEPING_FILAMENT_PRESETS).unwrap();
         assert_eq!((&*filaments[0], filaments[1].len()), ("PLA", MAX_NAME));
         assert_eq!((report.invalid[0].text.len(), report.unknown[0].len()), (MAX_NAME, MAX_NAME));
-        assert_eq!(file.config.get(keys::MACHINE_START_GCODE).unwrap().len(), 5000);
+        assert_eq!(file.config.get(keys::GCODE_START).unwrap().len(), 5000);
     }
 
     #[test]

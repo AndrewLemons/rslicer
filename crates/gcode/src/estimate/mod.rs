@@ -43,28 +43,27 @@ pub struct EstimateConfig {
 impl EstimateConfig {
     /// `silent` asks for a second estimate with the limits of silent mode.
     pub fn new(config: &PrintConfig, silent: bool) -> Self {
-        let filaments = config.filament.filament_diameter.len().max(1);
-        let r = &config.retraction;
-        let own_change = elegoo::changes_filament_itself(&config.output.printer_model);
+        let filaments = config.material.diameter.len().max(1);
+        let own_change = elegoo::changes_filament_itself(&config.bookkeeping.printer_model);
         let time = |seconds: f64| if own_change { 0.0 } else { seconds };
         Self {
             dialect: Dialect::new(config),
             normal: Limits::new(config, 0),
             silent: silent.then(|| Limits::new(config, 1)),
             extruders: (0..filaments).map(|f| extruder_of(config, f)).collect(),
-            retraction: (0..config.extruders.nozzle_diameter.len().max(1))
+            retraction: (0..config.nozzle.diameter.len().max(1))
                 .map(|e| {
                     [
-                        r.retraction_length.at(e),
-                        r.retract_restart_extra.at(e),
-                        r.retraction_speed.at(e),
-                        r.deretraction_speed.at(e),
+                        config.retraction.length.at(e),
+                        config.retraction.extra_restart_length.at(e),
+                        config.retraction.speed.at(e),
+                        config.retraction.deretraction_speed.at(e),
                     ]
                 })
                 .collect(),
-            load: time(config.filament_change.machine_load_filament_time),
-            unload: time(config.filament_change.machine_unload_filament_time),
-            tool_change: config.filament_change.machine_tool_change_time,
+            load: time(config.time_estimate.filament_load),
+            unload: time(config.time_estimate.filament_unload),
+            tool_change: config.time_estimate.tool_change,
         }
     }
 }

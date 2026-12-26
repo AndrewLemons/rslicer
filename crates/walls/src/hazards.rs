@@ -39,7 +39,7 @@ pub fn hazards(
 fn overhangs(object: &ObjectContext, islands: &Layered<IslandLayer>, layer: LayerId) -> MultiPolygon {
     let Some(below) = islands.below(layer) else { return MultiPolygon::new() };
     let nozzle = object.tools.nozzles().first().map_or(0.0, |nozzle| nozzle.diameter);
-    let width = object.config.slicing.line_width.over(nozzle) * UNITS_PER_MM;
+    let width = object.config.line_width.default.over(nozzle) * UNITS_PER_MM;
     let grown = below.areas().offset(MIN_OVERHANG * width);
     let mut out = islands[layer].areas().difference(&grown).offset_twice(-0.1 * width, 0.1 * width, MITER);
     out.shrink_to_fit();
@@ -66,8 +66,8 @@ fn curled(
     walls: &Layered<Toolpaths>,
 ) -> Result<Vec<Vec<([Point; 2], f32)>>, SliceError> {
     let speeds = || object.regions.iter().map(|region| &region.config.speed);
-    let wanted = speeds().any(|speed| speed.enable_overhang_speed.iter().any(|&on| on))
-        && speeds().any(|speed| speed.slowdown_for_curled_perimeters.iter().any(|&on| on));
+    let wanted = speeds().any(|speed| speed.overhang.enabled.iter().any(|&on| on))
+        && speeds().any(|speed| speed.overhang.slow_curled_walls.iter().any(|&on| on));
     if !wanted {
         return Ok(Vec::new());
     }

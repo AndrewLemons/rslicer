@@ -90,7 +90,7 @@ fn only_redoes_what_changed() {
     // A new shape, and settings for everything.
     snapshot.objects[1].parts = [Part::new(cuboid(DVec3::ZERO, DVec3::splat(6.0)))].into();
     assert_eq!(run(&snapshot).1, [(1, Step::Slice), (1, Step::Walls)]);
-    Arc::make_mut(&mut snapshot.config).set(keys::OUTER_WALL_LINE_WIDTH, FloatOrPercent::Value(0.5));
+    Arc::make_mut(&mut snapshot.config).set(keys::LINE_WIDTH_OUTER_WALL, FloatOrPercent::Value(0.5));
     assert_eq!(run(&snapshot).1, [(0, Step::Walls), (1, Step::Walls)]);
 
     // Seams are placed long after walls.
@@ -131,7 +131,7 @@ fn support_minds_the_bed_but_not_the_infill() {
     .into();
     let mut snapshot = plate(vec![table]);
     let config = Arc::make_mut(&mut snapshot.config);
-    config.set(keys::ENABLE_SUPPORT, true);
+    config.set(keys::SUPPORT_ENABLED, true);
     config.set(keys::SUPPORT_TYPE, rslicer_config::enums::SupportType::TreeAuto);
     let session = Session::new(Keep::Latest);
     // How much support there is on the bed near the end of the table.
@@ -151,7 +151,7 @@ fn support_minds_the_bed_but_not_the_infill() {
 
     let area = [(74.1, 0.0), (90.0, 0.0), (90.0, 90.0), (74.1, 90.0)];
     let area: Vec<_> = area.map(rslicer_geometry::glam::DVec2::from).to_vec();
-    Arc::make_mut(&mut snapshot.config).set(keys::BED_EXCLUDE_AREA, area.into());
+    Arc::make_mut(&mut snapshot.config).set(keys::BED_EXCLUDED_AREA, area.into());
     let (far, _) = run(&snapshot);
     assert!(far > 65.0 && far < 74.11, "{far}");
 }
@@ -226,13 +226,13 @@ fn the_place_to_look_for_clumps_stays_free() {
     let config = Arc::make_mut(&mut snapshot.config);
     let corners = [(40.0, 40.0), (52.0, 40.0), (52.0, 60.0), (40.0, 60.0)];
     let area = corners.map(rslicer_geometry::glam::DVec2::from).to_vec();
-    config.set(keys::WRAPPING_EXCLUDE_AREA, area.into());
+    config.set(keys::CLUMPING_DETECTION_EXCLUDED_AREA, area.into());
     let is_in_the_way = |snapshot: &Snapshot| {
         let (_, problems) = crate::check(snapshot).unwrap_or_else(|problems| panic!("{problems:?}"));
         problems.iter().any(|p| p.is_error() && p.reason == crate::Reason::InExcludedArea)
     };
     assert!(!is_in_the_way(&snapshot));
-    Arc::make_mut(&mut snapshot.config).set(keys::ENABLE_WRAPPING_DETECTION, true);
+    Arc::make_mut(&mut snapshot.config).set(keys::CLUMPING_DETECTION_ENABLED, true);
     assert!(is_in_the_way(&snapshot));
 }
 
@@ -276,21 +276,21 @@ fn says_which_seam_zones_do_little() {
 fn with_tower(at: [f64; 2]) -> Snapshot {
     let mut red = cube(20.0);
     let mut config = DynamicConfig::default();
-    config.set(keys::EXTRUDER, 2);
+    config.set(keys::FILAMENT_FOR_OBJECT, 2);
     red.config = config.into();
     let mut snapshot = plate(vec![cube(50.0), red]);
     let config = Arc::make_mut(&mut snapshot.config);
     let corners = [(0.0, 0.0), (200.0, 0.0), (200.0, 200.0), (0.0, 200.0)];
-    config.set(keys::PRINTABLE_AREA, corners.map(rslicer_geometry::glam::DVec2::from).to_vec().into());
-    config.set(keys::FILAMENT_DIAMETER, vec![1.75; 2].into());
-    config.set(keys::FLUSH_VOLUMES_MATRIX, vec![0.0, 70.0, 70.0, 0.0].into());
-    config.set(keys::SINGLE_EXTRUDER_MULTI_MATERIAL, true);
-    config.set(keys::USE_RELATIVE_E_DISTANCES, true);
-    config.set(keys::ENABLE_PRIME_TOWER, true);
+    config.set(keys::BED_PRINTABLE_AREA, corners.map(rslicer_geometry::glam::DVec2::from).to_vec().into());
+    config.set(keys::MATERIAL_DIAMETER, vec![1.75; 2].into());
+    config.set(keys::PROJECT_FLUSH_VOLUMES, vec![0.0, 70.0, 70.0, 0.0].into());
+    config.set(keys::MULTI_MATERIAL_SINGLE_EXTRUDER, true);
+    config.set(keys::OUTPUT_RELATIVE_EXTRUSION, true);
+    config.set(keys::PRIME_TOWER_ENABLED, true);
     config.set(keys::PRIME_TOWER_WIDTH, 30.0);
     config.set(keys::SKIRT_LOOPS, 0);
-    config.set(keys::WIPE_TOWER_X, vec![at[0]].into());
-    config.set(keys::WIPE_TOWER_Y, vec![at[1]].into());
+    config.set(keys::PROJECT_PRIME_TOWER_X, vec![at[0]].into());
+    config.set(keys::PROJECT_PRIME_TOWER_Y, vec![at[1]].into());
     snapshot
 }
 
@@ -302,7 +302,7 @@ fn slice(snapshot: &Snapshot) -> Result<Slicing, Failure> {
 fn prints_the_tower_that_it_expects() {
     let mut snapshot = with_tower([100.0, 100.0]);
     // Each plate has its own position.
-    Arc::make_mut(&mut snapshot.config).set(keys::WIPE_TOWER_X, vec![10.0, 120.0].into());
+    Arc::make_mut(&mut snapshot.config).set(keys::PROJECT_PRIME_TOWER_X, vec![10.0, 120.0].into());
     snapshot.about.plate_number = 2;
     let sliced = slice(&snapshot).unwrap();
     let about_tower = |p: &&Problem| p.setting.as_ref().is_none_or(|s| s.to_string().contains("tower"));
@@ -374,14 +374,14 @@ fn a_low_tower_needs_more_room() {
     let kept = |z_other: f64, x: f64| {
         let mut snapshot = with_tower([100.0, 100.0]);
         let config = Arc::make_mut(&mut snapshot.config);
-        config.set(keys::WIPE_TOWER_NO_SPARSE_LAYERS, true);
+        config.set(keys::PRIME_TOWER_SKIP_SPARSE_LAYERS, true);
         let tall = Part::new(cuboid(DVec3::ZERO, DVec3::new(4.0, 4.0, z_other)));
         snapshot.objects[0].parts = [tall].into();
         snapshot.objects[0].instances = vec![DAffine3::from_translation(DVec3::new(x, 100.0, 0.0))];
         snapshot.objects[0].config = {
             let mut config = DynamicConfig::default();
             // A change far above the last one of the cubes.
-            config.set(keys::TOP_SURFACE_FILAMENT_ID, 2);
+            config.set(keys::FILAMENT_FOR_TOP_SURFACE, 2);
             config.into()
         };
         let sliced = slice(&snapshot).unwrap();
@@ -402,10 +402,10 @@ fn the_toolhead_needs_room_for_what_only_slicing_finds() {
     let missing = |brim, gap: f64| {
         let mut snapshot = plate(vec![tower(50.0), tower(56.0 + gap)]);
         let config = Arc::make_mut(&mut snapshot.config);
-        config.set(keys::PRINT_SEQUENCE, PrintSequence::ByObject);
-        config.set(keys::EXTRUDER_CLEARANCE_RADIUS, 20.0);
-        config.set(keys::EXTRUDER_CLEARANCE_HEIGHT_TO_ROD, 100.0);
-        config.set(keys::EXTRUDER_CLEARANCE_HEIGHT_TO_LID, 100.0);
+        config.set(keys::SEQUENCE_MODE, PrintSequence::ByObject);
+        config.set(keys::CLEARANCE_RADIUS, 20.0);
+        config.set(keys::CLEARANCE_HEIGHT_TO_ROD, 100.0);
+        config.set(keys::CLEARANCE_HEIGHT_TO_LID, 100.0);
         config.set(keys::SKIRT_LOOPS, 0);
         config.set(keys::BRIM_TYPE, brim);
         assert!(!crate::check(&snapshot).unwrap().1.iter().any(Problem::is_error));
@@ -427,7 +427,7 @@ fn on_bed(size: f64) -> Snapshot {
     let mut snapshot = plate(vec![cube(50.0)]);
     let config = Arc::make_mut(&mut snapshot.config);
     let corners = [(0.0, 0.0), (size, 0.0), (size, size), (0.0, size)];
-    config.set(keys::PRINTABLE_AREA, corners.map(rslicer_geometry::glam::DVec2::from).to_vec().into());
+    config.set(keys::BED_PRINTABLE_AREA, corners.map(rslicer_geometry::glam::DVec2::from).to_vec().into());
     config.set(keys::SKIRT_LOOPS, 0);
     config.set(keys::BRIM_TYPE, rslicer_config::enums::BrimType::None);
     snapshot
@@ -457,11 +457,11 @@ fn nothing_is_printed_beside_the_bed() {
         .into();
         snapshot.objects[0].instances = vec![DAffine3::from_translation(DVec3::new(170.0, 50.0, 0.0))];
         let config = Arc::make_mut(&mut snapshot.config);
-        config.set(keys::ENABLE_SUPPORT, true);
+        config.set(keys::SUPPORT_ENABLED, true);
         config.set(keys::SUPPORT_TYPE, rslicer_config::enums::SupportType::NormalAuto);
         config.set(keys::RAFT_FIRST_LAYER_EXPANSION, 0.0);
         config.set(keys::RAFT_EXPANSION, 0.0);
-        config.set_text(rslicer_config::OptionId::from_key(key).unwrap(), value).unwrap();
+        config.set_orca_text(rslicer_config::OptionId::from_orca_name(key).unwrap(), value).unwrap();
         problem_of(slice(&snapshot))
     };
     assert_eq!(with("support_expansion", "0"), None);
@@ -476,13 +476,16 @@ fn nothing_is_printed_beside_the_bed() {
         let mut snapshot = on_bed(200.0);
         let config = Arc::make_mut(&mut snapshot.config);
         config.set(keys::RAFT_LAYERS, 2);
-        config.set_text(rslicer_config::OptionId::from_key(key).unwrap(), value).unwrap();
+        config.set_orca_text(rslicer_config::OptionId::from_orca_name(key).unwrap(), value).unwrap();
         crate::check(&snapshot).unwrap().1.into_iter().find(|p| p.reason == Reason::GrownOffBed)
     };
     assert_eq!(grown("raft_first_layer_expansion", "5"), None);
     for (key, value) in [("raft_first_layer_expansion", "95"), ("xy_contour_compensation", "95")] {
         let problem = grown(key, value).unwrap();
-        assert!(problem.is_error() && problem.setting.is_some_and(|id| id.key() == key), "{problem:?}");
+        assert!(
+            problem.is_error() && problem.setting.is_some_and(|id| id.orca_name() == Some(key)),
+            "{problem:?}"
+        );
     }
 }
 
@@ -492,9 +495,9 @@ fn the_first_layer_is_above_a_textured_plate() {
     let with = |height: f64, model: &str| {
         let mut snapshot = on_bed(200.0);
         let config = Arc::make_mut(&mut snapshot.config);
-        config.set(keys::PRINTER_MODEL, model.into());
-        config.set(keys::INITIAL_LAYER_PRINT_HEIGHT, height);
-        config.set(keys::MACHINE_START_GCODE, "G28\nG29.1 Z{-0.04} ; textured\nG92 E0".into());
+        config.set(keys::BOOKKEEPING_PRINTER_MODEL, model.into());
+        config.set(keys::LAYER_FIRST_LAYER_HEIGHT, height);
+        config.set(keys::GCODE_START, "G28\nG29.1 Z{-0.04} ; textured\nG92 E0".into());
         let problem = match slice(&snapshot) {
             Ok(sliced) => sliced.problems.into_iter().find(|p| matches!(p.reason, Reason::BelowBed { .. })),
             Err(Failure::Problems(found)) => found.into_iter().find(|p| p.is_error()),
@@ -516,8 +519,8 @@ fn finished_moves_are_compared_with_all_of_the_printer() {
     let mut snapshot = on_bed(200.0);
     // The vendors know what is beside their beds.
     let config = Arc::make_mut(&mut snapshot.config);
-    config.set(keys::MACHINE_START_GCODE, "G28\nG1 X-30 Y265 Z5 F9000\nG1 X-3 E5\nG92 E0".into());
-    config.set(keys::MACHINE_END_GCODE, "G1 X-30 Y265 F9000".into());
+    config.set(keys::GCODE_START, "G28\nG1 X-30 Y265 Z5 F9000\nG1 X-3 E5\nG92 E0".into());
+    config.set(keys::GCODE_END, "G1 X-30 Y265 F9000".into());
     let sliced = slice(&snapshot).unwrap();
     let layers = &sliced.print.as_ref().unwrap().layers;
     let found = |change: &dyn Fn(&mut DynamicConfig)| {
@@ -531,17 +534,17 @@ fn finished_moves_are_compared_with_all_of_the_printer() {
     };
     assert_eq!(found(&|_| {}), None);
     // The cube is from 50 to 54.
-    assert_eq!(found(&|c| c.set(keys::PRINTABLE_AREA, area(0.0, 54.0).into())), None);
-    let small = found(&|c| c.set(keys::PRINTABLE_AREA, area(0.0, 53.0).into()));
+    assert_eq!(found(&|c| c.set(keys::BED_PRINTABLE_AREA, area(0.0, 54.0).into())), None);
+    let small = found(&|c| c.set(keys::BED_PRINTABLE_AREA, area(0.0, 53.0).into()));
     assert!(matches!(small, Some(Reason::PathOutside { .. })), "{small:?}");
-    let low = found(&|c| c.set(keys::PRINTABLE_HEIGHT, 3.0));
+    let low = found(&|c| c.set(keys::BED_PRINTABLE_HEIGHT, 3.0));
     let Some(Reason::PathOutside { beyond, z, .. }) = low else { panic!("{low:?}") };
     assert!((beyond - 1.0).abs() < 0.03 && (z - 4.0).abs() < 0.03, "{beyond} {z}");
-    assert_eq!(found(&|c| c.set(keys::BED_EXCLUDE_AREA, area(54.0, 60.0).into())), None);
-    let kept = found(&|c| c.set(keys::BED_EXCLUDE_AREA, area(53.0, 60.0).into()));
+    assert_eq!(found(&|c| c.set(keys::BED_EXCLUDED_AREA, area(54.0, 60.0).into())), None);
+    let kept = found(&|c| c.set(keys::BED_EXCLUDED_AREA, area(53.0, 60.0).into()));
     assert!(matches!(kept, Some(Reason::PathInExcludedArea { .. })), "{kept:?}");
     // The outline of a small thing within an area that is much larger than it.
-    let within = found(&|c| c.set(keys::BED_EXCLUDE_AREA, area(30.0, 80.0).into()));
+    let within = found(&|c| c.set(keys::BED_EXCLUDED_AREA, area(30.0, 80.0).into()));
     assert!(matches!(within, Some(Reason::PathInExcludedArea { .. })), "{within:?}");
 }
 
@@ -555,11 +558,11 @@ fn compensation_needs_room_when_printed_one_by_one() {
         let mut snapshot = on_bed(400.0);
         snapshot.objects = vec![object(100.0), object(120.0 + gap)];
         let config = Arc::make_mut(&mut snapshot.config);
-        config.set(keys::PRINT_SEQUENCE, PrintSequence::ByObject);
-        config.set(keys::EXTRUDER_CLEARANCE_RADIUS, 18.0);
-        config.set(keys::EXTRUDER_CLEARANCE_HEIGHT_TO_ROD, 200.0);
-        config.set(keys::EXTRUDER_CLEARANCE_HEIGHT_TO_LID, 200.0);
-        config.set(keys::XY_CONTOUR_COMPENSATION, growth);
+        config.set(keys::SEQUENCE_MODE, PrintSequence::ByObject);
+        config.set(keys::CLEARANCE_RADIUS, 18.0);
+        config.set(keys::CLEARANCE_HEIGHT_TO_ROD, 200.0);
+        config.set(keys::CLEARANCE_HEIGHT_TO_LID, 200.0);
+        config.set(keys::XY_COMPENSATION_CONTOUR, growth);
         let problems = crate::check(&snapshot).unwrap().1;
         problems.iter().find_map(|p| match p.reason {
             Reason::TooCloseInTurn { missing, .. } => Some(missing.round()),

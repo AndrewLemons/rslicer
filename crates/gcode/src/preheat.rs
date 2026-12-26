@@ -20,15 +20,14 @@ pub(crate) enum Edit {
 /// back if the nozzle is due again so soon that it had better stay warm.
 // Orca: GCodeProcessor.cpp::GCodeProcessor::run_post_process, process_line_T
 pub fn preheat(config: &PrintConfig, layers: &mut [Layer], times: &mut [LayerTimes]) {
-    let c = &config.temperature;
-    let notes = &config.output.printer_notes;
+    let (ooze_prevention, temperature) = (&config.ooze_prevention, &config.temperature);
+    let notes = &config.notes.printer;
     let is_xl = notes.contains("PRINTER_VENDOR_PRUSA3D") && notes.contains("PRINTER_MODEL_XL");
-    let has_nozzles =
-        !config.filament_change.single_extruder_multi_material && config.filament.filament_diameter.len() > 1;
-    if !c.ooze_prevention || c.preheat_time <= 0.0 || !(is_xl || has_nozzles) {
+    let has_nozzles = !config.multi_material.single_extruder && config.material.diameter.len() > 1;
+    if !ooze_prevention.enabled || ooze_prevention.preheat_time <= 0.0 || !(is_xl || has_nozzles) {
         return;
     }
-    let steps = c.preheat_steps.max(1);
+    let steps = ooze_prevention.preheat_steps.max(1);
     let mut edits: Vec<Vec<(usize, Edit)>> = layers.iter().map(|_| vec![]).collect();
     for l in 0..layers.len() {
         if layers[l].section != Section::Layer {
@@ -36,11 +35,8 @@ pub fn preheat(config: &PrintConfig, layers: &mut [Layer], times: &mut [LayerTim
         }
         for (i, op) in layers[l].ops.iter().enumerate() {
             let Cmd::Tool(tool) = op.cmd() else { continue };
-            let list = if layers[l].index == 0 {
-                &c.nozzle_temperature_initial_layer
-            } else {
-                &c.nozzle_temperature
-            };
+            let list =
+                if layers[l].index == 0 { &temperature.first_layer_nozzle } else { &temperature.nozzle };
             let heat = Cmd::Temperature {
                 heater: Heater::Nozzle,
                 tool,
@@ -50,7 +46,7 @@ pub fn preheat(config: &PrintConfig, layers: &mut [Layer], times: &mut [LayerTim
             let mut back = Backtrack { layers, times, layer: l, op: i, normal: 0.0, silent: 0.0 };
             let mut last = 0.0;
             for step in 1..=steps {
-                let due = c.preheat_time * f64::from(step) / f64::from(steps);
+                let due = ooze_prevention.preheat_time * f64::from(step) / f64::from(steps);
                 let found = back.go(due, tool, |layer, op| edits[layer].push((op, Edit::Remove)));
                 if !found {
                     break;

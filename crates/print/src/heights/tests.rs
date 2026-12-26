@@ -51,19 +51,19 @@ const PLAIN: Case = Case {
 impl Case {
     fn params(&self) -> SlicingParams {
         let (mut print, mut object) = (PrintConfig::default(), ObjectConfig::default());
-        print.extruders.nozzle_diameter = List::from(vec![0.4]);
-        print.extruders.min_layer_height = List::from(vec![0.08]);
-        print.extruders.max_layer_height = List::from(vec![0.28]);
-        print.first_layer.initial_layer_print_height = self.first_layer;
-        print.tower.independent_support_layer_height = self.independent;
-        object.slicing.layer_height = 0.2;
-        object.support.raft_layers = self.raft_layers;
-        object.support.enable_support = self.support;
-        object.support.support_top_z_distance = self.top_gap;
-        object.support.support_bottom_z_distance = 0.13;
-        object.support.raft_contact_distance = 0.1;
-        object.support.support_interface_top_layers = 2;
-        object.support.support_interface_bottom_layers = -1;
+        print.nozzle.diameter = List::from(vec![0.4]);
+        print.layer.min_height = List::from(vec![0.08]);
+        print.layer.max_height = List::from(vec![0.28]);
+        print.layer.first_layer_height = self.first_layer;
+        print.support.independent_layer_height = self.independent;
+        object.layer.height = 0.2;
+        object.raft.layers = self.raft_layers;
+        object.support.enabled = self.support;
+        object.support.top_z_distance = self.top_gap;
+        object.support.bottom_z_distance = 0.13;
+        object.raft.contact_distance = 0.1;
+        object.support.interface.top_layers = 2;
+        object.support.interface.bottom_layers = -1;
         let tools = Tools::new(&print, false);
         let filaments = [FilamentId(0)];
         SlicingParams::new(&print, &object, &tools, &filaments, self.object_height, self.z_scale).unwrap()
@@ -120,7 +120,7 @@ fn refuses_impossible_heights() {
     let tools = Tools::new(&PrintConfig::default(), false);
     let params = |layer_height: f64, object_height: f64| {
         let mut object = ObjectConfig::default();
-        object.slicing.layer_height = layer_height;
+        object.layer.height = layer_height;
         SlicingParams::new(&PrintConfig::default(), &object, &tools, &[], object_height, 1.0)
     };
     assert_eq!(params(0.0, 1.0), Err(HeightError::LayerHeight(0.0)));
@@ -133,8 +133,8 @@ fn refuses_endless_layers_before_it_makes_them() {
     let tools = Tools::new(&PrintConfig::default(), false);
     let params = |layer_height: f64, raft_layers: i32, object_height: f64, z_scale: f64| {
         let mut object = ObjectConfig::default();
-        object.slicing.layer_height = layer_height;
-        object.support.raft_layers = raft_layers;
+        object.layer.height = layer_height;
+        object.raft.layers = raft_layers;
         SlicingParams::new(&PrintConfig::default(), &object, &tools, &[], object_height, z_scale)
     };
     assert_eq!(params(0.2, 0, 1e7, 1.0), Err(HeightError::TooTall(1e7)));

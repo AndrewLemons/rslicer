@@ -8,12 +8,12 @@ use crate::{Document, Object, PartKind, PlateId};
 
 /// Settings that give a feature a filament of its own.
 const FEATURES: [Key<i32>; 6] = [
-    keys::OUTER_WALL_FILAMENT_ID,
-    keys::INNER_WALL_FILAMENT_ID,
-    keys::SPARSE_INFILL_FILAMENT_ID,
-    keys::INTERNAL_SOLID_FILAMENT_ID,
-    keys::TOP_SURFACE_FILAMENT_ID,
-    keys::BOTTOM_SURFACE_FILAMENT_ID,
+    keys::FILAMENT_FOR_OUTER_WALL,
+    keys::FILAMENT_FOR_INNER_WALL,
+    keys::FILAMENT_FOR_SPARSE_INFILL,
+    keys::FILAMENT_FOR_INTERNAL_SOLID_INFILL,
+    keys::FILAMENT_FOR_TOP_SURFACE,
+    keys::FILAMENT_FOR_BOTTOM_SURFACE,
 ];
 
 impl Document {
@@ -54,15 +54,15 @@ impl Document {
                 }
             }
             for range in &object.height_ranges {
-                let keys = FEATURES.iter().chain([&keys::EXTRUDER]);
+                let keys = FEATURES.iter().chain([&keys::FILAMENT_FOR_OBJECT]);
                 used.extend(keys.filter_map(|key| slot(DynamicConfig::get(&range.settings, *key)?)));
             }
             self.with_config(config, on, Some(object), None, |settings| {
-                let has_support = settings.get_or_default(keys::ENABLE_SUPPORT)
+                let has_support = settings.get_or_default(keys::SUPPORT_ENABLED)
                     || settings.get_or_default(keys::RAFT_LAYERS) > 0
                     || object.has_kind(PartKind::SupportEnforcer);
                 if has_support {
-                    let filaments = [keys::SUPPORT_FILAMENT, keys::SUPPORT_INTERFACE_FILAMENT];
+                    let filaments = [keys::FILAMENT_FOR_SUPPORT, keys::FILAMENT_FOR_SUPPORT_INTERFACE];
                     used.extend(filaments.iter().filter_map(|key| slot(settings.get_or_default(*key))));
                 }
             });

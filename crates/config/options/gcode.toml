@@ -1,0 +1,267 @@
+# Custom G-code, and the dialect.
+
+[defaults]
+scope = "print"
+presets = ["printer"]
+
+[gcode.flavor]
+orca = "gcode_flavor"
+type = "enum:GcodeFlavor"
+default = "marlin_legacy"
+label = "G-code flavor"
+mode = "advanced"
+steps = ["tools"]
+choices = [
+    ["marlin_legacy", "Marlin (legacy)"],
+    ["klipper", "Klipper"],
+    ["reprap_firmware", "RepRapFirmware"],
+    ["repetier", "Repetier"],
+    ["marlin_2", "Marlin 2"],
+]
+harm = "gcode"
+tooltip = "What kind of G-code the printer is compatible with."
+
+[gcode.before_layer_change]
+orca = "before_layer_change_gcode"
+gcode = true
+type = "string"
+default = ""
+label = "Before layer change G-code"
+mode = "advanced"
+steps = ["gcode"]
+multiline = true
+full_width = true
+height = 5
+harm = "gcode"
+tooltip = "This G-code is inserted at every layer change before the Z lift."
+
+[gcode.end]
+orca = "machine_end_gcode"
+gcode = true
+type = "string"
+default = """
+M104 S0 ; turn off temperature
+G28 X0  ; home X axis
+M84     ; disable motors
+"""
+label = "End G-code"
+mode = "advanced"
+steps = ["gcode"]
+multiline = true
+full_width = true
+height = 12
+harm = "gcode"
+tooltip = "Add end G-code when finishing the entire print."
+
+[gcode.between_objects]
+orca = "printing_by_object_gcode"
+gcode = true
+type = "string"
+default = ""
+label = "Between Object G-code"
+mode = "advanced"
+steps = ["gcode"]
+multiline = true
+full_width = true
+height = 12
+harm = "gcode"
+tooltip = """
+Insert G-code between objects. This parameter will only come into effect when you print your models object by \
+object."""
+
+[gcode.filament_end]
+orca = "filament_end_gcode"
+gcode = true
+type = "[string]"
+default = [" "]
+label = "End G-code"
+mode = "advanced"
+presets = ["filament"]
+per = "filament"
+steps = ["gcode"]
+multiline = true
+full_width = true
+height = 120
+harm = "gcode"
+tooltip = "Add end G-code when finishing the printing of this filament."
+
+[gcode.layer_change]
+orca = "layer_change_gcode"
+gcode = true
+type = "string"
+default = ""
+label = "Layer change G-code"
+mode = "advanced"
+steps = ["gcode"]
+multiline = true
+full_width = true
+height = 5
+harm = "gcode"
+tooltip = "This G-code is inserted at every layer change after the Z lift."
+
+[gcode.timelapse]
+orca = "time_lapse_gcode"
+gcode = true
+type = "string"
+default = ""
+label = "Timelapse G-code"
+mode = "advanced"
+steps = ["gcode"]
+multiline = true
+full_width = true
+height = 5
+harm = "gcode"
+
+[gcode.clumping_detection]
+orca = "wrapping_detection_gcode"
+gcode = true
+type = "string"
+default = ""
+label = "Clumping detection G-code"
+mode = "advanced"
+steps = ["gcode"]
+multiline = true
+full_width = true
+height = 5
+harm = "gcode"
+
+[gcode.pause]
+orca = "machine_pause_gcode"
+gcode = true
+type = "string"
+default = ""
+label = "Pause G-code"
+mode = "advanced"
+steps = ["gcode"]
+multiline = true
+full_width = true
+height = 12
+harm = "gcode"
+tooltip = """
+This G-code will be used as a code for the pause print. Users can insert pause G-code in the G-code viewer."""
+
+[gcode.custom]
+orca = "template_custom_gcode"
+gcode = true
+type = "string"
+default = ""
+label = "Custom G-code"
+mode = "advanced"
+steps = ["gcode"]
+multiline = true
+full_width = true
+height = 12
+harm = "gcode"
+tooltip = "This G-code will be used as a custom code."
+
+[gcode.process_role_change]
+orca = "process_change_extrusion_role_gcode"
+gcode = true
+type = "string"
+default = ""
+label = "Change extrusion role G-code (process)"
+mode = "advanced"
+presets = ["process"]
+steps = ["gcode"]
+multiline = true
+full_width = true
+height = 5
+harm = "gcode"
+tooltip = """
+This G-code is inserted when the extrusion role is changed. It runs after the machine and filament extrusion \
+role G-code."""
+
+[gcode.file_header]
+orca = "file_start_gcode"
+gcode = true
+type = "string"
+default = ""
+label = "File header G-code"
+mode = "advanced"
+steps = ["gcode"]
+multiline = true
+full_width = true
+height = 8
+harm = "gcode"
+tooltip = """
+G-code written at the very top of the output file, before any other content. Useful for adding metadata that \
+printer firmware reads from the first lines of the file (e.g. estimated print time, filament usage). Supports \
+placeholders like {print_time_total_sec}, {print_time_day}, {print_time_hour}, {print_time_minute}, \
+{print_time_sec} and {used_filament_length}."""
+
+[gcode.start]
+orca = "machine_start_gcode"
+gcode = true
+type = "string"
+default = """
+G28 ; home all axes
+G1 Z5 F5000 ; lift nozzle
+"""
+label = "Start G-code"
+mode = "advanced"
+steps = ["gcode"]
+multiline = true
+full_width = true
+height = 12
+harm = "gcode"
+tooltip = "G-code added when starting a print."
+
+[gcode.filament_start]
+orca = "filament_start_gcode"
+gcode = true
+type = "[string]"
+default = [" "]
+label = "Start G-code"
+mode = "advanced"
+presets = ["filament"]
+per = "filament"
+steps = ["gcode"]
+multiline = true
+full_width = true
+height = 12
+harm = "gcode"
+tooltip = "G-code added when the printer starts using this filament"
+
+[gcode.filament_change]
+orca = "change_filament_gcode"
+gcode = true
+type = "string"
+default = ""
+label = "Change filament G-code"
+mode = "advanced"
+steps = ["gcode"]
+multiline = true
+full_width = true
+height = 5
+harm = "gcode"
+tooltip = "This G-code is inserted when filament is changed, including T commands to trigger tool change."
+
+[gcode.role_change]
+orca = "change_extrusion_role_gcode"
+gcode = true
+type = "string"
+default = ""
+label = "Change extrusion role G-code"
+mode = "advanced"
+steps = ["gcode"]
+multiline = true
+full_width = true
+height = 5
+harm = "gcode"
+tooltip = "This G-code is inserted when the extrusion role is changed."
+
+[gcode.filament_role_change]
+orca = "filament_change_extrusion_role_gcode"
+gcode = true
+type = "[string]"
+default = [""]
+label = "Change extrusion role G-code (filament)"
+mode = "advanced"
+presets = ["filament"]
+per = "filament"
+steps = ["gcode"]
+multiline = true
+full_width = true
+height = 5
+harm = "gcode"
+tooltip = "This G-code is inserted when the extrusion role is changed for the active filament."

@@ -1,0 +1,170 @@
+# Widths of lines.
+
+[defaults]
+scope = "region"
+presets = ["process"]
+
+[line_width.sparse_infill]
+orca = "sparse_infill_line_width"
+zero_is = "line_width.default"
+type = "float_or_percent"
+default = "0"
+min = 0
+max = 1000
+percent_above = 10
+ratio_over = "nozzle.diameter"
+label = "Sparse infill"
+unit = "mm or %"
+mode = "advanced"
+steps = ["shells"]
+harm = "none"
+nozzle_sized = true
+tooltip = """
+Line width of internal sparse infill. If expressed as a %, it will be computed over the nozzle diameter."""
+
+[line_width.bridge]
+orca = "bridge_line_width"
+zero_is = "line_width.default"
+type = "float_or_percent"
+default = "100%"
+min = 0
+max = 100
+percent_above = 10
+ratio_over = "nozzle.diameter"
+label = "Bridge"
+unit = "mm or %"
+mode = "advanced"
+steps = ["shells"]
+harm = "none"
+nozzle_sized = true
+tooltip = """
+Line width of the Bridge. If expressed as a %, it will be computed over the nozzle diameter.
+Recommended to use with a higher Bridge density or Bridge flow ratio.
+
+The maximum value is 100% or the nozzle diameter.
+If set to 0, the line width will match the Internal solid infill width, or the nozzle diameter for thick \
+bridges."""
+
+[line_width.internal_solid_infill]
+orca = "internal_solid_infill_line_width"
+zero_is = "line_width.default"
+type = "float_or_percent"
+default = "0"
+min = 0
+max = 1000
+percent_above = 10
+ratio_over = "nozzle.diameter"
+label = "Internal solid infill"
+unit = "mm or %"
+mode = "advanced"
+steps = ["walls"]
+harm = "none"
+nozzle_sized = true
+tooltip = """
+Line width of internal solid infill. If expressed as a %, it will be computed over the nozzle diameter."""
+
+[line_width.top_surface]
+orca = "top_surface_line_width"
+zero_is = "line_width.default"
+type = "float_or_percent"
+default = "0"
+min = 0
+max = 1000
+percent_above = 10
+ratio_over = "nozzle.diameter"
+label = "Top surface"
+unit = "mm or %"
+mode = "advanced"
+steps = ["infill"]
+harm = "none"
+nozzle_sized = true
+tooltip = "Line width for top surfaces. If expressed as a %, it will be computed over the nozzle diameter."
+
+[line_width.outer_wall]
+orca = "outer_wall_line_width"
+zero_is = "line_width.default"
+type = "float_or_percent"
+default = "0"
+min = 0
+max = 1000
+percent_above = 10
+ratio_over = "nozzle.diameter"
+label = "Outer wall"
+unit = "mm or %"
+mode = "advanced"
+steps = ["walls", "support"]
+harm = "none"
+nozzle_sized = true
+tooltip = "Line width of outer wall. If expressed as a %, it will be computed over the nozzle diameter."
+
+[line_width.inner_wall]
+orca = "inner_wall_line_width"
+zero_is = "line_width.default"
+type = "float_or_percent"
+default = "0"
+min = 0
+max = 1000
+percent_above = 10
+ratio_over = "nozzle.diameter"
+label = "Inner wall"
+unit = "mm or %"
+mode = "advanced"
+steps = ["walls", "support"]
+harm = "none"
+nozzle_sized = true
+tooltip = "Line width of inner wall. If expressed as a %, it will be computed over the nozzle diameter."
+
+[line_width.support]
+orca = "support_line_width"
+zero_is = "line_width.default"
+type = "float_or_percent"
+scope = "object"
+default = "0"
+min = 0
+max = 1000
+percent_above = 10
+ratio_over = "nozzle.diameter"
+label = "Support"
+unit = "mm or %"
+mode = "advanced"
+steps = ["support"]
+harm = "none"
+nozzle_sized = true
+tooltip = "Line width of support. If expressed as a %, it will be computed over the nozzle diameter."
+
+[line_width.default]
+orca = "line_width"
+type = "float_or_percent"
+scope = "object"
+default = "0"
+min = 0
+max = 1000
+percent_above = 10
+ratio_over = "nozzle.diameter"
+label = "Default"
+unit = "mm or %"
+mode = "advanced"
+steps = ["slice"]
+harm = "none"
+nozzle_sized = true
+tooltip = """
+Default line width if other line widths are set to 0. If expressed as a %, it will be computed over the nozzle \
+diameter."""
+
+[line_width.first_layer]
+orca = "initial_layer_line_width"
+zero_is = "line_width.default"
+type = "float_or_percent"
+scope = "print"
+default = "0"
+min = 0
+max = 1000
+percent_above = 10
+ratio_over = "nozzle.diameter"
+label = "First layer"
+unit = "mm or %"
+mode = "advanced"
+steps = ["walls", "support"]
+harm = "none"
+nozzle_sized = true
+tooltip = "Line width of the first layer. If expressed as a %, it will be computed over the nozzle diameter."

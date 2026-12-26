@@ -1,0 +1,285 @@
+# What the machine can do at most.
+
+[defaults]
+scope = "print"
+presets = ["printer"]
+
+[limits.write_to_gcode]
+orca = "emit_machine_limits_to_gcode"
+type = "bool"
+default = true
+label = "Emit limits to G-code"
+mode = "advanced"
+steps = ["gcode"]
+harm = "limit"
+tooltip = """
+If enabled, the machine limits will be emitted to G-code file.
+This option will be ignored if the G-code flavor is set to Klipper."""
+
+[limits.max_speed.x]
+orca = "machine_max_speed_x"
+type = "[float]"
+default = [500, 200]
+min = 0
+full_label = "Maximum speed X"
+unit = "mm/s"
+per = "machine_mode"
+steps = ["gcode"]
+limits = [0, 100000]
+harm = "limit"
+tooltip = "Maximum speed of the X axis"
+
+[limits.max_acceleration.x]
+orca = "machine_max_acceleration_x"
+type = "[float]"
+default = [1000, 1000]
+min = 0
+full_label = "Maximum acceleration X"
+unit = "mm/s²"
+per = "machine_mode"
+steps = ["gcode"]
+harm = "limit"
+tooltip = "Maximum acceleration of the X axis"
+
+[limits.max_jerk.x]
+orca = "machine_max_jerk_x"
+type = "[float]"
+default = [10, 10]
+min = 0
+full_label = "Maximum jerk X"
+unit = "mm/s"
+per = "machine_mode"
+steps = ["gcode"]
+limits = [0, 100000]
+harm = "limit"
+tooltip = "Maximum jerk of the X axis"
+
+[limits.max_speed.y]
+orca = "machine_max_speed_y"
+type = "[float]"
+default = [500, 200]
+min = 0
+full_label = "Maximum speed Y"
+unit = "mm/s"
+per = "machine_mode"
+steps = ["gcode"]
+limits = [0, 100000]
+harm = "limit"
+tooltip = "Maximum speed of the Y axis"
+
+[limits.max_acceleration.y]
+orca = "machine_max_acceleration_y"
+type = "[float]"
+default = [1000, 1000]
+min = 0
+full_label = "Maximum acceleration Y"
+unit = "mm/s²"
+per = "machine_mode"
+steps = ["gcode"]
+harm = "limit"
+tooltip = "Maximum acceleration of the Y axis"
+
+[limits.max_jerk.y]
+orca = "machine_max_jerk_y"
+type = "[float]"
+default = [10, 10]
+min = 0
+full_label = "Maximum jerk Y"
+unit = "mm/s"
+per = "machine_mode"
+steps = ["gcode"]
+limits = [0, 100000]
+harm = "limit"
+tooltip = "Maximum jerk of the Y axis"
+
+[limits.max_speed.z]
+orca = "machine_max_speed_z"
+type = "[float]"
+default = [12, 12]
+min = 0
+full_label = "Maximum speed Z"
+unit = "mm/s"
+per = "machine_mode"
+steps = ["gcode"]
+limits = [0, 100000]
+harm = "limit"
+tooltip = "Maximum speed of the Z axis"
+
+[limits.max_acceleration.z]
+orca = "machine_max_acceleration_z"
+type = "[float]"
+default = [500, 200]
+min = 0
+full_label = "Maximum acceleration Z"
+unit = "mm/s²"
+per = "machine_mode"
+steps = ["gcode"]
+harm = "limit"
+tooltip = "Maximum acceleration of the Z axis"
+
+[limits.max_jerk.z]
+orca = "machine_max_jerk_z"
+type = "[float]"
+default = [0.2, 0.4]
+min = 0
+full_label = "Maximum jerk Z"
+unit = "mm/s"
+per = "machine_mode"
+steps = ["gcode"]
+limits = [0, 100000]
+harm = "limit"
+tooltip = "Maximum jerk of the Z axis"
+
+[limits.max_speed.e]
+orca = "machine_max_speed_e"
+type = "[float]"
+default = [120, 120]
+min = 0
+full_label = "Maximum speed E"
+unit = "mm/s"
+per = "machine_mode"
+steps = ["gcode"]
+limits = [0, 100000]
+harm = "limit"
+tooltip = "Maximum speed of the E axis"
+
+[limits.max_acceleration.e]
+orca = "machine_max_acceleration_e"
+type = "[float]"
+default = [5000, 5000]
+min = 0
+full_label = "Maximum acceleration E"
+unit = "mm/s²"
+per = "machine_mode"
+steps = ["gcode"]
+harm = "limit"
+tooltip = "Maximum acceleration of the E axis"
+
+[limits.max_jerk.e]
+orca = "machine_max_jerk_e"
+type = "[float]"
+default = [2.5, 2.5]
+min = 0
+full_label = "Maximum jerk E"
+unit = "mm/s"
+per = "machine_mode"
+steps = ["gcode"]
+limits = [0, 100000]
+harm = "limit"
+tooltip = "Maximum jerk of the E axis"
+
+[limits.max_junction_deviation]
+orca = "machine_max_junction_deviation"
+type = "[float]"
+default = [0.01]
+min = 0
+max = 0.3
+full_label = "Maximum Junction Deviation"
+unit = "mm"
+mode = "advanced"
+per = "machine_mode"
+steps = ["gcode"]
+harm = "limit"
+tooltip = """
+Maximum junction deviation (M205 J, only apply if JD > 0 for Marlin Firmware
+If your Marlin 2 printer uses Classic Jerk set this value to 0.)"""
+
+[limits.min_extruding_speed]
+orca = "machine_min_extruding_rate"
+type = "[float]"
+default = [0, 0]
+min = 0
+full_label = "Minimum speed for extruding"
+unit = "mm/s"
+mode = "develop"
+steps = ["gcode"]
+harm = "none"
+tooltip = "Minimum speed for extruding (M205 S)"
+
+[limits.min_travel_speed]
+orca = "machine_min_travel_rate"
+type = "[float]"
+default = [0, 0]
+min = 0
+full_label = "Minimum travel speed"
+unit = "mm/s"
+mode = "develop"
+steps = ["gcode"]
+harm = "none"
+tooltip = "Minimum travel speed (M205 T)"
+
+[limits.max_force_y]
+orca = "machine_max_force_Y"
+type = "float"
+default = 0
+min = 0
+full_label = "Maximum force of the Y axis"
+unit = "N"
+mode = "develop"
+steps = ["gcode"]
+limits = [0, 10000000]
+harm = "limit"
+tooltip = "The allowed maximum output force of Y axis"
+
+[limits.bed_mass_y]
+orca = "machine_bed_mass_Y"
+type = "float"
+default = 0
+min = 0
+full_label = "Bed mass of the Y axis"
+unit = "g"
+mode = "develop"
+steps = ["gcode"]
+limits = [0, 10000000]
+harm = "limit"
+tooltip = "The machine bed mass load of Y axis"
+
+[limits.max_printed_mass]
+orca = "machine_max_printed_mass"
+type = "float"
+default = 0
+min = 0
+full_label = "The allowed max printed mass"
+unit = "g"
+mode = "develop"
+steps = ["gcode"]
+limits = [0, 10000000]
+harm = "limit"
+tooltip = "The allowed max printed mass on a plate"
+
+[limits.max_acceleration.extruding]
+orca = "machine_max_acceleration_extruding"
+type = "[float]"
+default = [1500, 1250]
+min = 0
+full_label = "Maximum acceleration for extruding"
+unit = "mm/s²"
+per = "machine_mode"
+steps = ["gcode"]
+harm = "limit"
+tooltip = "Maximum acceleration for extruding (M204 P)"
+
+[limits.max_acceleration.retracting]
+orca = "machine_max_acceleration_retracting"
+type = "[float]"
+default = [1500, 1250]
+min = 0
+full_label = "Maximum acceleration for retracting"
+unit = "mm/s²"
+per = "machine_mode"
+steps = ["gcode"]
+harm = "limit"
+tooltip = "Maximum acceleration for retracting (M204 R)"
+
+[limits.max_acceleration.travel]
+orca = "machine_max_acceleration_travel"
+type = "[float]"
+default = [0, 0]
+min = 0
+full_label = "Maximum acceleration for travel"
+unit = "mm/s²"
+mode = "advanced"
+per = "machine_mode"
+steps = ["gcode"]
+harm = "limit"
+tooltip = "Maximum acceleration for travel (M204 T), it only applies to Marlin 2."

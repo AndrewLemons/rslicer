@@ -7,7 +7,7 @@
 use std::io::{self, BufRead};
 use std::ops::ControlFlow;
 
-use rslicer_config::{Harm as OptionHarm, Lookup, OptionId, PrintConfig, Settings, Value, keys};
+use rslicer_config::{Heats, Lookup, OptionId, PrintConfig, Settings, Value, keys};
 use rslicer_gcode::{Change, Cmd, Deed, Dialect, Feature, Heater, MoveKind, What, scan};
 use rslicer_geometry::glam::DVec2;
 use rslicer_geometry::{Aabb, MM_PER_UNIT, Point};
@@ -63,16 +63,14 @@ impl Hottest {
             ids.filter_map(|id| filament.value(id)).map(number).fold(0.0, f64::max)
         };
         let nozzle = [
-            keys::NOZZLE_TEMPERATURE.id,
-            keys::NOZZLE_TEMPERATURE_INITIAL_LAYER.id,
-            keys::NOZZLE_TEMPERATURE_RANGE_HIGH.id,
+            keys::TEMPERATURE_NOZZLE.id,
+            keys::TEMPERATURE_FIRST_LAYER_NOZZLE.id,
+            keys::TEMPERATURE_MAX_NOZZLE.id,
         ];
         self.nozzle = self.nozzle.max(highest(&mut nozzle.into_iter()));
-        self.bed = self.bed.max(highest(&mut OptionId::all().filter(|id| {
-            let is_heat = id.harm() == Some(OptionHarm::Heat);
-            is_heat && ["_plate_temp", "_plate_temp_initial_layer"].iter().any(|end| id.key().ends_with(end))
-        })));
-        self.chamber = self.chamber.max(highest(&mut std::iter::once(keys::CHAMBER_TEMPERATURE.id)));
+        self.bed =
+            self.bed.max(highest(&mut OptionId::all().filter(|id| id.def().heats == Some(Heats::Bed))));
+        self.chamber = self.chamber.max(highest(&mut std::iter::once(keys::TEMPERATURE_CHAMBER.id)));
     }
 
     fn at(&self, heater: Heater) -> f64 {
@@ -500,7 +498,7 @@ impl Reach {
             // Reading from memory cannot fail.
             _ = scan(text.as_bytes(), dialect.clone(), None, |_| true, see);
         }
-        let offset = printer.get_or_default(keys::Z_OFFSET).min(0.0);
+        let offset = printer.get_or_default(keys::BED_Z_OFFSET).min(0.0);
         reach.around =
             reach.around.including(bounds.min - beside).including(bounds.max + beside).inflated(AROUND);
         reach.over += offset;
@@ -513,8 +511,7 @@ impl Reach {
 
 /// All G-code of a preset.
 fn templates(preset: &impl Lookup) -> impl Iterator<Item = &str> {
-    let is_gcode = |id: &OptionId| id.harm() == Some(OptionHarm::Gcode) && id.key().ends_with("_gcode");
-    let values = OptionId::all().filter(is_gcode).filter_map(|id| preset.value(id));
+    let values = OptionId::all().filter(|id| id.def().is_gcode).filter_map(|id| preset.value(id));
     let texts = values.flat_map(|value| -> Vec<&str> {
         match value {
             Value::Str(text) => vec![text],
@@ -954,7 +951,7 @@ mod tests {
 
         let libraries = official();
         let mut config = libraries.compose(&libraries.start(printer(P1S)).unwrap()).unwrap().config;
-        config.set(keys::MACHINE_START_GCODE, "M206 X0 Y0 Z[z_offset] ; mine\nM500".into());
+        config.set(keys::GCODE_START, "M206 X0 Y0 Z[z_offset] ; mine\nM500".into());
         let mine = Machine::new(&config, Hottest::USUAL);
         assert_eq!(codes(&mine, "M206 X0 Y0 Z-0.02"), []);
         assert_eq!(codes(&mine, "M206 X9 Y0 Z0"), [("M206", 1, true)]);
@@ -1005,7 +1002,7 @@ mod tests {
                         println!("no settings: {}", path.display());
                         continue;
                     };
-                    let name = config.get_or_default(keys::PRINTER_SETTINGS_ID);
+                    let name = config.get_or_default(keys::BOOKKEEPING_PRINTER_PRESET);
                     let machine = machines.entry(name.clone()).or_insert_with(|| {
                         let now = Instant::now();
                         let known = Names::get().find(Kind::Printer, &name).unwrap();
@@ -1107,12 +1104,12 @@ mod tests {
                 }
                 let mut config = libraries.compose(&setup).unwrap().config;
                 for (key, text) in options {
-                    let id = OptionId::from_key(key).unwrap();
+                    let id = OptionId::from_orca_name(key).unwrap();
                     let count = config
                         .value(id)
                         .and_then(rslicer_config::text::list_items)
                         .map_or(1, |all| all.len());
-                    config.set_text(id, &vec![*text; count.max(1)].join(",")).unwrap();
+                    config.set_orca_text(id, &vec![*text; count.max(1)].join(",")).unwrap();
                 }
                 let middle = BuildVolume::of(&config).outline.bounds().center();
                 let mut document = Document::default();

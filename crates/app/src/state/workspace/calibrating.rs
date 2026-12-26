@@ -70,26 +70,26 @@ impl Workspace {
         let what = match trial.kind {
             Calibration::Temperature => {
                 // The first layer keeps its distance, which many filaments need to stick.
-                let first = present(keys::NOZZLE_TEMPERATURE_INITIAL_LAYER.id);
-                let usual = present(keys::NOZZLE_TEMPERATURE.id);
+                let first = present(keys::TEMPERATURE_FIRST_LAYER_NOZZLE.id);
+                let usual = present(keys::TEMPERATURE_NOZZLE.id);
                 let first = if first > 0.0 && usual > 0.0 { first + value - usual } else { value };
-                changes.push((keys::NOZZLE_TEMPERATURE_INITIAL_LAYER.id, first));
-                changes.push((keys::NOZZLE_TEMPERATURE.id, value));
+                changes.push((keys::TEMPERATURE_FIRST_LAYER_NOZZLE.id, first));
+                changes.push((keys::TEMPERATURE_NOZZLE.id, value));
                 "Nozzle temperature"
             }
             Calibration::FlowRate => {
-                changes.push((keys::FILAMENT_FLOW_RATIO.id, value));
+                changes.push((keys::FLOW_RATIO.id, value));
                 "Flow ratio"
             }
             Calibration::PressureAdvance => {
-                changes.push((keys::ENABLE_PRESSURE_ADVANCE.id, 1.0));
+                changes.push((keys::PRESSURE_ADVANCE_ENABLED.id, 1.0));
                 // Its table would win over the value.
-                changes.push((keys::ADAPTIVE_PRESSURE_ADVANCE.id, 0.0));
-                changes.push((keys::PRESSURE_ADVANCE.id, value));
+                changes.push((keys::PRESSURE_ADVANCE_ADAPTIVE_ENABLED.id, 0.0));
+                changes.push((keys::PRESSURE_ADVANCE_VALUE.id, value));
                 "Pressure advance"
             }
             Calibration::MaxFlow => {
-                changes.push((keys::FILAMENT_MAX_VOLUMETRIC_SPEED.id, value));
+                changes.push((keys::FLOW_MAX_VOLUMETRIC_SPEED.id, value));
                 "Maximum flow"
             }
             // This is for the user's own models.

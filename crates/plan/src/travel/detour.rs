@@ -223,7 +223,7 @@ impl Obstacles {
     /// Those of all extruders.
     // Orca: ExclusionVolumeTravelAvoidance.cpp::ExclusionVolumeTravelAvoidance::init
     pub fn of(config: &PrintConfig) -> Vec<Self> {
-        let widest = config.extruders.nozzle_diameter.iter().copied().fold(0.0, f64::max);
+        let widest = config.nozzle.diameter.iter().copied().fold(0.0, f64::max);
         let clearance = (0.1 * widest).max(0.05) * UNITS_PER_MM;
         let bed = polygon(&config.bed.printable_area.iter().copied().collect::<Vec<_>>());
         let of = |mut volumes: Vec<ExcludedVolume>| {

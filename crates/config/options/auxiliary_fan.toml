@@ -1,0 +1,86 @@
+# The second fan, which blows at the part from the side or from afar.
+
+[defaults]
+scope = "print"
+presets = ["filament"]
+
+[auxiliary_fan.side]
+orca = "fan_direction"
+type = "enum:FanDirection"
+default = "undefined"
+label = "Fan direction"
+mode = "develop"
+presets = ["printer"]
+steps = ["gcode"]
+choices = [
+    ["undefined", "Undefined"],
+    ["left", "Left"],
+    ["right", "Right"],
+    ["both", "Both"],
+]
+# Air that all parts should face when they are turned automatically.
+unread = "workspace"
+harm = "cooling"
+tooltip = "Cooling fan direction of the printer"
+
+[auxiliary_fan.speed]
+orca = "additional_cooling_fan_speed"
+type = "[int]"
+default = [0]
+min = 0
+max = 100
+label = "Fan speed"
+unit = "%"
+per = "filament_variant"
+steps = ["gcode"]
+harm = "none"
+tooltip = """
+Speed of auxiliary part cooling fan. Auxiliary fan will run at this speed during printing except the first \
+several layers which is defined by no cooling layers.
+Please enable auxiliary_fan in printer settings to use this feature.
+G-code command: M106 P2 S(0-255)"""
+
+[auxiliary_fan.off_first_layers]
+orca = "close_additional_fan_first_x_layers"
+type = "[int]"
+default = [1]
+min = 0
+max = 1000
+label = "For the first"
+unit = "layers"
+per = "filament"
+steps = ["gcode"]
+unread = "template"
+harm = "none"
+tooltip = "Set special auxiliary cooling fan for the first certain layers."
+
+[auxiliary_fan.full_speed_layer]
+orca = "additional_fan_full_speed_layer"
+type = "[int]"
+default = [0]
+min = 0
+max = 1000
+label = "Full fan speed at layer"
+per = "filament"
+steps = ["gcode"]
+unread = "template"
+harm = "none"
+tooltip = """
+Auxiliary fan speed will be ramped up linearly from layer "For the first" to maximum at layer "Full fan speed at \
+layer".
+"Full fan speed at layer" will be ignored if lower than "For the first", in which case the fan will run at \
+maximum allowed speed at layer "For the first" + 1."""
+
+[auxiliary_fan.first_layers_speed]
+orca = "first_x_layer_fan_speed"
+type = "[float]"
+default = [0]
+min = 0
+max = 100
+label = "Fan speed"
+unit = "%"
+per = "filament"
+steps = ["gcode"]
+unread = "template"
+harm = "none"
+tooltip = "Special auxiliary cooling fan speed, effective only for the first x layers."

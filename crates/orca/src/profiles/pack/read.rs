@@ -212,8 +212,7 @@ impl Block {
         let keys = (0..r.count()?)
             .map(|_| {
                 let key = r.str()?;
-                let id = OptionId::from_key(key)
-                    .or_else(|| legacy::migrate_key(key).and_then(|key| OptionId::from_key(&key)));
+                let id = OptionId::from_orca_name(key).or_else(|| legacy::migrate_key(key));
                 if id.is_none() {
                     tracing::debug!(
                         key,
@@ -233,7 +232,7 @@ impl Block {
         let mut r = Reader(&self.raw[start..]);
         let Some(id) = *self.keys.get(r.int()?).ok_or(PackError::Corrupt)? else { return Ok(None) };
         let value = match r.int()? {
-            0 => text::parse_value(id.def(), r.str()?),
+            0 => text::parse_orca(id.def(), r.str()?),
             1 => Some(id.default_value().select([])),
             n => Some(Value::Strs(
                 (1..n).map(|_| r.str().map(Into::into)).collect::<Result<Vec<_>, _>>()?.into(),

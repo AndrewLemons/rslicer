@@ -31,7 +31,7 @@ pub fn walls(cx: &Context<'_>, island: ExPolygonRef<'_>, arachne: &mut Arachne) 
     beads.retain(|bead| bead.points.len() > 1);
     let levels = beads.iter().map(|bead| bead.inset + 1).max().unwrap_or(0);
 
-    let along = cx.config.walls.wall_direction == WallDirection::CounterClockwise;
+    let along = cx.config.wall.direction == WallDirection::CounterClockwise;
     let pair = beads.len() == 2;
     let to_wall = |bead: Bead| {
         let contour = bead.is_contour();
@@ -62,7 +62,7 @@ pub fn walls(cx: &Context<'_>, island: ExPolygonRef<'_>, arachne: &mut Arachne) 
     };
     let (overlap, top_overlap) = cx.overlaps(base);
     let slack = cx.solid_spacing * (1.0 - OVERLAP_TOLERANCE) / 2.0;
-    let rest = rest.simplify(cx.object.print.output.resolution * UNITS_PER_MM);
+    let rest = rest.simplify(cx.object.print.slicing.resolution * UNITS_PER_MM);
     out.fill = rest.offset_twice(-slack, overlap + slack, MITER);
     out.without_overlap = rest.offset_twice(-slack, slack, MITER);
     if !top.is_empty() {
@@ -74,24 +74,24 @@ pub fn walls(cx: &Context<'_>, island: ExPolygonRef<'_>, arachne: &mut Arachne) 
 
 // Orca: Arachne/WallToolPaths.cpp::make_paths_params
 fn params(cx: &Context<'_>, outer_inset: f64) -> Params {
-    let beads = &cx.object.config.beads;
+    let wall = &cx.object.config.wall;
     let nozzles = cx.object.tools.nozzles().iter();
     let nozzle = nozzles.map(|n| n.diameter).fold(f64::INFINITY, f64::min) * UNITS_PER_MM;
-    let min_bead = if cx.number == 0 { beads.initial_layer_min_bead_width } else { beads.min_bead_width };
+    let min_bead = if cx.number == 0 { wall.min_first_layer_width } else { wall.min_width };
     Params {
         outer_spacing: cx.outer_spacing,
         inner_spacing: cx.inner_spacing,
         outer_inset,
         layer_height: cx.height,
         min_bead_width: min_bead.of(nozzle),
-        min_feature_size: beads.min_feature_size.of(nozzle),
-        min_length_factor: beads.min_length_factor,
-        transition_length: beads.wall_transition_length.of(nozzle),
-        transition_angle: beads.wall_transition_angle.to_radians(),
-        transition_deviation: beads.wall_transition_filter_deviation.of(nozzle),
-        distribution_count: beads.wall_distribution_count,
-        resolution: beads.wall_maximum_resolution * UNITS_PER_MM,
-        max_deviation: beads.wall_maximum_deviation * UNITS_PER_MM,
+        min_feature_size: wall.min_feature_size.of(nozzle),
+        min_length_factor: wall.min_length,
+        transition_length: wall.transition_length.of(nozzle),
+        transition_angle: wall.transition_angle.to_radians(),
+        transition_deviation: wall.transition_filter.of(nozzle),
+        distribution_count: wall.distribution_count,
+        resolution: wall.max_resolution * UNITS_PER_MM,
+        max_deviation: wall.max_deviation * UNITS_PER_MM,
     }
 }
 
@@ -102,7 +102,7 @@ fn reach(cx: &Context<'_>) -> [f64; 2] {
 }
 
 fn put_in_order(cx: &Context<'_>, walls: Vec<Wall>) -> Vec<Wall> {
-    let sequence = cx.config.walls.wall_sequence;
+    let sequence = cx.config.wall.order;
     let on_bed = cx.number == 0;
     let outer_first = sequence == WallSequence::OuterInner
         || if on_bed { cx.outer_first_for_brim() } else { sequence == WallSequence::InnerOuterInner };
@@ -144,7 +144,7 @@ fn one_wall(
             flat = flat.difference(&open.difference(below).offset(cx.outer_spacing.max(cx.inner_width)));
         }
         let setting =
-            cx.config.walls.min_width_top_surface.over(cx.inner_width / UNITS_PER_MM) * UNITS_PER_MM;
+            cx.config.wall.single_on_top_threshold.over(cx.inner_width / UNITS_PER_MM) * UNITS_PER_MM;
         let min_width = (cx.outer_spacing / 4.0 + ROUNDING).max(setting / 4.0);
         let flat = flat.offset_twice(-min_width, min_width + 0.85 * cx.inner_width, MITER);
         Some(flat.intersection(inside))

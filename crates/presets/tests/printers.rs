@@ -227,7 +227,7 @@ fn another_printer_gets_similar_presets() {
     let adapted = home.libraries.adapt(&mut setup, key("bee/delta").into()).unwrap();
     assert_eq!(choices(&setup), ("bee/coarse".into(), vec!["generic/petg".into(), "generic/pla".into()]));
     assert_eq!(adapted.replaced.len(), 3);
-    assert_eq!(setup.filaments[0].edits.get(keys::FILAMENT_COST).unwrap().at(0), 12.0, "changes go along");
+    assert_eq!(setup.filaments[0].edits.get(keys::MATERIAL_PRICE).unwrap().at(0), 12.0, "changes go along");
     // Back again, the general ones are no longer offered where others stand in for them.
     home.libraries.adapt(&mut setup, key("acme/one").into()).unwrap();
     assert_eq!(choices(&setup), ("acme/draft".into(), vec!["generic/petg".into(), "acme/pla".into()]));

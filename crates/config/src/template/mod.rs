@@ -11,7 +11,7 @@
 //!
 //! A setting has two names here. `{retraction.length[0]}` and `[layer.height]` use [ours](crate::OptionDef::name), with the dot
 //! as part of the name and no blanks around it; `{retraction_length[0]}` and `[layer_height]` use
-//! [Orca's](crate::OptionDef::key), which will always work. Both mean the same value, but a choice is spelled the way the
+//! [Orca's](crate::OptionDef::orca), which will always work. Both mean the same value, but a choice is spelled the way the
 //! setting is: `{if bed.type == "textured_pei"}` or `{if curr_bed_type == "Textured PEI Plate"}`. Lists of choices, which
 //! give the number of the choice under Orca's name, give its spelling as well under ours. A setting of the printer that
 //! filaments can override has the value for the current filament under either name; what the filament itself says is only
@@ -164,7 +164,7 @@ impl Fault {
 /// An identifier. If it names an option, its id saves looking up the text.
 #[derive(Clone, Debug)]
 struct Name {
-    /// For options Orca's name, whichever the template uses, because that is what [`Vars`] know.
+    /// For options that Orca has its name, whichever the template uses, because that is what [`Vars`] know.
     text: Arc<str>,
     id: Option<OptionId>,
     /// Whether the template uses our own name, and expects our own spellings of choices.
@@ -175,8 +175,13 @@ struct Name {
 impl Name {
     fn new(text: &str, span: Span) -> Self {
         let ours = OptionId::from_name(text);
-        let id = ours.or_else(|| OptionId::from_key(text));
-        Self { text: id.map_or(text, |id| id.key()).into(), id, is_ours: ours.is_some(), span }
+        let id = ours.or_else(|| OptionId::from_orca_name(text));
+        Self {
+            text: id.and_then(OptionId::orca_name).unwrap_or(text).into(),
+            id,
+            is_ours: ours.is_some(),
+            span,
+        }
     }
 }
 

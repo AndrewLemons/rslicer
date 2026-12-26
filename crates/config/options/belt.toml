@@ -1,0 +1,262 @@
+# Printers with a belt for a bed.
+
+[defaults]
+scope = "print"
+presets = ["printer"]
+
+[belt.purge_tower.is_object]
+orca = "belt_purge_tower_object"
+type = "bool"
+scope = "object"
+presets = ["process"]
+default = false
+label = "Belt purge tower object"
+mode = "develop"
+steps = ["tools"]
+unread = "refused"
+harm = "none"
+tooltip = "Marks the auto-generated belt purge prism. Managed automatically; do not set manually."
+
+[belt.purge_tower.enabled]
+orca = "enable_belt_purge_tower"
+type = "bool"
+default = false
+label = "Enable belt purge tower"
+mode = "advanced"
+steps = ["tools"]
+unread = "refused"
+harm = "none"
+tooltip = """
+Belt-printer replacement for the wipe/prime tower. When enabled on a belt printer, a purge prism is \
+automatically generated next to the printed parts and filament-change purging is routed into it (the classic \
+wipe tower cannot be used on belt printers because its G-code bypasses the belt transform). Only available on \
+belt printers."""
+
+[belt.purge_tower.width]
+orca = "belt_purge_tower_width"
+type = "float"
+presets = ["process"]
+default = 35
+min = 1
+label = "Belt purge tower width"
+unit = "mm"
+mode = "advanced"
+steps = ["tools"]
+unread = "refused"
+harm = "none"
+tooltip = """
+Width (machine X, across the belt) of the purge prism that is automatically generated on belt printers when the \
+belt purge tower is enabled and multiple filaments are used. Filament-change purging is routed into this prism's \
+extrusions instead of a classic wipe tower. Its height is computed automatically from the worst-case purge \
+volume per layer: a wider prism results in a shorter one."""
+
+[belt.build_plate_tilt_x]
+orca = "build_plate_tilt_x"
+type = "float"
+default = 0
+min = -89
+max = 89
+label = "Build plate tilt X"
+unit = "°"
+mode = "expert"
+steps = ["slice"]
+harm = "collision"
+tooltip = """
+Tilt angle of the build plate along the X axis. A positive value tilts the plate so the +X side is higher, \
+shifting gravity toward -X and increasing overhangs on the +X side. A negative value tilts the -X side higher. \
+Set to 0 for no X-axis tilt. In belt printer mode, this is automatically synced to the belt angle."""
+
+[belt.build_plate_tilt_y]
+orca = "build_plate_tilt_y"
+type = "float"
+default = 0
+min = -89
+max = 89
+label = "Build plate tilt Y"
+unit = "°"
+mode = "expert"
+steps = ["slice"]
+harm = "collision"
+tooltip = """
+Tilt angle of the build plate along the Y axis. A positive value tilts the plate so the +Y side is higher, \
+shifting gravity toward -Y and increasing overhangs on the +Y side. A negative value tilts the -Y side higher. \
+Set to 0 for no Y-axis tilt."""
+
+[belt.enabled]
+orca = "belt_printer"
+type = "bool"
+default = false
+label = "Enable belt printing"
+mode = "advanced"
+steps = ["slice"]
+harm = "collision"
+tooltip = """
+Enable belt printer mode. Belt printers use a conveyor belt as the build surface, tilted at an angle (typically \
+45 degrees). The slicer will rotate the slicing plane and transform G-code coordinates for the tilted build \
+surface."""
+
+[belt.infinite_y]
+orca = "belt_printer_infinite_y"
+type = "bool"
+default = true
+label = "Infinite Y axis"
+mode = "advanced"
+steps = ["gcode"]
+unread = "refused"
+harm = "collision"
+tooltip = """
+Enable infinite Y axis for belt printers. When enabled, the Y axis build volume limit is effectively removed, \
+allowing objects of any length to be printed along the belt direction."""
+
+[belt.tilt_axis]
+orca = "belt_slice_rotation"
+type = "enum:BeltRotationAxis"
+default = "x"
+label = "Belt tilt axis"
+mode = "develop"
+steps = ["slice"]
+choices = [
+    ["none", "None"],
+    ["x", "X"],
+    ["y", "Y"],
+    ["z", "Z"],
+]
+unread = "refused"
+harm = "collision"
+tooltip = """
+Axis the mesh is rotated about before slicing. This is the belt printer's tilt: an isometric (no distortion) \
+rotation that also drives bed rendering and support gravity tilt, and that the G-code back-transform inverts \
+before the machine-frame shear/scale and remap. X is the typical gantry tilt (belt travels along Y)."""
+
+[belt.tilt_angle]
+orca = "belt_slice_rotation_angle"
+type = "float"
+default = 45
+min = -180
+max = 180
+label = "Belt tilt angle"
+unit = "°"
+mode = "advanced"
+steps = ["slice"]
+unread = "refused"
+harm = "collision"
+tooltip = """
+Tilt angle of the belt surface, in degrees. Most belt printers use 45°. Positive values rotate counter-clockwise \
+looking down the positive tilt axis; the magnitude is also the physical belt tilt used for bed rendering and \
+support gravity."""
+
+[belt.decouple_frame_tilt]
+orca = "belt_frame_tilt_decouple"
+type = "bool"
+default = false
+label = "Decouple machine-frame tilt"
+mode = "expert"
+steps = ["gcode"]
+unread = "refused"
+harm = "collision"
+tooltip = """
+Expert override: set the machine-frame (G-code shear/scale) tilt angle independently of the pre-slice rotation \
+angle. When disabled, the machine-frame transform is derived from the belt tilt angle, so a single angle drives \
+both stages. Enable only to compensate for a machine whose physical gantry tilt differs from the slicing \
+rotation."""
+
+[belt.frame_tilt_angle]
+orca = "belt_frame_tilt_angle"
+type = "float"
+default = 45
+min = -89.9
+max = 89.9
+label = "Machine-frame tilt angle"
+unit = "°"
+mode = "expert"
+steps = ["gcode"]
+unread = "refused"
+harm = "collision"
+tooltip = """
+Tilt angle (degrees) used to derive the machine-frame shear (cot) and scale (1/|sin|) applied to G-code. Only \
+used when 'Decouple machine-frame tilt' is enabled; otherwise the belt tilt angle is used."""
+
+[belt.remap_x]
+orca = "gcode_remap_x"
+type = "enum:RemapAxis"
+default = "positive_x"
+label = "G-code remap X"
+mode = "develop"
+steps = ["gcode"]
+choices = [
+    ["positive_x", "+X"],
+    ["positive_y", "+Y"],
+    ["positive_z", "+Z"],
+    ["negative_x", "-X"],
+    ["negative_y", "-Y"],
+    ["negative_z", "-Z"],
+    ["reversed_x", "Rev X"],
+    ["reversed_y", "Rev Y"],
+    ["reversed_z", "Rev Z"],
+]
+unread = "refused"
+harm = "collision"
+tooltip = """
+Which slicing axis maps to machine X in G-code output. Applied AFTER slicing, during G-code generation."""
+
+[belt.remap_y]
+orca = "gcode_remap_y"
+type = "enum:RemapAxis"
+default = "positive_y"
+label = "G-code remap Y"
+mode = "develop"
+steps = ["gcode"]
+choices = [
+    ["positive_x", "+X"],
+    ["positive_y", "+Y"],
+    ["positive_z", "+Z"],
+    ["negative_x", "-X"],
+    ["negative_y", "-Y"],
+    ["negative_z", "-Z"],
+    ["reversed_x", "Rev X"],
+    ["reversed_y", "Rev Y"],
+    ["reversed_z", "Rev Z"],
+]
+unread = "refused"
+harm = "collision"
+tooltip = """
+Which slicing axis maps to machine Y in G-code output. Applied AFTER slicing, during G-code generation."""
+
+[belt.remap_z]
+orca = "gcode_remap_z"
+type = "enum:RemapAxis"
+default = "positive_z"
+label = "G-code remap Z"
+mode = "develop"
+steps = ["gcode"]
+choices = [
+    ["positive_x", "+X"],
+    ["positive_y", "+Y"],
+    ["positive_z", "+Z"],
+    ["negative_x", "-X"],
+    ["negative_y", "-Y"],
+    ["negative_z", "-Z"],
+    ["reversed_x", "Rev X"],
+    ["reversed_y", "Rev Y"],
+    ["reversed_z", "Rev Z"],
+]
+unread = "refused"
+harm = "collision"
+tooltip = """
+Which slicing axis maps to machine Z in G-code output. Applied AFTER slicing, during G-code generation."""
+
+[belt.support_floor_offset]
+orca = "belt_support_floor_offset"
+type = "float"
+default = 0
+min = -500
+max = 500
+label = "Support Floor Z offset"
+unit = "mm"
+mode = "advanced"
+steps = ["support"]
+unread = "refused"
+harm = "collision"
+tooltip = """
+Shifts the computed belt floor up or down (mm). Negative values lower the floor, allowing more supports to \
+survive. Use this to diagnose belt floor formula issues."""

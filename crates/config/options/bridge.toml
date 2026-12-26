@@ -1,0 +1,138 @@
+# Lines over a gap.
+
+[defaults]
+scope = "region"
+presets = ["process"]
+
+[bridge.direction]
+orca = "bridge_angle"
+type = "float"
+default = 0
+min = 0
+max = 180
+label = "External bridge infill direction"
+unit = "°"
+mode = "advanced"
+steps = ["walls"]
+harm = "none"
+tooltip = """
+External Bridging angle override.
+If left to zero, the bridging angle will be calculated automatically for each specific bridge.
+Otherwise the provided angle will be used according to:
+ - The absolute coordinates
+ - The absolute coordinates + Model rotation: If Align directions to model is enabled
+ - The optimal automatic angle + this value: If 'Relative Bridge Angle' is enabled
+
+Use 180° for zero absolute angle."""
+
+[bridge.relative_direction]
+orca = "relative_bridge_angle"
+type = "bool"
+default = false
+label = "Relative bridge angle"
+mode = "advanced"
+steps = ["walls"]
+harm = "none"
+tooltip = """
+When enabled, the bridge angle values are added to the automatically calculated bridge direction instead of \
+overriding it."""
+
+[bridge.density]
+orca = "bridge_density"
+type = "percent"
+default = "100%"
+min = 10
+max = 125
+label = "External bridge density"
+unit = "%"
+mode = "advanced"
+steps = ["shells"]
+harm = "none"
+tooltip = """
+Controls the density (spacing) of external bridge lines.
+Theoretically, 100% means a solid bridge, but due to the tendency of bridge extrusions to sag, 100% may not be \
+sufficient.
+
+- Higher than 100% density (Recommended Max 125%):
+  - Pros: Produces smoother bridge surfaces, as overlapping lines provide additional support during printing.
+  - Cons: Can cause overextrusion, which may reduce lower and upper surface quality and increase the risk of \
+warping.
+
+- Lower than 100% density (Min 10%):
+  - Pros: Can create a string-like first layer. Faster and with better cooling because there is more space for \
+air to circulate around the extruded bridge.
+  - Cons: May lead to sagging and poorer surface finish."""
+
+[bridge.counterbore_holes]
+orca = "counterbore_hole_bridging"
+type = "enum:CounterboreBridging"
+default = "none"
+label = "Bridge counterbore holes"
+mode = "advanced"
+steps = ["slice"]
+choices = [
+    ["none", "None"],
+    ["partial", "Partially bridged"],
+    ["sacrificial_layer", "Sacrificial layer"],
+]
+harm = "none"
+tooltip = """
+This option creates bridges for counterbore holes, allowing them to be printed without support. Available modes \
+include:
+1. None: No bridge is created
+2. Partially Bridged: Only a part of the unsupported area will be bridged
+3. Sacrificial Layer: A full sacrificial bridge layer is created"""
+
+[bridge.thick]
+orca = "thick_bridges"
+type = "bool"
+scope = "object"
+default = false
+label = "Thick external bridges"
+mode = "advanced"
+steps = ["walls", "support"]
+harm = "none"
+tooltip = """
+If enabled, bridge extrusion uses a line height equal to the nozzle diameter.
+This increases bridge strength and reliability, allowing longer spans, but may worsen appearance.
+If disabled, bridges may look better but are generally reliable only for shorter spans."""
+
+[bridge.extra_layer]
+orca = "enable_extra_bridge_layer"
+type = "enum:ExtraBridgeLayer"
+scope = "object"
+default = "disabled"
+label = "Extra bridge layers (beta)"
+mode = "advanced"
+steps = ["shells"]
+choices = [
+    ["disabled", "Disabled"],
+    ["external", "External bridge only"],
+    ["internal", "Internal bridge only"],
+    ["all", "Apply to all"],
+]
+harm = "none"
+tooltip = """
+This option enables the generation of an extra bridge layer over internal and/or external bridges.
+
+Extra bridge layers help improve bridge appearance and reliability, as the solid infill is better supported. \
+This is especially useful in fast printers, where the bridge and solid infill speeds vary greatly. The extra \
+bridge layer results in reduced pillowing on top surfaces, as well as reduced separation of the external bridge \
+layer from its surrounding perimeters.
+
+It is generally recommended to set this to at least 'External bridge only', unless specific issues with the \
+sliced model are found.
+
+Options:
+1. Disabled - does not generate second bridge layers. This is the default and is set for compatibility purposes
+2. External bridge only - generates second bridge layers for external-facing bridges only. Please note that \
+small bridges that are shorter or narrower than the set number of perimeters will be skipped as they would not \
+benefit from a second bridge layer. If generated, the second bridge layer will be extruded parallel to the first \
+bridge layer to reinforce the bridge strength
+3. Internal bridge only - generates second bridge layers for internal bridges over sparse infill only. Please \
+note that the internal bridges count towards the top shell layer count of your model. The second internal bridge \
+layer will be extruded as close to perpendicular to the first as possible. If multiple regions in the same \
+island, with varying bridge angles are present, the last region of that island will be selected as the angle \
+reference
+4. Apply to all - generates second bridge layers for both internal and external-facing bridges
+"""

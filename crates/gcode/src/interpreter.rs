@@ -62,15 +62,15 @@ impl Default for Dialect {
 
 impl Dialect {
     pub fn new(config: &PrintConfig) -> Self {
-        let filaments = config.filament.filament_diameter.len().max(1);
+        let filaments = config.material.diameter.len().max(1);
         let extruder = |f: usize| extruder_of(config, f);
         Self {
-            flavor: config.output.gcode_flavor,
+            flavor: config.gcode.flavor,
             bambu: is_bambu(config),
             filaments,
-            offsets: (0..filaments).map(|f| config.bed.extruder_offset.at(extruder(f))).collect(),
-            manual_change: config.filament_change.manual_filament_change,
-            model: config.output.printer_model.clone(),
+            offsets: (0..filaments).map(|f| config.extruder.offset.at(extruder(f))).collect(),
+            manual_change: config.filament_change.manual,
+            model: config.bookkeeping.printer_model.clone(),
         }
     }
 
@@ -81,13 +81,13 @@ impl Dialect {
 
 /// Bambu Lab printers are told apart by their model name.
 pub(crate) fn is_bambu(config: &PrintConfig) -> bool {
-    config.output.printer_model.starts_with("Bambu Lab")
+    config.bookkeeping.printer_model.starts_with("Bambu Lab")
 }
 
 /// The extruder that prints a filament, counting from 0.
 pub(crate) fn extruder_of(config: &PrintConfig, filament: usize) -> usize {
-    let map = &config.sequence.filament_map;
-    let extruder = map.get(filament).copied().unwrap_or(config.extruders.master_extruder_id);
+    let map = &config.project.filament_to_extruder;
+    let extruder = map.get(filament).copied().unwrap_or(config.extruder.main);
     usize::try_from(extruder - 1).unwrap_or(0)
 }
 

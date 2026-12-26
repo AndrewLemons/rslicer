@@ -152,9 +152,9 @@ pub(super) fn write_ranges(objects: &[&Object]) -> String {
         let _ = writeln!(out, " <object id=\"{}\">", index + 1);
         for range in &object.height_ranges {
             let _ = writeln!(out, "  <range min_z=\"{}\" max_z=\"{}\">", range.from, range.to);
-            for id in range.settings.ids() {
-                let value = range.settings.text(id).unwrap_or_default();
-                let _ = writeln!(out, "   <option opt_key=\"{id}\">{}</option>", escape(&value));
+            for (name, _, value) in range.settings.orca_settings() {
+                let value = text::format_orca(value);
+                let _ = writeln!(out, "   <option opt_key=\"{name}\">{}</option>", escape(&value));
             }
             out.push_str("  </range>\n");
         }
@@ -291,7 +291,7 @@ pub(super) fn write_custom_gcode<'a>(
     config: &impl Lookup,
 ) -> String {
     let mut out = String::new();
-    let setting = |id| config.value(id).map(text::format_value).unwrap_or_default();
+    let setting = |id| config.value(id).map(text::format_orca).unwrap_or_default();
     for (index, plate) in plates.enumerate().filter(|(_, plate)| !plate.custom_gcode.items.is_empty()) {
         if out.is_empty() {
             let _ = writeln!(out, "{HEADER}<custom_gcodes_per_layer>");
@@ -300,8 +300,8 @@ pub(super) fn write_custom_gcode<'a>(
         for item in &plate.custom_gcode.items {
             let Some(kind) = KINDS.iter().position(|kind| *kind == item.kind) else { continue };
             let gcode = match item.kind {
-                CustomGcodeKind::Pause => setting(keys::MACHINE_PAUSE_GCODE.id),
-                CustomGcodeKind::Template => setting(keys::TEMPLATE_CUSTOM_GCODE.id),
+                CustomGcodeKind::Pause => setting(keys::GCODE_PAUSE.id),
+                CustomGcodeKind::Template => setting(keys::GCODE_CUSTOM.id),
                 CustomGcodeKind::ToolChange => "tool_change".into(),
                 _ => item.extra.clone(),
             };

@@ -202,7 +202,7 @@ fn models_of(project: threemf::Project) -> Models {
     }
     if is_ours {
         let count = used.last().map_or(0, |last| last + 1);
-        let known = config.get(keys::FILAMENT_COLOUR).unwrap_or_default();
+        let known = config.get(keys::PROJECT_FILAMENT_COLORS).unwrap_or_default();
         colors = known.iter().take(count).map_while(|color| Color::parse(color)).collect();
     }
     let tints = used.iter().map(|&number| {
@@ -336,7 +336,7 @@ fn view(file: GcodeFile, package: Option<Sheaf>, ctx: &JobCtx) -> Result<View, E
     let volume = settings.as_ref().map(BuildVolume::of).filter(|v| v.size().min_element() > 0.0);
     let colors = settings.iter().flat_map(|s| {
         use rslicer_config::{Lookup, keys};
-        let colors = s.get_or_default(keys::FILAMENT_COLOUR);
+        let colors = s.get_or_default(keys::PROJECT_FILAMENT_COLORS);
         let parse = |text: &std::sync::Arc<str>| {
             let Color([r, g, b, _]) = Color::parse(text).unwrap_or(Color::rgb(128, 128, 128));
             [r, g, b]

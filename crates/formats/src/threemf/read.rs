@@ -129,8 +129,8 @@ impl Project {
 
 /// How many filaments the settings of a whole project are for.
 fn filaments_of(settings: &DynamicConfig) -> usize {
-    let names = settings.get(keys::FILAMENT_SETTINGS_ID).map_or(0, |names| names.len());
-    let colors = settings.get(keys::FILAMENT_COLOUR).map_or(0, |colors| colors.len());
+    let names = settings.get(keys::BOOKKEEPING_FILAMENT_PRESETS).map_or(0, |names| names.len());
+    let colors = settings.get(keys::PROJECT_FILAMENT_COLORS).map_or(0, |colors| colors.len());
     names.max(colors).clamp(1, MAX_FILAMENTS)
 }
 
@@ -802,7 +802,7 @@ impl<'a> Reader<'a> {
             }
         }
         let mut custom = custom.unwrap_or_default();
-        let towers = settings.get(keys::WIPE_TOWER_X).zip(settings.get(keys::WIPE_TOWER_Y));
+        let towers = settings.get(keys::PROJECT_PRIME_TOWER_X).zip(settings.get(keys::PROJECT_PRIME_TOWER_Y));
 
         let nozzles = settings.get_or_default(keys::NOZZLE_DIAMETER);
         let nozzle = nozzles.iter().copied().fold(f64::INFINITY, f64::min);
@@ -815,7 +815,7 @@ impl<'a> Reader<'a> {
                 read_plate(element, plate, &mut self.report);
                 self.overrides.put_on_plate(number, plate, &mut self.report);
                 // Tests bring heights of their own, for the nozzle of the project.
-                for key in [keys::LAYER_HEIGHT, keys::INITIAL_LAYER_PRINT_HEIGHT] {
+                for key in [keys::LAYER_HEIGHT, keys::LAYER_FIRST_LAYER_HEIGHT] {
                     if let Some(height) = plate.settings.get(key).filter(|height| *height > nozzle) {
                         plate.settings.remove(key);
                         self.report
@@ -1015,17 +1015,17 @@ fn preset_kind(name: &str) -> Option<PresetKind> {
 // Orca: bbs_3mf.cpp::_load_model_from_file
 fn fix_filaments(object: &mut Object, count: usize) {
     let is_valid = |number: Option<i32>| number.is_some_and(|n| n >= 1 && n as usize <= count);
-    if !is_valid(object.settings.get(keys::EXTRUDER)) {
-        object.settings.set(keys::EXTRUDER, 1);
+    if !is_valid(object.settings.get(keys::FILAMENT_FOR_OBJECT)) {
+        object.settings.set(keys::FILAMENT_FOR_OBJECT, 1);
     }
     let is_single = object.parts.len() == 1;
     for index in 0..object.parts.len() {
-        let Some(number) = object.parts[index].settings.get(keys::EXTRUDER) else { continue };
+        let Some(number) = object.parts[index].settings.get(keys::FILAMENT_FOR_OBJECT) else { continue };
         if is_single || !is_valid(Some(number)) {
             let settings = &mut object.parts.at_mut(index).settings;
             match is_single || number <= 0 {
-                true => drop(settings.remove(keys::EXTRUDER)),
-                false => settings.set(keys::EXTRUDER, 1),
+                true => drop(settings.remove(keys::FILAMENT_FOR_OBJECT)),
+                false => settings.set(keys::FILAMENT_FOR_OBJECT, 1),
             }
         }
     }

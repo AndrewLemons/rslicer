@@ -5,7 +5,7 @@
 //! start. What is left of a block is filled loosely, for as deep as a row above needs it.
 
 use rayon::prelude::*;
-use rslicer_config::enums::WipeTowerWallType;
+use rslicer_config::enums::PrimeTowerWall;
 use rslicer_geometry::EPSILON_MM;
 use rslicer_print::{FilamentId, ToolId};
 
@@ -439,7 +439,7 @@ impl Layout {
 
         let mut volumes: Vec<Vec<f64>> =
             needs.iter().map(|n| n.changes.iter().map(|c| c.volume).collect()).collect();
-        let is_rib = settings.wall == WipeTowerWallType::Rib;
+        let is_rib = settings.wall == PrimeTowerWall::Rib;
         let lines = |mm: f64| (mm / settings.line - 1e-6).ceil() * settings.line;
         let rounds = if settings.primes_only { 1 } else { ROUNDS };
         let mut round = 0;

@@ -20,11 +20,11 @@ fn is_word_like(text: &str) -> bool {
 fn settings_have_a_group_and_a_name() {
     for def in settings() {
         let parts: Vec<_> = def.name.split('.').collect();
-        assert!(matches!(parts.len(), 2 | 3), "{}: `{}` is not group.name", def.key, def.name);
-        assert!(parts.iter().all(|part| is_word_like(part)), "{}: {}", def.key, def.name);
+        assert!(matches!(parts.len(), 2 | 3), "{}: `{}` is not group.name", def.path, def.name);
+        assert!(parts.iter().all(|part| is_word_like(part)), "{}: {}", def.path, def.name);
     }
     for id in OptionId::all().filter(|id| !id.is_setting()) {
-        assert_eq!(id.name(), id.key());
+        assert_eq!(id.name(), id.path());
         assert_eq!(OptionId::from_name(id.name()), None);
     }
 }
@@ -147,21 +147,16 @@ fn choices_have_plain_names() {
         }
     }
     for info in enums.values() {
-        assert_eq!(info.names.len(), info.canonical.len());
-        for (i, name) in info.canonical.iter().enumerate() {
+        assert_eq!(info.orca_names.len(), info.names.len());
+        for (i, name) in info.names.iter().enumerate() {
             let is_percentage = name.strip_suffix('%').is_some_and(|n| n.parse::<u8>().is_ok());
             // `3dprinteros` is a brand.
             let is_fine = is_word_like(name) || is_percentage || info.type_name == "HostType";
             assert!(is_fine, "{}: {name}", info.type_name);
-            assert_eq!(
-                info.index_of_canonical(name),
-                Some(i as u8),
-                "{}: {name} is there twice",
-                info.type_name
-            );
+            assert_eq!(info.index_of(name), Some(i as u8), "{}: {name} is there twice", info.type_name);
         }
     }
-    assert_eq!(enums::BedType::TexturedPei.canonical(), "textured_pei");
-    assert_eq!(enums::SupportType::from_canonical("tree_auto"), Some(enums::SupportType::TreeAuto));
-    assert_eq!(enums::SupportType::from_canonical("tree(auto)"), None);
+    assert_eq!(enums::BedType::TexturedPei.name(), "textured_pei");
+    assert_eq!(enums::SupportType::from_name("tree_auto"), Some(enums::SupportType::TreeAuto));
+    assert_eq!(enums::SupportType::from_name("tree(auto)"), None);
 }

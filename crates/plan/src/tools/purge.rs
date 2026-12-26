@@ -30,16 +30,16 @@ pub(super) fn can_take(
     roles: Roles,
     slot: Option<FilamentId>,
 ) -> bool {
-    let purge = &object.config.purge;
-    if slot.is_some_and(|s| object.print.filament.filament_soluble.at(s.index())) {
+    let flush = &object.config.flush;
+    if slot.is_some_and(|s| object.print.material.soluble.at(s.index())) {
         return false;
     }
     match source {
-        Source::Support => purge.flush_into_support && slot.is_none(),
-        Source::Walls => purge.flush_into_objects,
+        Source::Support => flush.into_support && slot.is_none(),
+        Source::Walls => flush.into_object,
         Source::Fills => {
             let is_sparse = roles.within(Roles::of(&[Role::SparseInfill]));
-            purge.flush_into_objects || (purge.flush_into_infill && is_sparse)
+            flush.into_object || (flush.into_infill && is_sparse)
         }
     }
 }
@@ -67,18 +67,17 @@ enum Fallback {
 /// Orca: ToolOrdering.cpp::WipingExtrusions::mark_wiping_extrusions, ensure_perimeters_infills_order
 pub(super) fn assign(request: &Request, layer: &mut ToolLayer) {
     let mut candidates = candidates(request, layer);
-    let filament = &request.config.filament;
-    let is_soluble = |f: FilamentId| filament.filament_soluble.at(f.index());
-    let is_pure = |f: FilamentId| !is_soluble(f) && !filament.filament_is_support.at(f.index());
-    let is_generic = request.tower_type() == rslicer_config::enums::WipeTowerType::Type2;
+    let material = &request.config.material;
+    let is_soluble = |f: FilamentId| material.soluble.at(f.index());
+    let is_pure = |f: FilamentId| !is_soluble(f) && !material.for_support.at(f.index());
+    let is_generic = request.tower_type() == rslicer_config::enums::PrimeTowerType::Type2;
 
     let order: Vec<FilamentId> = layer.filaments().collect();
     for visit in &mut layer.visits {
         let Some(change) = &mut visit.change else { continue };
         // Some always goes on the tower, to get the nozzle ready.
         let minimum = if is_generic && change.flushes.is_some() {
-            request.config.filament_change.filament_minimal_purge_on_wipe_tower.at(visit.filament.index())
-                as f32
+            request.config.prime_tower.min_purge.at(visit.filament.index()) as f32
         } else {
             0.0
         };
@@ -125,13 +124,13 @@ pub(super) fn assign(request: &Request, layer: &mut ToolLayer) {
 /// to each other.
 fn candidates(request: &Request, layer: &ToolLayer) -> Vec<Candidate> {
     let mut parts: Vec<_> = layer.parts.iter().map(|p| (p, &request.objects[p.object as usize])).collect();
-    parts.sort_by_key(|(_, o)| !o.context.config.purge.flush_into_objects);
+    parts.sort_by_key(|(_, o)| !o.context.config.flush.into_object);
     let mut out = Vec::new();
     // Within objects for purging, first all of what prints first.
     for round in 0..2 {
         for (part, object) in &parts {
             let context = object.context;
-            let whole = context.config.purge.flush_into_objects;
+            let whole = context.config.flush.into_object;
             for copy in 0..object.copies as u32 {
                 for source in [Source::Fills, Source::Walls, Source::Support] {
                     let Some(toolpaths) = object.toolpaths(part, source) else { continue };
@@ -142,7 +141,7 @@ fn candidates(request: &Request, layer: &ToolLayer) -> Vec<Candidate> {
                         }
                         let region = toolpaths.group_at(unit.start).info().region;
                         let infill_first =
-                            source != Source::Support && context.region(region).infill.is_infill_first;
+                            source != Source::Support && context.region(region).wall.infill_first;
                         let prints_first = (source == Source::Fills) == infill_first;
                         let in_round = if whole && source != Source::Support { !prints_first } else { true };
                         if in_round != (round == 1) {
@@ -163,9 +162,9 @@ fn candidates(request: &Request, layer: &ToolLayer) -> Vec<Candidate> {
                             fallback: None,
                         };
                         if source == Source::Support {
-                            let support = &context.config.support;
-                            if support.support_interface_not_for_body && !is_interface(roles) {
-                                candidate.never = FilamentId::from_config(support.support_interface_filament);
+                            if context.config.support.reserve_interface_filament && !is_interface(roles) {
+                                candidate.never =
+                                    FilamentId::from_config(context.config.filament_for.support_interface);
                             }
                         } else {
                             let walls = layer.wall_filament(context, part.object, region);

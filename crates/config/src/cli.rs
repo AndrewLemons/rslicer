@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use crate::dynamic::{DynamicConfig, Lookup};
 use crate::option::{Choice, Kind, OptionId};
 use crate::text;
-use crate::value::{EnumValue, List, Source, Value};
+use crate::value::{List, Source, Value};
 
 /// What a command-line option is for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -20,6 +20,7 @@ pub enum CliGroup {
 /// A command-line option that is not a print setting.
 #[derive(Debug)]
 pub struct CliOption {
+    /// What code calls the option: its first name, with `_`.
     pub key: &'static str,
     pub group: CliGroup,
     /// The names to use after the dashes.
@@ -64,7 +65,7 @@ pub struct CommandLine {
     pub settings: DynamicConfig,
     /// The values of the [`CliOption`]s by key.
     pub options: BTreeMap<&'static str, Value>,
-    /// The keys of `settings` and `options` in the order they were given: transformations apply in this order.
+    /// The [paths](crate::OptionDef::path) of `settings` and the keys of `options` in the order they were given: transformations apply in this order.
     pub order: Vec<&'static str>,
     /// Arguments that are not options: the files to load.
     pub files: Vec<String>,
@@ -180,13 +181,13 @@ impl Target {
         }
         let ours = OptionId::from_name(name).filter(|id| id.def().cli);
         // Underscores never occur in names on the command line, so that each option has one spelling.
-        let by_key = OptionId::from_key(&name.replace('-', "_")).filter(|_| !name.contains('_'));
+        let orca = OptionId::from_orca_name(&name.replace('-', "_")).filter(|_| !name.contains('_'));
         let id = ours
-            .or_else(|| by_key.filter(|id| id.def().cli))
+            .or_else(|| orca.filter(|id| id.def().cli))
             .or_else(|| OptionId::all().find(|id| id.def().cli_names().any(|n| n == name)))?;
         let def = id.def();
         Some(Self {
-            key: def.key,
+            key: def.path,
             setting: Some(id),
             kind: def.kind,
             is_list: def.is_list,
@@ -198,28 +199,16 @@ impl Target {
     fn parse(&self, text: &str) -> Option<Value> {
         match self.kind {
             // Unescaping is up to the shell.
-            Kind::String if !self.is_list => return Some(text.into()),
-            Kind::Bool if text.is_empty() && self.is_list => {
-                return Some(Value::Bools(List::One(Some(true))));
-            }
-            Kind::Bool if text.is_empty() => return Some(true.into()),
+            Kind::String if !self.is_list => Some(text.into()),
+            Kind::Bool if text.is_empty() && self.is_list => Some(Value::Bools(List::One(Some(true)))),
+            Kind::Bool if text.is_empty() => Some(true.into()),
             Kind::Bool => {
                 let items: Vec<_> = text.split(',').map(|t| flag_digit(t.trim())).collect();
-                return text::parse_typed(self.kind, self.is_list, self.nullable, &items.join(","));
+                text::parse_typed(self.kind, self.is_list, self.nullable, &items.join(","))
             }
-            Kind::Enum(info) if self.is_ours => {
-                let choice = |text: &str| EnumValue::from_canonical(info, text.trim());
-                return if self.is_list {
-                    let choices =
-                        text.split(',').map(|text| choice(text).map(Some)).collect::<Option<Vec<_>>>()?;
-                    Some(Value::Enums(choices.into()))
-                } else {
-                    choice(text).map(Value::Enum)
-                };
-            }
-            _ => {}
+            _ if self.is_ours => text::parse_own(self.kind, self.is_list, self.nullable, text),
+            _ => text::parse_typed(self.kind, self.is_list, self.nullable, text),
         }
-        text::parse_typed(self.kind, self.is_list, self.nullable, text)
     }
 }
 

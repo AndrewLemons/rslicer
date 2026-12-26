@@ -1,0 +1,84 @@
+# Beams that tie different materials together.
+
+[defaults]
+scope = "object"
+presets = ["process"]
+
+[interlocking.enabled]
+orca = "interlocking_beam"
+type = "bool"
+default = false
+label = "Use beam interlocking"
+mode = "advanced"
+steps = ["slice"]
+harm = "none"
+tooltip = """
+Generate interlocking beam structure at the locations where different filaments touch. This improves the \
+adhesion between filaments, especially models printed in different materials."""
+
+[interlocking.beam_width]
+orca = "interlocking_beam_width"
+type = "float"
+default = 0.8
+min = 0.01
+label = "Interlocking beam width"
+unit = "mm"
+mode = "advanced"
+steps = ["slice"]
+# Beams narrower than a line cannot be printed, but there would be any number of them.
+limits = [0.1, 50]
+harm = "none"
+tooltip = "The width of the interlocking structure beams."
+
+[interlocking.direction]
+orca = "interlocking_orientation"
+type = "float"
+default = 22.5
+min = 0
+max = 360
+label = "Interlocking direction"
+unit = "°"
+mode = "advanced"
+steps = ["slice"]
+harm = "none"
+tooltip = "Orientation of interlock beams."
+
+[interlocking.beam_layers]
+orca = "interlocking_beam_layer_count"
+type = "int"
+default = 2
+min = 1
+label = "Interlocking beam layers"
+mode = "advanced"
+steps = ["slice"]
+harm = "none"
+tooltip = """
+The height of the beams of the interlocking structure, measured in number of layers. Less layers is stronger, \
+but more prone to defects."""
+
+[interlocking.depth]
+orca = "interlocking_depth"
+type = "int"
+default = 2
+min = 1
+label = "Interlocking depth"
+mode = "advanced"
+steps = ["slice"]
+limits = [0, 100]
+harm = "none"
+tooltip = """
+The distance from the boundary between filaments to generate interlocking structure, measured in cells. Too few \
+cells will result in poor adhesion."""
+
+[interlocking.boundary_avoidance]
+orca = "interlocking_boundary_avoidance"
+type = "int"
+default = 2
+min = 0
+label = "Interlocking boundary avoidance"
+mode = "advanced"
+steps = ["slice"]
+limits = [0, 100]
+harm = "none"
+tooltip = """
+The distance from the outside of a model where interlocking structures will not be generated, measured in cells."""

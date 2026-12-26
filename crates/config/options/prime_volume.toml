@@ -1,0 +1,41 @@
+# How much is printed on the prime tower.
+
+[defaults]
+scope = "print"
+presets = ["filament"]
+
+[prime_volume.default]
+orca = "prime_volume"
+type = "float"
+presets = ["process"]
+default = 45
+min = 1
+label = "Prime volume"
+unit = "mm³"
+steps = ["tools"]
+harm = "none"
+tooltip = "This is the volume of material to prime the extruder with on the tower."
+
+[prime_volume.filament_change]
+orca = "filament_prime_volume"
+type = "[float]"
+default = [45]
+min = 1
+label = "Filament change"
+unit = "mm³"
+per = "filament"
+steps = ["tools"]
+harm = "none"
+tooltip = "The volume of material required to prime the extruder on the tower, excluding a hotend change."
+
+[prime_volume.hotend_change]
+orca = "filament_prime_volume_nc"
+type = "[float]"
+default = [60]
+min = 1
+label = "Hotend change"
+unit = "mm³"
+per = "filament"
+steps = ["tools"]
+harm = "none"
+tooltip = "The volume of material required to prime the extruder for a hotend change on the tower."

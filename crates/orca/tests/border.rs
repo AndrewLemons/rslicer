@@ -66,7 +66,7 @@ fn differences(old: &DynamicConfig, new: &DynamicConfig) -> Vec<OptionId> {
     let is_same = |id: OptionId| {
         let (Some(old), Some(new)) = (old.value(id), new.value(id)) else { return true };
         // The library knows more about some nozzles than Orca.
-        if id == keys::NOZZLE_TYPE.id && old == id.default_value() {
+        if id == keys::NOZZLE_MATERIAL.id && old == id.default_value() {
             return true;
         }
         let len = |value: &Value| value.list_len().filter(|_| id.def().per.is_some()).unwrap_or(0);
@@ -77,11 +77,11 @@ fn differences(old: &DynamicConfig, new: &DynamicConfig) -> Vec<OptionId> {
     // The conversion says what kind of nozzle it is where Orca only has another preset for it. Orca writes that all filaments go to the first tool where it does not use the setting; the plate of the model is said in
     // the settings of the project.
     let maps = [
-        keys::FILAMENT_MAP.id,
-        keys::FILAMENT_MAP_2.id,
-        keys::PHYSICAL_EXTRUDER_MAP.id,
-        keys::DEFAULT_BED_TYPE.id,
-        keys::NOZZLE_VOLUME_TYPE.id,
+        keys::PROJECT_FILAMENT_TO_EXTRUDER.id,
+        keys::PROJECT_FILAMENT_TO_EXTRUDER_2.id,
+        keys::EXTRUDER_PHYSICAL_MAP.id,
+        keys::BED_DEFAULT_TYPE.id,
+        keys::NOZZLE_FLOW.id,
     ];
     OptionId::all().filter(|id| id.is_setting() && !maps.contains(id) && !is_same(*id)).collect()
 }
@@ -156,9 +156,11 @@ fn presets_of_users_mean_the_same() {
         let folder = tempfile::tempdir().unwrap();
         let (process, filament) = (&begin.process.preset.name, &begin.filaments[0].preset.name);
         let speeds =
-            begin.process.preset.config.value(keys::OUTER_WALL_SPEED.id).unwrap().list_len().unwrap();
-        let ids = begin.process.preset.config.text(keys::PRINT_EXTRUDER_ID).unwrap_or_default();
-        let variants = begin.process.preset.config.text(keys::PRINT_EXTRUDER_VARIANT).unwrap_or_default();
+            begin.process.preset.config.value(keys::SPEED_OUTER_WALL.id).unwrap().list_len().unwrap();
+        let ids =
+            begin.process.preset.config.text(keys::BOOKKEEPING_PROCESS_VARIANT_EXTRUDERS).unwrap_or_default();
+        let variants =
+            begin.process.preset.config.text(keys::BOOKKEEPING_PROCESS_VARIANTS).unwrap_or_default();
         let list = |text: &str, by: char| -> Vec<String> {
             text.split(by).filter(|one| !one.is_empty()).map(|one| one.trim_matches('"').to_owned()).collect()
         };
@@ -210,20 +212,20 @@ fn changes_of_a_project_are_edits() {
     let mut old = start(X1C);
     old.add_filament_with_color(choose(OldKind::Filament, "Generic PETG"), "#00FF00");
     old.process.set(keys::WALL_LOOPS.id, 5.into()).unwrap();
-    old.printer.set(keys::Z_OFFSET.id, 0.02.into()).unwrap();
+    old.printer.set(keys::BED_Z_OFFSET.id, 0.02.into()).unwrap();
     let hot: List<i32> =
-        old.filaments[1].get(keys::NOZZLE_TEMPERATURE).unwrap().iter().map(|_| 251).collect();
-    old.filaments[1].set(keys::NOZZLE_TEMPERATURE.id, hot.to_vec().into()).unwrap();
+        old.filaments[1].get(keys::TEMPERATURE_NOZZLE).unwrap().iter().map(|_| 251).collect();
+    old.filaments[1].set(keys::TEMPERATURE_NOZZLE.id, hot.to_vec().into()).unwrap();
     let file = old.full_config();
     let opened = read(&file);
     assert!(opened.library.is_none() && opened.followed.is_empty());
     let setup = &opened.setup;
-    let ids = |edits: &DynamicConfig| edits.ids().map(|id| id.key()).collect::<Vec<_>>();
-    assert_eq!(ids(&setup.printer.edits), ["z_offset"]);
-    assert_eq!(ids(&setup.process.edits), ["wall_loops"]);
+    let ids = |edits: &DynamicConfig| edits.ids().map(|id| id.path()).collect::<Vec<_>>();
+    assert_eq!(ids(&setup.printer.edits), ["bed.z_offset"]);
+    assert_eq!(ids(&setup.process.edits), ["wall.loops"]);
     assert_eq!(ids(&setup.filaments[0].edits), [""; 0]);
-    assert_eq!(ids(&setup.filaments[1].edits), ["nozzle_temperature"]);
-    assert_eq!(&*setup.project.get(keys::FILAMENT_COLOUR).unwrap()[1], "#00FF00");
+    assert_eq!(ids(&setup.filaments[1].edits), ["temperature.nozzle"]);
+    assert_eq!(&*setup.project.get(keys::PROJECT_FILAMENT_COLORS).unwrap()[1], "#00FF00");
     assert_eq!(differences(&file, &composed(&official(), &opened)), []);
     assert_eq!(opened.presets.len(), 4);
     assert_eq!(opened.presets[3].place, Place::Filament(1));
@@ -240,14 +242,14 @@ fn undeclared_values_are_those_of_the_presets() {
     assert_eq!(config.get(keys::WALL_LOOPS), Some(5));
     assert_ne!(config.get(keys::TOP_SHELL_LAYERS), Some(9));
     // Files that declare nothing at all are taken by their word, except for what could do harm.
-    file.remove(keys::DIFFERENT_SETTINGS_TO_SYSTEM);
-    file.set(keys::MACHINE_START_GCODE, "G28 ; an older one".into());
+    file.remove(keys::BOOKKEEPING_CHANGED_SETTINGS);
+    file.set(keys::GCODE_START, "G28 ; an older one".into());
     let opened = read(&file);
     let config = composed(&official(), &opened);
     assert_eq!(config.get(keys::TOP_SHELL_LAYERS), Some(9));
-    assert_eq!(config.get(keys::MACHINE_START_GCODE), old.full_config().get(keys::MACHINE_START_GCODE));
+    assert_eq!(config.get(keys::GCODE_START), old.full_config().get(keys::GCODE_START));
     let [followed] = &*opened.followed else { panic!("{:?}", opened.followed) };
-    assert_eq!((followed.id, &followed.place), (keys::MACHINE_START_GCODE.id, &Place::Printer));
+    assert_eq!((followed.id, &followed.place), (keys::GCODE_START.id, &Place::Printer));
 }
 
 /// Orca can be made to use a preset where our library has another in its place, which says otherwise.
@@ -259,7 +261,7 @@ fn presets_out_of_their_place_keep_their_values() {
     let mut file = old.full_config();
     for declares in [false, true] {
         if declares {
-            old.filaments[0].set(keys::FILAMENT_FLOW_RATIO.id, vec![0.9].into()).unwrap();
+            old.filaments[0].set(keys::FLOW_RATIO.id, vec![0.9].into()).unwrap();
             file = old.full_config();
         }
         let opened = read(&file);
@@ -270,16 +272,19 @@ fn presets_out_of_their_place_keep_their_values() {
         let composition = official().compose(&opened.setup).unwrap();
         let options =
             describe_stated(&official(), &opened.setup, &composition, &opened.stated).unwrap().options;
-        assert_eq!(&*options.get(keys::FILAMENT_SETTINGS_ID).unwrap()[0], "Generic PLA @Creality K2-all");
-        let changed = options.get(keys::DIFFERENT_SETTINGS_TO_SYSTEM);
+        assert_eq!(
+            &*options.get(keys::BOOKKEEPING_FILAMENT_PRESETS).unwrap()[0],
+            "Generic PLA @Creality K2-all"
+        );
+        let changed = options.get(keys::BOOKKEEPING_CHANGED_SETTINGS);
         let of_filament = changed.as_ref().map(|all| &*all[1]);
         assert_eq!(of_filament, declares.then_some("filament_flow_ratio"));
     }
     // What nobody has published stays out.
-    file.set(keys::FILAMENT_START_GCODE, ["M104 S999".into()].into_iter().collect());
+    file.set(keys::GCODE_FILAMENT_START, ["M104 S999".into()].into_iter().collect());
     let opened = read(&file);
     let [followed] = &*opened.followed else { panic!("{:?}", opened.followed) };
-    assert_eq!(followed.id, keys::FILAMENT_START_GCODE.id);
+    assert_eq!(followed.id, keys::GCODE_FILAMENT_START.id);
 }
 
 /// Lines are made for a nozzle, so they follow the preset together with it.
@@ -287,28 +292,28 @@ fn presets_out_of_their_place_keep_their_values() {
 fn undeclared_nozzles_take_their_lines_with_them() {
     let first = start(X1C).full_config();
     let mut file = first.clone();
-    file.remove(keys::DIFFERENT_SETTINGS_TO_SYSTEM);
+    file.remove(keys::BOOKKEEPING_CHANGED_SETTINGS);
     file.set(keys::NOZZLE_DIAMETER, vec![0.8].into());
-    file.set(keys::OUTER_WALL_LINE_WIDTH, rslicer_config::FloatOrPercent::Value(0.9));
+    file.set(keys::LINE_WIDTH_OUTER_WALL, rslicer_config::FloatOrPercent::Value(0.9));
     file.set(keys::LAYER_HEIGHT, 0.4);
     file.set(keys::WALL_LOOPS, 5);
     let opened = read(&file);
     let config = composed(&official(), &opened);
-    for id in [keys::NOZZLE_DIAMETER.id, keys::OUTER_WALL_LINE_WIDTH.id, keys::LAYER_HEIGHT.id] {
+    for id in [keys::NOZZLE_DIAMETER.id, keys::LINE_WIDTH_OUTER_WALL.id, keys::LAYER_HEIGHT.id] {
         assert_eq!(config.value(id), first.value(id), "{id}");
         assert!(opened.followed.iter().any(|one| one.id == id), "{id}");
     }
     assert_eq!(config.get(keys::WALL_LOOPS), Some(5));
     // One that is declared is another nozzle in the same printer.
     file.set(
-        keys::DIFFERENT_SETTINGS_TO_SYSTEM,
+        keys::BOOKKEEPING_CHANGED_SETTINGS,
         ["", "", "nozzle_diameter"].map(Arc::from).into_iter().collect(),
     );
     let opened = read(&file);
     assert_eq!(opened.setup.printer.installed.nozzle, [0.8]);
     // The rest of the printer is that for the nozzle, and this is told.
     assert!(opened.followed.iter().all(|one| one.place == Place::Printer));
-    assert!(opened.followed.iter().any(|one| one.id == keys::MAX_LAYER_HEIGHT.id));
+    assert!(opened.followed.iter().any(|one| one.id == keys::LAYER_MAX_HEIGHT.id));
 }
 
 #[test]
@@ -316,19 +321,19 @@ fn values_from_before_there_were_variants_hold_for_all_of_them() {
     let mut old = start(X1C);
     old.add_filament(old.filaments[0].clone());
     let mut file = old.full_config();
-    let each = file.get(keys::FILAMENT_EXTRUDER_VARIANT).unwrap().len() / 2;
+    let each = file.get(keys::BOOKKEEPING_FILAMENT_VARIANTS).unwrap().len() / 2;
     for id in [
-        keys::FILAMENT_EXTRUDER_VARIANT.id,
-        keys::FILAMENT_SELF_INDEX.id,
-        keys::PRINTER_EXTRUDER_VARIANT.id,
-        keys::PRINT_EXTRUDER_VARIANT.id,
+        keys::BOOKKEEPING_FILAMENT_VARIANTS.id,
+        keys::BOOKKEEPING_FILAMENT_INDICES.id,
+        keys::BOOKKEEPING_PRINTER_VARIANTS.id,
+        keys::BOOKKEEPING_PROCESS_VARIANTS.id,
     ] {
         file.remove(id);
     }
-    file.set(keys::NOZZLE_TEMPERATURE, [225, 235].into_iter().collect());
+    file.set(keys::TEMPERATURE_NOZZLE, [225, 235].into_iter().collect());
     let config = composed(&official(), &read(&file));
     let expected: List<i32> = [vec![225; each], vec![235; each]].concat().into_iter().collect();
-    assert_eq!(config.get(keys::NOZZLE_TEMPERATURE), Some(expected));
+    assert_eq!(config.get(keys::TEMPERATURE_NOZZLE), Some(expected));
 }
 
 /// Somebody else's presets come as those of the project, with their names and what they build on.
@@ -342,10 +347,10 @@ fn unknown_presets_are_made_from_the_project() {
         let inherits =
             [&*old.process.preset.name, &*old.filaments[0].preset.name, "Voron 2.4 350 0.4 nozzle"];
         let inherits = inherits.map(|name| if parent { name } else { "" });
-        file.set(keys::INHERITS_GROUP, inherits.map(Arc::from).into_iter().collect());
-        file.set(keys::PRINT_SETTINGS_ID, "Bob's process".into());
-        file.set(keys::PRINTER_SETTINGS_ID, "Bob's printer".into());
-        file.set(keys::FILAMENT_SETTINGS_ID, [Arc::from("Bob's PLA")].into_iter().collect());
+        file.set(keys::BOOKKEEPING_INHERITS_ALL, inherits.map(Arc::from).into_iter().collect());
+        file.set(keys::BOOKKEEPING_PROCESS_PRESET, "Bob's process".into());
+        file.set(keys::BOOKKEEPING_PRINTER_PRESET, "Bob's printer".into());
+        file.set(keys::BOOKKEEPING_FILAMENT_PRESETS, [Arc::from("Bob's PLA")].into_iter().collect());
         file
     };
     for parent in [true, false] {
@@ -360,8 +365,8 @@ fn unknown_presets_are_made_from_the_project() {
         let process = library.load(Kind::Process, &opened.setup.process.preset.id).unwrap().unwrap();
         assert_eq!(process.extends.is_some(), parent);
         if parent {
-            let ids: Vec<_> = process.settings.iter().map(|one| one.id.key()).collect();
-            assert_eq!(ids, ["wall_loops"]);
+            let ids: Vec<_> = process.settings.iter().map(|one| one.id.path()).collect();
+            assert_eq!(ids, ["wall.loops"]);
         }
         assert_eq!(differences(&file, &composed(&official(), &opened)), [], "with a parent: {parent}");
         // The same project is the same library.
@@ -374,9 +379,9 @@ fn projects_can_lack_presets() {
     let libraries = official();
     let base = read(&start(X1C).full_config()).setup;
     let mut file = DynamicConfig::new();
-    file.set(keys::PRINT_SETTINGS_ID, "0.16mm Optimal @BBL X1C".into());
+    file.set(keys::BOOKKEEPING_PROCESS_PRESET, "0.16mm Optimal @BBL X1C".into());
     file.set(keys::LAYER_HEIGHT, 0.16);
-    file.set(keys::FILAMENT_COLOUR, List::default());
+    file.set(keys::PROJECT_FILAMENT_COLORS, List::default());
     let saved = Saved { config: &file, presets: &[] };
     let error = open(&libraries, saved, None).unwrap_err();
     assert!(
@@ -392,12 +397,12 @@ fn projects_can_lack_presets() {
 
     // Colours that nobody chose are not empty.
     let mut file = start(X1C).full_config();
-    file.set(keys::FILAMENT_COLOUR, [Arc::from("")].into_iter().collect());
-    let colors = read(&file).setup.project.get(keys::FILAMENT_COLOUR).unwrap();
+    file.set(keys::PROJECT_FILAMENT_COLORS, [Arc::from("")].into_iter().collect());
+    let colors = read(&file).setup.project.get(keys::PROJECT_FILAMENT_COLORS).unwrap();
     assert_eq!(&*colors[0], DEFAULT_COLOR);
     // Nor are there more filaments than can be used.
     let many: List<Arc<str>> = (0..500).map(|_| Arc::from("#FFFFFF")).collect();
-    file.set(keys::FILAMENT_COLOUR, many);
+    file.set(keys::PROJECT_FILAMENT_COLORS, many);
     assert!(matches!(
         open(&libraries, Saved { config: &file, presets: &[] }, None),
         Err(OpenError::TooMany { .. })
@@ -472,14 +477,14 @@ fn orca_finds_its_presets_again() {
             note(format!("{kind} {json}"));
         }
         for id in [
-            keys::PRINTER_SETTINGS_ID.id,
-            keys::PRINT_SETTINGS_ID.id,
-            keys::FILAMENT_SETTINGS_ID.id,
-            keys::INHERITS_GROUP.id,
-            keys::PRINTER_VARIANT.id,
+            keys::BOOKKEEPING_PRINTER_PRESET.id,
+            keys::BOOKKEEPING_PROCESS_PRESET.id,
+            keys::BOOKKEEPING_FILAMENT_PRESETS.id,
+            keys::BOOKKEEPING_INHERITS_ALL.id,
+            keys::BOOKKEEPING_PRINTER_NOZZLE.id,
         ] {
             // Some are the same under two names.
-            let is_process = id == keys::PRINT_SETTINGS_ID.id;
+            let is_process = id == keys::BOOKKEEPING_PROCESS_PRESET.id;
             let same = |name: &str| {
                 Some(Names::get().find(Kind::Process, name).filter(|_| is_process)?.name.clone())
             };
@@ -492,7 +497,9 @@ fn orca_finds_its_presets_again() {
                 continue;
             }
             // One printer calls its nozzle `0.8HS`.
-            if id == keys::PRINTER_VARIANT.id && old.text(id).is_some_and(|text| text.ends_with("HS")) {
+            if id == keys::BOOKKEEPING_PRINTER_NOZZLE.id
+                && old.text(id).is_some_and(|text| text.ends_with("HS"))
+            {
                 continue;
             }
             if value(&old) != value(&new.options) {
@@ -500,7 +507,7 @@ fn orca_finds_its_presets_again() {
             }
         }
         // It would not offer the process otherwise.
-        let printers = new.options.get(keys::PRINT_COMPATIBLE_PRINTERS).unwrap_or_default();
+        let printers = new.options.get(keys::BOOKKEEPING_PROCESS_COMPATIBLE_PRINTERS).unwrap_or_default();
         if !printers.is_empty() && !printers.iter().any(|one| **one == *printer.name()) {
             note("lacks its own printer".into());
         }
@@ -517,22 +524,22 @@ fn own_presets_go_to_orca_and_back() {
     for name in ["Voron 2.4 350 0.4 nozzle", "Bambu Lab H2D 0.4 nozzle", X1C] {
         let mut old = start(name);
         old.process.set(keys::WALL_LOOPS.id, 5.into()).unwrap();
-        old.printer.set(keys::Z_OFFSET.id, 0.02.into()).unwrap();
+        old.printer.set(keys::BED_Z_OFFSET.id, 0.02.into()).unwrap();
         let mut file = old.full_config();
         let inherits = [&*old.process.preset.name, &*old.filaments[0].preset.name, name];
-        file.set(keys::INHERITS_GROUP, inherits.map(Arc::from).into_iter().collect());
-        file.set(keys::PRINT_SETTINGS_ID, "Bob's process".into());
-        file.set(keys::PRINTER_SETTINGS_ID, "Bob's printer".into());
-        file.set(keys::FILAMENT_SETTINGS_ID, [Arc::from("Bob's PLA")].into_iter().collect());
+        file.set(keys::BOOKKEEPING_INHERITS_ALL, inherits.map(Arc::from).into_iter().collect());
+        file.set(keys::BOOKKEEPING_PROCESS_PRESET, "Bob's process".into());
+        file.set(keys::BOOKKEEPING_PRINTER_PRESET, "Bob's printer".into());
+        file.set(keys::BOOKKEEPING_FILAMENT_PRESETS, [Arc::from("Bob's PLA")].into_iter().collect());
         let first = read(&file);
         let sent = described(&first);
         assert_eq!(sent.presets.len(), 3);
         let options = &sent.options;
-        assert_eq!(&*options.get(keys::PRINTER_SETTINGS_ID).unwrap(), "Bob's printer");
-        assert_eq!(options.get(keys::INHERITS_GROUP), file.get(keys::INHERITS_GROUP));
+        assert_eq!(&*options.get(keys::BOOKKEEPING_PRINTER_PRESET).unwrap(), "Bob's printer");
+        assert_eq!(options.get(keys::BOOKKEEPING_INHERITS_ALL), file.get(keys::BOOKKEEPING_INHERITS_ALL));
         assert_eq!(
-            options.get(keys::DIFFERENT_SETTINGS_TO_SYSTEM),
-            file.get(keys::DIFFERENT_SETTINGS_TO_SYSTEM)
+            options.get(keys::BOOKKEEPING_CHANGED_SETTINGS),
+            file.get(keys::BOOKKEEPING_CHANGED_SETTINGS)
         );
         let process = &sent.presets.iter().find(|(kind, _)| *kind == Kind::Process).unwrap().1;
         let process: serde_json::Value = serde_json::from_str(process).unwrap();

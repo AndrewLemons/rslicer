@@ -114,11 +114,11 @@ impl<'a> Organic<'a> {
         let support = &object.config.support;
         let slicing = &object.slicing;
         let height = slicing.layer_height;
-        let branch_radius = support.tree_support_branch_diameter_organic / 2.0;
-        let tip_radius = (support.tree_support_tip_diameter / 2.0).min(branch_radius);
+        let branch_radius = support.organic.branch_diameter / 2.0;
+        let tip_radius = (support.organic.tip_diameter / 2.0).min(branch_radius);
         let line = params.line_width;
-        let lean = support.tree_support_branch_angle_organic.clamp(0.0, 85.0).to_radians();
-        let slow = support.tree_support_angle_slow.to_radians().min(lean);
+        let lean = support.organic.branch_angle.clamp(0.0, 85.0).to_radians();
+        let slow = support.organic.preferred_branch_angle.to_radians().min(lean);
         let mut gap = params.gap_xy;
         let outer_wall = object
             .region_ids()
@@ -144,7 +144,7 @@ impl<'a> Organic<'a> {
             // Lines on each other should overlap even if layers are high.
             tip_levels: (((branch_radius - tip_radius) / (line / 3.0)).max(branch_radius / height) as usize)
                 .max(1),
-            growth: support.tree_support_branch_diameter_angle.to_radians().tan() * height,
+            growth: support.organic.branch_diameter_angle.to_radians().tan() * height,
             foot_growth: (FOOT_ANGLE.tan() * height).min(0.5 * line),
             lean: lean.tan(),
             slow_lean: slow.tan(),
@@ -152,7 +152,7 @@ impl<'a> Organic<'a> {
             narrow_gap,
             levels_above: count(slicing.support_top.gap),
             levels_below: count(slicing.support_bottom.gap),
-            on_bed_only: support.support_on_build_plate_only,
+            on_bed_only: support.on_build_plate_only,
             job,
             object,
             input,

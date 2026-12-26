@@ -41,16 +41,14 @@ pub(super) fn vertical_shells(
     exposed: &State,
     fill: &mut State,
 ) -> Result<(), SliceError> {
-    let wanted = |region: RegionId| {
-        object.region(region).shells.ensure_vertical_shell_thickness == VerticalShells::All
-    };
+    let wanted = |region: RegionId| object.region(region).shell.vertical_thickness == VerticalShells::All;
     if !object.region_ids().any(wanted) {
         return Ok(());
     }
     let layers =
-        if object.print.spiral.spiral_mode { spiral_shell_layers(object) } else { object.plan.len() };
+        if object.print.spiral_vase.enabled { spiral_shell_layers(object) } else { object.plan.len() };
     // Regions of an object count as one body, unless each gets a shell of its own.
-    let merge_regions = object.regions.len() > 1 && !object.config.slicing.interface_shells;
+    let merge_regions = object.regions.len() > 1 && !object.config.shell.interface;
     let groups: Vec<Vec<RegionId>> = if merge_regions {
         vec![object.region_ids().collect()]
     } else {
@@ -83,13 +81,13 @@ pub(super) fn vertical_shells(
             let mut known: Vec<(Thickness, (MultiPolygon, MultiPolygon))> = Vec::new();
             let mut out = Vec::new();
             for &region in group.iter().filter(|&&r| wanted(r)) {
-                let shells = &object.region(region).shells;
+                let config = object.region(region);
                 let lines = lines.get(layer, region);
                 let thickness = Thickness {
-                    top_layers: shells.top_shell_layers,
-                    top: shells.top_shell_thickness,
-                    bottom_layers: shells.bottom_shell_layers,
-                    bottom: shells.bottom_shell_thickness,
+                    top_layers: config.top_shell.layers,
+                    top: config.top_shell.thickness,
+                    bottom_layers: config.bottom_shell.layers,
+                    bottom: config.bottom_shell.thickness,
                     outer_spacing: mm_to_units_f64(lines.outer.spacing()),
                 };
                 let at = known.iter().position(|(t, _)| *t == thickness).unwrap_or_else(|| {
@@ -125,7 +123,7 @@ fn behind_walls(
 ) -> MultiPolygon {
     let (mut depth, mut min_spacing) = (0.0_f64, f64::MAX);
     for region in object.region_ids() {
-        let walls = object.region(region).walls.wall_loops;
+        let walls = object.region(region).wall.loops;
         if walls > 0 {
             let (outer, inner) = (&lines.get(layer, region).outer, &lines.get(layer, region).inner);
             depth =

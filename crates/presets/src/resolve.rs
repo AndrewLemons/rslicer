@@ -3,7 +3,7 @@
 use std::borrow::Cow;
 use std::sync::Arc;
 
-use rslicer_config::enums::{NozzleType, NozzleVolumeType};
+use rslicer_config::enums::{NozzleFlow, NozzleMaterial};
 use rslicer_config::{ConfigEnum, DynamicConfig, EnumValue, OptionId, Value};
 
 use crate::facts::Facts;
@@ -110,7 +110,7 @@ impl Chain {
     /// Settings of a printer that say what is installed. Files do not state them.
     fn installed(&self, facts: &Facts) -> Vec<(OptionId, Value)> {
         fn word<E: ConfigEnum>(id: OptionId, word: &Option<String>) -> Option<(OptionId, Value)> {
-            let value = EnumValue::from_canonical(E::INFO, word.as_deref()?)?;
+            let value = EnumValue::from_name(E::INFO, word.as_deref()?)?;
             Some((id, Value::Enums([Some(value)].into())))
         }
         if self.links.last().is_none_or(|link| link.preset.kind() != Kind::Printer) {
@@ -118,8 +118,12 @@ impl Chain {
         }
         let [diameter, flow, material] = crate::options::DERIVED;
         let nozzle = facts.nozzle.map(|nozzle| (diameter, Value::Floats([Some(nozzle)].into())));
-        let flow = word::<NozzleVolumeType>(flow, &facts.nozzle_flow);
-        nozzle.into_iter().chain(flow).chain(word::<NozzleType>(material, &facts.nozzle_material)).collect()
+        let flow = word::<NozzleFlow>(flow, &facts.nozzle_flow);
+        nozzle
+            .into_iter()
+            .chain(flow)
+            .chain(word::<NozzleMaterial>(material, &facts.nozzle_material))
+            .collect()
     }
 
     fn values(&self, matches: &[bool], installed: &[(OptionId, Value)]) -> DynamicConfig {

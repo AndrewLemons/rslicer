@@ -44,7 +44,7 @@ impl Model {
             ("brim_type", "no_brim"),
         ];
         for (key, value) in common.iter().chain(options) {
-            config.set_text(OptionId::from_key(key).unwrap(), value).unwrap();
+            config.set_orca_text(OptionId::from_orca_name(key).unwrap(), value).unwrap();
         }
         let (print, object) = (PrintConfig::from_lookup(&config), ObjectConfig::from_lookup(&config));
         let tools = Tools::new(&print, false);
@@ -285,16 +285,15 @@ fn printed(model: &Model) -> [f64; 3] {
             };
             volumes[role] += path.volume();
             let line = rslicer_geometry::Path::new(path.points());
-            let model = &model.object.config.support;
             assert!(
                 room.contains_path(line),
                 "{:?} at {} with {:?} {:?} {} {}",
                 path.role(),
                 layer.print_z,
-                model.support_type,
-                model.support_style,
-                model.tree_support_wall_count,
-                model.raft_layers
+                model.object.config.support.r#type,
+                model.object.config.support.style,
+                model.object.config.support.wall_count,
+                model.object.config.raft.layers
             );
             assert!(f64::from(path.style().height) < layer.height + 0.5 && path.style().flow > 0.0);
         }

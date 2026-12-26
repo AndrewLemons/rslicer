@@ -346,7 +346,7 @@ impl Scene {
 /// Gives an object, its parts and what is painted on them other filaments: `slot` has the new one for each old one, both
 /// counted from zero. What has no filament of its own stays that way.
 pub fn change_filaments(object: &mut Object, slot: impl Fn(usize) -> usize) {
-    if object.settings.contains(keys::EXTRUDER) {
+    if object.settings.contains(keys::FILAMENT_FOR_OBJECT) {
         object.set_filament(slot(object.filament()));
     }
     object

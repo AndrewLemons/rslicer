@@ -1,0 +1,50 @@
+# Making up for a first layer that is squeezed outwards.
+
+[defaults]
+scope = "object"
+presets = ["process"]
+
+[elephant_foot.compensation]
+orca = "elefant_foot_compensation"
+type = "float"
+default = 0
+min = 0
+label = "Elephant foot compensation"
+unit = "mm"
+mode = "advanced"
+steps = ["slice"]
+# What grows or shrinks an outline takes room on the bed, and time that goes with the square of it.
+limits = [-100, 100]
+harm = "none"
+tooltip = "This shrinks the first layer on the build plate to compensate for elephant foot effect."
+
+[elephant_foot.layers]
+orca = "elefant_foot_compensation_layers"
+type = "int"
+default = 1
+min = 1
+label = "Elephant foot compensation layers"
+unit = "layers"
+mode = "advanced"
+steps = ["slice"]
+harm = "none"
+tooltip = """
+The number of layers on which the elephant foot compensation will be active. The first layer will be shrunk by \
+the elephant foot compensation value, then the next layers will be linearly shrunk less, up to the layer \
+indicated by this value."""
+
+[elephant_foot.density]
+orca = "elefant_foot_layers_density"
+type = "percent"
+default = "100%"
+min = 50
+max = 100
+label = "Elephant foot layers density"
+unit = "%"
+mode = "expert"
+steps = ["slice"]
+harm = "none"
+tooltip = """
+Density of internal solid infill for Elephant foot layers compensation.
+The initial value for the second layer is set.
+Subsequent layers become linearly denser by the height specified in elefant_foot_compensation_layers."""

@@ -29,7 +29,7 @@ mod wall;
 
 use rayon::prelude::*;
 use rslicer_config::PrintConfig;
-use rslicer_config::enums::WipeTowerWallType;
+use rslicer_config::enums::PrimeTowerWall;
 use rslicer_gcode::{Cmd, Op};
 use rslicer_geometry::glam::DVec2;
 use rslicer_geometry::{AreaOps, Point, Polygon, Rect, Rotation};
@@ -242,17 +242,14 @@ fn settings_for(request: &Request, plan: &ToolPlan) -> Settings {
         request.tower_type(),
         tool,
         region.map_or([0.0; 2], |r| {
-            [
-                r.config.speed.inner_wall_speed.at(tool.index()),
-                r.config.speed.sparse_infill_speed.at(tool.index()),
-            ]
+            [r.config.speed.inner_wall.at(tool.index()), r.config.speed.sparse_infill.at(tool.index())]
         }),
     );
     if let (Some(object), Some(region)) = (object, region)
         && settings.primes_only
-        && object.config.surfaces.set_other_flow_ratios
+        && object.config.flow_ratio.per_feature
     {
-        settings.first_flow = region.config.flow.first_layer_flow_ratio;
+        settings.first_flow = region.config.flow_ratio.first_layer;
     }
     settings
 }
@@ -267,7 +264,7 @@ pub fn shared_area(config: &PrintConfig) -> Polygon {
     };
     let bed = polygon(&config.bed.printable_area);
     let mut shared = bed.merged();
-    for own in config.bed.extruder_printable_area.iter().filter(|a| a.len() >= 3) {
+    for own in config.extruder.printable_area.iter().filter(|a| a.len() >= 3) {
         shared = shared.intersection(&polygon(own));
     }
     let largest = shared.iter().map(|part| part.contour()).max_by(|a, b| a.area().total_cmp(&b.area()));
@@ -403,7 +400,7 @@ fn placement(settings: &Settings, layout: &Layout) -> Placement {
         position: settings.position,
         offset: DVec2::ZERO,
     };
-    if settings.wall == WipeTowerWallType::Rib
+    if settings.wall == PrimeTowerWall::Rib
         && let Some(row) = layout.rows.first()
     {
         let painter = Painter { settings, layout, placement };
@@ -484,7 +481,7 @@ impl Painter<'_> {
             });
         }
         used.push((to, pen.volume));
-        let goes_there = request.config.tower.tool_change_on_wipe_tower || settings.hotend.is_some();
+        let goes_there = request.config.prime_tower.change_tools_on_tower || settings.hotend.is_some();
         Stop {
             swaps,
             change_at: (before.is_none() && goes_there && !settings.primes_only)
@@ -583,7 +580,7 @@ fn prime(
     } else {
         corner + DVec2::new(0.02 * size.x, 0.01 + settings.line / 2.0)
     };
-    let settings = Settings { wall: WipeTowerWallType::Rectangle, ..settings.clone() };
+    let settings = Settings { wall: PrimeTowerWall::Rectangle, ..settings.clone() };
     let settings = Settings { width, leaves_gaps: false, handles_interfaces: false, ..settings };
     let mut out = vec![];
     for (i, &filament) in order.iter().enumerate() {

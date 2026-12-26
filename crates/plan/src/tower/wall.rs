@@ -3,7 +3,7 @@
 use std::f64::consts::{PI, SQRT_2, TAU};
 use std::ops::Range;
 
-use rslicer_config::enums::WipeTowerWallType;
+use rslicer_config::enums::PrimeTowerWall;
 use rslicer_geometry::glam::DVec2;
 use rslicer_geometry::{AreaOps, MITER, MultiPolygon, Point, Polygon, UNITS_PER_MM, units_to_mm};
 
@@ -39,7 +39,7 @@ pub(super) fn auto_brim(height: f64) -> f64 {
 /// The size of a tower, in mm. Its box starts at the origin.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Body {
-    pub wall: WipeTowerWallType,
+    pub wall: PrimeTowerWall,
     pub width: f64,
     pub depth: f64,
     pub height: f64,
@@ -114,9 +114,9 @@ impl Body {
     pub fn outline(&self, rows: Range<f64>, z: f64) -> Polygon {
         let part = rectangle(DVec2::new(0.0, rows.start), DVec2::new(self.width, rows.end));
         match self.wall {
-            WipeTowerWallType::Rectangle => part,
-            WipeTowerWallType::Rib => self.ribs(part, z),
-            WipeTowerWallType::Cone => self.with_cone(part, z),
+            PrimeTowerWall::Rectangle => part,
+            PrimeTowerWall::Rib => self.ribs(part, z),
+            PrimeTowerWall::Cone => self.with_cone(part, z),
         }
     }
 
@@ -250,7 +250,7 @@ pub(super) fn with_gaps(outline: &Polygon, entries: &[DVec2], gap: f64, start: D
 mod tests {
     use super::*;
 
-    fn body(wall: WipeTowerWallType) -> Body {
+    fn body(wall: PrimeTowerWall) -> Body {
         Body {
             wall,
             width: 35.0,
@@ -275,7 +275,7 @@ mod tests {
 
     #[test]
     fn cone_bulges_over_the_depth_only() {
-        let body = body(WipeTowerWallType::Cone);
+        let body = body(PrimeTowerWall::Cone);
         let base = body.outline(0.0..20.0, 0.0);
         let size0 = size(&base);
         assert!((size0.y - 44.3).abs() < 0.3 && (size0.x - 35.0).abs() < 0.01, "{size0}");
@@ -284,7 +284,7 @@ mod tests {
 
     #[test]
     fn ribs_taper_off() {
-        let body = body(WipeTowerWallType::Rib);
+        let body = body(PrimeTowerWall::Rib);
         let areas = [0.0, 50.0, 100.0].map(|z| body.outline(0.0..20.0, z).area());
         assert!(areas[0] > areas[1] && areas[1] > areas[2]);
         let round = Body { fillet: true, ..body }.outline(0.0..20.0, 0.0);

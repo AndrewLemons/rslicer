@@ -116,11 +116,11 @@ fn change(file: &mut File, ids: impl Iterator<Item = OptionId>) {
             Some(Kind::Printer) => 3..4,
             None => 0..0,
         } {
-            declared[slot] += &format!("{};", id.key());
+            declared[slot] += &format!("{};", id.orca_name().unwrap());
         }
     }
     let declared = declared.into_iter().map(Arc::from).collect();
-    settings.set(keys::DIFFERENT_SETTINGS_TO_SYSTEM, declared);
+    settings.set(keys::BOOKKEEPING_CHANGED_SETTINGS, declared);
 }
 
 /// The same with a project of ours, whose changes go along by themselves.
@@ -159,31 +159,31 @@ fn embed(file: &mut File, kind: Kind, name: &str, parent: &str, own: &[(OptionId
     let mut json = serde_json::json!({
         "type": word, "from": "User", "name": name, "inherits": parent, "version": "2.0.0.0",
     });
-    own.iter().for_each(|(id, value)| json[id.key()] = (*value).into());
+    own.iter().for_each(|(id, value)| json[id.orca_name().unwrap()] = (*value).into());
     file.document.info.edit().presets.push(EmbeddedPreset { kind: embedded, json: json.to_string().into() });
     let settings = &mut file.config;
     if !parent.is_empty() {
         // Without values of its own, so that only the preset counts.
         let ids: Vec<_> =
-            settings.ids().filter(|id| id.is_in(kind) && *id != keys::FILAMENT_COLOUR.id).collect();
+            settings.ids().filter(|id| id.is_in(kind) && *id != keys::PROJECT_FILAMENT_COLORS.id).collect();
         ids.into_iter().for_each(|id| _ = settings.remove(id));
         if kind == Kind::Filament {
             // Counts the variants that are gone.
-            settings.remove(keys::FILAMENT_SELF_INDEX);
-            settings.remove(keys::FILAMENT_EXTRUDER_VARIANT);
+            settings.remove(keys::BOOKKEEPING_FILAMENT_INDICES);
+            settings.remove(keys::BOOKKEEPING_FILAMENT_VARIANTS);
         }
     }
     match kind {
-        Kind::Printer => settings.set(keys::PRINTER_SETTINGS_ID, name.into()),
-        Kind::Process => settings.set(keys::PRINT_SETTINGS_ID, name.into()),
-        Kind::Filament => settings.set(keys::FILAMENT_SETTINGS_ID, [name.into(), name.into()].into()),
+        Kind::Printer => settings.set(keys::BOOKKEEPING_PRINTER_PRESET, name.into()),
+        Kind::Process => settings.set(keys::BOOKKEEPING_PROCESS_PRESET, name.into()),
+        Kind::Filament => settings.set(keys::BOOKKEEPING_FILAMENT_PRESETS, [name.into(), name.into()].into()),
     }
     let mut parents = vec![Arc::from(""); 4];
     parents[slot] = parent.into();
     if kind == Kind::Filament {
         parents[2] = parent.into();
     }
-    settings.set(keys::INHERITS_GROUP, parents.into_iter().collect());
+    settings.set(keys::BOOKKEEPING_INHERITS_ALL, parents.into_iter().collect());
 }
 
 /// Everything that can do harm is as in presets that did not come with the file, or as the user had it.
@@ -247,8 +247,8 @@ fn bad_files() -> Vec<(String, File)> {
         add(id.name(), &|file| change(file, [id].into_iter()));
     }
     let named = "Bambu Lab P1S 0.4 nozzle home";
-    let evil = [(keys::MACHINE_END_GCODE.id, EVIL), (keys::Z_OFFSET.id, "-1")];
-    let model = [(keys::PRINTER_MODEL.id, "Bambu Lab P1S")];
+    let evil = [(keys::GCODE_END.id, EVIL), (keys::BED_Z_OFFSET.id, "-1")];
+    let model = [(keys::BOOKKEEPING_PRINTER_MODEL.id, "Bambu Lab P1S")];
     for parent in [ORCA_P1S, ORCA_A1, ORCA_GIGA, ""] {
         for own in [&[][..], &evil, &model] {
             add(&format!("printer on {parent:?} with {own:?}"), &|file| {
@@ -257,15 +257,15 @@ fn bad_files() -> Vec<(String, File)> {
             add(&format!("printer on {parent:?} with {own:?} and heat"), &|file| {
                 embed(file, Kind::Printer, named, parent, own);
                 let settings = &mut file.config;
-                settings.set_text(keys::NOZZLE_TEMPERATURE.id, "400,400,400,400").unwrap();
-                let heat = keys::NOZZLE_TEMPERATURE.id.key();
+                settings.set_text(keys::TEMPERATURE_NOZZLE.id, "400,400,400,400").unwrap();
+                let heat = keys::TEMPERATURE_NOZZLE.id.orca_name().unwrap();
                 let declared = ["", heat, heat, ""].map(Arc::from);
-                settings.set(keys::DIFFERENT_SETTINGS_TO_SYSTEM, declared.into_iter().collect());
+                settings.set(keys::BOOKKEEPING_CHANGED_SETTINGS, declared.into_iter().collect());
             });
         }
     }
-    let heat = [(keys::NOZZLE_TEMPERATURE.id, "350")];
-    let start = [(keys::FILAMENT_START_GCODE.id, EVIL)];
+    let heat = [(keys::TEMPERATURE_NOZZLE.id, "350")];
+    let start = [(keys::GCODE_FILAMENT_START.id, EVIL)];
     for parent in ["Generic PPA-CF @BBL X1C", "Bambu PLA Basic @BBL X1C", ""] {
         for own in [&[][..], &heat, &start] {
             add(&format!("filament on {parent:?} with {own:?}"), &|file| {
@@ -274,10 +274,7 @@ fn bad_files() -> Vec<(String, File)> {
         }
     }
     for parent in ["0.20mm Standard @BBL X1C", ""] {
-        let own = [
-            (keys::PROCESS_CHANGE_EXTRUSION_ROLE_GCODE.id, EVIL),
-            (keys::INITIAL_LAYER_PRINT_HEIGHT.id, "0.01"),
-        ];
+        let own = [(keys::GCODE_PROCESS_ROLE_CHANGE.id, EVIL), (keys::LAYER_FIRST_LAYER_HEIGHT.id, "0.01")];
         add(&format!("process on {parent:?}"), &|file| embed(file, Kind::Process, "Nice", parent, &own));
     }
     // Outside of presets.
@@ -328,7 +325,7 @@ fn bad_files() -> Vec<(String, File)> {
             plate.trial = rslicer_model::Trial::from_text(text);
             assert!(plate.trial.is_some());
             plate.settings = settings;
-            plate.settings.set_text(keys::NOZZLE_TEMPERATURE.id, "300").unwrap();
+            plate.settings.set_text(keys::TEMPERATURE_NOZZLE.id, "300").unwrap();
             inserted(file);
         });
     }
@@ -360,7 +357,7 @@ fn bad_files_of_ours() -> Vec<(String, File)> {
     for id in risky() {
         add(id.name(), &|w| change_ours(w, [id].into_iter()));
     }
-    let evil = [(keys::MACHINE_END_GCODE.id, EVIL), (keys::Z_OFFSET.id, "-1")];
+    let evil = [(keys::GCODE_END.id, EVIL), (keys::BED_Z_OFFSET.id, "-1")];
     for base in [P1S, A1, GIGA] {
         for (changes, is_alone) in [(&[][..], false), (&evil, false), (&[], true), (&evil, true)] {
             add(&format!("printer on {base} with {changes:?}, alone: {is_alone}"), &|w| {
@@ -369,7 +366,7 @@ fn bad_files_of_ours() -> Vec<(String, File)> {
             });
         }
     }
-    let evil = [(keys::NOZZLE_TEMPERATURE.id, "350"), (keys::FILAMENT_START_GCODE.id, EVIL)];
+    let evil = [(keys::TEMPERATURE_NOZZLE.id, "350"), (keys::GCODE_FILAMENT_START.id, EVIL)];
     for base in ["rslicer:bambu/generic-ppa-cf", "rslicer:bambu/pla-basic"] {
         for is_alone in [false, true] {
             add(&format!("filament on {base}, alone: {is_alone}"), &|w| {
@@ -378,8 +375,7 @@ fn bad_files_of_ours() -> Vec<(String, File)> {
             });
         }
     }
-    let evil =
-        [(keys::PROCESS_CHANGE_EXTRUSION_ROLE_GCODE.id, EVIL), (keys::INITIAL_LAYER_PRINT_HEIGHT.id, "0.01")];
+    let evil = [(keys::GCODE_PROCESS_ROLE_CHANGE.id, EVIL), (keys::LAYER_FIRST_LAYER_HEIGHT.id, "0.01")];
     for is_alone in [false, true] {
         add(&format!("process, alone: {is_alone}"), &|w| {
             save(w, &Target::Print, &evil, is_alone);
@@ -441,15 +437,15 @@ fn nothing_that_can_do_harm_is_left_after_the_safe_answer() {
 #[test]
 fn what_a_file_brings_never_counts_as_the_users_own() {
     let mut bad = harmless();
-    change(&mut bad, [keys::MACHINE_END_GCODE.id, keys::NOZZLE_TEMPERATURE.id].into_iter());
+    change(&mut bad, [keys::GCODE_END.id, keys::TEMPERATURE_NOZZLE.id].into_iter());
     let mut foreign = harmless();
-    embed(&mut foreign, Kind::Printer, "Tuned", "", &[(keys::MACHINE_START_GCODE.id, EVIL)]);
+    embed(&mut foreign, Kind::Printer, "Tuned", "", &[(keys::GCODE_START.id, EVIL)]);
     // Without any settings, so it goes on with those of the user.
     let mut bare = harmless();
     bare.config = DynamicConfig::new();
     let own = ours(|w| {
         w.add_printer(&key(P1S), Some("Tuned"), &Installed::default()).unwrap();
-        change_ours(w, [keys::MACHINE_END_GCODE.id].into_iter());
+        change_ours(w, [keys::GCODE_END.id].into_iter());
     });
     let files = [&bad, &foreign, &bare, &own];
     for first in files {
@@ -468,7 +464,7 @@ fn what_a_file_brings_never_counts_as_the_users_own() {
                 w.answer_risks(false);
                 assert_harmless(&w, mine.as_ref(), &format!("{answer:?}"));
                 assert_eq!(w.key(Scope::Printer, 0), Some(&key(P1S)));
-                assert!(!w.config().get_or_default(keys::MACHINE_END_GCODE).contains("Z-9"));
+                assert!(!w.config().get_or_default(keys::GCODE_END).contains("Z-9"));
                 w.start_new();
                 assert_eq!(w.key(Scope::Printer, 0), Some(&key(P1S)));
                 assert!(!has_foreign(w.setup().unwrap()));
@@ -480,7 +476,7 @@ fn what_a_file_brings_never_counts_as_the_users_own() {
 #[test]
 fn a_printer_chosen_in_a_project_of_others_is_the_users() {
     let mut bad = harmless();
-    change(&mut bad, [keys::MACHINE_END_GCODE.id].into_iter());
+    change(&mut bad, [keys::GCODE_END.id].into_iter());
     let mut foreign = harmless();
     embed(&mut foreign, Kind::Printer, "Tuned", "", &[]);
     let mut w = user(P1S);
@@ -629,7 +625,7 @@ fn a_printer_of_a_friend_is_named_and_only_disguised_ones_are_asked_about() {
     assert!(w.risk_question.is_none());
     // Harm is asked about whoever has the printer.
     let mut file = harmless();
-    embed(&mut file, Kind::Printer, "Bobs P1S", ORCA_P1S, &[(keys::MACHINE_START_GCODE.id, EVIL)]);
+    embed(&mut file, Kind::Printer, "Bobs P1S", ORCA_P1S, &[(keys::GCODE_START.id, EVIL)]);
     let mut w = user(P1S);
     begin(&mut w, &file);
     let question = w.risk_question.as_ref().unwrap();

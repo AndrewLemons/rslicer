@@ -93,10 +93,10 @@ fn circles_hold_what_is_within_the_radius() {
 
 fn printer(settings: &[(&str, &str)]) -> DynamicConfig {
     let mut config = DynamicConfig::new();
-    config.set(keys::PRINTABLE_AREA, rectangle(200.0, 200.0).into());
-    config.set(keys::PRINTABLE_HEIGHT, 250.0);
+    config.set(keys::BED_PRINTABLE_AREA, rectangle(200.0, 200.0).into());
+    config.set(keys::BED_PRINTABLE_HEIGHT, 250.0);
     for (key, value) in settings {
-        config.set_text(OptionId::from_key(key).unwrap(), value).unwrap();
+        config.set_orca_text(OptionId::from_orca_name(key).unwrap(), value).unwrap();
     }
     config
 }

@@ -41,24 +41,19 @@ pub fn generate(
     context: &ObjectContext,
     mut layers: Vec<Regions>,
 ) -> Result<Vec<Regions>, SliceError> {
-    let config = &context.config.slicing;
+    let interlocking = &context.config.interlocking;
     let count = |setting: i32| usize::try_from(setting).unwrap_or(0);
-    let (beam_layers, depth) =
-        (count(config.interlocking_beam_layer_count), count(config.interlocking_depth));
-    if !config.interlocking_beam
-        || beam_layers < 1
-        || depth < 1
-        || config.interlocking_beam_width < EPSILON_MM
-    {
+    let (beam_layers, depth) = (count(interlocking.beam_layers), count(interlocking.depth));
+    if !interlocking.enabled || beam_layers < 1 || depth < 1 || interlocking.beam_width < EPSILON_MM {
         return Ok(layers);
     }
     let work = Interlocking {
         phases,
-        beam_width: mm_to_units(config.interlocking_beam_width).max(1),
+        beam_width: mm_to_units(interlocking.beam_width).max(1),
         beam_layers,
-        avoidance: count(config.interlocking_boundary_avoidance),
+        avoidance: count(interlocking.boundary_avoidance),
         depth,
-        rotation: Rotation::new(config.interlocking_orientation.to_radians()),
+        rotation: Rotation::new(interlocking.direction.to_radians()),
     };
     let filament = |region| context.filament(region, FlowRole::OuterWall);
     for a in context.region_ids() {
@@ -67,8 +62,8 @@ pub fn generate(
             let width = |region: RegionId| -> Result<f64, SliceError> {
                 let role = FlowRole::OuterWall;
                 let nozzle = context.tools.nozzle(filament(region)).diameter;
-                let setting = context.region(region).walls.outer_wall_line_width;
-                Ok(role.resolve_width(setting, config.line_width, nozzle))
+                let setting = context.region(region).line_width.outer_wall;
+                Ok(role.resolve_width(setting, context.config.line_width.default, nozzle))
             };
             let line = rslicer_geometry::mm_to_units_f64(width(a)?.min(width(b)?));
             layers = work.interlock(layers, [a.index(), b.index()], line)?;

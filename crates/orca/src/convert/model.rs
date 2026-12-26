@@ -247,5 +247,5 @@ pub struct NewLibrary {
 
 /// How files write a choice.
 pub fn word<E: ConfigEnum>(value: E) -> &'static str {
-    value.canonical()
+    value.name()
 }

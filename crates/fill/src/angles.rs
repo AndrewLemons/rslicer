@@ -1,6 +1,6 @@
 //! The direction of infill for each layer, from the templates that users can write.
 
-use rslicer_config::region::Shells;
+use rslicer_config::RegionConfig;
 use rslicer_print::{LayerPlan, ObjectContext};
 
 use crate::random::Random;
@@ -28,7 +28,7 @@ impl Angles {
 
     /// `angle` in degrees applies without a template.
     // Orca: Fill.cpp::calculate_infill_rotation_angle
-    pub fn new(object: &ObjectContext, shells: &Shells, angle: f64, template: &str) -> Self {
+    pub fn new(object: &ObjectContext, config: &RegionConfig, angle: f64, template: &str) -> Self {
         if template.is_empty() {
             return Self::Constant(angle.to_radians());
         }
@@ -37,9 +37,9 @@ impl Angles {
             let instructions: Vec<_> = template
                 .split(|c: char| c.is_whitespace() || c == ',')
                 .filter(|token| !token.is_empty())
-                .map(|token| Instruction::parse(token, shells))
+                .map(|token| Instruction::parse(token, config))
                 .collect();
-            run(&instructions, &object.plan, object.config.slicing.layer_height)
+            run(&instructions, &object.plan, object.config.layer.height)
         } else {
             let list: Vec<f64> =
                 template.split(',').map(|item| take_number(&mut item.trim_start())).collect();
@@ -80,7 +80,7 @@ struct Instruction {
 const JOINTS: &str = "/NnZz$LlUuQq~^|#";
 
 impl Instruction {
-    fn parse(token: &str, shells: &Shells) -> Self {
+    fn parse(token: &str, config: &RegionConfig) -> Self {
         let mut rest = token;
         let relative = !token.starts_with(|c: char| c.is_ascii_digit());
         let mut angle = take_number(&mut rest);
@@ -104,8 +104,8 @@ impl Instruction {
             once: token.contains('!'),
         };
         match rest.chars().next() {
-            Some('B') => out.extent = Extent::Layers(f64::from(shells.bottom_shell_layers)),
-            Some('T') => out.extent = Extent::Layers(f64::from(shells.top_shell_layers)),
+            Some('B') => out.extent = Extent::Layers(f64::from(config.bottom_shell.layers)),
+            Some('T') => out.extent = Extent::Layers(f64::from(config.top_shell.layers)),
             first => {
                 out.joint = first.filter(|&c| JOINTS.contains(c));
                 if out.joint.is_some() {
@@ -265,17 +265,18 @@ mod tests {
     fn angles(template: &str) -> Vec<f64> {
         let mut print = PrintConfig::default();
         let mut config = ObjectConfig::default();
-        print.extruders.nozzle_diameter = List::from(vec![0.4]);
-        print.first_layer.initial_layer_print_height = 0.2;
-        config.slicing.layer_height = 0.2;
+        print.nozzle.diameter = List::from(vec![0.4]);
+        print.layer.first_layer_height = 0.2;
+        config.layer.height = 0.2;
         let tools = Tools::new(&print, false);
         let slicing = SlicingParams::new(&print, &config, &tools, &[], 4.0, 1.0).unwrap();
         let plan =
             LayerPlan::new(&slicing, &HeightProfile::from_ranges(&slicing, &[]), PlanOptions::default())
                 .unwrap();
-        let shells = Shells { bottom_shell_layers: 3, top_shell_layers: 2, ..Shells::default() };
+        let mut region = RegionConfig::default();
+        (region.bottom_shell.layers, region.top_shell.layers) = (3, 2);
         let instructions: Vec<_> =
-            template.split([',', ' ']).map(|t| Instruction::parse(t, &shells)).collect();
+            template.split([',', ' ']).map(|t| Instruction::parse(t, &region)).collect();
         run(&instructions, &plan, 0.2).into_iter().map(|a| (a * 1e6).round() / 1e6).collect()
     }
 

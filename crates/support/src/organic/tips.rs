@@ -118,7 +118,7 @@ impl Organic<'_> {
             .rposition(|l| l.print_z <= raft.contact_top + rslicer_geometry::EPSILON_MM)
             .unwrap_or(0);
         let island = self.input.island(0);
-        let expansion = self.object.config.support.raft_expansion;
+        let expansion = self.object.config.raft.expansion;
         let area = if expansion > 0.0 { island.offset(mm_to_units_f64(expansion)) } else { island.clone() };
         roofs.push(level, 0, area);
     }
@@ -229,7 +229,7 @@ impl Organic<'_> {
         }
         let level = top - depth;
 
-        let rate = self.object.config.support.tree_support_top_rate.0.max(1.0) / 100.0;
+        let rate = self.object.config.support.organic.branch_density.0.max(1.0) / 100.0;
         let apart = line / rate + (2.0 * self.tip_radius - line).max(0.0);
         let interface = self.params.interface_flow.spacing() / self.params.top.density;
         let turn = if level % 2 == 1 { -1.0 } else { 1.0 } * std::f64::consts::FRAC_PI_4;
@@ -237,7 +237,7 @@ impl Organic<'_> {
             // Every line of the interface has to lie on a tip.
             (interface.max(2.0 * self.tip_radius), self.params.interface_angle + turn)
         } else {
-            let distance = self.object.config.support.tree_support_branch_distance_organic;
+            let distance = self.object.config.support.organic.branch_distance;
             (self.params.base_flow.spacing() + distance, self.params.base_angle)
         };
         // Without a roof the tips have to be one.
