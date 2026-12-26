@@ -42,7 +42,7 @@ impl Shell {
     pub(super) fn top_row(&mut self, ui: &mut Ui, layout: &Layout) {
         let capsule = Surface::capsule().backdrop(layout.backdrop);
         if layout.project.bottom() > layout.window.top() {
-            capsule.show_in(ui, layout.project, |ui| self.project_capsule(ui));
+            capsule.show_in(ui, layout.project, |ui| self.project_capsule(ui, layout.words));
             let margin = egui::Margin::symmetric(PLACES_MARGIN as i8, 0);
             capsule.margin(margin).show_in(ui, layout.places, |ui| self.places_capsule(ui, layout.words));
         }
@@ -55,7 +55,9 @@ impl Shell {
             project: NAME.map(|most| self.project_width(ui, most).ceil()),
             places: [Words::Places, Words::Views, Words::None]
                 .map(|words| self.places_width(ui, words).ceil()),
-            next: [0.0, NAME[0], f32::INFINITY].map(|most| self.next_width(ui, most).ceil()),
+            next: [0.0, NAME[0], f32::INFINITY].map(|most| self.next_width(ui, Some(most)).ceil()),
+            state: self.next_width(ui, None).ceil(),
+            saved: 2.0 * (size::TARGET + space::HAIR) + NAME[0] - size::ICON,
         }
     }
 
@@ -73,7 +75,7 @@ impl Shell {
         self.workspace.has_unsaved_work() && !self.workspace.is_viewing()
     }
 
-    fn project_capsule(&mut self, ui: &mut Ui) {
+    fn project_capsule(&mut self, ui: &mut Ui, words: Words) {
         ui.spacing_mut().item_spacing.x = space::HAIR;
         ui.add_space((self.title_inset - MARGIN).max(0.0));
         if self.menu_button {
@@ -82,8 +84,10 @@ impl Shell {
         }
         command_button(ui, &mut self.workspace, Command::LeftPanel);
         ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-            for command in [Command::Redo, Command::Undo] {
-                self.step_button(ui, command);
+            if words != Words::Least {
+                for command in [Command::Redo, Command::Undo] {
+                    self.step_button(ui, command);
+                }
             }
             ui.with_layout(egui::Layout::left_to_right(Align::Center), |ui| self.project_name(ui));
         });
@@ -211,7 +215,7 @@ impl Shell {
     fn places_width(&self, ui: &Ui, words: Words) -> f32 {
         let printers = match words {
             Words::All | Words::Places => place_button(false).natural_width(ui),
-            Words::Views | Words::None => size::PRIMARY,
+            Words::Views | Words::None | Words::Least => size::PRIMARY,
         };
         let views = segments(&views(words)).natural_width(ui);
         2.0 * PLACES_MARGIN + views + DIVIDER + printers + size::PRIMARY + 3.0 * space::XS
@@ -231,7 +235,7 @@ impl Shell {
         divider(ui, 20.0);
         let is_here = place == Place::Printers;
         let name = tip(ui, &self.workspace, Command::Printers);
-        let clicked = if matches!(words, Words::Views | Words::None) {
+        let clicked = if matches!(words, Words::Views | Words::None | Words::Least) {
             icon_toggle(ui, Icon::Printer, Place::Printers.label(), is_here, size::PRIMARY)
         } else {
             let response = ui.add(place_button(is_here));
@@ -258,15 +262,18 @@ impl Shell {
 
     // ---- What comes next ----
 
-    /// With no more than `most` of the name of the printer.
-    fn next_width(&self, ui: &Ui, most: f32) -> f32 {
+    /// With no more than `most` of the name of the printer, or with all of it and how that is doing.
+    fn next_width(&self, ui: &Ui, most: Option<f32>) -> f32 {
         let primary = self.workspace.primary();
         let button = primary_look(&primary).natural_width(ui, !primary.menu.is_empty());
         let fold = if self.has_folded_inspector() { size::TARGET + space::XS } else { 0.0 };
         let printer = match self.workspace.printer_chip(&self.printers) {
             Some(entry) => {
                 let chip = StatusChip::new(Id::unique("printer-chip"), &entry.name, "", Status::Unknown);
-                chip.width_of_name(ui, most)
+                match most {
+                    Some(most) => chip.width_of_name(ui, most),
+                    None => chip.brief(&entry.brief).width_with_state(ui),
+                }
             }
             None => add_printer().natural_width(ui),
         };
@@ -395,7 +402,7 @@ fn views(words: Words) -> [Segment<'static>; 2] {
     let icons = [Command::Prepare.icon(), Command::Preview.icon()];
     [0, 1].map(|i| {
         let segment = Segment::new(VIEWS[i].label());
-        if words == Words::None { segment.icon(icons[i]).sign(true) } else { segment }
+        if matches!(words, Words::None | Words::Least) { segment.icon(icons[i]).sign(true) } else { segment }
     })
 }
 

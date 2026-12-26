@@ -207,6 +207,12 @@ impl<'a> StatusChip<'a> {
         (SIGN + name.min(most) + size::TARGET + 16.0).ceil()
     }
 
+    /// How wide it is with all of its name and the shortest of its [`StatusChip::brief`] words.
+    pub fn width_with_state(&self, ui: &Ui) -> f32 {
+        let state = self.brief.last().map(|state| paint::text(ui, state, Type::Value).size().x + space::S);
+        (self.width_of_name(ui, f32::INFINITY) + state.unwrap_or(0.0)).ceil()
+    }
+
     /// Takes the room there is, at most. The name comes before the state, and loses its middle only where it does not even
     /// fit alone. `menu` adds an arrow with [`MenuItem`]s.
     pub fn show<R>(self, ui: &mut Ui, menu: Option<impl FnOnce(&mut Ui) -> R>) -> Response {

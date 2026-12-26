@@ -170,9 +170,14 @@ fn nothing_in_the_top_row_overlaps_at_any_width() {
     for place in [Place::Prepare, Place::Printers] {
         workspace(&mut harness).show(Surface::Place(place));
         // Windows have 900 points at least, and fewer only on screens that have no more at a large scale.
-        for (width, height) in
-            [(1440.0, 900.0), (1180.0, 760.0), (1000.0, 700.0), (900.0, 600.0), (680.0, 442.0)]
-        {
+        for (width, height) in [
+            (1440.0, 900.0),
+            (1180.0, 760.0),
+            (1000.0, 700.0),
+            (900.0, 600.0),
+            (680.0, 442.0),
+            (576.0, 360.0),
+        ] {
             for is_open in [true, false] {
                 harness.set_size(vec2(width, height));
                 harness.run_steps(4);
@@ -183,7 +188,7 @@ fn nothing_in_the_top_row_overlaps_at_any_width() {
                 let about = format!("{place:?} {width}, inspector {is_open}");
                 let all = top_row(&harness);
                 let has = |label: &str| all.iter().any(|(one, _)| one == label);
-                for label in ["Prepare", "Preview", "Printers", "Search anything", "Other printers", "Undo"] {
+                for label in ["Prepare", "Preview", "Printers", "Search anything", "Other printers"] {
                     assert!(has(label), "{about}: no {label} in {all:?}");
                 }
                 for (i, (name, one)) in all.iter().enumerate() {
@@ -195,7 +200,7 @@ fn nothing_in_the_top_row_overlaps_at_any_width() {
                     }
                 }
                 let project = all.iter().find(|(label, _)| label.starts_with("Lamp shade")).expect(&about);
-                assert!(project.1.width() >= 60.0, "{about}: {project:?}");
+                assert!(project.1.width() >= if width < 680.0 { 28.0 } else { 60.0 }, "{about}: {project:?}");
             }
         }
     }

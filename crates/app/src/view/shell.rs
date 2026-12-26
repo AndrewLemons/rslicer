@@ -42,6 +42,8 @@ pub(super) enum Words {
     Views,
     /// Everything is.
     None,
+    /// Not even undo and redo are there, which menus and keys have too.
+    Least,
 }
 
 /// What the capsules of the top row need for what is in them now.
@@ -49,11 +51,15 @@ pub(super) enum Words {
 pub(super) struct Needs {
     /// The project with next to nothing of its name, and with as much as one can expect.
     pub project: [f32; 2],
+    /// What the project saves without undo and redo, and with a few letters of its name.
+    pub saved: f32,
     /// The places from [`Words::Places`] on.
     pub places: [f32; 3],
     /// The primary button, which never gives way, with no more than the sign of the printer, with a part of its name, and
     /// with all of that.
     pub next: [f32; 3],
+    /// The same with a few words on how the printer is doing.
+    pub state: f32,
 }
 
 impl Needs {
@@ -64,9 +70,10 @@ impl Needs {
             (Words::Places, self.project[1], self.next[2]),
             (Words::Views, self.project[0], self.next[1]),
             (Words::None, self.project[0], self.next[0]),
+            (Words::Least, self.project[0] - self.saved, self.next[0]),
         ];
         let spare = |(words, project, next): (Words, f32, f32)| room - project - next - self.of(words);
-        let way = ways.into_iter().find(|way| spare(*way) >= 0.0).unwrap_or(ways[2]);
+        let way = ways.into_iter().find(|way| spare(*way) >= 0.0).unwrap_or(ways[3]);
         let (words, mut project, mut next) = way;
         let mut spare = spare(way).max(0.0);
         let mut widen = |width: f32, wanted: f32| {
@@ -78,6 +85,7 @@ impl Needs {
         project = widen(project, self.project[1]);
         next = widen(next, inspector);
         project = widen(project, left);
+        next = widen(next, self.state);
         let has_field = words == Words::Places && room - project - next >= SHORT_SEARCH;
         (project, next, if has_field { Words::All } else { words })
     }
@@ -88,7 +96,7 @@ impl Needs {
             Words::All => SHORT_SEARCH,
             Words::Places => self.places[0],
             Words::Views => self.places[1],
-            Words::None => self.places[2],
+            Words::None | Words::Least => self.places[2],
         }
     }
 }
@@ -456,6 +464,8 @@ mod tests {
                 project: [190.0, 250.0],
                 places: [330.0, 270.0, 180.0],
                 next: [220.0, 270.0, 310.0],
+                state: 330.0,
+                saved: 50.0,
             },
             dock: [600.0, 470.0],
         }
@@ -529,9 +539,9 @@ mod tests {
     fn the_places_are_in_the_middle_of_the_window_if_they_can_be() {
         let layout = Layout::new(&parts(1440.0, 900.0));
         assert_eq!((layout.places.center().x, layout.places.width()), (720.0, ALL_PLACES));
-        assert_eq!((layout.project.width(), layout.next.width()), (250.0, 320.0), "the name has its room");
+        assert_eq!((layout.project.width(), layout.next.width()), (250.0, 330.0), "words have their room");
         let narrow = Layout::new(&folded(parts(900.0, 600.0)));
-        assert!(narrow.places.width() == 270.0 && narrow.next.width() == 320.0, "{narrow:?}");
+        assert!(narrow.places.width() == 270.0 && narrow.next.width() == 330.0, "{narrow:?}");
     }
 
     #[test]
@@ -539,25 +549,27 @@ mod tests {
         let needs = parts(0.0, 0.0).needs;
         let mut last = (0.0, 0.0, Words::None);
         let mut seen = Vec::new();
-        for room in (590..1500).rev() {
+        for room in (540..1500).rev() {
             let room = room as f32;
             let now = needs.share(room, 248.0, 320.0);
             let (project, next, words) = now;
             assert!(project + next + needs.of(words) <= room, "{room}: {now:?}");
-            assert!(project >= needs.project[0] && next >= needs.next[0], "{room}: {now:?}");
+            let saved = if words == Words::Least { needs.saved } else { 0.0 };
+            assert!(project >= needs.project[0] - saved && next >= needs.next[0], "{room}: {now:?}");
             if words != last.2 {
                 seen.push((words, project, next));
             }
             last = now;
         }
         let expected = [
-            (Words::All, 250.0, 320.0),
-            (Words::Places, 250.0, 320.0),
-            (Words::Views, 250.0, 320.0),
+            (Words::All, 250.0, 330.0),
+            (Words::Places, 250.0, 330.0),
+            (Words::Views, 250.0, 330.0),
             (Words::None, 239.0, 310.0),
+            (Words::Least, 140.0, 269.0),
         ];
         assert_eq!(seen, expected);
-        assert_eq!((last.0, last.1), (190.0, 220.0), "nothing is left to give");
+        assert_eq!((last.0, last.1), (140.0, 220.0), "nothing is left to give");
     }
 
     #[test]

@@ -114,7 +114,8 @@ Reference size 1440 × 900 pt. All numbers are points at 100% scale.
   labels. Minimum 900 × 600.
 - **Who gives way in the top row**: the primary button never does. *Next* and *Project* are as wide as the panel below
   them, or wider where the names in them need it. *Places* gives up the search field for an icon, then the word
-  *Printers*, then the words of the views. The printer's state gets shorter, then is left to its sign; names lose their
+  *Printers*, then the words of the views; on very
+  small screens at a large scale undo and redo stay in the menus. The printer's state gets shorter, then is left to its sign; names lose their
   middle last, and are told in full on hover. The button means the project everywhere, in Printers too.
 - **Pages that need room** (Library, Preferences, Shortcuts, Calibrate, first run) open as a *sheet*: a panel centered
   on the stage, at most 880 × 640, with the scene dimmed behind it. Esc closes it. They are not modal for jobs: slicing
