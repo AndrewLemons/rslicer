@@ -26,13 +26,11 @@ mod spool_edit;
 mod top;
 mod viewport;
 
-use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use egui::{Id, Key, Modifiers, Rect, Stroke, Ui, vec2};
 use egui_wgpu::RenderState;
-use rslicer_model::Unit;
 use rslicer_presets::sources::NewLibrary;
 use rslicer_presets::{Kind, LibraryId, Offers, PresetKey};
 use rslicer_ui::theme::{self, Colors, colors};
@@ -44,7 +42,7 @@ use crate::state::customizing::SystemTaste;
 pub use crate::state::result::duration;
 use crate::state::stage::Side;
 use crate::state::tone::{Notice, Tone};
-use crate::state::workspace::{Details, Moment, Note, NoteAction, NoteKind, Pending, Request, Workspace};
+use crate::state::workspace::{Moment, Note, NoteAction, NoteKind, Pending, Request, Workspace};
 
 /// Jobs for the operating system, done by [`crate::app`].
 #[derive(Clone, Debug)]
@@ -86,13 +84,8 @@ pub struct Shell {
     commands: Vec<Command>,
     /// What was at the right in the last frame.
     followed: sheets::Followed,
-    /// Questions, the first of which is on show.
-    confirming: VecDeque<Pending>,
-    /// What the user has said about the first question, which stays until it is done.
-    answering: dialogs::Answering,
     /// When the panels were last made for another project.
     project: Moment,
-    explaining: Option<Details>,
     toasts: Toasts<(Moment, NoteAction)>,
     palette: CommandPalette,
     palette_items: palette::Items,
@@ -120,10 +113,7 @@ impl Shell {
             wants_quit: false,
             commands: Vec::new(),
             followed: Default::default(),
-            confirming: VecDeque::new(),
-            answering: Default::default(),
             project: Moment::default(),
-            explaining: None,
             toasts: Toasts::default(),
             palette: CommandPalette::default(),
             palette_items: palette::Items::default(),
@@ -169,7 +159,7 @@ impl Shell {
 
     /// Whether nothing would be lost, neither unsaved work nor a file on its way.
     pub fn is_safe_to_quit(&self) -> bool {
-        self.is_moot(&Pending::Quit)
+        self.workspace.is_safe_to_quit(&self.printers)
     }
 
     /// Runs a command that does not come from the window itself, as soon as what is being typed counts.
@@ -183,36 +173,20 @@ impl Shell {
         }
         if std::mem::take(&mut self.wants_quit) {
             // Answers itself if nothing would be lost.
-            self.ask(Pending::Quit);
+            self.workspace.ask(Pending::Quit);
         }
         for command in std::mem::take(&mut self.commands) {
             // A question is about how things are now.
-            if !self.is_asking() {
+            if !self.workspace.is_asking() {
                 self.workspace.run(command);
                 self.drain();
             }
         }
     }
 
-    fn ask(&mut self, pending: Pending) {
-        if !self.confirming.contains(&pending) {
-            self.confirming.push_back(pending);
-        }
-    }
-
     /// Whether the next keys are a new shortcut, for no command to take.
     pub fn is_recording(&self) -> bool {
         self.sheets.is_recording()
-    }
-
-    /// Whether something has to be answered before anything else can go on.
-    pub fn is_asking(&self) -> bool {
-        !self.confirming.is_empty()
-            || self.explaining.is_some()
-            || self.viewport.asking.is_some()
-            || self.workspace.script_question.is_some()
-            || self.workspace.risk_question.is_some()
-            || !self.workspace.session.found.is_empty()
     }
 
     /// What was open in the panels belongs to a project that is gone. Its numbers now stand for other things.
@@ -222,7 +196,6 @@ impl Shell {
             rslicer_ui::drop_typing(ctx);
             self.left.close_editor();
             self.sheets.calibrating = Default::default();
-            self.viewport.asking = None;
             self.palette.close();
         }
     }
@@ -306,21 +279,7 @@ impl Shell {
                 NoteKind::Success => ToastKind::Success,
                 NoteKind::Error => ToastKind::Error,
             };
-            let action = action.map(|action| {
-                let text = match action {
-                    NoteAction::Undo => "Undo",
-                    NoteAction::Reveal(_) => "Show file",
-                    NoteAction::DiscardChanges(..) => "Discard them",
-                    NoteAction::Rescale(_, Unit::Inch) => "Use inches",
-                    NoteAction::Rescale(_, Unit::Meter) => "Use meters",
-                    NoteAction::Rescale(..) => "Use millimeters",
-                    NoteAction::Explain(_) => "Show which",
-                    NoteAction::UsePrinter(_) => "Use its presets",
-                    NoteAction::Watch(_) => "Watch",
-                    NoteAction::TakeOver(_) => "Take them over",
-                };
-                (text.to_owned(), (moment, action))
-            });
+            let action = action.map(|action| (action.label().to_owned(), (moment, action)));
             self.toasts.push(Toast { kind, text, action });
         }
         // Above the move scrubber, where toasts would hide it.
@@ -364,7 +323,7 @@ impl Shell {
 
     fn keyboard(&mut self, ui: &Ui) {
         let ctx = ui.ctx();
-        if self.is_asking() || self.palette.is_open() || self.sheets.is_recording() {
+        if self.workspace.is_asking() || self.palette.is_open() || self.sheets.is_recording() {
             return;
         }
         let typing = ctx.text_edit_focused();
@@ -406,19 +365,12 @@ impl Shell {
                     self.workspace.begin_text(sight);
                 }
                 Request::Draw(path) => self.draw(&path),
-                Request::Explain(details) => self.explaining = Some(details),
-                Request::Ask(pending) => self.ask(pending),
                 Request::OpenPage(url) => crate::printers::open_page(&url),
                 Request::Palette => self.open_palette(""),
                 Request::FindSetting => self.settings.focus_search = true,
                 Request::Frame(bounds) => self.viewport.frame(&bounds),
                 Request::View(view) => self.viewport.look(view),
-                Request::ToggleOrthographic => {
-                    self.workspace.prefs.orthographic = !self.workspace.prefs.orthographic;
-                }
-                Request::ToggleSection => self.viewport.toggle_section(),
-                Request::ToggleOverhangs => self.viewport.overhangs = !self.viewport.overhangs,
-                Request::ToggleGcode => self.viewport.gcode = !self.viewport.gcode,
+                Request::Quit => self.system.push(SystemRequest::Quit),
             }
         }
     }

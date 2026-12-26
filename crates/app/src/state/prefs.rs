@@ -283,8 +283,7 @@ impl Prefs {
         };
         let Salvaged { value: mut prefs, lost } = salvage::<Self>(&String::from_utf8_lossy(&text));
         prefs.version = prefs.version.max(VERSION);
-        prefs.scale = prefs.scale.clamp(*SCALES.start(), *SCALES.end());
-        prefs.layout.mend();
+        prefs.mend();
         prefs.forget_old();
         if lost.is_empty() {
             return Loaded { prefs, damage: None };
@@ -297,6 +296,12 @@ impl Prefs {
             tracing::warn!(%error, "could not save the readable part of the preferences");
         }
         Loaded { prefs, damage: Some(Damage { lost, backup }) }
+    }
+
+    /// Brings what is out of range back into it.
+    pub fn mend(&mut self) {
+        self.scale = self.scale.clamp(*SCALES.start(), *SCALES.end());
+        self.layout.mend();
     }
 
     pub fn save(&self, path: &Path) -> Result<(), DiskError> {

@@ -12,7 +12,6 @@ use super::{Shell, printers, rgb, say, tone_look};
 use crate::printers::spools::Spool;
 use crate::state::command::Command;
 use crate::state::sending::{Delivery, SendTarget, SpoolLine};
-use crate::state::workspace::Request;
 
 impl Shell {
     pub(super) fn print_sheet(&mut self, ui: &mut Ui) {
@@ -36,7 +35,7 @@ impl Shell {
                 if let Some((count, details)) = exceptions.more
                     && ui.add(Button::new(&format!("Show {count} more")).compact()).clicked()
                 {
-                    self.workspace.requests.push(Request::Explain(details));
+                    self.workspace.explain(details);
                 }
             });
         }

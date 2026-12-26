@@ -265,14 +265,16 @@ fn several_files_are_asked_about_one_after_the_other() {
     paths.iter().for_each(|path| w.open(path, None));
     settle(&mut w);
     let asked = |w: &mut Workspace| {
-        let requests = std::mem::take(&mut w.requests);
-        requests.iter().filter(|r| matches!(r, Request::Ask(Pending::Open))).count()
+        let is_asked = w.is_asked(&Pending::Open);
+        w.questions = Default::default();
+        is_asked
     };
-    assert_eq!(asked(&mut w), 1, "one at a time");
+    assert!(asked(&mut w));
+    assert_eq!(w.arrivals.len(), 1, "one at a time");
     w.turn_away(&Pending::New);
     assert!(w.waiting.is_some(), "that was the answer to something else");
     w.turn_away(&Pending::Open);
-    assert_eq!(asked(&mut w), 1, "the second file is not forgotten");
+    assert!(asked(&mut w), "the second file is not forgotten");
     assert_eq!(w.document().objects[0].name, "Cone");
     w.proceed(&Pending::Open);
     assert!(w.document().objects[0].name != "Cone" && w.waiting.is_none());

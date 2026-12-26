@@ -243,7 +243,8 @@ impl Shell {
                         self.printers.reconnect(&config);
                     }
                     if menu_row(ui, Some(Icon::Trash2), "Remove…", "", true) {
-                        self.ask(Pending::RemovePrinter { id: id.into(), name: config.name.clone() });
+                        self.workspace
+                            .ask(Pending::RemovePrinter { id: id.into(), name: config.name.clone() });
                     }
                 });
                 ui.add_space(4.0);
@@ -434,7 +435,7 @@ impl Shell {
             if let Some(button) = printer::stop(&self.printers, id, status, controls) {
                 let look = Button::new(button.label).icon(Icon::X).kind(ButtonKind::Danger);
                 if ui.add_enabled(button.is_enabled, look).clicked() {
-                    self.ask(Pending::StopPrint {
+                    self.workspace.ask(Pending::StopPrint {
                         printer: id.into(),
                         name: name.into(),
                         job: job.name.clone(),
@@ -618,7 +619,7 @@ impl Shell {
                 let home = Button::new("Home").icon(Icon::House).compact();
                 if ui.add_enabled(can, home).on_disabled_hover_text(why).clicked() {
                     if movement.has_print {
-                        self.ask(Pending::Home { printer: id.into() });
+                        self.workspace.ask(Pending::Home { printer: id.into() });
                     } else {
                         self.printers.command(id, Order::Home);
                     }

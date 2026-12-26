@@ -916,8 +916,8 @@ impl Workspace {
             let printer = printer_instead(libraries, setup, self.caution.mine.as_ref());
             printer.map_or(Safe::Close, |key| Safe::Printer(name_of(libraries, Kind::Printer, &key)))
         };
-        self.questions += 1;
-        let (number, open) = (self.questions, BTreeSet::new());
+        self.asked += 1;
+        let (number, open) = (self.asked, BTreeSet::new());
         self.risk_question = Some(RiskQuestion { risks, safe, is_whole, number, since: None, open });
     }
 

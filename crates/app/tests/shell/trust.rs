@@ -132,7 +132,7 @@ fn a_project_that_could_damage_the_printer_says_so_once() {
     let mut harness = window(1200.0, 780.0);
     workspace(&mut harness).open(&path, None);
     settle(&mut harness);
-    assert!(harness.state().shell.is_asking());
+    assert!(harness.state().shell.workspace.is_asking());
     for text in ["320 °C instead of 220 °C", "M104 S400", "-2 mm instead of 0", "90000"] {
         assert!(says(&harness, text), "{text}");
     }
@@ -221,7 +221,7 @@ fn a_strange_printer_is_swapped_for_that_of_the_user() {
     let w = workspace(&mut harness);
     assert_eq!(w.key(Scope::Printer, 0), Some(&key(X1C)));
     assert_eq!(w.config().get_or_default(keys::BED_Z_OFFSET), 0.0);
-    assert!(!harness.state().shell.is_asking());
+    assert!(!harness.state().shell.workspace.is_asking());
 }
 
 #[test]
@@ -239,7 +239,7 @@ fn ordinary_projects_open_without_a_question() {
     workspace(&mut harness).open(&path, None);
     settle(&mut harness);
     assert_eq!(workspace(&mut harness).config().get_or_default(keys::BED_Z_OFFSET), -0.05);
-    assert!(!harness.state().shell.is_asking());
+    assert!(!harness.state().shell.workspace.is_asking());
 }
 
 #[test]

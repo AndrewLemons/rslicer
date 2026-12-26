@@ -73,8 +73,8 @@ const SCREENS: &[Screen] = &[
     ("speed-dark", LARGE, true, |app| {
         toolpaths(app);
         settle_result(app);
-        app.shell.viewport().color_mode = ColorMode::Speed;
-        app.shell.viewport().gcode = true;
+        app.shell.workspace.color_by(ColorMode::Speed);
+        app.shell.workspace.run(Command::GcodeText);
     }),
     ("seams", NORMAL, false, toolpaths),
     ("seams-dark", NORMAL, true, toolpaths),
@@ -297,7 +297,7 @@ const SCREENS: &[Screen] = &[
     }),
     ("details-dark", NORMAL, true, |app| {
         model(app);
-        app.shell.workspace.requests.push(Request::Explain(Details {
+        app.shell.workspace.explain(Details {
             title: "Settings of this project".into(),
             sections: vec![
                 (
@@ -306,11 +306,11 @@ const SCREENS: &[Screen] = &[
                 ),
                 ("Replaced by something close".into(), vec!["Sparse infill pattern: “hyperwave”".into()]),
             ],
-        }));
+        });
     }),
     ("large", NORMAL, false, |app| {
         let size = Size { copies: 4200, triangles: 118_000_000 };
-        app.shell.workspace.requests.push(Request::Ask(Pending::Large { name: "City.3mf".into(), size }));
+        app.shell.workspace.ask(Pending::Large { name: "City.3mf".into(), size });
     }),
     ("unsaved-dark", NORMAL, true, |app| {
         model(app);
@@ -872,7 +872,7 @@ fn main() {
             harness.run_steps(5);
         }
         if name.starts_with("speed") || name.starts_with("layers") {
-            harness.state_mut().shell.viewport().show_layers([0, 60]);
+            harness.state_mut().shell.workspace.show_layers([0, 60]);
         }
         if name.starts_with("seams") {
             seams(harness.state_mut(), if name.contains("near") { 9.0 } else { 180.0 });
@@ -886,7 +886,7 @@ fn main() {
             _ => None,
         };
         if let Some((range, handle)) = pointed {
-            harness.state_mut().shell.viewport().show_layers(range);
+            harness.state_mut().shell.workspace.show_layers(range);
             harness.run_steps(2);
             let at = harness.get_by_label(handle).rect().center();
             harness.hover_at(at);

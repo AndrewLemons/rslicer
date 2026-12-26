@@ -12,7 +12,7 @@ use rslicer_ui::{
 
 use super::{Shell, SystemRequest, menu_row};
 use crate::state::shelf::{Listed, Review, Task};
-use crate::state::workspace::{Details, Request, counted, file_name, in_words, reveal};
+use crate::state::workspace::{Details, counted, file_name, in_words, reveal};
 
 /// How many risks are told before the user asks for all of them.
 const FEW: usize = 6;
@@ -119,7 +119,7 @@ impl Shell {
                     label_color(ui, &format!("Presets: {}", words.join(", ")), Type::Small, c.ink_2);
                     if ui.add(Button::quiet("Show which").compact()).clicked() {
                         let details = Details { title: format!("Presets of “{name}”"), sections };
-                        self.workspace.requests.push(Request::Explain(details));
+                        self.workspace.explain(details);
                     }
                 });
             }

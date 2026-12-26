@@ -18,9 +18,9 @@ use crate::state::guide::dials::{Dial, Reading};
 use crate::state::origins::Origin;
 use crate::state::project::color;
 use crate::state::settings_list::Target;
-use crate::state::settings_view::{Line, Section, Tier};
+use crate::state::settings_view::{LONGEST_TEXT, Line, Section, Tier};
 use crate::state::stage::{InspectorPage, Surface};
-use crate::state::workspace::{Offered, Request, counted, is_risky, open_text, reveal};
+use crate::state::workspace::{Offered, counted, is_risky, open_text, reveal};
 
 #[derive(Default)]
 pub struct SettingsPanel {
@@ -112,7 +112,7 @@ impl Shell {
                 };
                 label_color(ui, &text, Type::Small, c.ink_2);
                 if ui.add(Button::quiet("Show all").compact()).clicked() {
-                    self.workspace.requests.push(Request::Explain(own.details()));
+                    self.workspace.explain(own.details());
                 }
             });
         });
@@ -148,7 +148,10 @@ impl Shell {
             }
             ui.horizontal(|ui| {
                 let tiers = Tier::ALL.map(|tier| (tier, tier.label()));
-                segmented(ui, &mut self.workspace.prefs.tier, &tiers, false);
+                let mut tier = self.workspace.prefs.tier;
+                if segmented(ui, &mut tier, &tiers, false) {
+                    self.workspace.show_tier(tier);
+                }
                 let changed: usize = self.workspace.changes().iter().map(|(_, count)| count).sum();
                 if changed > 0 || self.workspace.settings.changed_only {
                     chip(ui, &mut self.workspace.settings.changed_only, "Changed", Some(changed));
@@ -612,9 +615,6 @@ fn dial_row(ui: &mut Ui, rect: Rect, reading: &Reading, dial: Dial, is_open: boo
     });
     result
 }
-
-/// What can be edited, in bytes.
-pub(super) const LONGEST_TEXT: usize = 200_000;
 
 /// Returns whether it was clicked, if it can be folded.
 fn heading(

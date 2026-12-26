@@ -39,7 +39,7 @@ pub(super) struct Arrival {
 }
 
 impl Arrival {
-    fn size(&self) -> Size {
+    pub(super) fn size(&self) -> Size {
         match &self.opened {
             Opened::Models(models) => Size::of(models.objects.iter()),
             Opened::Project(project) => Size::of(project.document.objects.iter().map(|o| &**o)),
@@ -226,7 +226,7 @@ impl Workspace {
         {
             let size = arrival.size();
             if size.is_large() {
-                self.requests.push(Request::Ask(Pending::Large { name: arrival.origin.name(), size }));
+                self.ask(Pending::Large { name: arrival.origin.name(), size });
                 self.waiting = Some(arrival);
             } else {
                 self.take_in(arrival);
@@ -269,7 +269,7 @@ impl Workspace {
             Opened::Project(project) => {
                 if self.has_unsaved_work() {
                     self.waiting = Some(Arrival { origin, at, opened: Opened::Project(project) });
-                    self.requests.push(Request::Ask(Pending::Open));
+                    self.ask(Pending::Open);
                 } else {
                     self.begin_file(origin, *project);
                 }
@@ -553,6 +553,7 @@ impl Workspace {
         });
         self.number += 1;
         (self.script_question, self.risk_question) = (None, None);
+        self.drop_layer_question();
         self.caution = Default::default();
         self.tool = Tool::default();
         (self.ladder, self.ears, self.lettering, self.knife, self.draft) = (None, None, None, None, None);

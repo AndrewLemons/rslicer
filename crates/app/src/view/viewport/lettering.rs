@@ -310,7 +310,7 @@ impl Shell {
             let delete =
                 ui.add_enabled_ui(chosen.is_some(), |ui| icon_button(ui, Icon::Trash2, "Delete style"));
             if let (true, Some(i)) = (delete.inner.clicked(), chosen) {
-                self.workspace.prefs.text_styles.remove(i);
+                self.workspace.delete_text_style(&styles[i].name);
             }
         });
     }

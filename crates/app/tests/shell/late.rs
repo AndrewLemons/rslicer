@@ -189,7 +189,7 @@ fn questions_wait_for_each_other_and_hold_back_the_menu() {
     assert!(!harness.state().is_quitting());
     click(&mut harness, "Cancel");
     harness.run_steps(6);
-    assert!(!harness.state_mut().shell.is_asking());
+    assert!(!harness.state_mut().shell.workspace.is_asking());
     harness.state_mut().shell.command(Command::AddCylinder);
     harness.run_steps(4);
     assert_eq!(workspace(&mut harness).document().objects.len(), 3);
@@ -330,7 +330,7 @@ fn stopping_is_for_the_print_that_was_asked_about() {
     assert!(has(&harness, "Stop the print"));
     // Somebody stops it at the printer and starts another.
     harness.state_mut().shell.printers.command("p1s", Order::Stop);
-    until(&mut harness, "the question goes away", |app| !app.shell.is_asking());
+    until(&mut harness, "the question goes away", |app| !app.shell.workspace.is_asking());
     print(&mut harness, "second.gcode.3mf");
     assert!(!has(&harness, "Stop the print"));
     let first = Some(rslicer_device::PrintId { text: "1".into(), is_unique: true });
@@ -431,7 +431,7 @@ fn a_paused_print_is_not_run_into() {
     harness.state_mut().shell.printers.command("p1s", Order::Stop);
     until(&mut harness, "it stops", |app| status(app, "p1s").unwrap().activity == Activity::Failed);
     click(&mut harness, "Home");
-    assert!(has(&harness, "Is the bed clear?"), "what was printed so far is still there");
+    assert!(has(&harness, "Is the plate clear?"), "what was printed so far is still there");
 }
 
 #[test]
@@ -491,7 +491,7 @@ fn questions_about_nothing_answer_themselves() {
     workspace(&mut harness).run(Command::New);
     workspace(&mut harness).proceed(&Pending::New);
     harness.run_steps(6);
-    assert!(!harness.state_mut().shell.is_asking(), "the work that it asked about is gone");
+    assert!(!harness.state_mut().shell.workspace.is_asking(), "the work that it asked about is gone");
 }
 
 // ---- Keyboard ----
@@ -567,7 +567,7 @@ fn layers_of_objects_printed_in_turn_can_all_be_reached() {
     let bottom = harness.get_by_role_and_label(Role::Slider, "Bottom layer").rect().center();
     let mut reached = Vec::new();
     for part in [0.25, 0.75] {
-        harness.state_mut().shell.viewport().show_layers([0, tops.len() - 1]);
+        harness.state_mut().shell.workspace.show_layers([0, tops.len() - 1]);
         harness.run_steps(2);
         let at = egui::pos2(handle.x, bottom.y + (handle.y - bottom.y) * part);
         harness.drag_at(egui::pos2(handle.x, handle.y));
@@ -576,7 +576,7 @@ fn layers_of_objects_printed_in_turn_can_all_be_reached() {
         harness.run_steps(2);
         harness.drop_at(at);
         harness.run_steps(2);
-        reached.push(harness.state_mut().shell.viewport().layer_range()[1]);
+        reached.push(harness.state_mut().shell.workspace.layer_range()[1]);
     }
     assert!(reached[0] + 5 < second && reached[1] > second + 5, "{reached:?} of {}, {second}", tops.len());
     assert!(!has(&harness, "Pause"), "there is no mark where nothing happens");
@@ -595,7 +595,7 @@ fn quitting_waits_for_the_user_even_if_the_file_never_arrived() {
     until(&mut harness, "the end of the job", |app| app.shell.is_safe_to_quit());
     harness.run_steps(6);
     assert!(!harness.state().is_quitting(), "nobody said yes");
-    assert!(!harness.state().shell.is_asking());
+    assert!(!harness.state().shell.workspace.is_asking());
     let notes: Vec<_> = harness.state().shell.workspace.notes.iter().map(|note| note.text.clone()).collect();
     println!("{notes:?}");
     assert!(says(&harness, "part.gcode.3mf") && says(&harness, "stays open"));
@@ -628,7 +628,7 @@ fn work_can_be_saved_when_leaving() {
         assert!(says(&harness, question));
         click(&mut harness, "Save");
         settle(&mut harness);
-        assert!(written() > before && !harness.state().shell.is_asking(), "{question}");
+        assert!(written() > before && !harness.state().shell.workspace.is_asking(), "{question}");
         if question.starts_with("Start") {
             assert!(workspace(&mut harness).document().objects.is_empty());
             workspace(&mut harness).open(&path, None);
@@ -652,7 +652,7 @@ fn a_question_outlives_a_save_that_failed() {
     settle(&mut harness);
     assert!(says(&harness, "Quit without saving?") && !harness.state().is_quitting());
     click(&mut harness, "Cancel");
-    assert!(says(&harness, "folder.3mf") && !harness.state().shell.is_asking());
+    assert!(says(&harness, "folder.3mf") && !harness.state().shell.workspace.is_asking());
 }
 
 // ---- Models in the wrong unit ----

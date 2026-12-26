@@ -227,7 +227,7 @@ fn touching_layer_handles_go_the_way_they_are_pulled() {
     workspace(&mut harness).run(Command::Slice);
     settle(&mut harness);
     for (up, grown) in [(true, 1), (false, 0)] {
-        harness.state_mut().shell.viewport().show_layers([40, 40]);
+        harness.state_mut().shell.workspace.show_layers([40, 40]);
         harness.run_steps(2);
         let at = harness.get_by_label("Top layer").rect().center();
         harness.hover_at(at);
@@ -238,7 +238,7 @@ fn touching_layer_handles_go_the_way_they_are_pulled() {
             harness.hover_at(at + vec2(0.0, if up { -10.0 } else { 10.0 } * step as f32));
             harness.run_steps(1);
         }
-        let range = harness.state_mut().shell.viewport().layer_range();
+        let range = harness.state_mut().shell.workspace.layer_range();
         harness.drop_at(at);
         harness.run_steps(2);
         assert_eq!(range[1 - grown], 40, "the other handle stays: {range:?}");
@@ -252,12 +252,12 @@ fn layer_handles_follow_the_keyboard_and_say_their_height() {
     workspace(&mut harness).run(Command::AddCube);
     workspace(&mut harness).run(Command::Slice);
     settle(&mut harness);
-    harness.state_mut().shell.viewport().show_layers([10, 40]);
+    harness.state_mut().shell.workspace.show_layers([10, 40]);
     harness.run_steps(2);
     harness.get_by_label("Bottom layer").focus();
     harness.run_steps(2);
     press(&mut harness, Modifiers::NONE, Key::ArrowUp);
-    assert_eq!(harness.state_mut().shell.viewport().layer_range(), [11, 40]);
+    assert_eq!(harness.state_mut().shell.workspace.layer_range(), [11, 40]);
     let node = harness.get_by_label("Bottom layer");
     assert_eq!(node.accesskit_node().value().as_deref(), Some("Layer 12 · 2.20 mm"));
 }
@@ -680,7 +680,7 @@ fn the_first_print_of_a_new_user() {
     harness.get_by_label("Slice plate").click();
     settle(&mut harness);
     picture(&mut harness, "toolpaths");
-    harness.state_mut().shell.viewport().show_layers([0, 110]);
+    harness.state_mut().shell.workspace.show_layers([0, 110]);
     picture(&mut harness, "layers");
 
     workspace(&mut harness).run(Command::Print);

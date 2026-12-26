@@ -2,7 +2,7 @@
 
 use egui::{Id, Popup, Rect, ScrollArea, Sense, Stroke, StrokeKind, Ui, WidgetInfo, pos2, vec2};
 use rslicer_model::{Instance, Object, ObjectId, PartId, PartKind, PlateId};
-use rslicer_render::{ColorMode, Kind};
+use rslicer_render::ColorMode;
 use rslicer_ui::theme::{CONTROL_HEIGHT, RADIUS, colors, focus_ring, readable_on};
 use rslicer_ui::{
     Button, Icon, Select, SelectItem, TreeRow, Type, hairline, icon_button, label, label_color, text_field,
@@ -595,33 +595,33 @@ impl Shell {
         let plate = self.workspace.plate();
         let Some(sliced) = self.workspace.result(plate).map(|r| r.sliced.clone()) else { return };
         region_title(ui, "Toolpaths", |ui| {
-            if self.viewport.visibility != Default::default()
+            if !self.workspace.shows_usual_lines()
                 && icon_button(ui, Icon::RotateCcw, "Show the default lines").clicked()
             {
-                self.viewport.visibility = Default::default();
+                self.workspace.show_usual_lines();
             }
         });
         let items: Vec<SelectItem> = ColorMode::ALL.iter().map(|m| SelectItem::new(m.label().0)).collect();
-        let current = ColorMode::ALL.iter().position(|m| *m == self.viewport.color_mode);
+        let current = ColorMode::ALL.iter().position(|m| *m == self.workspace.color_mode());
         ui.horizontal(|ui| {
             label(ui, "Color by", Type::Body);
             ui.add_space(6.0);
             let select =
                 Select::new("Color toolpaths by", Id::unique("color-mode")).width(ui.available_width());
             if let (_, Some(picked)) = select.show(ui, &items, current) {
-                self.viewport.color_mode = ColorMode::ALL[picked];
+                self.workspace.color_by(ColorMode::ALL[picked]);
             }
         });
         ui.add_space(6.0);
-        if !self.viewport.color_mode.is_categorical() {
+        if !self.workspace.color_mode().is_categorical() {
             self.ramp_legend(ui);
             ui.add_space(6.0);
         }
         let palette = self.workspace.prefs.feature_palette();
-        let colored = self.viewport.color_mode == ColorMode::Feature;
+        let colored = self.workspace.color_mode() == ColorMode::Feature;
         let Some(summary) = self.workspace.summary(plate) else { return };
         ScrollArea::vertical().id_salt("legend").auto_shrink([false, false]).show(ui, |ui| {
-            if self.viewport.color_mode == ColorMode::Filament {
+            if self.workspace.color_mode() == ColorMode::Filament {
                 self.filament_legend(ui, &sliced.filaments);
                 ui.add_space(6.0);
             }
@@ -647,43 +647,23 @@ impl Shell {
     fn legend_line(&mut self, ui: &mut Ui, row: &LegendRow, palette: Option<rslicer_render::FeaturePalette>) {
         let detail = if row.seconds >= 0.5 { duration(row.seconds) } else { String::new() };
         let share = if row.seconds >= 0.5 { format!("{:.0}%", row.share * 100.0) } else { String::new() };
-        let shown = &mut self.viewport.visibility;
-        match row.subject {
-            Subject::Feature(feature) => {
-                let on = shown.feature(feature);
+        let on = self.workspace.is_visible(row.subject);
+        let response = match (row.subject, on) {
+            (Subject::Feature(feature), Some(on)) => {
                 let color = palette.map(|palette| rgb(palette.color(feature)));
-                let response = legend_row(ui, color, &row.label, [&detail, &share], on, on);
-                if response.clicked() {
-                    // Alt picks one line type and hides the rest.
-                    if ui.input(|i| i.modifiers.alt) {
-                        *shown = rslicer_render::Visibility::only(feature);
-                    } else {
-                        shown.set_feature(feature, !on);
-                    }
-                }
-                response.on_hover_text("Click to show or hide. Alt-click shows only this.");
+                legend_row(ui, color, &row.label, [&detail, &share], on, on)
             }
-            Subject::Kind(kind) => {
-                let on = shown.kind(kind);
+            (Subject::Kind(kind), Some(on)) => {
                 let color = Some(rgb(super::viewport::kind_color(kind)));
-                let response = legend_row(ui, color, &row.label, [&detail, &share], on, true);
-                if response.clicked() {
-                    shown.set_kind(kind, !on);
-                }
-                response.on_hover_text(match kind {
-                    Kind::ToolChange => {
-                        "Changes of filament, with loading and unloading. Click to show or hide where it happens."
-                    }
-                    // Flushing consists of moves of the filament alone.
-                    Kind::Unretract => "Includes pushing out the previous filament. Click to show or hide.",
-                    _ => "Click to show or hide.",
-                });
+                legend_row(ui, color, &row.label, [&detail, &share], on, true)
             }
-            Subject::Waiting => {
-                legend_time(ui, &row.label, row.seconds, &share)
-                    .on_hover_text("Heating, probing and other times without moves.");
-            }
+            _ => legend_time(ui, &row.label, row.seconds, &share),
+        };
+        if on.is_some() && response.clicked() {
+            // Alt picks one line type and hides the rest.
+            self.workspace.toggle_lines(row.subject, ui.input(|i| i.modifiers.alt));
         }
+        response.on_hover_text(row.subject.about());
     }
 
     fn filament_legend(&mut self, ui: &mut Ui, used: &[FilamentUse]) {
@@ -703,7 +683,7 @@ impl Shell {
     fn ramp_legend(&mut self, ui: &mut Ui) {
         let c = colors(ui);
         let Some(range) = self.viewport.value_range() else { return };
-        let (_, unit) = self.viewport.color_mode.label();
+        let (_, unit) = self.workspace.color_mode().label();
         let ramp = self.workspace.prefs.ramp();
         let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 14.0), Sense::hover());
         let steps = 48;

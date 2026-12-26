@@ -124,7 +124,7 @@ impl MenuBar {
 
     /// Greys out what cannot be done.
     pub fn update(&mut self, shell: &Shell) {
-        let is_asking = shell.is_asking();
+        let is_asking = shell.workspace.is_asking();
         for (command, item, enabled) in &mut self.items {
             let can = !is_asking && shell.workspace.can(*command);
             if can != *enabled {

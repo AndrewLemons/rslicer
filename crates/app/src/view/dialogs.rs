@@ -1,232 +1,70 @@
 //! Questions that need an answer first, and lists behind messages.
 
 use egui::{Align, Id, Layout, Rect, ScrollArea, Ui, vec2};
-use rslicer_config::Harm;
-use rslicer_device::{Command as Order, Link};
 use rslicer_ui::theme::{RADIUS, Type, colors};
 use rslicer_ui::{Button, ButtonKind, confirm, dialog, hairline, label, label_color, truncated};
 
-use super::{Shell, SystemRequest};
-use crate::state::workspace::{
-    Details, Found, NoteKind, Pending, RiskQuestion, Safe, ScriptAnswer, counted, short,
-};
+use super::Shell;
+use crate::state::questions::{Choice, Question, Reply, pause_left};
+use crate::state::workspace::{Details, RiskQuestion, ScriptAnswer, ScriptQuestion};
 
 const WIDTH: f32 = 440.0;
 /// Height of the longest list of commands that can run.
 const LIST: f32 = 300.0;
-/// Nobody reads more than this, in bytes.
-const READABLE: usize = 2_000;
-/// It takes so many seconds without a click before commands can run, so that a click meant for something else never does it.
-const PAUSE: f64 = 1.0;
-/// So many entries of a group and lines of G-code are shown before the user asks for all.
-const FEW_RISKS: usize = 4;
-const FEW_LINES: usize = 6;
-
-/// How far the first question is.
-#[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
-pub(super) enum Answering {
-    /// Not on the screen yet.
-    #[default]
-    New,
-    Asked,
-    Saving,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Unsaved {
-    Save,
-    GiveUp,
-    Cancel,
-}
-
 /// Asks before unsaved work is lost.
-fn save_first(
-    ctx: &egui::Context,
-    title: &str,
-    body: &str,
-    action: &str,
-    is_writing: bool,
-) -> Option<Unsaved> {
+fn save_first(ctx: &egui::Context, choice: &Choice, can_save: bool) -> Option<Reply> {
     let mut answer = None;
-    let modal = dialog(ctx, Id::unique(("unsaved", title))).show(ctx, |ui| {
+    let modal = dialog(ctx, Id::unique(("unsaved", &choice.title))).show(ctx, |ui| {
         ui.set_width(380.0);
-        label(ui, title, Type::Heading);
+        label(ui, &choice.title, Type::Heading);
         ui.add_space(2.0);
-        label_color(ui, body, Type::Body, colors(ui).ink_2);
+        label_color(ui, &choice.body, Type::Body, colors(ui).ink_2);
         ui.add_space(12.0);
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            let save = ui.add_enabled(!is_writing, Button::primary("Save"));
+            let save = ui.add_enabled(can_save, Button::primary("Save"));
             if ui.memory(|m| m.focused().is_none()) {
                 save.request_focus();
             }
             if save.clicked() {
-                answer = Some(Unsaved::Save);
+                answer = Some(Reply::Save);
             }
             if ui.add(Button::new("Cancel")).clicked() {
-                answer = Some(Unsaved::Cancel);
+                answer = Some(Reply::No);
             }
             ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                if ui.add(Button::new(action).kind(ButtonKind::Danger)).clicked() {
-                    answer = Some(Unsaved::GiveUp);
+                if ui.add(Button::new(choice.action).kind(ButtonKind::Danger)).clicked() {
+                    answer = Some(Reply::Yes);
                 }
             });
         });
     });
-    if modal.should_close() { answer.or(Some(Unsaved::Cancel)) } else { answer }
+    if modal.should_close() { answer.or(Some(Reply::No)) } else { answer }
 }
 
 impl Shell {
     pub(super) fn dialogs(&mut self, ui: &Ui) {
         let ctx = ui.ctx().clone();
-        if let Some(at) = self.confirming.iter().position(|pending| self.is_over(pending))
-            && let Some(Pending::StopPrint { job, .. }) = self.confirming.remove(at)
-        {
-            self.workspace.note(NoteKind::Info, format!("“{job}” is not being printed any more"), None);
-        }
-        while let Some(pending) = self.confirming.front().filter(|pending| self.is_moot(pending)).cloned() {
-            let answering = std::mem::take(&mut self.answering);
-            self.confirming.pop_front();
-            // Whoever was asked about a file on its way wants to know what became of it: nothing may have been printed.
-            if pending == Pending::Quit && answering == Answering::Asked {
-                let text = "rslicer stays open, so that you can see how that ended.";
-                self.workspace.note(NoteKind::Info, text, None);
-            } else {
-                self.confirmed(&pending);
-            }
-        }
-        if let Some(pending) = self.confirming.front().cloned() {
-            let is_unsaved = self.is_about_unsaved(&pending);
-            // Saving was the answer to another question.
-            if self.answering != Answering::Saving || !is_unsaved {
-                self.answering = Answering::Asked;
-            }
-            let (title, body, action) = self.question(&pending);
-            let is_loss = !matches!(pending, Pending::Large { .. });
-            let answer = if is_unsaved {
-                save_first(&ctx, &title, &body, action, self.workspace.is_writing())
-            } else {
-                confirm(&ctx, &title, &body, action, is_loss)
-                    .map(|yes| if yes { Unsaved::GiveUp } else { Unsaved::Cancel })
-            };
-            if answer == Some(Unsaved::Save) {
-                // It goes on once the work is saved. If that fails, the question is still there.
-                self.answering = Answering::Saving;
-                self.workspace.save_project();
-                self.drain();
-            } else if let Some(answer) = answer {
-                self.confirming.pop_front();
-                self.answering = Answering::default();
-                if answer == Unsaved::GiveUp {
-                    self.confirmed(&pending);
-                } else {
-                    self.workspace.turn_away(&pending);
+        match self.workspace.next_question(&mut self.printers) {
+            Some(Question::Choice(choice)) => {
+                let answer = match choice.save {
+                    Some(can_save) => save_first(&ctx, &choice, can_save),
+                    None => confirm(&ctx, &choice.title, &choice.body, choice.action, choice.is_loss)
+                        .map(|is_yes| if is_yes { Reply::Yes } else { Reply::No }),
+                };
+                if let Some(answer) = answer {
+                    self.workspace.reply(&mut self.printers, answer);
                 }
             }
-        } else if let Some(details) = &self.explaining {
-            if explained(&ctx, details) {
-                self.explaining = None;
+            Some(Question::Details(details)) => {
+                if explained(&ctx, &details) {
+                    self.workspace.close_details();
+                }
             }
-        } else if self.workspace.risk_question.is_some() {
-            self.warn_of_risks(&ctx);
-        } else if self.workspace.script_question.is_some() {
-            self.ask_for_scripts(&ctx);
-        } else if self.viewport.asking.is_some() {
-            self.layer_dialog(&ctx);
-        } else if !self.workspace.session.found.is_empty() {
-            self.offer_recovery(&ctx);
-        }
-    }
-
-    fn confirmed(&mut self, pending: &Pending) {
-        match pending {
-            Pending::StopPrint { printer, print, .. } => {
-                self.printers.command_on(printer, print.clone(), Order::Stop);
-            }
-            Pending::Home { printer } => self.printers.command(printer, Order::Home),
-            Pending::RemovePrinter { id, .. } => {
-                self.workspace.remove_connection(&mut self.printers, id);
-            }
-            Pending::Quit => self.system.push(SystemRequest::Quit),
-            _ => self.workspace.proceed(pending),
-        }
-    }
-
-    /// Whether there is nothing left to lose, so that a question needs no answer: the work was saved, or is gone since an
-    /// earlier question.
-    pub(super) fn is_moot(&self, pending: &Pending) -> bool {
-        match pending {
-            Pending::New | Pending::Open => !self.workspace.has_unsaved_work(),
-            Pending::Quit => {
-                !self.workspace.has_unsaved_work()
-                    && !self.workspace.is_writing()
-                    && !self.printers.is_sending()
-            }
-            _ => false,
-        }
-    }
-
-    fn is_about_unsaved(&self, pending: &Pending) -> bool {
-        matches!(pending, Pending::New | Pending::Open | Pending::Quit) && self.workspace.has_unsaved_work()
-    }
-
-    /// Whether a question about a printer came too late.
-    fn is_over(&self, pending: &Pending) -> bool {
-        let status = |id: &str| self.printers.status(id).filter(|status| status.link == Link::Online);
-        match pending {
-            Pending::StopPrint { printer, print, .. } => status(printer).is_some_and(|status| {
-                let running = status.job.as_ref().filter(|_| status.activity.is_busy());
-                running.is_none_or(|job| print.is_some() && job.id != *print)
-            }),
-            Pending::Home { printer } => {
-                status(printer).is_some_and(|status| Order::Home.check(status.activity).is_err())
-            }
-            _ => false,
-        }
-    }
-
-    fn question(&self, pending: &Pending) -> (String, String, &'static str) {
-        let unsaved = || {
-            let name = self.workspace.project_name();
-            format!("“{name}” has changes that are not saved. They cannot be brought back.")
-        };
-        match pending {
-            Pending::New => ("Start a new project?".into(), unsaved(), "Discard changes"),
-            Pending::Open => ("Open another project?".into(), unsaved(), "Discard changes"),
-            Pending::Quit if self.workspace.has_unsaved_work() => {
-                let more =
-                    if self.printers.is_sending() { " A file is on its way to a printer." } else { "" };
-                ("Quit without saving?".into(), unsaved() + more, "Quit")
-            }
-            Pending::Quit if self.printers.is_sending() => {
-                let body =
-                    "A file is on its way to a printer. It would not arrive, and nothing would be printed.";
-                ("Quit while sending?".into(), body.into(), "Quit")
-            }
-            Pending::Quit => {
-                let body = "A file is being written. It would be missing or stay as it was.";
-                ("Quit while saving?".into(), body.into(), "Quit")
-            }
-            Pending::StopPrint { name, job, .. } => {
-                let body = format!("“{job}” cannot be continued after that.");
-                (format!("Stop the print on {name}?"), body, "Stop the print")
-            }
-            Pending::Home { .. } => {
-                let body = "The printer moves the nozzle down to the bed. If the last print is still there, they collide.";
-                ("Is the bed clear?".into(), body.into(), "It is clear")
-            }
-            Pending::RemovePrinter { name, .. } => {
-                let body = "rslicer forgets its address and access code. Nothing changes on the printer.";
-                (format!("Remove {name}?"), body.into(), "Remove")
-            }
-            Pending::Large { name, size } => {
-                let millions = size.triangles as f64 / 1e6;
-                let body = format!(
-                    "It has {} with {millions:.0} million triangles together. Showing it will be slow, and slicing it can \
-                     need more memory than this computer has.",
-                    counted(size.copies, "model")
-                );
-                (format!("“{name}” is very large"), body, "Open anyway")
-            }
+            Some(Question::Risks) => self.warn_of_risks(&ctx),
+            Some(Question::Scripts) => self.ask_for_scripts(&ctx),
+            Some(Question::Layer) => self.layer_dialog(&ctx),
+            Some(Question::Recovery) => self.offer_recovery(&ctx),
+            None => {}
         }
     }
 
@@ -239,22 +77,14 @@ impl Shell {
         let modal = dialog(ctx, Id::unique(("scripts", question.number))).show(ctx, |ui| {
             let c = colors(ui);
             ui.set_width(WIDTH);
-            let count = question.scripts.commands().len();
-            label(ui, &format!("Run {} on this computer?", counted(count, "command")), Type::Heading);
+            label(ui, &question.title(), Type::Heading);
             ui.add_space(2.0);
-            let text = format!(
-                "This comes from {} and would change the finished G-code. A command can do everything that you can, such \
-                 as reading and deleting your files. Run only what you know.",
-                question.source
-            );
-            label_color(ui, &text, Type::Body, c.ink_2);
+            label_color(ui, &question.about(), Type::Body, c.ink_2);
             ui.add_space(8.0);
-            let shown = listed(ui, &question.scripts.to_string());
+            let shown = question.text().and_then(|text| listed(ui, &text));
             let is_shown = shown.is_some_and(|list| ctx.content_rect().contains_rect(list));
             if !is_shown {
-                let text = "This is more than fits on the screen, so nobody could check it, and it cannot run. The commands \
-                            are in the settings of the process, under “Post-processing scripts”.";
-                label_color(ui, text, Type::Body, c.danger);
+                label_color(ui, ScriptQuestion::TOO_LONG, Type::Body, c.danger);
             }
             let is_ready = is_calm(ctx, &mut question.since);
             ui.add_space(12.0);
@@ -295,11 +125,9 @@ impl Shell {
         dialog(ctx, Id::unique(("risks", question.number))).show(ctx, |ui| {
             let c = colors(ui);
             ui.set_width(WIDTH);
-            label(ui, "This project could damage your printer", Type::Heading);
+            label(ui, RiskQuestion::TITLE, Type::Heading);
             ui.add_space(2.0);
-            let text = "It has settings that your presets do not have. That can be right, such as for another nozzle or with \
-                        presets of an older version. Keep them only if you know why they are there, or trust whoever made it.";
-            label_color(ui, text, Type::Body, c.ink_2);
+            label_color(ui, RiskQuestion::ABOUT, Type::Body, c.ink_2);
             ui.add_space(8.0);
             let height = (ctx.content_rect().height() - 300.0).clamp(160.0, 420.0);
             let frame = egui::Frame::new().fill(c.sunken).corner_radius(RADIUS).inner_margin(8);
@@ -312,13 +140,7 @@ impl Shell {
             let is_ready = is_calm(ctx, &mut question.since);
             ui.add_space(12.0);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let (name, about) = match &question.safe {
-                    Safe::Presets => ("Use the preset’s values".into(), "Takes heat, limits, G-code and whatever else can do harm from the presets"),
-                    Safe::Printer(name) => {
-                        (format!("Switch to {}", short(name)), "Prints it with this printer and its presets")
-                    }
-                    Safe::Close => ("Close the project".into(), "Choose your printer first, then open it again"),
-                };
+                let (name, about) = question.way_out();
                 let safe = ui.add(Button::primary(&name));
                 if ui.memory(|m| m.focused().is_none()) {
                     safe.request_focus();
@@ -362,7 +184,7 @@ impl Shell {
                             ui.set_width(WIDTH - 160.0);
                             ui.spacing_mut().item_spacing.y = 1.0;
                             truncated(ui, &found.name, Type::Strong, c.ink);
-                            label_color(ui, &when(found), Type::Small, c.ink_3);
+                            label_color(ui, &found.when(), Type::Small, c.ink_3);
                         });
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                             let open = ui.add(if index == 0 {
@@ -402,68 +224,49 @@ impl Shell {
 
 /// Whether a question has been on the screen for long enough without a click.
 fn is_calm(ctx: &egui::Context, since: &mut Option<f64>) -> bool {
-    let now = ctx.input(|i| i.time);
-    let since = since.get_or_insert(now);
-    // Who goes on clicking has not read it.
-    if now - *since < PAUSE && ctx.input(|i| i.pointer.any_down()) {
-        *since = now;
+    let left = pause_left(since, ctx.input(|i| i.time), ctx.input(|i| i.pointer.any_down()));
+    if left > 0.0 {
+        ctx.request_repaint_after_secs(left as f32);
     }
-    let age = now - *since;
-    if age < PAUSE {
-        ctx.request_repaint_after_secs((PAUSE - age) as f32);
-    }
-    age >= PAUSE
+    left <= 0.0
 }
 
-/// What a project does to the printer, by what can come of it. Long lists are cut, but say how much there is.
+/// What a project does to the printer.
 fn risk_list(ui: &mut Ui, question: &mut RiskQuestion) {
     let c = colors(ui);
     ui.spacing_mut().item_spacing.y = 4.0;
-    for (index, risks) in question.risks.chunk_by(|a, b| a.group == b.group).enumerate() {
+    let mut opened = None;
+    for (index, group) in question.groups().into_iter().enumerate() {
         if index > 0 {
             ui.add_space(6.0);
         }
-        let title = match risks[0].group {
-            None => "Where it comes from",
-            Some(Harm::Heat) => "Heat",
-            Some(Harm::Collision) => "Nozzle, bed and size",
-            Some(Harm::Gcode) => "G-code",
-            Some(Harm::Limit) => "Speeds and limits",
-            Some(Harm::Cooling) => "Cooling",
-            Some(Harm::Other) => "Other",
-        };
-        let is_cut = risks.len() > FEW_RISKS + 1 && !question.open.contains(title);
-        let count = if is_cut { format!("{title}: {}", counted(risks.len(), "value")) } else { title.into() };
-        label_color(ui, &count, Type::Strong, c.ink_2);
-        for risk in &risks[..if is_cut { FEW_RISKS } else { risks.len() }] {
+        label_color(ui, &group.heading, Type::Strong, c.ink_2);
+        for risk in group.risks {
             // As it is, not cut like other labels.
             let text = egui::RichText::new(&risk.text).font(Type::Body.font()).color(c.ink);
             ui.add(egui::Label::new(text).wrap());
-            let is_cut = risk.lines.len() > FEW_LINES + 1 && !question.open.contains(&risk.text);
-            for line in &risk.lines[..if is_cut { FEW_LINES } else { risk.lines.len() }] {
+            let (lines, is_cut) = question.lines(risk);
+            for line in lines {
                 let text = egui::RichText::new(line).font(Type::Value.font()).color(c.ink);
                 ui.add(egui::Label::new(text).wrap());
             }
             if is_cut {
                 let more = format!("Show all {} lines", risk.lines.len());
                 if ui.push_id(&risk.text, |ui| ui.add(Button::new(&more).compact())).inner.clicked() {
-                    question.open.insert(risk.text.clone());
+                    opened = Some(risk.text.clone());
                 }
             }
         }
-        if is_cut
-            && ui.add(Button::new(&format!("Show {} more", risks.len() - FEW_RISKS)).compact()).clicked()
+        if group.hidden > 0 && ui.add(Button::new(&format!("Show {} more", group.hidden)).compact()).clicked()
         {
-            question.open.insert(title.into());
+            opened = Some(group.title.into());
         }
     }
+    question.open.extend(opened);
 }
 
 /// Shows commands as they are, not cut like other labels. Returns where, unless there are too many.
 fn listed(ui: &mut Ui, commands: &str) -> Option<Rect> {
-    if commands.len() > READABLE {
-        return None;
-    }
     let c = colors(ui);
     let width = ui.available_width() - 16.0;
     let number = |index: usize| egui::RichText::new(format!("{}", index + 1)).font(Type::Value.font());
@@ -519,15 +322,4 @@ fn explained(ctx: &egui::Context, details: &Details) -> bool {
         .inner
     });
     modal.inner || modal.should_close()
-}
-
-fn when(found: &Found) -> String {
-    let time = chrono::DateTime::<chrono::Local>::from(found.time);
-    let days = chrono::Local::now().date_naive().signed_duration_since(time.date_naive()).num_days();
-    let day = match days {
-        0 => "Today".into(),
-        1 => "Yesterday".into(),
-        _ => time.format("%-d %B %Y").to_string(),
-    };
-    format!("{day}, {}", time.format("%H:%M"))
 }

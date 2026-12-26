@@ -15,6 +15,9 @@ use super::settings_list::Target;
 use super::stage::{InspectorPage, Surface};
 use super::workspace::{Moment, NoteAction, NoteKind, Offered, Selection, Workspace, counted};
 
+/// Texts can be edited up to so many bytes.
+pub const LONGEST_TEXT: usize = 200_000;
+
 /// How much the list shows.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default, Serialize, Deserialize)]
 pub enum Tier {

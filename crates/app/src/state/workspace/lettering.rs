@@ -550,6 +550,10 @@ impl Workspace {
         }
     }
 
+    pub fn delete_text_style(&mut self, name: &str) {
+        self.prefs.text_styles.retain(|style| style.name != name);
+    }
+
     /// Gives the text the look of a style. Its font is found by a worker.
     pub fn use_text_style(
         &mut self,

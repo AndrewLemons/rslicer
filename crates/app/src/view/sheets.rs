@@ -17,7 +17,6 @@ use crate::state::customizing::{Accent, Contrast, Density};
 use crate::state::navigation::{Mouse, Scheme};
 use crate::state::prefs::{Motion, RampChoice, SCALES, StepDetail, ThemeChoice};
 use crate::state::stage::{InspectorPage, Place, PrinterPage, Sheet, Surface};
-use crate::state::workspace::NoteKind;
 
 #[derive(Default)]
 pub struct Sheets {
@@ -165,7 +164,8 @@ impl Shell {
     }
 
     fn preferences_sheet(&mut self, ui: &mut Ui) {
-        let p = &mut self.workspace.prefs;
+        let mut prefs = self.workspace.prefs.clone();
+        let p = &mut prefs;
         label(ui, "Appearance", Type::Heading);
         named(ui, "Theme", |ui| {
             let themes =
@@ -272,6 +272,9 @@ impl Shell {
             "Otherwise, solids that belong to one product stay together",
         );
         label_color(ui, "For files opened from now on.", Type::Small, colors(ui).ink_3);
+        if prefs != self.workspace.prefs {
+            self.workspace.set_prefs(prefs);
+        }
     }
 
     fn shortcuts_sheet(&mut self, ui: &mut Ui) {
@@ -290,13 +293,8 @@ impl Shell {
             if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
                 self.sheets.recording = None;
             } else if let Some(keys) = pressed.first() {
-                let lost = self.workspace.shortcuts.bind(command, keys);
-                self.workspace.prefs.shortcuts = self.workspace.shortcuts.custom().clone();
+                self.workspace.bind(command, keys);
                 self.sheets.recording = None;
-                if let Some(lost) = lost {
-                    let text = format!("“{}” no longer has a shortcut", lost.title().trim_end_matches('…'));
-                    self.workspace.note(NoteKind::Info, text, None);
-                }
             }
         }
         let query = self.sheets.query.clone();
@@ -335,8 +333,7 @@ impl Shell {
             ui.add_space(14.0);
             let changed = !self.workspace.shortcuts.custom().is_empty();
             if ui.add_enabled(changed, Button::new("Restore the defaults")).clicked() {
-                self.workspace.shortcuts.reset();
-                self.workspace.prefs.shortcuts.clear();
+                self.workspace.restore_shortcuts();
             }
             ui.add_space(10.0);
             let more = "Always: Tab moves between controls, F6 between regions, F1 explains a setting, Esc closes. Arrow keys move \

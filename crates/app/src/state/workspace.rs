@@ -43,13 +43,16 @@ use rslicer_render::{Aabb, GizmoDrag, View};
 use super::catalogue::{self, Catalogue, Scope};
 use super::command::{Command, Group, Shortcuts};
 use super::connecting::ConnectionForm;
+use super::layers::Layers;
 use super::prefs::Prefs;
 use super::project;
+use super::questions::Questions;
 use super::resolved::Resolved;
 use super::result::Summary;
+use super::section::Section;
 use super::sending::Sending;
 use super::settings_list::{self, Editor, Target};
-use super::settings_view::SettingsView;
+use super::settings_view::{SettingsView, Tier};
 use super::shelf::{Imported, Reading, Shelf, Task, Told};
 use super::stage::{InspectorPage, LibraryTab, Place, PrinterPage, Sheet, Side, Stage, Surface};
 use crate::engine::{
@@ -161,6 +164,23 @@ pub enum NoteAction {
     TakeOver(PathBuf),
 }
 
+impl NoteAction {
+    pub fn label(&self) -> &'static str {
+        match self {
+            Self::Undo => "Undo",
+            Self::Reveal(_) => "Show file",
+            Self::DiscardChanges(..) => "Discard them",
+            Self::Rescale(_, Unit::Inch) => "Use inches",
+            Self::Rescale(_, Unit::Meter) => "Use meters",
+            Self::Rescale(..) => "Use millimeters",
+            Self::Explain(_) => "Show which",
+            Self::UsePrinter(_) => "Use its presets",
+            Self::Watch(_) => "Watch",
+            Self::TakeOver(_) => "Take them over",
+        }
+    }
+}
+
 /// Something only the shell can do.
 #[derive(Clone, PartialEq, Debug)]
 pub enum Request {
@@ -173,18 +193,14 @@ pub enum Request {
     Letter,
     /// The same with the drawing in this file.
     Draw(PathBuf),
-    Ask(Pending),
     /// In the browser.
     OpenPage(String),
-    Explain(Details),
     Palette,
     FindSetting,
     Frame(Aabb),
     View(View),
-    ToggleOrthographic,
-    ToggleSection,
-    ToggleOverhangs,
-    ToggleGcode,
+    /// Nothing is lost by it any more.
+    Quit,
 }
 
 /// What waits for an answer of the user, usually because of unsaved changes.
@@ -205,7 +221,7 @@ pub enum Pending {
         job: String,
         print: Option<PrintId>,
     },
-    /// Homing after a print, which may still be on the bed.
+    /// Homing after a print, which may still be on the plate.
     Home {
         printer: String,
     },
@@ -350,10 +366,16 @@ pub struct Workspace {
     pub(super) sending: Sending,
     /// Files that wait to be sent.
     pub parcels: Vec<Parcel>,
+    pub(super) questions: Questions,
+    pub(super) layers: Layers,
+    pub(super) section: Option<Section>,
+    shows_overhangs: bool,
+    /// Scaling along one axis leaves the others alone.
+    pub(super) scales_freely: bool,
     /// Commands that wait for the user's approval.
     pub script_question: Option<ScriptQuestion>,
-    /// How many there were.
-    questions: u64,
+    /// How many questions with a number there were.
+    asked: u64,
     /// What the project that was just opened does to the printer.
     pub risk_question: Option<RiskQuestion>,
     caution: risks::Caution,
@@ -421,8 +443,13 @@ impl Workspace {
             connecting: None,
             sending: Sending::default(),
             parcels: Vec::new(),
+            questions: Questions::default(),
+            layers: Layers::default(),
+            section: None,
+            shows_overhangs: false,
+            scales_freely: false,
             script_question: None,
-            questions: 0,
+            asked: 0,
             risk_question: None,
             caution: Default::default(),
             own_settings: None,
@@ -1166,7 +1193,7 @@ impl Workspace {
             }
             NoteAction::Watch(printer) => self.show(Surface::Printer(PrinterPage::One(printer))),
             NoteAction::TakeOver(folder) => self.import_installation(&folder),
-            NoteAction::Explain(details) => self.requests.push(Request::Explain(details)),
+            NoteAction::Explain(details) => self.explain(details),
         }
     }
 
@@ -1257,6 +1284,62 @@ impl Workspace {
         }
     }
 
+    // ---- Preferences ----
+
+    /// Takes over preferences that the user has changed.
+    pub fn set_prefs(&mut self, mut prefs: Prefs) {
+        prefs.mend();
+        self.prefs = prefs;
+    }
+
+    pub fn show_tier(&mut self, tier: Tier) {
+        self.prefs.tier = tier;
+    }
+
+    /// Gives a command its keys, and says so if another one loses them.
+    pub fn bind(&mut self, command: Command, keys: &str) {
+        let lost = self.shortcuts.bind(command, keys);
+        self.prefs.shortcuts.clone_from(self.shortcuts.custom());
+        if let Some(lost) = lost {
+            let text = format!("“{}” no longer has a shortcut", lost.title().trim_end_matches('…'));
+            self.note(NoteKind::Info, text, None);
+        }
+    }
+
+    pub fn restore_shortcuts(&mut self) {
+        self.shortcuts.reset();
+        self.prefs.shortcuts.clear();
+    }
+
+    /// Whether what a command switches is on: a tool, a way of looking, a panel.
+    pub fn is_on(&self, command: Command) -> bool {
+        use Command as C;
+        match command {
+            C::Orthographic => self.prefs.orthographic,
+            C::Overhangs => self.shows_overhangs,
+            C::Section => self.section.is_some(),
+            C::GcodeText => self.layers.shows_gcode,
+            C::LeftPanel => self.panel(Side::Left).is_some(),
+            C::RightPanel => self.panel(Side::Inspector).is_some(),
+            C::Focus => self.stage.is_focused(),
+            C::Prepare => self.stage.place() == Place::Prepare,
+            C::Preview => self.stage.place() == Place::Preview,
+            C::Printers => self.stage.place() == Place::Printers,
+            C::Select => self.tool == Tool::Select,
+            C::Move => self.tool == Tool::Move,
+            C::Rotate => self.tool == Tool::Rotate,
+            C::Scale => self.tool == Tool::Scale,
+            C::PlaceOnFace => self.tool == Tool::PlaceOnFace,
+            C::Measure => self.tool == Tool::Measure,
+            C::LayerHeights => self.tool == Tool::Layers,
+            C::BrimEars => self.tool == Tool::Ears,
+            C::Cut => self.tool == Tool::Cut,
+            C::Combine => self.tool == Tool::Combine,
+            C::Simplify => self.tool == Tool::Simplify,
+            _ => self.medium().is_some_and(|medium| medium.command() == command),
+        }
+    }
+
     pub fn run(&mut self, command: Command) {
         if !self.can(command) {
             return;
@@ -1264,7 +1347,7 @@ impl Workspace {
         use Command as C;
         match command {
             C::New if self.has_unsaved_work() => {
-                self.requests.push(Request::Ask(Pending::New));
+                self.ask(Pending::New);
             }
             C::New => self.start_new(),
             C::Open => self.requests.push(Request::PickOpen),
@@ -1307,10 +1390,10 @@ impl Workspace {
             C::ViewBack => self.requests.push(Request::View(View::Back)),
             C::ViewLeft => self.requests.push(Request::View(View::Left)),
             C::ViewRight => self.requests.push(Request::View(View::Right)),
-            C::Orthographic => self.requests.push(Request::ToggleOrthographic),
-            C::Overhangs => self.requests.push(Request::ToggleOverhangs),
-            C::Section => self.requests.push(Request::ToggleSection),
-            C::GcodeText => self.requests.push(Request::ToggleGcode),
+            C::Orthographic => self.prefs.orthographic = !self.prefs.orthographic,
+            C::Overhangs => self.shows_overhangs = !self.shows_overhangs,
+            C::Section => self.section = self.section.is_none().then(Section::default),
+            C::GcodeText => self.layers.shows_gcode = !self.layers.shows_gcode,
             C::LeftPanel => self.toggle_panel(Side::Left),
             C::RightPanel => self.toggle_panel(Side::Inspector),
             C::Select => self.put_tool_away(),

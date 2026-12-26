@@ -17,7 +17,7 @@ use super::{Shell, SystemRequest, menu_row};
 use crate::state::catalogue::Scope;
 use crate::state::models::{Model, Models, with_nozzle};
 use crate::state::stage::{LibraryTab, Sheet, Surface};
-use crate::state::workspace::{Details, Offered, Request, counted, open_text, reveal, sentence};
+use crate::state::workspace::{Details, Offered, counted, open_text, reveal, sentence};
 
 const ROW: f32 = 34.0;
 const CARD: f32 = 132.0;
@@ -165,7 +165,7 @@ impl Shell {
             ui.horizontal(|ui| {
                 if ui.add(Button::new("Show which").compact()).clicked() {
                     let details = Details { title: "Mistakes in files of presets".into(), sections };
-                    self.workspace.requests.push(Request::Explain(details));
+                    self.workspace.explain(details);
                 }
                 if ui.add(Button::quiet("Open the folder").compact()).clicked() {
                     reveal(&self.workspace.shelf.own_folder());

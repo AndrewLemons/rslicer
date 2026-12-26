@@ -41,8 +41,8 @@ impl Workspace {
             return self.go_on(finished, held, Scripting::Run(scripts.approve()));
         }
         let source = self.source_of_scripts(&finished);
-        self.questions += 1;
-        let number = self.questions;
+        self.asked += 1;
+        let number = self.asked;
         self.script_question = Some(ScriptQuestion { scripts, source, number, since: None, finished, held });
     }
 

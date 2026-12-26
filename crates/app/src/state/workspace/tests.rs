@@ -535,7 +535,7 @@ fn projects_come_back_with_their_presets_and_changes() {
     other.run(Command::AddSphere);
     other.open(&path, None);
     settle(&mut other);
-    assert!(other.requests.contains(&Request::Ask(Pending::Open)));
+    assert!(other.is_asked(&Pending::Open));
     assert_eq!(other.document().objects[0].name, "Sphere");
     other.proceed(&Pending::Open);
     settle(&mut other);
@@ -805,12 +805,10 @@ fn many_copies_are_put_down_quickly_and_only_on_request() {
     let mut w = workspace();
     w.import(&path);
     settle(&mut w);
-    let asked = w.requests.iter().find_map(|r| match r {
-        Request::Ask(pending @ Pending::Large { size, .. }) => Some((pending.clone(), size.copies)),
-        _ => None,
-    });
-    let (pending, copies) = asked.expect("a question");
-    assert_eq!(copies, 1500);
+    let size = w.waiting.as_ref().expect("a question").size();
+    let pending = Pending::Large { name: "many.3mf".into(), size };
+    assert!(w.is_asked(&pending));
+    assert_eq!(size.copies, 1500);
     assert!(w.document().objects.is_empty());
     let start = Instant::now();
     w.proceed(&pending);
