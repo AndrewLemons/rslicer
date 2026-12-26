@@ -131,10 +131,10 @@ impl fmt::Display for Warning {
                 write!(f, "XY size compensation is ignored because the object has painted {what}.")
             }
             Self::SkirtCut { is_gone: true } => {
-                f.write_str("There is no room for the skirt on the bed, so it is left out.")
+                f.write_str("There is no room for the skirt on the plate, so it is left out.")
             }
             Self::SkirtCut { is_gone: false } => {
-                f.write_str("There is no room for all loops of the skirt on the bed, so some are left out.")
+                f.write_str("There is no room for all loops of the skirt on the plate, so some are left out.")
             }
             Self::SeamZone { name, trouble, .. } => match trouble {
                 ZoneTrouble::Unreached => {

@@ -11,7 +11,7 @@ const CLEARANCE: f64 = 2.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum PlaceError {
-    #[error("the prime tower is not on the bed")]
+    #[error("the prime tower is not on the plate")]
     OffBed,
     #[error("the prime tower is too close to something else")]
     Blocked,

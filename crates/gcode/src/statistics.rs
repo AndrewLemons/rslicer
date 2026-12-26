@@ -128,7 +128,7 @@ impl fmt::Display for Warning {
                 write!(f, "extruder {extruder} moves through an excluded volume at a height of {z:.2} mm")
             }
             Self::TooHeavy { weight, limit } => {
-                write!(f, "the print weighs {weight:.0} g, but the bed carries {limit:.0} g at most")
+                write!(f, "the print weighs {weight:.0} g, but the printer carries {limit:.0} g at most")
             }
         }
     }
