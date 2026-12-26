@@ -987,13 +987,8 @@ mod tests {
         assert_eq!(upkeep_obstacle(&online(Activity::Paused)), Some("Not before the paused print is over."));
         assert!(upkeep(&printers, "p", &Controls::default()).is_empty());
 
-        let heat = Temperature {
-            heater: Heater::Bed,
-            name: "Bed".into(),
-            now: 20.0,
-            goal: 60.0,
-            most: Some(120.0),
-        };
+        let heat =
+            Temperature { heater: Heater::Bed, name: "Bed".into(), now: 20.0, goal: 60.0, most: Some(120.0) };
         assert_eq!(
             cooling(std::slice::from_ref(&heat), &online(Activity::Idle)),
             [Order::Bed { celsius: 0 }]

@@ -106,7 +106,9 @@ impl Workspace {
         let obstacle = match chosen {
             _ if status.commands_locked => Some(printer::LOCKED),
             Chosen::Same => None,
-            Chosen::Other => Some("Other spools are in the printer now. Print it from the project to choose from them."),
+            Chosen::Other => {
+                Some("Other spools are in the printer now. Print it from the project to choose from them.")
+            }
             Chosen::Unknown => Some("There is no connection to the printer."),
         };
         let label = format!("Print again: {}", printer::print_name(name));

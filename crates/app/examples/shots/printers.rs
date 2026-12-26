@@ -297,6 +297,7 @@ pub fn act(name: &str, harness: &mut Harness<'static, App>) {
 fn transfer(harness: &mut Harness<'static, App>, file: &Path) {
     let remote_name = file.file_name().unwrap().to_string_lossy().into_owned();
     let job = UploadJob { file: file.into(), remote_name, after: AfterUpload::Print, ..UploadJob::default() };
-    let parcel = Parcel { printer: "idle".into(), job, folder: None, sent: None, spools: Vec::new(), picture: None };
+    let parcel =
+        Parcel { printer: "idle".into(), job, folder: None, sent: None, spools: Vec::new(), picture: None };
     assert!(harness.state_mut().shell.printers.send(parcel));
 }

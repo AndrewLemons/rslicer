@@ -12,7 +12,6 @@ use crate::printers::spools::Spool;
 use crate::state::sending::{Delivery, SendButton, SendPage, SendTarget, SpoolLine, StorageLine};
 use crate::state::stage::{PrinterPage, Surface};
 use crate::state::tone::Tone;
-use crate::state::workspace::PrinterEntry;
 use crate::view::{Shell, rgb};
 
 /// Of the picture of the plate, which is as wide as a card.
@@ -103,20 +102,7 @@ impl Shell {
             }
             return;
         }
-        if page.printers.len() > 1 {
-            let of = |target: &'_ SendTarget| (target.name.clone(), target.detail.clone());
-            let texts: Vec<_> = page.printers.iter().map(of).collect();
-            let items: Vec<_> =
-                texts.iter().map(|(name, detail)| SelectItem { detail, ..SelectItem::new(name) }).collect();
-            let at = page.printers.iter().position(|target| target.is_chosen);
-            let select = Select::new("Send to", Id::unique("send-to")).width(ui.available_width());
-            if let (_, Some(index)) = select.placeholder("Choose a printer").show(ui, &items, at) {
-                self.workspace.send_to(&page.printers[index].id);
-            }
-        }
-        if let Some(entry) = &page.chosen {
-            self.receiver(ui, entry);
-        }
+        self.receiver(ui, page);
         for notice in &page.notices {
             tell_notice(ui, notice, &[]);
         }
@@ -124,19 +110,39 @@ impl Shell {
         self.transfers(ui, &id, None);
     }
 
-    /// The printer with its picture and how it is doing.
-    fn receiver(&mut self, ui: &mut Ui, entry: &PrinterEntry) {
-        let c = colors(ui);
+    /// The printer with its picture and how it is doing. Where there are several, its name is a choice.
+    fn receiver(&mut self, ui: &mut Ui, page: &SendPage) {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = space::L;
-            let (rect, _) = ui.allocate_exact_size(vec2(PORTRAIT, PORTRAIT), Sense::hover());
-            self.portrait(ui, entry.picture.as_ref(), rect);
+            if let Some(entry) = &page.chosen {
+                let (rect, _) = ui.allocate_exact_size(vec2(PORTRAIT, PORTRAIT), Sense::hover());
+                self.portrait(ui, entry.picture.as_ref(), rect);
+            }
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = space::HAIR;
-                truncated(ui, &entry.name, Type::Strong, c.ink).on_hover_text(&entry.model);
-                state_words(ui, entry, &entry.text);
+                if page.printers.len() > 1 {
+                    ui.spacing_mut().item_spacing.y = space::XS;
+                    self.choose_receiver(ui, &page.printers);
+                } else if let Some(entry) = &page.chosen {
+                    truncated(ui, &entry.name, Type::Strong, colors(ui).ink).on_hover_text(&entry.model);
+                }
+                if let Some(entry) = &page.chosen {
+                    state_words(ui, entry, &entry.text);
+                }
             });
         });
+    }
+
+    fn choose_receiver(&mut self, ui: &mut Ui, printers: &[SendTarget]) {
+        let items: Vec<_> = printers
+            .iter()
+            .map(|target| SelectItem { detail: &target.detail, ..SelectItem::new(&target.name) })
+            .collect();
+        let at = printers.iter().position(|target| target.is_chosen);
+        let select = Select::new("Send to", Id::unique("send-to")).width(ui.available_width());
+        if let (_, Some(index)) = select.placeholder("Choose a printer").show(ui, &items, at) {
+            self.workspace.send_to(&printers[index].id);
+        }
     }
 
     fn delivery(&mut self, ui: &mut Ui, page: &SendPage, delivery: &Delivery) {
@@ -205,7 +211,8 @@ impl Shell {
     /// What speaks against printing it.
     fn concerns(&mut self, ui: &mut Ui, page: &SendPage, delivery: &Delivery) {
         for complaint in &delivery.complaints {
-            let past = if complaint.is_past { "The print goes on, so this may be settled already. " } else { "" };
+            let past =
+                if complaint.is_past { "The print goes on, so this may be settled already. " } else { "" };
             tell(ui, complaint.tone, &complaint.text, &format!("{past}Code {}", complaint.code), &[]);
         }
         let unload = delivery.unload.as_ref().map(|unload| &unload.notice);

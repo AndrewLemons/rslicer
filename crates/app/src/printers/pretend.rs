@@ -79,9 +79,16 @@ fn simulated(config: &PrinterConfig) -> Simulated {
     if config.kind != HostKind::BambuLan {
         return inner;
     }
-    let inner = if is("busy") { inner.with_print(lamp_shade(config), Duration::from_secs(9700)) } else { inner };
+    let inner =
+        if is("busy") { inner.with_print(lamp_shade(config), Duration::from_secs(9700)) } else { inner };
     inner.with_status(|status| {
-        status.filaments = spools(if is("fault") { 0 } else if is("low") { 4 } else { 78 });
+        status.filaments = spools(if is("fault") {
+            0
+        } else if is("low") {
+            4
+        } else {
+            78
+        });
         status.chamber = None;
         status.firmware = Some(FIRMWARE.into());
         status.commands_locked = is("locked");

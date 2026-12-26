@@ -1234,9 +1234,7 @@ impl Workspace {
             Undo => self.undo_label().is_some(),
             Redo => self.redo_label().is_some(),
             Copy | Duplicate | Delete | Deselect | DropToPlate | MirrorX | MirrorY | MirrorZ
-            | ResetTransform | Inches | Meters | TogglePrintable => {
-                selected
-            }
+            | ResetTransform | Inches | Meters | TogglePrintable => selected,
             Split => self.selected_objects().len() == 1,
             Merge => self.selected_objects().len() > 1,
             Combine => self.combinable().len() > 1,

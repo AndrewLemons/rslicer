@@ -575,7 +575,11 @@ impl Workspace {
         let store = SendButton::new("Send without printing", Icon::Upload, SendAct::Store);
         let Some(page) = page else {
             // The page says why.
-            let why = if has_printer { "This cannot be printed on this printer now." } else { "Choose a printer first." };
+            let why = if has_printer {
+                "This cannot be printed on this printer now."
+            } else {
+                "Choose a printer first."
+            };
             return [Some(print.unless(Err(why))), None, None];
         };
         let store = store.unless(page.store);
@@ -587,9 +591,7 @@ impl Workspace {
         let is_incomplete = page.spools.iter().flatten().any(|line| line.chosen.is_none());
         let is_blocked = page.store.is_err() || page.print.is_err() && !is_incomplete;
         let next = match (&page.other_nozzle, &page.unload) {
-            _ if self.sending.unloads => {
-                SendButton::new("Unloading", Icon::ArrowUp, SendAct::StayUnloaded)
-            }
+            _ if self.sending.unloads => SendButton::new("Unloading", Icon::ArrowUp, SendAct::StayUnloaded),
             _ if page.harm.is_some() => return [Some(anyway), None, Some(store)],
             _ if is_blocked => print,
             _ if is_incomplete => SendButton { label: "Choose a spool".into(), icon: Icon::Spool, ..print },
@@ -620,7 +622,8 @@ impl Workspace {
     /// Spools that run out before the print is done, as far as the printer knows what is left.
     fn shortages(&self, needs: &[Need], spools: &[Spool]) -> Vec<Notice> {
         let short = |spool: &Spool| {
-            let taken = needs.iter().zip(&self.sending.chosen).filter(|(_, chosen)| **chosen == Some(spool.id));
+            let taken =
+                needs.iter().zip(&self.sending.chosen).filter(|(_, chosen)| **chosen == Some(spool.id));
             let needed: f32 = taken.map(|(need, _)| need.grams).sum();
             let left = spool.filament.grams_left().filter(|left| *left < needed)?;
             // Weights are only known roughly.

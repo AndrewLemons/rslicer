@@ -1,6 +1,8 @@
 //! The user's printers. One of them is one thing here: its preset, its connection, and what it is doing.
 
-use rslicer_device::{Error, HostKind, JobId, JobState, Link, PrinterConfig, PrinterStatus, discovery::Found};
+use rslicer_device::{
+    Error, HostKind, JobId, JobState, Link, PrinterConfig, PrinterStatus, discovery::Found,
+};
 use rslicer_presets::MyPrinter;
 
 use super::*;
@@ -330,7 +332,8 @@ impl Workspace {
             let has_speed = printer::speed(printers, id, &status, &can).is_some();
             let has_fans = !status.fans.is_empty() || status.chamber_light.is_some();
             sections.extend((has_fans || has_speed).then_some(Section::FansAndSpeed));
-            sections.extend((!printer::upkeep(printers, id, &can).is_empty()).then_some(Section::Maintenance));
+            sections
+                .extend((!printer::upkeep(printers, id, &can).is_empty()).then_some(Section::Maintenance));
         }
         sections.extend(entry.connection.is_some().then_some(Section::Connection));
         sections.extend((entry.preset.is_some() && entry.is_in_use).then_some(Section::Profile));
@@ -389,9 +392,13 @@ impl Workspace {
                 None => printer::brief_texts(mood, status.as_deref()),
             },
             sending,
-            job: job.and_then(|status| Some((printer::print_name(&status.job.as_ref()?.name), printer::progress(status)))),
+            job: job.and_then(|status| {
+                Some((printer::print_name(&status.job.as_ref()?.name), printer::progress(status)))
+            }),
             // Nobody knows how long a pause lasts.
-            ends: left.filter(|_| mood != Mood::Paused).and_then(|left| printer::done_at(&chrono::Local::now(), left)),
+            ends: left
+                .filter(|_| mood != Mood::Paused)
+                .and_then(|left| printer::done_at(&chrono::Local::now(), left)),
             spools: loaded.collect(),
             seen: config
                 .filter(|_| mood == Mood::Offline)

@@ -105,11 +105,15 @@ impl Workspace {
         };
         if is_adding {
             let add = Step::new("Add a printer", Icon::Plus, Act::AddPrinter);
-            return Primary::of_step(Step { obstacle: Some("Go on with the steps on this page."), ..add }, Vec::new());
+            return Primary::of_step(
+                Step { obstacle: Some("Go on with the steps on this page."), ..add },
+                Vec::new(),
+            );
         }
         let step = self.next_step(printers, &entry);
         let is_free = matches!(step.act, Act::PrintFile(_)) && step.obstacle.is_none();
-        let again = entry.connection.as_ref().filter(|_| is_free).and_then(|id| self.again_step(printers, id));
+        let again =
+            entry.connection.as_ref().filter(|_| is_free).and_then(|id| self.again_step(printers, id));
         Primary::of_step(step, again.map(MenuEntry::Step).into_iter().collect())
     }
 
@@ -239,7 +243,10 @@ mod tests {
         assert!(w.is_idle());
         w.run(Command::AddCube);
         w.run(Command::TogglePrintable);
-        assert_eq!(w.primary(&mut printers()).obstacle, Some("Everything on this plate is set to be skipped"));
+        assert_eq!(
+            w.primary(&mut printers()).obstacle,
+            Some("Everything on this plate is set to be skipped")
+        );
     }
 
     #[test]
@@ -314,7 +321,11 @@ mod tests {
         // Nothing can be printed beside the plate.
         put(&mut w, [-50.0, 500.0]);
         let primary = w.primary(&mut printers());
-        assert_eq!((&*primary.label, in_menu(&primary)), ("Arrange", vec![]), "the page is open: its first remedy");
+        assert_eq!(
+            (&*primary.label, in_menu(&primary)),
+            ("Arrange", vec![]),
+            "the page is open: its first remedy"
+        );
         assert!(!w.can(Command::SliceAnyway));
         press_next(&mut w);
         settle(&mut w);

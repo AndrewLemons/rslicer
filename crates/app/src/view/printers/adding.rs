@@ -476,11 +476,17 @@ fn screen(ui: &mut Ui) {
     let c = colors(ui);
     let (area, response) = ui.allocate_exact_size(vec2(ui.available_width(), SCREEN.y), Sense::hover());
     response.widget_info(|| {
-        WidgetInfo::labeled(Role::Image, true, "On the screen, the access code is below the switch for LAN Only Mode")
+        WidgetInfo::labeled(
+            Role::Image,
+            true,
+            "On the screen, the access code is below the switch for LAN Only Mode",
+        )
     });
     let screen = Rect::from_center_size(area.center(), SCREEN);
     ui.painter().rect(screen, radius::CARD, c.sunken, Stroke::new(1.0, c.line), StrokeKind::Inside);
-    let row = |top: f32| Rect::from_min_size(screen.min + vec2(space::M, top), vec2(SCREEN.x - 2.0 * space::M, 30.0));
+    let row = |top: f32| {
+        Rect::from_min_size(screen.min + vec2(space::M, top), vec2(SCREEN.x - 2.0 * space::M, 30.0))
+    };
     let (mode, code) = (row(8.0), row(44.0));
     ui.painter().rect_filled(mode, radius::CONTROL, c.raised);
     ui.painter().rect(code, radius::CONTROL, c.accent_soft, Stroke::new(1.5, c.accent), StrokeKind::Inside);

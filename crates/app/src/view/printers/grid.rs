@@ -3,9 +3,7 @@
 use egui::{Align, Color32, Id, Layout as Flow, Rect, Role, ScrollArea, Sense, Ui, UiBuilder, WidgetInfo};
 use egui::{TextureOptions, pos2, vec2};
 use rslicer_ui::theme::{Type, colors, focus_ring_with, radius, size, space};
-use rslicer_ui::{
-    Button, Icon, Surface, chip, label_color, paint_ring, paint_swatch, state_line, truncated,
-};
+use rslicer_ui::{Button, Icon, Surface, chip, label_color, paint_ring, paint_swatch, state_line, truncated};
 
 use super::{inside, state_words, step_button};
 use crate::state::printer;

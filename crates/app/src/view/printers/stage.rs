@@ -222,10 +222,8 @@ impl Shell {
 
     fn job(&mut self, ui: &mut Ui, entry: &PrinterEntry, status: Option<&PrinterStatus>) {
         let c = colors(ui);
-        let is_there = !matches!(
-            entry.mood,
-            Mood::NotConnected | Mood::Connecting | Mood::Blocked | Mood::Offline
-        );
+        let is_there =
+            !matches!(entry.mood, Mood::NotConnected | Mood::Connecting | Mood::Blocked | Mood::Offline);
         let there = status.filter(|_| is_there);
         let Some((status, job)) = there.and_then(|status| Some((status, printer::job(status)?))) else {
             return self.at_rest(ui, entry, there);
@@ -395,7 +393,12 @@ pub(super) fn strip(
     let top = std::mem::take(corner);
     let mut chosen = None;
     // The edge of the card stays visible around it.
-    let frame = egui::Frame::new().fill(fill).outer_margin(egui::Margin { left: 1, right: 1, top: top.min(1) as i8, bottom: 0 });
+    let frame = egui::Frame::new().fill(fill).outer_margin(egui::Margin {
+        left: 1,
+        right: 1,
+        top: top.min(1) as i8,
+        bottom: 0,
+    });
     let frame = frame.corner_radius(CornerRadius { nw: top, ne: top, sw: 0, se: 0 });
     frame.inner_margin(egui::Margin::symmetric(space::XL as i8, space::L as i8)).show(ui, |ui| {
         ui.set_width(ui.available_width());
