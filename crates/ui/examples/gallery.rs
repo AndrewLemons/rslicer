@@ -287,6 +287,7 @@ impl Gallery {
         } else {
             let rule = Rect::from_min_max(pos2(free.right() - 56.0, free.top()), free.max);
             let marks = [Mark { layer: 100, icon: Icon::Pause, name: "Pause" }];
+            Surface::panel().paint(ui, rule);
             layer_rule(ui, Id::unique("rule"), rule, &self.tops, &mut self.range, &marks);
             let margin = egui::Margin::symmetric(12, 0);
             Surface::capsule().margin(margin).show_in(ui, foot(520.0, 52.0), |ui| {
@@ -721,6 +722,7 @@ impl Gallery {
             let (_, rect) = ui.allocate_space(vec2(56.0, 340.0));
             let rect = rect.with_max_x(rect.left() + 56.0);
             let marks = [Mark { layer: 90, icon: Icon::Pause, name: "Pause" }];
+            Surface::panel().paint(ui, rect);
             layer_rule(ui, Id::unique("rule"), rect, &self.tops, &mut self.range, &marks);
             let width = ui.available_width();
             let ribbon: Vec<_> = (0..40).map(|i| [low, colors(ui).success, high][i / 5 % 3]).collect();

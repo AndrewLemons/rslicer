@@ -4,7 +4,7 @@ use egui::{
     Align2, Color32, CursorIcon, Id, Key, Rect, Response, Role, Sense, Stroke, Ui, WidgetInfo, pos2, vec2,
 };
 
-use super::{Surface, paint};
+use super::paint;
 use crate::Icon;
 use crate::theme::{Type, colors, focus_visible};
 
@@ -22,7 +22,7 @@ pub struct RuleResponse {
     pub context: Response,
 }
 
-/// Vertical layer range slider. `tops` holds the top height of every layer in mm; `range` holds inclusive layer indices.
+/// Vertical layer range slider, on a surface that is there already. `tops` holds the top height of every layer in mm; `range` holds inclusive layer indices.
 ///
 /// The scale is linear in height, so its graduations are true millimeters even with variable layer heights. The handles sit
 /// exactly on the heights they mark and tell their value only while they are used.
@@ -40,7 +40,6 @@ pub fn layer_rule(
     let last = tops.len().saturating_sub(1);
     let (places, starts) = stacked(tops);
     let total = places.last().copied().unwrap_or(1.0).max(0.01);
-    Surface::panel().paint(ui, rect);
     let mut scale = rect.shrink2(vec2(0.0, 14.0));
     scale.min.y += 14.0;
     let unit = paint::text(ui, "mm", Type::Caption);
@@ -130,7 +129,7 @@ pub fn layer_rule(
 
     let ends = [y_of(place_of(range, 0)), y_of(place_of(range, 1))];
     let taken: Vec<f32> = marks.iter().filter_map(|m| places.get(m.layer)).map(|z| y_of(*z)).collect();
-    graduations(ui, scale, &starts, total, &y_of, &taken, ends);
+    graduations(ui, scale, &starts, total, &y_of, (&taken, told.map(|handle| ends[handle])), ends);
     let x = rect.left() + TRACK;
     let groove = |from: f32, to: f32, color| {
         let place = Rect::from_x_y_ranges(x - GROOVE / 2.0..=x + GROOVE / 2.0, to..=from);
@@ -147,13 +146,26 @@ pub fn layer_rule(
     }
     // The one in use lies on top where they meet.
     let front = told.unwrap_or(1);
+    let is_single = range[0] == range[1];
     for handle in [1 - front, front] {
         let at = pos2(x, ends[handle]);
+        if is_single && handle != front {
+            continue;
+        }
         if told == Some(handle) {
             // The line that a caliper has: from the handle to its place on the scale.
             ui.painter().hline(x..=rect.right() - 1.0, at.y, Stroke::new(1.0, c.accent));
         }
-        knob(ui, at, HANDLE, told == Some(handle), dragged == Some(handle) || focused[handle]);
+        let is_active = dragged == Some(handle) || focused[handle];
+        if is_single {
+            // One layer: both handles as one, with a line for it in the middle.
+            let at = pos2(x, (ends[0] + ends[1]) / 2.0);
+            let size = vec2(HANDLE.x, (ends[0] - ends[1]).abs() + HANDLE.y + 4.0);
+            knob(ui, at, size, told.is_some(), is_active);
+            ui.painter().hline(x - 5.0..=x + 5.0, at.y, Stroke::new(1.0, c.panel));
+        } else {
+            knob(ui, at, HANDLE, told == Some(handle), is_active);
+        }
     }
     if let Some(handle) = told {
         value_tip(
@@ -203,7 +215,7 @@ fn value_text(layer: usize, z: f32) -> String {
 fn knob(ui: &Ui, at: egui::Pos2, size: egui::Vec2, is_told: bool, is_active: bool) {
     let c = colors(ui);
     let rect = Rect::from_center_size(at, size);
-    let corner = size.min_elem() / 2.0;
+    let corner = HANDLE.y / 2.0;
     if is_active {
         ui.painter().rect_filled(rect.expand(4.0), corner + 4.0, c.accent.gamma_multiply(0.25));
     }
@@ -227,6 +239,24 @@ fn value_tip(ui: &Ui, at: egui::Pos2, align: Align2, [name, value]: [&str; 2], r
     let painter = ui.ctx().layer_painter(layer);
     painter.add(c.resting.as_shape(plate, 8));
     painter.rect(plate, 8, c.raised, Stroke::new(1.0, c.inner_line), egui::StrokeKind::Inside);
+    // The bubble stays in the window, but it points at the handle.
+    let (tip, side) = if align == Align2::CENTER_BOTTOM {
+        let x = at.x.clamp(plate.left() + 12.0, plate.right() - 12.0);
+        (
+            pos2(at.x, plate.bottom() + 5.0),
+            [pos2(x - 5.0, plate.bottom() - 1.0), pos2(x + 5.0, plate.bottom() - 1.0)],
+        )
+    } else {
+        let y = at.y.clamp(plate.top() + 12.0, plate.bottom() - 12.0);
+        (
+            pos2(plate.right() + 5.0, at.y),
+            [pos2(plate.right() - 1.0, y - 5.0), pos2(plate.right() - 1.0, y + 5.0)],
+        )
+    };
+    painter.add(egui::Shape::convex_polygon(vec![side[0], tip, side[1]], c.raised, Stroke::NONE));
+    for end in side {
+        painter.line_segment([end, tip], Stroke::new(1.0, c.inner_line));
+    }
     let end = paint::put(&painter, name, pos2(plate.left() + PADDING.x, plate.center().y), c.ink);
     let shift = paint::base_shift(Type::ValueStrong, Type::ValueSmall);
     paint::put(&painter, value, pos2(end + gap, plate.center().y + shift), c.ink_2);
@@ -306,14 +336,14 @@ fn ticks(starts: &[f32], total: f32, per_mm: f32) -> (f32, Vec<(f32, usize)>) {
 }
 
 /// Engraves mm graduations along the right edge, choosing a step that keeps ticks at least 5 pt apart. Numbers make way for
-/// marks at the heights `taken`; what lies outside the two `ends` of the range is paler.
+/// marks at the heights `taken` and for the handle in use, whose line would cross them out; what lies outside the two `ends` of the range is paler.
 fn graduations(
     ui: &Ui,
     scale: Rect,
     starts: &[f32],
     total: f32,
     y_of: &dyn Fn(f32) -> f32,
-    taken: &[f32],
+    (taken, told): (&[f32], Option<f32>),
     ends: [f32; 2],
 ) {
     let c = colors(ui);
@@ -336,7 +366,7 @@ fn graduations(
             _ => 5.0,
         };
         painter.hline(scale.right() - EDGE - length..=scale.right() - EDGE, y, Stroke::new(1.0, color));
-        let free = taken.iter().all(|t| (t - y).abs() > 14.0)
+        let free = taken.iter().chain(&told).all(|t| (t - y).abs() > 14.0)
             // The line between two objects would cross out the number.
             && starts.iter().skip(1).all(|start| (y_of(*start) - y).abs() > 8.0);
         if i % 10 == 0 && i > 0 && last_label - y > 16.0 && free {
@@ -366,7 +396,7 @@ pub fn move_scrubber(
     tip_y: f32,
 ) -> bool {
     let c = colors(ui);
-    let (_, rect) = ui.allocate_space(vec2(width, 28.0));
+    let (_, rect) = ui.allocate_space(vec2(width, 20.0));
     let response = ui.interact(rect, id, Sense::click_and_drag());
     let line =
         Rect::from_min_max(pos2(rect.left() + 8.0, rect.top()), pos2(rect.right() - 8.0, rect.bottom()));
@@ -390,12 +420,12 @@ pub fn move_scrubber(
     let x = egui::lerp(line.x_range().min..=line.x_range().max, t);
     for i in 0..=50 {
         let tick = egui::lerp(line.left()..=line.right(), i as f32 / 50.0);
-        let length = if i % 10 == 0 { 7.0 } else { 4.0 };
+        let length = if i % 10 == 0 { 5.0 } else { 3.0 };
         let color = if tick <= x { c.ink_2 } else { c.outline };
-        painter.vline(tick, rect.bottom() - 2.0 - length..=rect.bottom() - 2.0, Stroke::new(1.0, color));
+        painter.vline(tick, rect.bottom() - 1.0 - length..=rect.bottom() - 1.0, Stroke::new(1.0, color));
     }
     let focused = response.has_focus() && focus_visible(ui.ctx());
-    let y = rect.top() + 9.0;
+    let y = rect.top() + 7.0;
     let groove = |to: f32, color| {
         let place = Rect::from_x_y_ranges(line.left()..=to, y - GROOVE / 2.0..=y + GROOVE / 2.0);
         painter.rect_filled(place, GROOVE / 2.0, color);
@@ -420,17 +450,14 @@ pub fn move_scrubber(
         start += same;
     }
     let told = focused || response.dragged() || response.hovered();
-    knob(ui, pos2(x, y), HANDLE.yx(), told, focused || response.dragged());
+    knob(ui, pos2(x, y), vec2(HANDLE.y, 14.0), told, focused || response.dragged());
     if told {
         value_tip(
             ui,
             pos2(x, tip_y),
             Align2::CENTER_BOTTOM,
             [&format!("Move {position}"), &format!("of {count}")],
-            ui.ctx()
-                .content_rect()
-                .intersect(Rect::everything_left_of(rect.right()))
-                .intersect(Rect::everything_right_of(rect.left())),
+            ui.ctx().content_rect().shrink(8.0),
         );
     }
     if response.hovered() || response.dragged() {

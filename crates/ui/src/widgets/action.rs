@@ -352,9 +352,9 @@ impl<'a> DockButton<'a> {
                 Icon::ChevronDown.paint(painter, center + vec2(16.0, 0.0), 10.0, ink);
             }
         } else {
-            self.icon.paint(painter, pos2(rect.center().x, rect.top() + 16.0), size::ICON_DOCK, ink);
+            self.icon.paint(painter, pos2(rect.center().x, rect.top() + 13.0), size::ICON_DOCK, ink);
             let start = rect.center().x - (label.size().x + arrow) / 2.0;
-            let y = rect.bottom() - 13.0;
+            let y = rect.bottom() - 9.0;
             let end = paint::put(painter, label, pos2(start, y), if self.is_chosen { ink } else { c.ink_2 });
             if self.has_menu {
                 Icon::ChevronDown.paint(painter, pos2(end + 7.0, y + 0.5), 11.0, ink);
