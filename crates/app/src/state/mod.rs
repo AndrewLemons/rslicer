@@ -3,10 +3,15 @@
 pub mod catalogue;
 pub mod command;
 pub mod datadir;
+pub mod disk;
 pub mod guide;
+pub mod models;
+pub mod origins;
 pub mod picking;
 pub mod prefs;
 pub mod project;
+pub mod resolved;
 pub mod salvage;
 pub mod settings_list;
+pub mod shelf;
 pub mod workspace;

@@ -3,108 +3,114 @@
 use rslicer_gcode::{Cmd, Feature, GcodeFile, Heater, MoveKind, State};
 use rslicer_geometry::{AreaOps, MM_PER_UNIT, MultiPolygon, Point};
 use rslicer_mesh::{Monitor, SliceParams, slice};
-use rslicer_model::Instance;
-use rslicer_orca::{Catalog, Choice, Kind, Library};
+use rslicer_model::{Document, Instance};
+use rslicer_presets::PrinterInUse;
 
 use super::*;
 use crate::engine::tests::job;
 use crate::engine::{Engine, JobCtx, Scripting, Severity, about};
-use crate::state::project::Project;
+use crate::state::catalogue::Scope;
+use crate::state::models::with_nozzle;
+use crate::state::project::tests::{key, libraries, resolved};
 
-const P1S: &str = "Bambu Lab P1S 0.4 nozzle";
+const P1S: (&str, f64) = ("bambu/p1s", 0.4);
 
 /// Every kind of firmware, tube and direct drive, round and small beds, several tools, and all sizes of nozzles.
-const PRINTERS: [&str; 10] = [
+const PRINTERS: [(&str, f64); 10] = [
     P1S,
-    "Bambu Lab P1S 0.2 nozzle",
-    "Bambu Lab P1S 0.8 nozzle",
-    "Bambu Lab A1 mini 0.4 nozzle",
-    "Bambu Lab H2D 0.4 nozzle",
-    "Creality Ender-3 V2 0.4 nozzle",
-    "Prusa XL 5T 0.4 nozzle",
-    "Voron 2.4 300 0.4 nozzle",
-    "FLSun QQ-S Pro 0.4 nozzle",
-    "Troodon 2.0 RRF 0.4 nozzle",
+    ("bambu/p1s", 0.2),
+    ("bambu/p1s", 0.8),
+    ("bambu/a1-mini", 0.4),
+    ("bambu/h2d", 0.4),
+    ("creality/ender-3-v2", 0.4),
+    ("prusa/xl-5t", 0.4),
+    ("voron/2.4-300", 0.4),
+    ("flsun/qq-s-pro", 0.4),
+    ("vivedino/troodon-2.0-rrf", 0.4),
 ];
 
 /// Settings for ordinary prints that a test must not follow.
 const HOSTILE: [(&str, &str); 26] = [
-    ("enable_support", "1"),
-    ("support_type", "tree(auto)"),
-    ("raft_layers", "2"),
-    ("print_sequence", "by object"),
-    ("initial_layer_print_height", "0.3"),
-    ("spiral_mode", "1"),
-    ("fuzzy_skin", "allwalls"),
-    ("ironing_type", "top"),
-    ("seam_slope_type", "all"),
-    ("alternate_extra_wall", "1"),
-    ("precise_z_height", "1"),
-    ("draft_shield", "enabled"),
-    ("enable_prime_tower", "1"),
-    ("slicing_mode", "even_odd"),
-    ("timelapse_type", "1"),
-    ("slow_down_layers", "9"),
-    ("overhang_reverse", "1"),
-    ("make_overhang_printable", "1"),
-    ("interlocking_beam", "1"),
-    ("max_volumetric_extrusion_rate_slope", "50"),
-    ("set_other_flow_ratios", "1"),
-    ("outer_wall_flow_ratio", "0.8"),
-    ("top_solid_infill_flow_ratio", "0.9"),
-    ("print_flow_ratio", "0.97"),
-    ("outer_wall_filament_id", "1"),
-    ("sparse_infill_filament_id", "1"),
+    ("support.enabled", "1"),
+    ("support.type", "tree(auto)"),
+    ("raft.layers", "2"),
+    ("sequence.mode", "by object"),
+    ("layer.first_layer_height", "0.3"),
+    ("spiral_vase.enabled", "1"),
+    ("fuzzy_skin.walls", "allwalls"),
+    ("ironing.type", "top"),
+    ("seam.scarf.walls", "all"),
+    ("wall.alternate_extra", "1"),
+    ("layer.precise_z", "1"),
+    ("skirt.draft_shield", "enabled"),
+    ("prime_tower.enabled", "1"),
+    ("slicing.mode", "even_odd"),
+    ("timelapse.type", "1"),
+    ("speed.slow_layers", "9"),
+    ("overhang.reversal.enabled", "1"),
+    ("overhang.make_printable.enabled", "1"),
+    ("interlocking.enabled", "1"),
+    ("extrusion_rate_smoothing.max_slope", "50"),
+    ("flow_ratio.per_feature", "1"),
+    ("flow_ratio.outer_wall", "0.8"),
+    ("flow_ratio.top_surface", "0.9"),
+    ("flow_ratio.overall", "0.97"),
+    ("filament_for.outer_wall", "1"),
+    ("filament_for.sparse_infill", "1"),
 ];
 
 const HOSTILE_FILAMENT: [(&str, &str); 7] = [
-    ("filament_flow_ratio", "0.93"),
-    ("enable_pressure_advance", "1"),
-    ("pressure_advance", "0.05"),
-    ("adaptive_pressure_advance", "1"),
-    ("filament_adaptive_volumetric_speed", "1"),
-    ("slow_down_layer_time", "30"),
-    ("filament_retraction_length", "1.5"),
+    ("flow.ratio", "0.93"),
+    ("pressure_advance.enabled", "1"),
+    ("pressure_advance.value", "0.05"),
+    ("pressure_advance.adaptive.enabled", "1"),
+    ("flow.adaptive_volumetric_speed", "1"),
+    ("cooling.min_layer_time", "30"),
+    ("retraction.length", "1.5"),
 ];
 
-fn project(printer: &str) -> Project {
-    let catalog = Catalog::new(Library::embedded());
-    let printer =
-        catalog.find(Kind::Printer, printer).unwrap_or_else(|| panic!("{printer}")).preset().unwrap();
-    let mut project = Project::new(catalog.start(printer).unwrap());
+fn project((printer, nozzle): (&str, f64)) -> Document {
+    let printer = key(&format!("rslicer:{printer}"));
+    let printer = PrinterInUse { installed: with_nozzle(nozzle), ..printer.into() };
+    let mut project = Document::default();
+    project.set_setup(libraries().start(printer).unwrap());
     // Corners of circles are easier to measure than arcs.
-    change(&mut project.presets.process, &[("enable_arc_fitting", "disabled")]);
-    project.sync();
+    change(&mut project, Scope::Print, 0, &[("output.arc_fitting", "disabled")]);
     project
 }
 
-fn change(choice: &mut Choice, settings: &[(&str, &str)]) {
-    for (key, text) in settings {
-        let id = OptionId::from_key(key).unwrap();
-        let count = choice.value(id).and_then(|v| v.list_len()).unwrap_or(1).max(1);
+fn change(project: &mut Document, scope: Scope, slot: usize, settings: &[(&str, &str)]) {
+    let presets = resolved(project);
+    let usual = &presets.part(scope, slot).unwrap().settings;
+    let setup = project.setup.as_mut().unwrap().edit();
+    let edits = match scope {
+        Scope::Print => &mut setup.process.edits,
+        Scope::Printer => &mut setup.printer.edits,
+        Scope::Filament => &mut setup.filaments[slot].edits,
+    };
+    for (name, text) in settings {
+        let id = OptionId::from_name_in(scope.kind(), name).unwrap_or_else(|| panic!("{name}"));
+        let count = usual.value(id).and_then(|v| v.list_len()).unwrap_or(1).max(1);
         let text = if id.def().is_list { vec![*text; count].join(",") } else { (*text).to_owned() };
-        choice.edits.set_text(id, &text).unwrap_or_else(|_| panic!("{key}: {text}"));
+        edits.set_text(id, &text).unwrap_or_else(|_| panic!("{name}: {text}"));
     }
 }
 
 /// Ordinary settings, or those that would spoil a test, with the second of two filaments.
-fn project_with(printer: &str, is_hostile: bool) -> Project {
+fn project_with(printer: (&str, f64), is_hostile: bool) -> Document {
     let mut project = project(printer);
     if is_hostile {
-        change(&mut project.presets.process, &HOSTILE);
-        let mut second = project.presets.filaments[0].clone();
-        change(&mut second, &HOSTILE_FILAMENT);
-        if project.presets.filaments.len() < 2 {
-            project.add_filament(second);
-        } else {
-            project.presets.filaments[1] = second;
+        change(&mut project, Scope::Print, 0, &HOSTILE);
+        if project.filament_count() < 2 {
+            let second = project.setup.as_ref().unwrap().filaments[0].clone();
+            project.add_choice(second, rslicer_model::Color::rgb(9, 9, 9)).unwrap();
         }
-        project.sync();
+        change(&mut project, Scope::Filament, 1, &HOSTILE_FILAMENT);
     }
     project
 }
 
-fn wish(project: &Project, filament: usize) -> Wish {
+fn wish(project: &Document, filament: usize) -> Wish {
     Wish::new(&job(project.clone()), filament)
 }
 
@@ -127,17 +133,17 @@ fn mm(units: f64) -> f64 {
 }
 
 /// The plate as the application puts it into a project.
-fn placed(mut project: Project, made: &Calibrated) -> SliceRequest {
-    let plate = project.document.plates[0].id;
+fn placed(mut project: Document, made: &Calibrated) -> SliceRequest {
+    let plate = project.plates[0].id;
     let middle = job(project.clone()).volume.outline.bounds().center();
-    project.document.objects = Default::default();
+    project.objects = Default::default();
     for (object, place) in &made.objects {
         let mut object = object.clone();
         let at = middle + place.expect("a place");
         object.instances.push(Instance::new(plate, DAffine3::from_translation(at.extend(0.0))));
-        project.document.insert(object);
+        project.insert(object);
     }
-    let on = project.document.plates.get_mut(plate).unwrap();
+    let on = project.plates.get_mut(plate).unwrap();
     on.settings = made.settings.clone();
     on.custom_gcode.items = made.events.clone();
     on.trial = Some(made.trial.clone());
@@ -187,7 +193,7 @@ fn printed(job: &SliceRequest, name: &str) -> Vec<Line> {
     let radius = file.probe.print_config().filament.filament_diameter.at(0) / 2.0;
     let area = std::f64::consts::PI * radius * radius;
     let (mut celsius, mut advance) = (0.0, f64::NAN);
-    let tool = job.project.document.plate(job.plate).unwrap().trial.as_ref().unwrap().filament;
+    let tool = job.document.plate(job.plate).unwrap().trial.as_ref().unwrap().filament;
     let mut lines = Vec::new();
     for (index, layer) in file.layers.iter().enumerate() {
         let mut state: State = layer.start.clone();
@@ -224,8 +230,8 @@ fn printed(job: &SliceRequest, name: &str) -> Vec<Line> {
     lines
 }
 
-fn slug(printer: &str, kind: Calibration, is_hostile: bool) -> String {
-    let name = printer.replace([' ', '.'], "-");
+fn slug((printer, nozzle): (&str, f64), kind: Calibration, is_hostile: bool) -> String {
+    let name = format!("{printer}-{nozzle}").replace(['/', '.'], "-");
     format!("{}-{name}{}", kind.key(), if is_hostile { "-hostile" } else { "" })
 }
 
@@ -268,17 +274,17 @@ fn the_tower_is_two_pillars_joined_by_bridges() {
         let made = plate(Calibration::Temperature, wish(&project, 0), &job(project));
         let (tower, trial) = (&made.objects[0].0, &made.trial);
         let bounds = tower.bounds(&DAffine3::IDENTITY);
-        assert!((bounds.max.z - trial.height()).abs() < 1e-3, "{printer}");
-        assert!((bounds.min + bounds.max).truncate().length() < 1e-3, "{printer}: centred");
+        assert!((bounds.max.z - trial.height()).abs() < 1e-3, "{printer:?}");
+        assert!((bounds.min + bounds.max).truncate().length() < 1e-3, "{printer:?}: centred");
         for i in 0..trial.values.len() {
             let z = trial.step * i as f64;
             let bridge = section(tower, z + trial.step - 0.1);
-            assert_eq!(bridge.len(), 1, "{printer}: one body at the bridge above {z}");
+            assert_eq!(bridge.len(), 1, "{printer:?}: one body at the bridge above {z}");
             assert!((mm(bridge.bounds().size().x as f64) - bounds.size().x).abs() < 0.01);
             let (foot, number) = (section(tower, z + 0.1), section(tower, z + trial.step / 2.0));
-            assert_eq!((foot.len(), number.len()), (2, 2), "{printer}: two pillars above {z}");
+            assert_eq!((foot.len(), number.len()), (2, 2), "{printer:?}: two pillars above {z}");
             let cut = (foot.area() - number.area()) * MM_PER_UNIT * MM_PER_UNIT;
-            assert!(cut > 0.2, "{printer}: a number above {z}: {cut} mm²");
+            assert!(cut > 0.2, "{printer:?}: a number above {z}: {cut} mm²");
         }
     }
 }
@@ -309,7 +315,7 @@ fn pressure_advance_is_the_one_for_the_height() {
 }
 
 fn is_tube(name: &str) -> bool {
-    name.contains("Ender") || name.contains("FLSun")
+    name.contains("ender") || name.contains("flsun")
 }
 
 #[test]
@@ -327,7 +333,7 @@ fn the_flow_is_the_one_for_the_height() {
             tried[index] = true;
         }
         assert!(tried.iter().all(|tried| *tried), "{name}: {tried:?}");
-        let usual = job.filament(made.trial.filament, "filament_max_volumetric_speed");
+        let usual = job.filament(made.trial.filament, keys::FILAMENT_MAX_VOLUMETRIC_SPEED.id);
         assert!(made.trial.values[0] < 0.6 * usual, "{name}: {:?} around {usual}", made.trial.values);
     });
 }
@@ -336,7 +342,7 @@ fn the_flow_is_the_one_for_the_height() {
 fn each_tile_gets_its_flow() {
     on_all(Calibration::FlowRate, |made, job, lines, name| {
         let middle = job.volume.outline.bounds().center();
-        let filament = job.filament(made.trial.filament, "filament_flow_ratio");
+        let filament = job.filament(made.trial.filament, keys::FILAMENT_FLOW_RATIO.id);
         assert!((made.trial.values[4] - filament).abs() < 1e-4, "{name}");
         let of_tile = |place: Option<DVec2>| {
             let center = middle + place.unwrap();
@@ -436,7 +442,7 @@ fn files_keep_every_setting() {
                     assert_eq!(Trial::from_text(&made.trial.to_text()).as_ref(), Some(&made.trial));
                     let mut ids = made.settings.ids();
                     if let Some(id) = ids.find(|id| !made.trial.allows(*id, &made.settings)) {
-                        panic!("{printer}, {kind:?}: {} = {:?}", id.key(), made.settings.text(id));
+                        panic!("{printer:?}, {kind:?}: {} = {:?}", id.key(), made.settings.text(id));
                     }
                 }
             }

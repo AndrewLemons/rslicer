@@ -1,10 +1,8 @@
-//! What is saved and what undo covers: the document, and the presets it is printed with.
+//! What the application adds to a document: colours of filaments, and settings of presets where the panel looks for them.
 
-use std::sync::Arc;
-
-use rslicer_config::{DynamicConfig, Lookup, color::parse_color, keys};
-use rslicer_model::{Color, Document, Profile, Profiles, Shared, Snapshot};
-use rslicer_orca::{Choice, Preset, Selection};
+use rslicer_config::{DynamicConfig, Lookup, OptionId, PresetKind, Value, color::parse_color, keys};
+use rslicer_model::{Color, Document, Setup};
+use rslicer_presets::{Composition, Part};
 
 /// Colours for new filament slots, apart in hue and lightness.
 pub const FILAMENT_COLORS: [[u8; 3]; 8] = [
@@ -18,137 +16,133 @@ pub const FILAMENT_COLORS: [[u8; 3]; 8] = [
     [0x8C, 0x93, 0x95],
 ];
 
-/// Cheap to clone. `presets` decide what the document's setup says; [`Project::sync`] carries changes over.
-#[derive(Clone, Debug)]
-pub struct Project {
-    pub document: Document,
-    pub presets: Selection,
-    /// The values of the presets in use, shared between all versions of the document.
-    bases: Vec<(Arc<Preset>, Shared<DynamicConfig>)>,
+pub fn color(document: &Document, slot: usize) -> [u8; 3] {
+    let Color([r, g, b, _]) = document.color(slot).unwrap_or(Color::rgb(128, 128, 128));
+    [r, g, b]
 }
 
-impl Snapshot for Project {
-    fn weight(&self, newer: &Self) -> usize {
-        // Edits of presets are a handful of values.
-        self.document.weight(&newer.document) + 1024
-    }
-
-    fn restore(&mut self, newer: &Self) {
-        self.document.restore(&newer.document);
-    }
-
-    fn is_restored(&self, newer: &Self) -> bool {
-        self.document.is_restored(&newer.document)
-    }
-}
-
-impl Project {
-    pub fn new(presets: Selection) -> Self {
-        let mut project = Self { document: Document::default(), presets, bases: Vec::new() };
-        project.sync();
-        project
-    }
-
-    /// A document from a file, with the presets that its settings were taken apart into.
-    pub fn with(document: Document, presets: Selection) -> Self {
-        let mut project = Self { document, presets, bases: Vec::new() };
-        project.sync();
-        project
-    }
-
-    /// Makes the document's setup follow the presets.
-    pub fn sync(&mut self) {
-        let old = std::mem::take(&mut self.bases);
-        let mut bases: Vec<(Arc<Preset>, Shared<DynamicConfig>)> = Vec::new();
-        let mut profile = |choice: &Choice| {
-            let same = |(preset, _): &&(Arc<Preset>, _)| Arc::ptr_eq(preset, &choice.preset);
-            let known = bases.iter().find(same).or_else(|| old.iter().find(same)).cloned();
-            let base =
-                known.unwrap_or_else(|| (choice.preset.clone(), Shared::new(choice.preset.config.clone())));
-            let mut profile = Profile::new(choice.preset.name.clone(), base.1.clone());
-            profile.changes = choice.edits.clone();
-            bases.push(base);
-            profile
-        };
-        let profiles = Profiles {
-            printer: profile(&self.presets.printer),
-            process: profile(&self.presets.process),
-            filaments: self.presets.filaments.iter().map(&mut profile).collect(),
-            project: self.presets.project.clone(),
-        };
-        self.bases = bases;
-        if *self.document.profiles != profiles {
-            self.document.set_profiles(profiles);
-        }
-    }
-
-    pub fn add_filament(&mut self, filament: Choice) {
-        let color = first_color(self.presets.filaments.len(), &filament.preset);
-        self.presets.add_filament_with_color(filament, &hex(color));
-        self.sync();
-    }
-
-    /// Another preset for a slot. A colour that nobody chose follows the preset.
-    pub fn choose_filament(&mut self, slot: usize, filament: Choice) {
-        let Some(old) = self.presets.filaments.get(slot) else { return };
-        if self.color(slot) == first_color(slot, &old.preset) {
-            self.presets.set_color(slot, &hex(first_color(slot, &filament.preset)));
-        }
-        self.presets.filaments[slot] = filament;
-        self.sync();
-    }
-
-    /// Removes a slot. What used it falls back to the first filament. The last one stays.
-    pub fn remove_filament(&mut self, slot: usize) -> bool {
-        if !self.document.remove_filament(slot, None) {
-            return false;
-        }
-        self.presets.remove_filament(slot);
-        self.sync();
-        true
-    }
-
-    pub fn set_color(&mut self, slot: usize, color: [u8; 3]) {
-        self.presets.set_color(slot, &hex(color));
-        self.sync();
-    }
-
-    pub fn color(&self, slot: usize) -> [u8; 3] {
-        let Color([r, g, b, _]) = self.document.profiles.color(slot).unwrap_or(Color::rgb(128, 128, 128));
-        [r, g, b]
-    }
+pub fn set_color(document: &mut Document, slot: usize, [r, g, b]: [u8; 3]) {
+    document.set_color(slot, Color::rgb(r, g, b));
 }
 
 /// The colour a slot starts with: that of the filament, if its preset says so.
-pub fn first_color(slot: usize, preset: &Preset) -> [u8; 3] {
-    let colors = preset.config.get_or_default(keys::DEFAULT_FILAMENT_COLOUR);
-    match colors.first().filter(|color| !color.is_empty()) {
+pub fn first_color(slot: usize, filament: Option<&Part>) -> [u8; 3] {
+    let colors = filament.map(|part| part.settings.get_or_default(keys::DEFAULT_FILAMENT_COLOUR));
+    match colors.iter().flat_map(|colors| colors.first()).find(|color| !color.is_empty()) {
         Some(color) => parse_color(color),
         None => FILAMENT_COLORS[slot % FILAMENT_COLORS.len()],
     }
 }
 
-pub fn hex([r, g, b]: [u8; 3]) -> String {
-    format!("#{r:02X}{g:02X}{b:02X}")
+/// Makes changes of presets of what a project sets above all presets, so that there is one place to see and to revert them.
+/// What does not go with the filaments stays where it is.
+pub fn gather_changes(setup: &mut Setup, composition: &Composition) {
+    let ids: Vec<OptionId> = setup.project.ids().collect();
+    // Colours and the like belong to the slots of the project, although Orca writes some of them into filaments.
+    for id in ids.into_iter().filter(|id| !id.name().starts_with("project.")) {
+        let Some(value) = setup.project.value(id).cloned() else { continue };
+        let is_taken = if id.is_in(PresetKind::Process) {
+            setup.process.edits.set_value(id, value).is_ok()
+        } else if id.is_in(PresetKind::Printer) {
+            setup.printer.edits.set_value(id, value).is_ok()
+        } else if id.is_in(PresetKind::Filament) {
+            let counts: Vec<usize> = composition.filaments.iter().map(|part| part.places.len()).collect();
+            match shares(id, &value, &counts) {
+                Some(shares) => {
+                    let mut edits: Vec<DynamicConfig> =
+                        setup.filaments.iter().map(|filament| filament.edits.clone()).collect();
+                    let is_set =
+                        edits.iter_mut().zip(shares).all(|(edits, share)| edits.set_value(id, share).is_ok());
+                    if is_set {
+                        setup.filaments.iter_mut().zip(edits).for_each(|(filament, edits)| {
+                            filament.edits = edits;
+                        });
+                    }
+                    is_set
+                }
+                None => false,
+            }
+        } else {
+            false
+        };
+        if is_taken {
+            setup.project.remove(id);
+        }
+    }
+}
+
+/// The part of a list that belongs to each filament. `counts` says how many slots each has.
+fn shares(id: OptionId, value: &Value, counts: &[usize]) -> Option<Vec<Value>> {
+    let len = match value.list_len() {
+        Some(len) if id.def().per.is_some() => len,
+        // One value for all. A list as a whole can only be told apart if there is one filament.
+        None => return Some(vec![value.clone(); counts.len()]),
+        Some(_) if counts.len() == 1 => return Some(vec![value.clone()]),
+        Some(_) => return None,
+    };
+    if len == 1 {
+        return Some(vec![value.clone(); counts.len()]);
+    }
+    if len == counts.len() {
+        return Some((0..len).map(|i| value.select([i])).collect());
+    }
+    if len != counts.iter().sum::<usize>() {
+        return None;
+    }
+    let mut start = 0;
+    let share = |count: &usize| {
+        start += count;
+        value.select(start - count..start)
+    };
+    Some(counts.iter().map(share).collect())
 }
 
 #[cfg(test)]
 pub(crate) mod tests {
+    use std::sync::Arc;
+
     use glam::{DAffine3, DVec3};
+    use rslicer_config::text;
     use rslicer_model::{Instance, Object, Part};
-    use rslicer_orca::{Catalog, Kind, Library};
+    use rslicer_presets::{Kind, Libraries, PresetKey};
 
     use super::*;
+    use crate::state::resolved::Resolved;
 
-    pub(crate) const PRINTER: &str = "Bambu Lab X1 Carbon 0.4 nozzle";
+    pub(crate) const X1C: &str = "rslicer:bambu/x1-carbon";
+    pub(crate) const P1S: &str = "rslicer:bambu/p1s";
+    pub(crate) const A1: &str = "rslicer:bambu/a1";
+
+    pub(crate) fn key(text: &str) -> PresetKey {
+        crate::state::prefs::parse_key(text).unwrap_or_else(|| panic!("{text}"))
+    }
+
+    pub(crate) fn libraries() -> Libraries {
+        let mut libraries = Libraries::new();
+        libraries.insert(rslicer_library::official());
+        libraries
+    }
+
+    /// An empty project for a printer.
+    pub(crate) fn project_for(printer: &str) -> Document {
+        let libraries = libraries();
+        let mut document = Document::default();
+        assert!(libraries.find(Kind::Printer, &key(printer)).is_some(), "{printer}");
+        document.set_setup(libraries.start(key(printer).into()).unwrap());
+        document
+    }
 
     /// A 20 mm cube at (100, 100) for a Bambu Lab X1 Carbon.
-    pub(crate) fn project() -> Project {
-        let catalog = Catalog::new(Library::embedded());
-        let printer = catalog.find(Kind::Printer, PRINTER).unwrap().preset().unwrap();
-        let mut project = Project::new(catalog.start(printer).unwrap());
-        add_cube(&mut project.document, "Cube", DVec3::new(100.0, 100.0, 0.0));
-        project
+    pub(crate) fn project() -> Document {
+        let mut document = project_for(X1C);
+        add_cube(&mut document, "Cube", DVec3::new(100.0, 100.0, 0.0));
+        document
+    }
+
+    pub(crate) fn resolved(document: &Document) -> Arc<Resolved> {
+        let resolved = Resolved::new(document, &libraries());
+        assert_eq!(resolved.failure, None);
+        Arc::new(resolved)
     }
 
     pub(crate) fn add_cube(document: &mut Document, name: &str, at: DVec3) {
@@ -160,43 +154,24 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn the_document_follows_the_presets() {
-        let mut project = project();
-        let plate = project.document.plates[0].id;
-        assert_eq!(&*project.document.profiles.printer.name, PRINTER);
-        let before = project.document.fingerprint(plate);
-        let loops = rslicer_config::OptionId::from_key("wall_loops").unwrap();
-        project.presets.process.set(loops, rslicer_config::Value::Int(7)).unwrap();
-        project.sync();
-        assert_ne!(project.document.fingerprint(plate), before);
-        project.presets.process.revert(loops);
-        project.sync();
-        assert_eq!(project.document.fingerprint(plate), before);
-    }
-
-    #[test]
-    fn versions_share_the_values_of_presets() {
-        let mut project = project();
-        let old = project.clone();
-        project.set_color(0, [1, 2, 3]);
-        assert_eq!(project.color(0), [1, 2, 3]);
-        assert!(project.document.profiles.process.base.is_same(&old.document.profiles.process.base));
-    }
-
-    #[test]
-    fn a_color_that_nobody_chose_follows_the_filament() {
-        let mut project = project();
-        let plain = project.presets.filaments[0].preset.clone();
-        let mut green = (*plain).clone();
-        green.config.set(keys::DEFAULT_FILAMENT_COLOUR, ["#00AD66".into()].into());
-        let green = Arc::new(green);
-        project.set_color(0, FILAMENT_COLORS[0]);
-        project.choose_filament(0, green.clone().into());
-        assert_eq!(project.color(0), [0x00, 0xAD, 0x66]);
-        project.choose_filament(0, plain.clone().into());
-        assert_eq!(project.color(0), FILAMENT_COLORS[0]);
-        project.set_color(0, [1, 2, 3]);
-        project.choose_filament(0, green.into());
-        assert_eq!(project.color(0), [1, 2, 3]);
+    fn what_a_project_sets_above_its_presets_becomes_changes_of_them() {
+        let mut document = project();
+        let second = document.setup.as_ref().unwrap().filaments[0].clone();
+        document.add_choice(second, Color::rgb(1, 2, 3));
+        let flow = keys::FILAMENT_FLOW_RATIO.id;
+        let mut setup = Setup::clone(document.setup.as_ref().unwrap());
+        let mut set = |id: OptionId, text: &str| setup.project.set_text(id, text).unwrap();
+        set(keys::WALL_LOOPS.id, "7");
+        set(flow, "0.9,0.95");
+        document.set_setup(setup);
+        let before = resolved(&document);
+        let mut setup = Setup::clone(document.setup.as_ref().unwrap());
+        gather_changes(&mut setup, before.composition.as_ref().unwrap());
+        assert_eq!(setup.process.edits.get(keys::WALL_LOOPS), Some(7));
+        let of = |slot: usize| text::format_value(setup.filaments[slot].edits.value(flow).unwrap());
+        assert_eq!((of(0), of(1)), ("0.9".into(), "0.95".into()));
+        assert!(!setup.project.contains(flow) && !setup.project.contains(keys::WALL_LOOPS.id));
+        document.set_setup(setup);
+        assert_eq!(*resolved(&document).config, *before.config, "nothing changes about the print");
     }
 }

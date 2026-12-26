@@ -6,17 +6,21 @@ use std::path::Path;
 use std::sync::Arc;
 
 use rslicer_config::color::Lab;
-use rslicer_formats::threemf::{self, Export, Package, Program};
+use rslicer_formats::presets::Carried;
+use rslicer_formats::threemf::{self, Export, Foreign, Package, Program};
 use rslicer_formats::{
     Contents, Format, FormatError, Options, Palette, Problem, Scene, StepOptions, change_filaments, read,
 };
 use rslicer_gcode::GcodeFile;
 use rslicer_mesh::Monitor;
-use rslicer_model::{BuildVolume, Color, Object};
+use rslicer_model::{BuildVolume, Color, Document, EmbeddedPreset, Object, PresetKind};
+use rslicer_orca::describe::Described;
+use rslicer_presets::{Kind, LibraryId};
 
 use super::gcode::Viewed;
 use super::{EngineError, JobCtx, Sliced, slice};
-use crate::state::project::{FILAMENT_COLORS, Project};
+use crate::state::project::FILAMENT_COLORS;
+use crate::state::resolved::Resolved;
 
 /// Endings of files with G-code, which is shown and cannot be changed.
 pub const GCODE: [&str; 5] = ["gcode", "gco", "g", "ngc", "nc"];
@@ -28,7 +32,7 @@ pub const FEW_COLORS: usize = 4;
 /// What was in a file.
 pub enum Opened {
     Models(Models),
-    /// To replace the one that is open. Its settings are still in one piece; see [`rslicer_formats::threemf`].
+    /// To replace the one that is open. Its presets are still to be found; see [`rslicer_formats::threemf`].
     Project(Box<threemf::Project>),
     Gcode(Box<View>),
 }
@@ -151,9 +155,10 @@ pub(super) fn open(
         {
             return sheaf.view(ctx).map(|v| Opened::Gcode(Box::new(v)));
         }
+        let has_settings = project.presets.is_some() || !project.document.profiles.project.is_empty();
         // Without settings it is meant to be printed with those in use, and nothing says where its objects should be.
         // Orca: Plater.cpp::Plater::priv::load_files
-        if project.program.has_plates() && !project.document.profiles.project.is_empty() && !only_models {
+        if has_settings && project.program.has_plates() && !only_models {
             return Ok(Opened::Project(Box::new(project)));
         }
         return Ok(Opened::Models(models_of(project)));
@@ -339,12 +344,39 @@ fn view(file: GcodeFile, package: Option<Sheaf>, ctx: &JobCtx) -> Result<View, E
     Ok(View { sliced, volume, colors: colors.collect(), package })
 }
 
+/// What other programs want to know about the presets. Files have it so that OrcaSlicer opens them with the right ones, and
+/// printers of Bambu Lab so that they recognize themselves and their spools.
+pub(super) fn described(document: &Document, presets: &Resolved) -> Described {
+    let (Some(setup), Some(composition)) = (&document.setup, &presets.composition) else {
+        return Described::default();
+    };
+    rslicer_orca::describe::describe(&presets.libraries, setup, composition).unwrap_or_else(|error| {
+        tracing::warn!(%error, "other programs will not know the presets of this project");
+        Described::default()
+    })
+}
+
 /// Writes a project so that a failure leaves the old file as it was.
-pub(super) fn save(project: &Project, path: &Path, ctx: &JobCtx) -> Result<(), EngineError> {
-    let config = project.presets.full_config();
+pub(super) fn save(
+    document: &Document,
+    presets: &Resolved,
+    addresses: &BTreeMap<LibraryId, String>,
+    path: &Path,
+    ctx: &JobCtx,
+) -> Result<(), EngineError> {
     let cancelled = || ctx.check().is_err();
     let progress = |done: f32| ctx.progress(done, "Writing");
-    let mut export = Export::new(&project.document, Some(&config));
+    let carried = Carried::of(document, &presets.libraries, addresses);
+    let mut export = Export::new(document, Some(&presets.config));
+    export.presets = carried.as_ref();
+    let Described { options, presets } = described(document, presets);
+    let kind = |kind| match kind {
+        Kind::Printer => PresetKind::Printer,
+        Kind::Process => PresetKind::Process,
+        Kind::Filament => PresetKind::Filament,
+    };
+    let embedded = |(one, json): (Kind, String)| EmbeddedPreset { kind: kind(one), json: json.into() };
+    export.foreign = Foreign { options, presets: presets.into_iter().map(embedded).collect() };
     export.monitor = Monitor { cancelled: Some(&cancelled), progress: Some(&progress) };
     export.save(path).map_err(|e| failed(path, e, true))
 }

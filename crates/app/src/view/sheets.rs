@@ -7,6 +7,7 @@ use rslicer_ui::{
 };
 
 use super::calibrating::Calibrating;
+use super::libraries::LibrarySheet;
 use super::presets::PresetSheet;
 use super::print::PrintSheet;
 use super::printers::PrinterSheet;
@@ -27,6 +28,7 @@ pub struct Sheets {
     pub print: PrintSheet,
     pub printers: PrinterSheet,
     pub calibrating: Calibrating,
+    pub libraries: LibrarySheet,
 }
 
 impl Sheets {
@@ -48,6 +50,7 @@ impl Shell {
             Sheet::Calibration => "Calibrate",
             Sheet::Presets if self.workspace.needs_printer() => "Choose your printer",
             Sheet::Presets => "Printers and presets",
+            Sheet::Libraries => "Libraries of presets",
             Sheet::Preferences => "Preferences",
             Sheet::Shortcuts => "Keyboard shortcuts",
         };
@@ -71,6 +74,7 @@ impl Shell {
                         Sheet::Print => self.print_sheet(ui),
                         Sheet::Printers => self.printers_sheet(ui),
                         Sheet::Calibration => self.calibration_sheet(ui),
+                        Sheet::Libraries => self.libraries_sheet(ui),
                         _ => self.preferences_sheet(ui),
                     }
                 });
@@ -96,6 +100,7 @@ impl Shell {
     pub(super) fn close_sheet(&mut self) -> bool {
         self.sheets.recording = None;
         self.sheets.presets.close();
+        self.sheets.libraries = LibrarySheet::default();
         self.sheets.print.close();
         self.sheets.printers.close();
         self.printers.stop_search();

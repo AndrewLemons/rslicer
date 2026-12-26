@@ -36,7 +36,7 @@ pub fn pack(
         return Err(EngineError::Other("Only plates that were sliced here can be packed.".into()));
     };
     let file = folder.path().join("plate.gcode.3mf");
-    let document = &job.project.document;
+    let document = &job.document;
     let packed = PackedPlate {
         plate: job.plate,
         print,

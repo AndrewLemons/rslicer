@@ -1,23 +1,40 @@
 use egui::{
-    Align2, Color32, Id, Key, Popup, Response, Role, ScrollArea, Sense, Stroke, StrokeKind, Ui, WidgetInfo,
-    pos2, vec2,
+    Align2, Color32, Id, Key, Popup, Rect, Response, Role, ScrollArea, Sense, Stroke, StrokeKind, Ui,
+    WidgetInfo, pos2, vec2,
 };
 
 use super::text::search_field;
 use crate::theme::{CONTROL_HEIGHT, RADIUS, Type, colors, focus_ring};
 use crate::{Icon, fuzzy};
 
+#[derive(Clone, Copy, Default)]
 pub struct SelectItem<'a> {
     pub label: &'a str,
     /// Shown greyed on the right.
     pub detail: &'a str,
     /// Items sharing a group appear under one heading. Keep them adjacent.
     pub group: &'a str,
+    /// A small sign after the label, and what it means.
+    pub mark: Option<(Icon, &'a str)>,
+    /// Whether it is among the user's favourites. `None` for what cannot be one.
+    pub star: Option<bool>,
+    /// More about it, shown while the pointer rests on it.
+    pub tip: &'a str,
+    /// It is in the list twice. A search only finds the other one.
+    pub is_repeated: bool,
+}
+
+/// What was done in the list of a [`Select`].
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Pick {
+    Item(usize),
+    /// Its star was clicked. The list stays open.
+    Star(usize),
 }
 
 impl<'a> SelectItem<'a> {
     pub fn new(label: &'a str) -> Self {
-        Self { label, detail: "", group: "" }
+        Self { label, ..Self::default() }
     }
 }
 
@@ -31,6 +48,7 @@ pub struct Select<'a> {
     height: f32,
     placeholder: &'a str,
     strong: bool,
+    detail: &'a str,
 }
 
 #[derive(Clone, Default)]
@@ -52,7 +70,14 @@ impl<'a> Select<'a> {
             height: CONTROL_HEIGHT,
             placeholder: "Choose…",
             strong: false,
+            detail: "",
         }
+    }
+
+    /// Greyed text at the right end of the closed control.
+    pub fn detail(mut self, text: &'a str) -> Self {
+        self.detail = text;
+        self
     }
 
     pub fn width(mut self, width: f32) -> Self {
@@ -83,6 +108,21 @@ impl<'a> Select<'a> {
         items: &[SelectItem],
         selected: Option<usize>,
     ) -> (Response, Option<usize>) {
+        let (response, pick) = self.show_starred(ui, items, selected);
+        let picked = pick.and_then(|pick| match pick {
+            Pick::Item(index) => Some(index),
+            Pick::Star(_) => None,
+        });
+        (response, picked)
+    }
+
+    /// The same for items that can be favourites.
+    pub fn show_starred(
+        self,
+        ui: &mut Ui,
+        items: &[SelectItem],
+        selected: Option<usize>,
+    ) -> (Response, Option<Pick>) {
         let c = colors(ui);
         let text = selected.and_then(|i| items.get(i)).map_or(self.placeholder, |item| item.label);
         let (_, rect) = ui.allocate_space(vec2(self.width, self.height));
@@ -107,7 +147,15 @@ impl<'a> Select<'a> {
         ui.painter().rect(rect, RADIUS, fill, Stroke::new(1.0, border), StrokeKind::Inside);
         let ink = if selected.is_some() { c.ink } else { c.ink_3 };
         let style = if self.strong { Type::Strong } else { Type::Body };
-        let galley = elided(ui, text, style, ink, rect.width() - 30.0);
+        let room = rect.width() - 30.0;
+        let galley = elided(ui, text, style, ink, room);
+        // The name goes first where there is not enough room for both.
+        let left = room - galley.size().x - 12.0;
+        if !self.detail.is_empty() && left > 24.0 {
+            let detail = elided(ui, self.detail, Type::Small, c.ink_3, left);
+            let at = pos2(rect.right() - 24.0 - detail.size().x, rect.center().y - detail.size().y / 2.0);
+            ui.painter().galley(at, detail, c.ink_3);
+        }
         ui.painter().galley(pos2(rect.left() + 8.0, rect.center().y - galley.size().y / 2.0), galley, ink);
         Icon::ChevronDown.paint(ui.painter(), rect.right_center() - vec2(13.0, 0.0), 14.0, c.ink_2);
         focus_ring(ui, &response, rect);
@@ -133,7 +181,7 @@ impl<'a> Select<'a> {
                 list(ui, state_id, items, selected, !was_open)
             })
             .and_then(|inner| inner.inner);
-        if picked.is_some() {
+        if matches!(picked, Some(Pick::Item(_))) {
             Popup::close_id(ui.ctx(), popup_id);
             response.request_focus();
         }
@@ -147,7 +195,7 @@ fn list(
     items: &[SelectItem],
     selected: Option<usize>,
     opening: bool,
-) -> Option<usize> {
+) -> Option<Pick> {
     let c = colors(ui);
     ui.spacing_mut().item_spacing.y = 0.0;
     let mut state: State = ui.data(|d| d.get_temp(state_id)).unwrap_or_default();
@@ -178,7 +226,12 @@ fn list(
     if !state.query.is_empty() {
         let mut scored: Vec<(i32, usize)> = visible
             .iter()
-            .filter_map(|&i| Some((fuzzy::score_with(&state.query, items[i].label, items[i].group)?, i)))
+            .filter(|&&i| !items[i].is_repeated)
+            .filter_map(|&i| {
+                let item = &items[i];
+                let more = format!("{} {}", item.group, item.detail);
+                Some((fuzzy::score_with(&state.query, item.label, &more)?, i))
+            })
             .collect();
         scored.sort_by_key(|&(score, i)| (-score, i));
         visible = scored.into_iter().map(|(_, i)| i).collect();
@@ -203,7 +256,7 @@ fn list(
     state.highlighted =
         if state.query.is_empty() { visible.get(position).copied().unwrap_or(0) } else { position };
 
-    let mut picked = (enter && !opening).then(|| visible.get(position).copied()).flatten();
+    let mut picked = (enter && !opening).then(|| visible.get(position).copied().map(Pick::Item)).flatten();
     if visible.is_empty() {
         ui.add_space(8.0);
         ui.vertical_centered(|ui| super::label(ui, "Nothing matches", Type::Small));
@@ -242,22 +295,60 @@ fn list(
             if Some(index) == selected {
                 Icon::Check.paint(ui.painter(), rect.left_center() + vec2(14.0, 0.0), 14.0, c.accent);
             }
-            let detail = Align2::RIGHT_CENTER.pos_in_rect(&rect.shrink(8.0));
+            let star = item.star.map(|on| {
+                let place = Rect::from_center_size(rect.right_center() - vec2(16.0, 0.0), vec2(24.0, 24.0));
+                let name = if on { "Take off the favourites" } else { "Add to the favourites" };
+                let star = ui.interact(place, state_id.with(("star", index)), Sense::click());
+                let label = format!("{name}: {}", crate::line(item.label));
+                star.widget_info(|| WidgetInfo::labeled(Role::Button, true, &label));
+                if on || response.hovered() || star.hovered() || star.has_focus() {
+                    let ink = if on || star.hovered() { c.ink } else { c.ink_3 };
+                    // A filled one and an outline, so that the colour does not stand alone.
+                    if on {
+                        ui.painter().circle_filled(place.center(), 9.0, c.accent_soft);
+                    }
+                    Icon::Star.paint(ui.painter(), place.center(), 14.0, ink);
+                }
+                star.on_hover_text(name)
+            });
+            if star.as_ref().is_some_and(Response::clicked) {
+                picked = Some(Pick::Star(index));
+            }
+            let end = if star.is_some() { 32.0 } else { 8.0 };
+            // Without headings, the row says what it belongs to.
+            let place = [item.group, item.detail].into_iter().filter(|text| !text.is_empty());
+            let place = match state.query.is_empty() {
+                true => item.detail.to_owned(),
+                false => place.collect::<Vec<_>>().join(" · "),
+            };
             let detail = ui.painter().text(
-                detail,
+                rect.right_center() - vec2(end, 0.0),
                 Align2::RIGHT_CENTER,
-                crate::line(item.detail),
+                crate::line(&place),
                 Type::Small.font(),
                 c.ink_3,
             );
-            let galley = elided(ui, item.label, Type::Body, c.ink, rect.width() - detail.width() - 44.0);
+            let galley = elided(ui, item.label, Type::Body, c.ink, {
+                let mark = if item.mark.is_some() { 20.0 } else { 0.0 };
+                rect.width() - detail.width() - 36.0 - end - mark
+            });
+            if let Some((icon, _)) = item.mark {
+                let at = pos2(rect.left() + 28.0 + galley.size().x + 12.0, rect.center().y);
+                icon.paint(ui.painter(), at, 13.0, c.ink_3);
+            }
             ui.painter().galley(
                 pos2(rect.left() + 28.0, rect.center().y - galley.size().y / 2.0),
                 galley,
                 c.ink,
             );
             if response.clicked() {
-                picked = Some(index);
+                picked = Some(Pick::Item(index));
+            }
+            let meaning = item.mark.map_or("", |(_, meaning)| meaning);
+            let tips = [item.tip, meaning].into_iter().filter(|text| !text.is_empty());
+            let tips: Vec<&str> = tips.collect();
+            if !tips.is_empty() {
+                response.on_hover_text(crate::line(&tips.join("\n\n")));
             }
         }
     });

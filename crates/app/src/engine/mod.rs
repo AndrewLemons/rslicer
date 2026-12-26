@@ -14,6 +14,7 @@ pub mod place;
 mod slice;
 mod toolpath;
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -23,8 +24,9 @@ use rslicer_engine::memory::{self, Budget, OutOfMemory, Watch};
 use rslicer_engine::{Keep, Session};
 use rslicer_formats::StepOptions;
 use rslicer_mesh::{Mesh, Monitor, shapes};
-use rslicer_model::{BuildVolume, Object, ObjectId, PlateId};
+use rslicer_model::{BuildVolume, Document, Object, ObjectId, PlateId};
 pub use rslicer_model::{Calibration, Trial};
+use rslicer_presets::LibraryId;
 use rslicer_render::{Feature, Kind, Toolpath};
 
 pub use self::calibration::{Calibrated, Wish, about, is_bowden, step_of, value_text};
@@ -33,7 +35,8 @@ pub use self::layering::layering;
 pub use self::open::{Coloring, Models, Opened, Tint, View};
 pub use crate::jobs::{Cancelled, JobCtx};
 use crate::state::catalogue;
-use crate::state::project::Project;
+use crate::state::catalogue::Scope;
+use crate::state::resolved::Resolved;
 
 #[derive(Debug, thiserror::Error)]
 pub enum EngineError {
@@ -132,8 +135,16 @@ impl Engine {
         open::open(path, only_models, step, ctx)
     }
 
-    pub fn save(&self, project: &Project, path: &Path, ctx: &JobCtx) -> Result<(), EngineError> {
-        self.guarded_writing(ctx, |ctx| open::save(project, path, ctx))
+    /// `presets` are those of the document, and `addresses` where libraries can be had.
+    pub fn save(
+        &self,
+        document: &Document,
+        presets: &Resolved,
+        addresses: &BTreeMap<LibraryId, String>,
+        path: &Path,
+        ctx: &JobCtx,
+    ) -> Result<(), EngineError> {
+        self.guarded_writing(ctx, |ctx| open::save(document, presets, addresses, path, ctx))
     }
 
     /// What stands in the way of a good print. Takes milliseconds, so that it can follow every change.
@@ -160,66 +171,58 @@ impl Engine {
 /// One plate of one version of the project.
 #[derive(Clone)]
 pub struct SliceRequest {
-    pub project: Arc<Project>,
+    pub document: Arc<Document>,
     pub plate: PlateId,
     /// Every setting, from all presets together, with those of the plate on top.
     pub config: Arc<DynamicConfig>,
     pub volume: Arc<BuildVolume>,
+    pub presets: Arc<Resolved>,
 }
 
 impl SliceRequest {
-    /// `config` are the settings from all presets together.
-    pub fn new(
-        project: Arc<Project>,
-        plate: PlateId,
-        mut config: Arc<DynamicConfig>,
-        volume: Arc<BuildVolume>,
-    ) -> Self {
-        let own = project.document.plate(plate).map(|plate| &plate.settings);
-        if let Some(own) = own.filter(|own| !own.is_empty()) {
-            Arc::make_mut(&mut config).apply(own);
+    pub fn new(document: Arc<Document>, plate: PlateId, presets: Arc<Resolved>) -> Self {
+        let mut config = DynamicConfig::clone(&presets.config);
+        if let Some(plate) = document.plate(plate) {
+            config.apply(&plate.settings);
         }
-        Self { project, plate, config, volume }
+        Self { document, plate, config: Arc::new(config), volume: presets.volume.clone(), presets }
     }
 
     /// The text of a setting for the first filament and nozzle; as `object` sees it, if given.
-    pub fn text(&self, object: Option<&Object>, key: &str) -> String {
-        let Some(id) = OptionId::from_key(key) else { return String::new() };
+    pub fn text(&self, object: Option<&Object>, id: impl Into<OptionId>) -> String {
+        let id = id.into();
         let own: &dyn Lookup = match object {
             Some(object) => &object.settings,
             None => &*self.config,
         };
         let layers = [own, &*self.config];
         let layers = Layers(&layers);
-        catalogue::read(id.def(), layers.value(id).unwrap_or_else(|| id.default_value()), Default::default())
+        let variant = Scope::of(id).map(|scope| self.presets.variant(scope, 0, 0)).unwrap_or_default();
+        catalogue::read(id.def(), layers.value(id).unwrap_or_else(|| id.default_value()), variant)
     }
 
-    pub fn number(&self, object: Option<&Object>, key: &str) -> f64 {
-        catalogue::number(&self.text(object, key)).unwrap_or(0.0)
+    pub fn number(&self, object: Option<&Object>, id: impl Into<OptionId>) -> f64 {
+        catalogue::number(&self.text(object, id)).unwrap_or(0.0)
     }
 
-    pub fn is_on(&self, object: Option<&Object>, key: &str) -> bool {
-        catalogue::is_on(&self.text(object, key))
+    pub fn is_on(&self, object: Option<&Object>, id: impl Into<OptionId>) -> bool {
+        catalogue::is_on(&self.text(object, id))
     }
 
     /// Whether objects are printed one after the other, each from the plate up.
     pub fn is_by_object(&self) -> bool {
-        let copies = self.project.document.on_plate(self.plate).filter(|(_, copy)| copy.printable);
+        let copies = self.document.on_plate(self.plate).filter(|(_, copy)| copy.printable);
         self.config.get_or_default(keys::PRINT_SEQUENCE) == PrintSequence::ByObject && copies.count() > 1
     }
 
     /// Whether the plate is a test print. These hang over on purpose, and supports would spoil them.
     pub fn is_trial(&self) -> bool {
-        self.project.document.plate(self.plate).is_some_and(|plate| plate.trial.is_some())
+        self.document.plate(self.plate).is_some_and(|plate| plate.trial.is_some())
     }
 
     /// A setting of the filament in a slot.
-    pub fn filament(&self, slot: usize, key: &str) -> f64 {
-        let value = OptionId::from_key(key).and_then(|id| {
-            let value = self.project.presets.filaments.get(slot)?.value(id)?;
-            catalogue::number(&catalogue::read(id.def(), value, Default::default()))
-        });
-        value.unwrap_or(0.0)
+    pub fn filament(&self, slot: usize, id: OptionId) -> f64 {
+        self.presets.filament_text(slot, id).and_then(|text| catalogue::number(&text)).unwrap_or(0.0)
     }
 }
 
@@ -284,7 +287,7 @@ pub struct Problem {
     /// The object *Show me* frames.
     pub object: Option<ObjectId>,
     /// The setting *Show me* opens.
-    pub setting: Option<&'static str>,
+    pub setting: Option<OptionId>,
     pub fix: Option<Fix>,
 }
 
@@ -294,7 +297,7 @@ pub enum Fix {
     DropToPlate,
     Repair,
     /// Turn a print setting on, for one object or for the whole print.
-    TurnOn(&'static str),
+    TurnOn(OptionId),
 }
 
 impl Fix {
@@ -303,7 +306,7 @@ impl Fix {
             Self::Arrange => "Arrange",
             Self::DropToPlate => "Drop to plate",
             Self::Repair => "Repair",
-            Self::TurnOn("enable_support") => "Turn on supports",
+            Self::TurnOn(id) if id == keys::ENABLE_SUPPORT.id => "Turn on supports",
             Self::TurnOn(_) => "Turn on",
         }
     }
@@ -344,28 +347,23 @@ pub struct FilamentUse {
 
 #[cfg(test)]
 pub(crate) mod tests {
-    use rslicer_config::Value;
-
     use super::*;
-    use crate::state::project::tests::{add_cube, project};
+    use crate::state::project::tests::{add_cube, project, resolved};
 
-    pub(crate) fn job(project: Project) -> SliceRequest {
-        let plate = project.document.plates[0].id;
-        let config = Arc::new(project.presets.full_config());
-        let volume = Arc::new(BuildVolume::of(&project.presets.printer));
-        SliceRequest::new(Arc::new(project), plate, config, volume)
+    pub(crate) fn job(document: Document) -> SliceRequest {
+        let presets = resolved(&document);
+        SliceRequest::new(Arc::new(document.clone()), document.plates[0].id, presets)
     }
 
     #[test]
     fn settings_of_objects_win() {
         let mut p = project();
-        let id = OptionId::from_key("wall_loops").unwrap();
-        let object = p.document.objects[0].id;
-        p.document.object_mut(object).unwrap().settings.set_value(id, Value::Int(7)).unwrap();
+        let object = p.objects[0].id;
+        p.object_mut(object).unwrap().settings.set(keys::WALL_LOOPS, 7);
         let job = job(p);
-        assert_eq!(job.number(Some(&job.project.document.objects[0]), "wall_loops"), 7.0);
-        assert_eq!(job.number(None, "wall_loops"), 2.0);
-        assert_eq!(job.number(None, "nozzle_diameter"), 0.4);
+        assert_eq!(job.number(Some(&job.document.objects[0]), keys::WALL_LOOPS), 7.0);
+        assert_eq!(job.number(None, keys::WALL_LOOPS), 2.0);
+        assert_eq!(job.number(None, keys::NOZZLE_DIAMETER), 0.4);
     }
 
     #[test]
@@ -404,7 +402,7 @@ pub(crate) mod tests {
     fn a_preview_without_memory_leaves_nothing_behind() {
         let mut p = project();
         for i in 0..4 {
-            add_cube(&mut p.document, "More", glam::DVec3::new(50.0 + 40.0 * f64::from(i), 60.0, 0.0));
+            add_cube(&mut p, "More", glam::DVec3::new(50.0 + 40.0 * f64::from(i), 60.0, 0.0));
         }
         let engine = Engine { budget: Some(Budget::new(1)), ..Engine::default() };
         let job = job(p);
@@ -435,9 +433,9 @@ pub(crate) mod tests {
         let ctx = JobCtx::detached();
         let engine = Engine::default();
         let mut p = project();
-        add_cube(&mut p.document, "Second", glam::DVec3::new(50.0, 60.0, 0.0));
+        add_cube(&mut p, "Second", glam::DVec3::new(50.0, 60.0, 0.0));
         let path = folder.path().join("two.3mf");
-        engine.save(&p, &path, &ctx).unwrap();
+        engine.save(&p, &resolved(&p), &BTreeMap::new(), &path, &ctx).unwrap();
         let Opened::Project(read) = engine.open(&path, false, StepOptions::default(), &ctx).unwrap() else {
             panic!("a project")
         };

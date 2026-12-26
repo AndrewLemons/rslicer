@@ -2,7 +2,6 @@
 //! change the document themselves.
 
 mod calibrating;
-mod carrying;
 mod ears;
 mod files;
 mod heights;
@@ -29,22 +28,24 @@ use std::time::{Duration, Instant};
 use glam::{DAffine3, DMat3, DQuat, DVec2, DVec3, Vec2, Vec3};
 use image::RgbaImage;
 
-use rslicer_config::validate::{Reason, validate};
-use rslicer_config::{ConfigFile, DynamicConfig, Lookup, OptionId, keys, parse_thumbnails};
+use rslicer_config::validate::Reason;
+use rslicer_config::{DynamicConfig, Lookup, OptionId, keys, parse_thumbnails};
 use rslicer_device::PrintId;
 use rslicer_formats::threemf;
 use rslicer_model::{
-    BuildVolume, Document, EmbeddedPreset, History, Instance, InstanceId, Object, ObjectId, PartId,
-    PlateGrid, PlateId, PresetKind, Thumbnails, Unit, edit,
+    BuildVolume, Document, History, Instance, InstanceId, Object, ObjectId, PartId, PlateGrid, PlateId,
+    Shared, Thumbnails, Unit, edit,
 };
-use rslicer_orca::{Catalog, Choice, Kind};
+use rslicer_presets::{Kind, Library, LibraryId, PresetKey};
 use rslicer_render::{Aabb, GizmoDrag, View};
 
-use super::catalogue::{self, Catalogue, Scope, Variant};
+use super::catalogue::{self, Catalogue, Scope};
 use super::command::{Command, Shortcuts};
 use super::prefs::Prefs;
-use super::project::Project;
+use super::project;
+use super::resolved::Resolved;
 use super::settings_list::{self, Editor, Target};
+use super::shelf::{Reading, Shelf, Task, Told};
 use crate::engine::{
     self, Calibration, Engine, EngineError, Fix, Opened, Problem, Severity, Shape, SliceRequest, Sliced,
 };
@@ -64,10 +65,11 @@ pub use matching::{MOST_COLORS, Matching};
 pub use objects::{Grab, HELPERS, angles, kind_label};
 pub use own_settings::{OwnSetting, OwnSettings, Owner, short};
 pub use painting::{Area, Brush, Easel, Medium, Sight, Tip, Touch, brush_band};
-pub use presets::{Offer, Offers, PresetError, plate_label};
+pub use presets::{Named, NozzleChange, Offered, plate_label};
+pub use risks::in_words;
 pub use risks::{Risk, RiskQuestion, Safe, is_risky};
 pub use scripts::{ScriptAnswer, ScriptQuestion};
-pub use sending::{Finished, Order, Parcel, find_model, is_known, model_name, usual_nozzle};
+pub use sending::{Finished, Order, Parcel, is_known};
 pub use session::Found;
 pub use shaping::{Draft, Thinning};
 
@@ -139,13 +141,13 @@ pub enum NoteAction {
     /// Take back what the message is about.
     Undo,
     Reveal(PathBuf),
-    /// Drop the changes that were carried over to the preset of this name.
-    DiscardChanges(Scope, usize, String),
+    /// Drop the changes that were carried over to this preset.
+    DiscardChanges(Scope, usize, PresetKey),
     /// Take the numbers in the meshes of these objects as another unit.
     Rescale(Vec<ObjectId>, Unit),
     Explain(Details),
-    /// Switch to the presets of this printer.
-    UsePrinter(String),
+    /// Go on with a printer of this model.
+    UsePrinter(PresetKey),
     /// Look at the printers.
     Printers,
 }
@@ -167,7 +169,7 @@ pub enum Request {
     Palette,
     FindSetting,
     /// Scrolls to a setting and draws attention to it.
-    ShowSetting(&'static str),
+    ShowSetting(OptionId),
     Frame(Aabb),
     View(View),
     ToggleOrthographic,
@@ -212,6 +214,7 @@ pub enum Sheet {
     Printers,
     Calibration,
     Presets,
+    Libraries,
     Preferences,
     Shortcuts,
 }
@@ -224,7 +227,7 @@ pub struct Outcome {
 /// Draws plates for files.
 pub trait Photographer: Send + Sync {
     /// Pictures of what is printed on a plate, without a background. Called on workers.
-    fn shoot(&self, project: &Project, plate: PlateId, view: View, sizes: &[[u32; 2]]) -> Vec<RgbaImage>;
+    fn shoot(&self, document: &Document, plate: PlateId, view: View, sizes: &[[u32; 2]]) -> Vec<RgbaImage>;
 }
 
 /// A G-code file on show. It takes the place of the project until it is closed.
@@ -259,22 +262,19 @@ enum Done {
     Filled(SliceRequest, InstanceId, Result<Vec<DAffine3>, EngineError>),
     Oriented(SliceRequest, Result<Vec<(InstanceId, DQuat)>, EngineError>),
     Packed(Result<Parcel, EngineError>),
+    /// With how many changes of the user's own presets there had been at the start.
+    Libraries(u64, Result<Told, String>, Option<Box<Reading>>),
 }
 
-/// What follows from the presets, kept until they change.
-struct Derived {
-    /// Of the document's setup.
-    version: u64,
-    config: Arc<DynamicConfig>,
-    volume: Arc<BuildVolume>,
-    invalid: HashMap<OptionId, String>,
-}
+/// What the presets of a project depend on: the version of the setup, the library that came with it, and those here.
+type Basis = (Option<u64>, Option<*const Library>, u64);
 
 pub struct Workspace {
     pub engine: Arc<Engine>,
     /// Absent until the graphics card is ready, and in tests without one.
     pub photographer: Option<Arc<dyn Photographer>>,
-    pub catalog: Catalog,
+    /// The presets on this computer.
+    pub shelf: Shelf,
     pub catalogue: &'static Catalogue,
     pub prefs: Prefs,
     pub shortcuts: Shortcuts,
@@ -287,16 +287,22 @@ pub struct Workspace {
     partly_read: Option<PathBuf>,
     pub notes: Vec<Note>,
     pub requests: Vec<Request>,
-    /// Which nozzle's values the settings panel shows where they differ.
-    pub variant: Variant,
-    history: History<Project>,
-    /// By the state of the project after them.
-    library_steps: HashMap<u64, presets::LibraryStep>,
+    /// Which nozzle's values the settings panel shows where they can differ, counted from zero.
+    pub nozzle: usize,
+    history: History<Document>,
+    /// Changes of the user's presets, by the state of the project after them. Taking back the step takes them back.
+    library_steps: HashMap<u64, Vec<rslicer_presets::Change>>,
+    /// How many there were.
+    own_changes: u64,
+    /// What is being done about libraries, and what comes after it.
+    task: Option<Task>,
+    tasks: VecDeque<Task>,
     /// How many there were when the project last changed.
     filaments_before: usize,
     /// Tells the open project from those that were open before.
     number: u64,
-    derived: Derived,
+    resolved: Arc<Resolved>,
+    basis: Basis,
     offers: presets::Cached,
     plate: PlateId,
     jobs: Jobs<Done>,
@@ -349,17 +355,12 @@ pub struct Workspace {
 
 impl Workspace {
     /// `wake` asks for a redraw and may be called from any thread.
-    pub fn new(
-        mut catalog: Catalog,
-        prefs: Prefs,
-        wake: impl Fn() + Send + Sync + 'static,
-    ) -> Result<Self, EngineError> {
-        catalog.enabled = Some(prefs.enabled());
-        let project = presets::fresh(&catalog, &prefs)?;
+    pub fn new(shelf: Shelf, prefs: Prefs, wake: impl Fn() + Send + Sync + 'static) -> Self {
+        let document = presets::fresh(&shelf.libraries, &prefs);
         let mut workspace = Self {
             engine: Arc::default(),
             photographer: None,
-            catalog,
+            shelf,
             catalogue: catalogue::catalogue(),
             shortcuts: Shortcuts::new(prefs.shortcuts.clone()),
             prefs,
@@ -371,12 +372,16 @@ impl Workspace {
             partly_read: None,
             notes: Vec::new(),
             requests: Vec::new(),
-            variant: Variant::default(),
-            derived: Derived::of(&project),
+            nozzle: 0,
+            resolved: Arc::new(Resolved::new(&document, &Default::default())),
+            basis: Basis::default(),
             offers: presets::Cached::default(),
-            plate: project.document.plates[0].id,
-            history: History::new(project),
+            plate: document.plates[0].id,
+            history: History::new(document),
             library_steps: HashMap::new(),
+            own_changes: 0,
+            task: None,
+            tasks: VecDeque::new(),
             filaments_before: 0,
             number: 0,
             jobs: Jobs::new(wake),
@@ -410,22 +415,13 @@ impl Workspace {
             own_settings: None,
         };
         workspace.refresh();
-        Ok(workspace)
+        workspace
     }
 
     // ---- Reading ----
 
-    pub fn project(&self) -> &Arc<Project> {
+    pub fn document(&self) -> &Arc<Document> {
         self.history.present()
-    }
-
-    pub fn document(&self) -> &Document {
-        &self.history.present().document
-    }
-
-    /// The presets in use, with their edits.
-    pub fn presets(&self) -> &rslicer_orca::Selection {
-        &self.history.present().presets
     }
 
     pub fn undo_label(&self) -> Option<&str> {
@@ -488,7 +484,9 @@ impl Workspace {
     pub fn filament_colors(&self) -> Vec<[u8; 3]> {
         match &self.viewing {
             Some(viewing) if !viewing.colors.is_empty() => viewing.colors.clone(),
-            _ => (0..self.presets().filaments.len()).map(|slot| self.project().color(slot)).collect(),
+            _ => (0..self.document().filament_count())
+                .map(|slot| project::color(self.document(), slot))
+                .collect(),
         }
     }
 
@@ -504,17 +502,17 @@ impl Workspace {
     }
 
     pub fn volume(&self) -> &BuildVolume {
-        self.viewing.as_ref().and_then(|v| v.volume.as_deref()).unwrap_or(&self.derived.volume)
+        self.viewing.as_ref().and_then(|v| v.volume.as_deref()).unwrap_or(&self.resolved.volume)
     }
 
     /// Every setting, from all presets together.
-    pub fn config(&self) -> &Arc<DynamicConfig> {
-        &self.derived.config
+    pub fn config(&self) -> &Shared<DynamicConfig> {
+        &self.resolved.config
     }
 
     /// Why the value of a setting cannot be used, if so.
     pub fn invalid(&self, id: OptionId) -> Option<&str> {
-        self.derived.invalid.get(&id).map(String::as_str)
+        self.resolved.invalid.get(&id).map(String::as_str)
     }
 
     /// The printable space, in the coordinates of a plate. Their origin is not always a corner.
@@ -615,19 +613,25 @@ impl Workspace {
     }
 
     pub fn editor(&self) -> Editor<'_> {
-        Editor { project: self.project(), variant: self.variant, catalogue: self.catalogue }
+        Editor {
+            document: self.document(),
+            presets: &self.resolved,
+            tool: self.nozzle,
+            catalogue: self.catalogue,
+        }
     }
 
     /// A setting of a preset in use as a number, or 0.
-    pub fn number(&self, scope: Scope, slot: usize, key: &str) -> f64 {
-        let Some(id) = OptionId::from_key(key) else { return 0.0 };
+    pub fn number(&self, scope: Scope, slot: usize, id: impl Into<OptionId>) -> f64 {
+        let id = id.into();
         let target = match scope {
             Scope::Print => Target::Print,
             Scope::Filament => Target::Filament(slot),
             Scope::Printer => Target::Printer,
         };
-        catalogue::number(&catalogue::read(id.def(), self.editor().value(&target, id), self.variant))
-            .unwrap_or(0.0)
+        let editor = self.editor();
+        let text = catalogue::read(id.def(), editor.value(&target, id), editor.variant(&target));
+        catalogue::number(&text).unwrap_or(0.0)
     }
 
     pub fn result(&self, plate: PlateId) -> Option<&Outcome> {
@@ -682,7 +686,12 @@ impl Workspace {
 
     /// Jobs worth showing.
     pub fn activity(&self) -> impl Iterator<Item = &crate::jobs::Job> {
-        self.jobs.running().iter().filter(|j| !matches!(j.key, JobKey::Check | JobKey::Keep | JobKey::Letter))
+        let is_look = matches!(self.task, Some(Task::Look));
+        self.jobs.running().iter().filter(move |job| match job.key {
+            JobKey::Check | JobKey::Keep | JobKey::Letter => false,
+            JobKey::Libraries => !is_look,
+            _ => true,
+        })
     }
 
     pub fn stop_job(&mut self, id: u64) {
@@ -699,16 +708,15 @@ impl Workspace {
     }
 
     fn job(&self, plate: PlateId) -> SliceRequest {
-        let (config, volume) = (self.derived.config.clone(), self.derived.volume.clone());
-        SliceRequest::new(self.project().clone(), plate, config, volume)
+        SliceRequest::new(self.document().clone(), plate, self.resolved.clone())
     }
 
     /// Whether everything on the plate stands where it did, so that what was computed for it can be used.
     fn is_as_before(&self, job: &SliceRequest) -> bool {
-        let (old, new) = (job.project.document.on_plate(job.plate), self.document().on_plate(job.plate));
+        let (old, new) = (job.document.on_plate(job.plate), self.document().on_plate(job.plate));
         let (old, new) = (old.collect::<Vec<_>>(), new.collect::<Vec<_>>());
         self.document().plate(job.plate).is_some_and(|plate| !plate.locked)
-            && job.volume.bounds() == self.derived.volume.bounds()
+            && job.volume.bounds() == self.resolved.volume.bounds()
             && old.len() == new.len()
             && old.iter().zip(&new).all(|(old, new)| is_unmoved(*old, *new))
     }
@@ -762,19 +770,22 @@ impl Workspace {
     /// Brings everything derived from the document up to date.
     fn refresh(&mut self) {
         let revision = self.history.revision();
-        if self.fingerprints.0 == revision {
+        let document = &self.document().clone();
+        let setup = document.setup.as_ref().map(Shared::version);
+        let basis = (setup, document.library.as_ref().map(Arc::as_ptr), self.shelf.version());
+        if self.fingerprints.0 == revision && self.basis == basis {
             return;
         }
-        let project = self.project().clone();
-        let document = &project.document;
         if document.plate(self.plate).is_none() {
             self.plate = document.plates[0].id;
         }
-        if document.profiles.version() != self.derived.version {
-            self.derived = Derived::of(&project);
+        if self.basis != basis {
+            self.resolved = Arc::new(Resolved::after(Some(&self.resolved), document, &self.shelf.libraries));
+            self.basis = basis;
         }
-        self.fingerprints =
-            (revision, document.plates.iter().map(|p| (p.id, document.fingerprint(p.id))).collect());
+        let config = &self.resolved.config;
+        let of_plates = document.plates.iter().map(|p| (p.id, document.fingerprint_with(config, p.id)));
+        self.fingerprints = (revision, of_plates.collect());
         self.results.retain(|plate, _| document.plate(*plate).is_some());
         self.problems.retain(|plate, _| document.plate(*plate).is_some());
         self.changed_at = Instant::now();
@@ -791,7 +802,7 @@ impl Workspace {
         self.selection.copies.retain(|id| document.instance(*id).is_some());
         self.selection.part = self.selection.part.filter(|id| document.part(*id).is_some());
         self.selection.range = self.selected_range().map(|(_, index)| index);
-        let filaments = self.presets().filaments.len();
+        let filaments = document.filament_count();
         let (brush, last) = (&mut self.easel.brush, u8::try_from(filaments).unwrap_or(u8::MAX));
         if brush.state(Medium::Color) > last {
             brush.load(Medium::Color, last);
@@ -800,9 +811,8 @@ impl Workspace {
             brush.load(Medium::Color, 2);
         }
         self.filaments_before = filaments;
-        let variants = self.editor().variants(&Target::Print).len();
-        if self.variant.index >= variants.max(1) {
-            self.variant = Variant::default();
+        if self.nozzle >= self.resolved.tool_count() {
+            self.nozzle = 0;
         }
     }
 
@@ -880,7 +890,7 @@ impl Workspace {
             }
             Done::Filled(_, like, Ok(places)) => self.put_copies(like, places),
             Done::Oriented(job, Ok(mut turns)) => {
-                let (count, before) = (turns.len(), &job.project.document);
+                let (count, before) = (turns.len(), &job.document);
                 turns.retain(|(id, _)| {
                     let same = |old, new| is_unmoved(old, new);
                     before.instance(*id).zip(self.document().instance(*id)).is_some_and(|(a, b)| same(a, b))
@@ -904,6 +914,9 @@ impl Workspace {
             }
             Done::Inspected(of, result) => self.inspected(of, result),
             Done::Packed(Ok(parcel)) => self.parcels.push(parcel),
+            Done::Libraries(changes, result, reading) => {
+                self.libraries_done(changes, result, reading.map(|reading| *reading));
+            }
             Done::Opened(_, _, Err(e))
             | Done::Saved(_, _, _, Err(e))
             | Done::Exported(_, Err(e))
@@ -933,21 +946,12 @@ impl Workspace {
 
     /// Every change goes through here, so every change can be undone. See [`History::edit`] for `tag`.
     pub fn edit<R>(&mut self, label: &str, tag: Option<u64>, change: impl FnOnce(&mut Document) -> R) -> R {
-        self.edit_project(label, tag, |project| change(&mut project.document))
-    }
-
-    fn edit_project<R>(
-        &mut self,
-        label: &str,
-        tag: Option<u64>,
-        change: impl FnOnce(&mut Project) -> R,
-    ) -> R {
         // Only files bring presets that nobody here knows.
-        let before = self.caution.is_on().then(|| self.project().clone());
+        let before = self.caution.is_on().then(|| self.document().clone());
         let result = self.history.edit(label, tag, change);
         self.refresh();
         if let Some(before) = before {
-            self.look_at_new_presets(&before.presets);
+            self.look_at_new_presets(&before);
         }
         result
     }
@@ -960,16 +964,14 @@ impl Workspace {
     pub fn undo(&mut self) {
         if let Some(label) = self.undo_label().map(str::to_owned) {
             self.step_back();
-            let what_stays = if label == presets::SAVE { ". The preset itself stays saved" } else { "" };
-            self.note(NoteKind::Info, format!("Undid “{label}”{what_stays}"), None);
+            self.note(NoteKind::Info, format!("Undid “{label}”"), None);
         }
     }
 
     fn step_back(&mut self) {
         let state = self.history.state();
         if self.history.undo() {
-            self.follow_step(state, true);
-            self.meet_presets();
+            self.follow_step(state);
             self.refresh();
             self.look_again();
         }
@@ -978,8 +980,7 @@ impl Workspace {
     pub fn redo(&mut self) {
         if let Some(label) = self.redo_label().map(str::to_owned) {
             self.history.redo();
-            self.follow_step(self.history.state(), false);
-            self.meet_presets();
+            self.follow_step(self.history.state());
             self.refresh();
             self.look_again();
             self.note(NoteKind::Info, format!("Redid “{label}”"), None);
@@ -1001,9 +1002,9 @@ impl Workspace {
                 }
                 self.repair();
             }
-            Some(Fix::TurnOn(key)) => {
+            Some(Fix::TurnOn(id)) => {
                 let target = problem.object.map_or(Target::Print, |id| Target::Objects(vec![id]));
-                self.set_setting(&target, key, Some("1"), None);
+                self.set_option(&target, id, Some("1"), None);
             }
             None => {}
         }
@@ -1015,8 +1016,8 @@ impl Workspace {
             self.select_object(object, false);
             self.requests.push(Request::Frame(self.selection_bounds()));
         }
-        if let Some(key) = problem.setting {
-            self.requests.push(Request::ShowSetting(key));
+        if let Some(id) = problem.setting {
+            self.requests.push(Request::ShowSetting(id));
         }
     }
 
@@ -1084,11 +1085,11 @@ impl Workspace {
         }
         let (engine, job) = (self.engine.clone(), self.job(self.plate));
         self.jobs.start(JobKey::Orient, "Orienting", move |ctx| {
-            let copies = ids.iter().filter_map(|id| job.project.document.instance(*id));
+            let copies = ids.iter().filter_map(|id| job.document.instance(*id));
             let cooling = engine::place::cooling(&job.config);
             let turns = engine.guarded(ctx, |ctx| {
                 let turn = |(object, copy): (&Arc<Object>, &Arc<Instance>)| {
-                    let angle = job.number(Some(object), "support_threshold_angle");
+                    let angle = job.number(Some(object), keys::SUPPORT_THRESHOLD_ANGLE);
                     Ok((copy.id, engine::place::orient(object, copy, angle, cooling, ctx)?))
                 };
                 copies.map(turn).collect()
@@ -1104,7 +1105,7 @@ impl Workspace {
             NoteAction::Undo => moment == self.moment(),
             NoteAction::Rescale(..) | NoteAction::UsePrinter(_) => self.is_open(moment),
             NoteAction::DiscardChanges(scope, slot, preset) => {
-                self.is_open(moment) && self.preset_name(*scope, *slot) == *preset
+                self.is_open(moment) && self.key(*scope, *slot) == Some(preset)
             }
         }
     }
@@ -1125,7 +1126,11 @@ impl Workspace {
             }
             NoteAction::Reveal(path) => reveal(&path),
             NoteAction::Rescale(objects, unit) => self.rescale(&objects, unit),
-            NoteAction::UsePrinter(name) => self.use_printer(&name),
+            NoteAction::UsePrinter(model) => {
+                if let Some(model) = self.shelf.models().get(&model).cloned() {
+                    self.use_model(&model);
+                }
+            }
             NoteAction::Printers => self.requests.push(Request::Sheet(Sheet::Printers)),
             NoteAction::Explain(details) => self.requests.push(Request::Explain(details)),
         }
@@ -1163,6 +1168,7 @@ impl Workspace {
                     | Printers
                     | Calibrate
                     | Presets
+                    | Libraries
                     | Shortcuts
             );
         }
@@ -1377,6 +1383,7 @@ impl Workspace {
             C::Printers => self.requests.push(Request::Sheet(Sheet::Printers)),
             C::Calibrate => self.requests.push(Request::Sheet(Sheet::Calibration)),
             C::Presets => self.requests.push(Request::Sheet(Sheet::Presets)),
+            C::Libraries => self.requests.push(Request::Sheet(Sheet::Libraries)),
             C::Shortcuts => self.requests.push(Request::Sheet(Sheet::Shortcuts)),
         }
     }
@@ -1394,19 +1401,6 @@ impl Workspace {
         let id = plates[index.rem_euclid(plates.len() as isize) as usize].id;
         self.set_plate(id);
         self.requests.push(Request::Frame(self.plate_bounds(id)));
-    }
-}
-
-impl Derived {
-    fn of(project: &Project) -> Self {
-        let config = project.presets.full_config();
-        let invalid = validate(&config, false).into_iter().map(|i| (i.id, plainly(&i.reason))).collect();
-        Self {
-            version: project.document.profiles.version(),
-            volume: Arc::new(BuildVolume::of(&project.presets.printer)),
-            config: Arc::new(config),
-            invalid,
-        }
     }
 }
 
@@ -1467,7 +1461,8 @@ fn file_name(path: &Path) -> String {
 }
 
 /// Shows a file in the system's file manager.
-fn reveal(path: &Path) {
+/// Shows a file or folder in the file manager.
+pub fn reveal(path: &Path) {
     #[cfg(target_os = "macos")]
     let command = std::process::Command::new("open").arg("-R").arg(path).spawn();
     #[cfg(windows)]

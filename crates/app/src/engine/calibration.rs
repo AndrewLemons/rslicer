@@ -152,7 +152,7 @@ struct Draft<'a> {
 
 pub(super) fn plate(kind: Calibration, wish: Wish, job: &SliceRequest) -> Calibrated {
     let config = &*job.config;
-    let slot = wish.filament.min(job.project.presets.filaments.len().saturating_sub(1));
+    let slot = wish.filament.min(job.document.filament_count().saturating_sub(1));
     let nozzle = config.get_or_default(keys::NOZZLE_DIAMETER).at(extruder(config, slot)).clamp(0.1, 2.0);
     let mut draft = Draft {
         job,
@@ -179,8 +179,7 @@ pub(super) fn plate(kind: Calibration, wish: Wish, job: &SliceRequest) -> Calibr
         let own = std::mem::replace(&mut object.settings, draft.shape.clone());
         object.settings.apply(&own);
     }
-    let material = job.project.presets.filaments.get(slot).map(|f| f.preset.name.to_string());
-    let trial = Trial { kind, filament: slot, material: material.unwrap_or_default(), step, values };
+    let trial = Trial { kind, filament: slot, material: job.presets.filament_name(slot), step, values };
     Calibrated { objects, settings: draft.plate, events: draft.events, trial }
 }
 
@@ -199,7 +198,7 @@ impl Draft<'_> {
         let of_objects = matches!(id.def().scope, Scope::Region | Scope::Object);
         for config in [Some(&mut self.plate), of_objects.then_some(&mut self.shape)].into_iter().flatten() {
             let done = config.set_text(id, &text);
-            debug_assert!(done.is_ok(), "{}: {text}", id.key());
+            debug_assert!(done.is_ok(), "{}: {text}", id.name());
         }
     }
 
@@ -270,7 +269,7 @@ impl Draft<'_> {
 
     /// A value of the filament that is tested.
     fn own(&self, id: OptionId) -> f64 {
-        self.job.filament(self.slot, id.key())
+        self.job.filament(self.slot, id)
     }
 
     /// The flow that the filament and the process ask for, by which all lines get more or less plastic.

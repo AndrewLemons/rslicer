@@ -2,7 +2,8 @@
 
 use rslicer_config::LoadReport;
 use rslicer_formats::{Problem as Flaw, ProblemKind as FlawKind};
-use rslicer_model::Unit;
+use rslicer_model::{PresetKind, Setup, Unit};
+use rslicer_presets::Libraries;
 use sha2::{Digest, Sha256};
 
 use super::*;
@@ -371,8 +372,8 @@ impl Workspace {
     pub fn save(&mut self, path: &Path) {
         let is_settled = self.is_settled();
         let path = with_ending(path, engine::PROJECT);
-        let (engine, mut project) = (self.engine.clone(), (**self.project()).clone());
-        project.document.info.edit().presets = self.embedded_presets();
+        let (engine, mut document) = (self.engine.clone(), Document::clone(self.document()));
+        let (presets, addresses) = (self.resolved.clone(), self.shelf.addresses.clone());
         let (moment, photographer) = (self.moment(), self.photographer.clone());
         let must_keep = self.partly_read.as_ref() == Some(&path) && path.exists();
         let (saving, next) = std::sync::mpsc::channel();
@@ -382,12 +383,13 @@ impl Workspace {
             let _saving = saving;
             _ = before.map(|before| before.recv());
             if let Some(photographer) = photographer {
-                portray(&mut project, &*photographer);
+                portray(&mut document, &*photographer);
             }
-            let copy = || rslicer_orca::back_up(&path, engine::PROJECT);
+            let copy = || crate::state::disk::back_up(&path, engine::PROJECT);
             let backup = must_keep.then(copy).transpose();
             let backup = backup.map_err(|e| EngineError::Other(format!("Could not keep a copy of {e}")));
-            let result = backup.and_then(|backup| engine.save(&project, &path, ctx).map(|()| backup));
+            let result = backup
+                .and_then(|backup| engine.save(&document, &presets, &addresses, &path, ctx).map(|()| backup));
             let digest = (is_settled && result.is_ok()).then(|| digest(&path)).flatten();
             Done::Saved(path, moment, digest, result)
         });
@@ -448,52 +450,58 @@ impl Workspace {
     /// Replaces the open project with one from a file.
     pub(super) fn begin_file(&mut self, origin: Origin, file: threemf::Project) {
         let Origin { path, recovered, digest } = origin;
-        let threemf::Project { document, report, problems, .. } = file;
-        let mut damaged = 0;
+        let name = file_name(&path);
         // Projects without all presets go on with those of the user.
-        let mine = self.presets_for_next();
-        let embedded = document.info.presets.iter().filter_map(|preset| {
-            let kind = match preset.kind {
-                PresetKind::Printer => Kind::Printer,
-                PresetKind::Process => Kind::Process,
-                PresetKind::Filament => Kind::Filament,
-            };
-            let (file, report) = ConfigFile::from_json(&preset.json)
-                .inspect_err(|error| {
-                    tracing::warn!(%error, "left out a preset of the project");
-                    damaged += 1;
-                })
-                .ok()?;
-            Some((kind, file, report))
-        });
-        let embedded = embedded.collect::<Vec<_>>();
-        self.offers = presets::Cached::default();
-        for warning in self.catalog.set_project_presets(embedded) {
-            tracing::warn!(issue = %warning.issue, "left out a preset of the project");
-            damaged += 1;
+        let mine = self.setup_for_next();
+        let mut notes = Vec::new();
+        let found = match file.open_presets(&self.shelf.libraries) {
+            Some(Ok(opened)) => Ok(of_ours(opened, &mut notes)),
+            Some(Err(error)) => Err(error.to_string()),
+            None => of_others(&file, &self.shelf.libraries, mine.as_ref(), &mut notes),
+        };
+        if file.presets.as_ref().is_some_and(|carried| carried.is_newer()) {
+            let text =
+                "A newer version of rslicer has saved this project, so some of it may not be understood";
+            notes.push((text.into(), None));
         }
-        let settings = document.profiles.project.clone();
-        let mut replaced = Vec::new();
-        let presets = if settings.is_empty() {
-            mine.clone()
-        } else {
-            match self.catalog.complete_project(settings.clone(), &file_name(&path), &mine) {
-                Ok(mut presets) => {
-                    replaced = risks::follow_presets(&mut presets, &settings);
-                    presets
-                }
-                Err(error) => {
-                    damaged += 1;
-                    self.fail(format!("The settings of this project cannot be used, so yours stay: {error}"));
-                    mine.clone()
+        let threemf::Project { mut document, report, problems, .. } = file;
+        let is_damaged = found.is_err();
+        match found {
+            Ok((setup, library)) => {
+                document.library = library;
+                document.set_setup(setup);
+                self.gathered(&mut document);
+            }
+            Err(error) => {
+                self.fail(format!("The presets of this project cannot be used, so yours stay: {error}"));
+                let count = document.filament_count();
+                match mine.clone() {
+                    Some(mut setup) => {
+                        // Its objects may be printed with more filaments.
+                        if let Some(last) = setup.filaments.last().cloned() {
+                            setup.filaments.resize(count.max(setup.filaments.len()), last);
+                        }
+                        document.set_setup(setup);
+                    }
+                    None => document.set_profiles(Default::default()),
                 }
             }
+        }
+        // What cannot be read is not in the next file, so the old one has to stay.
+        let is_readable = |one: &rslicer_model::EmbeddedPreset| {
+            serde_json::from_str::<serde_json::Map<String, serde_json::Value>>(&one.json).is_ok()
         };
-        let is_lossy = problems.iter().any(|p| matches!(p.kind, FlawKind::Missing | FlawKind::NotKept));
-        let is_partly_read = damaged > 0 || is_lossy || !report.is_clean();
+        let unreadable = document.info.presets.iter().filter(|one| !is_readable(one)).count();
+        if unreadable > 0 {
+            let text = format!("{} of this project cannot be read", counted(unreadable, "preset"));
+            notes.push((text, None));
+        }
+        let is_lossy = unreadable > 0
+            || problems.iter().any(|p| matches!(p.kind, FlawKind::Missing | FlawKind::NotKept));
+        let is_partly_read = is_damaged || is_lossy || !report.is_clean();
         if let Some(found) = recovered {
             let session::Found { slot, file, partly_read, is_settled, .. } = found;
-            self.begin(Project::with(document, presets), file.clone());
+            self.begin(document, file.clone());
             // It is not in any file that the user knows of.
             self.history.mark_saved(u64::MAX);
             self.partly_read = file.filter(|_| partly_read);
@@ -502,69 +510,45 @@ impl Workspace {
             return;
         }
         self.prefs.add_recent(&path);
-        self.begin(Project::with(document, presets), Some(path.clone()));
-        if let Some((kind, text, details)) = flaws(&file_name(&path), &problems) {
+        self.begin(document, Some(path.clone()));
+        if let Some((kind, text, details)) = flaws(&name, &problems) {
             self.note(kind, text, Some(NoteAction::Explain(details)));
         }
         self.partly_read = is_partly_read.then_some(path);
         if let Some((text, details)) = in_plain_words(&report) {
             self.note(NoteKind::Info, text, Some(NoteAction::Explain(details)));
         }
-        if !replaced.is_empty() {
-            let text = "This project was made with another version of its presets. G-code and limits follow the ones here.";
-            let title = "Follows the presets on this computer".into();
-            let details = Details { title, sections: vec![("What the file has".into(), replaced)] };
-            self.note(NoteKind::Info, text, Some(NoteAction::Explain(details)));
+        for (text, details) in notes {
+            self.note(NoteKind::Info, text, details.map(NoteAction::Explain));
         }
         self.be_careful(mine, digest, false);
     }
 
-    /// Presets that exist only in this project, to be stored with it.
-    pub(super) fn embedded_presets(&self) -> Vec<EmbeddedPreset> {
-        let own = self.catalog.project_presets().into_iter();
-        own.map(|(kind, file)| EmbeddedPreset {
-            kind: match kind {
-                Kind::Printer => PresetKind::Printer,
-                Kind::Process => PresetKind::Process,
-                Kind::Filament => PresetKind::Filament,
-            },
-            json: file.to_json().into(),
-        })
-        .collect()
-    }
-
     /// The presets that the user would go on with, had there been no file. Nothing in a project from a file counts as their
     /// choice, whatever became of the question about it.
-    fn presets_for_next(&mut self) -> rslicer_orca::Selection {
+    fn setup_for_next(&self) -> Option<Setup> {
         if let Some(mine) = &self.caution.mine {
-            return mine.clone();
+            return Some(mine.clone());
         }
-        // Presets that the user keeps in their project must not get into another one.
-        if risks::has_foreign(self.presets())
-            && let Ok(project) = self.without_foreign(presets::fresh)
-        {
-            return project.presets;
+        // Presets that came with a project must not get into another one.
+        match self.setup() {
+            Some(setup) if !risks::has_foreign(setup) => Some(setup.clone()),
+            _ => presets::fresh(&self.shelf.libraries, &self.prefs).setup.as_deref().cloned(),
         }
-        self.presets().clone()
     }
 
     pub(super) fn start_new(&mut self) {
-        self.catalog.set_project_presets([]);
-        self.offers = presets::Cached::default();
-        match presets::fresh(&self.catalog, &self.prefs) {
-            Ok(project) => self.begin(project, None),
-            Err(error) => self.fail(error.to_string()),
-        }
+        self.begin(presets::fresh(&self.shelf.libraries, &self.prefs), None);
     }
 
     /// Replaces the open project.
-    fn begin(&mut self, project: Project, file: Option<PathBuf>) {
+    fn begin(&mut self, document: Document, file: Option<PathBuf>) {
         self.viewing = None;
         self.forget_inspection();
         self.matching = None;
         self.end();
         // Whatever is still going on was meant for the project that goes. Files on their way in and out are not.
-        self.jobs.stop(|job| !matches!(job.key, JobKey::Independent | JobKey::Write));
+        self.jobs.stop(|job| !matches!(job.key, JobKey::Independent | JobKey::Write | JobKey::Libraries));
         self.number += 1;
         (self.script_question, self.risk_question) = (None, None);
         self.caution = Default::default();
@@ -572,8 +556,8 @@ impl Workspace {
         (self.ladder, self.ears, self.lettering, self.knife, self.draft) = (None, None, None, None, None);
         self.auto_sliced = None;
         self.engine.forget();
-        self.plate = project.document.plates[0].id;
-        self.history = History::new(project);
+        self.plate = document.plates[0].id;
+        self.history = History::new(document);
         self.library_steps.clear();
         self.results.clear();
         self.problems.clear();
@@ -588,19 +572,98 @@ impl Workspace {
     }
 }
 
+type Found = (Setup, Option<Arc<Library>>);
+type Notes = Vec<(String, Option<Details>)>;
+
+/// A line for each setting that is not what the file has.
+fn differences<'a>(
+    all: impl Iterator<Item = (OptionId, &'a rslicer_config::Value, &'a rslicer_config::Value)>,
+) -> Vec<String> {
+    let line = |(id, saved, here)| {
+        let (saved, here) = (own_settings::value_text(id, saved), own_settings::value_text(id, here));
+        format!("{}: {here} instead of {saved}", own_settings::label(id))
+    };
+    all.map(line).collect()
+}
+
+fn follows(lines: Vec<String>, notes: &mut Notes) {
+    if !lines.is_empty() {
+        let text = "This project was made with another version of its presets. It follows the ones here.";
+        let title = "Follows the presets on this computer".into();
+        let sections = vec![(counted(lines.len(), "difference"), lines)];
+        notes.push((text.into(), Some(Details { title, sections })));
+    }
+}
+
+/// The presets of a project that was saved by this program.
+fn of_ours(opened: rslicer_formats::presets::Opened, notes: &mut Notes) -> Found {
+    use rslicer_formats::presets::Origin;
+    let missing = opened.presets.iter().filter_map(|one| match &one.origin {
+        Origin::Missing { source: Some(source) } => {
+            Some(format!("“{}”, from the library at {source}", one.name))
+        }
+        Origin::Missing { source: None } => Some(format!("“{}”", one.name)),
+        _ => None,
+    });
+    let missing: Vec<String> = missing.collect();
+    if !missing.is_empty() {
+        let text =
+            "Some presets of this project are not here, so it goes on with the values that it was saved with";
+        let sections = vec![("Not on this computer".into(), missing)];
+        notes.push((text.into(), Some(Details { title: "Presets of this project".into(), sections })));
+    }
+    let changed = opened.differences.iter().map(|one| (one.id, &one.saved, &one.here));
+    follows(differences(changed), notes);
+    if !opened.dropped.is_empty() {
+        let lines = opened.dropped.iter().map(|id| own_settings::label(*id).into_owned()).collect();
+        let text = "Some changes in this project do not go with the presets here and are left out";
+        let sections = vec![("Left out".into(), lines)];
+        notes.push((text.into(), Some(Details { title: "Presets of this project".into(), sections })));
+    }
+    (opened.setup, opened.library)
+}
+
+/// The presets of a project from another program. `mine` stands in for what the file does not say.
+fn of_others(
+    file: &threemf::Project,
+    libraries: &Libraries,
+    mine: Option<&Setup>,
+    notes: &mut Notes,
+) -> Result<Found, String> {
+    let kind = |kind| match kind {
+        PresetKind::Printer => Kind::Printer,
+        PresetKind::Process => Kind::Process,
+        PresetKind::Filament => Kind::Filament,
+    };
+    let embedded: Vec<_> =
+        file.document.info.presets.iter().map(|one| (kind(one.kind), &*one.json)).collect();
+    let saved = rslicer_orca::open::Saved { config: &file.document.profiles.project, presets: &embedded };
+    let opened = rslicer_orca::open::open(libraries, saved, mine).map_err(|error| error.to_string())?;
+    let told = opened.presets.iter().filter(|one| !one.notes.is_empty());
+    let sections: Vec<(String, Vec<String>)> = told
+        .map(|one| (short(&one.name), one.notes.iter().map(|note| sentence(note.to_string())).collect()))
+        .collect();
+    if !sections.is_empty() {
+        let text = "Some presets of this project are not quite as they were";
+        notes.push((text.into(), Some(Details { title: "Presets of this project".into(), sections })));
+    }
+    follows(differences(opened.followed.iter().map(|one| (one.id, &one.saved, &one.here))), notes);
+    Ok((opened.setup, opened.library))
+}
+
 /// Gives each plate with something on it the pictures that file managers and printers show.
-fn portray(project: &mut Project, photographer: &dyn Photographer) {
-    let plates: Vec<PlateId> = project.document.plates.iter().map(|p| p.id).collect();
+fn portray(document: &mut Document, photographer: &dyn Photographer) {
+    let plates: Vec<PlateId> = document.plates.iter().map(|p| p.id).collect();
     for plate in plates {
         let shoot = |view| {
-            let picture = photographer.shoot(project, plate, view, &[[512, 512]]).pop()?;
+            let picture = photographer.shoot(document, plate, view, &[[512, 512]]).pop()?;
             let mut png = std::io::Cursor::new(Vec::new());
             picture.write_to(&mut png, image::ImageFormat::Png).ok()?;
             Some(Arc::from(png.into_inner()))
         };
         let pictures =
             Thumbnails { plate: shoot(View::Default), top: shoot(View::Top), ..Default::default() };
-        if let Some(plate) = project.document.plates.get_mut(plate) {
+        if let Some(plate) = document.plates.get_mut(plate) {
             plate.thumbnails = pictures.plate.is_some().then(|| pictures.into());
         }
     }
@@ -610,7 +673,7 @@ fn portray(project: &mut Project, photographer: &dyn Photographer) {
 pub(super) fn thumbnails(
     photographer: &dyn Photographer,
     print: &rslicer_engine::Print,
-    project: &Project,
+    document: &Document,
     plate: PlateId,
 ) -> Option<String> {
     let format = print.settings.get_or_default(keys::THUMBNAILS_FORMAT);
@@ -618,7 +681,7 @@ pub(super) fn thumbnails(
         .inspect_err(|error| tracing::warn!(%error, "no pictures for the printer"))
         .ok()?;
     let sizes: Vec<_> = wanted.iter().map(|t| [t.width.max(1.0) as u32, t.height.max(1.0) as u32]).collect();
-    let pictures = photographer.shoot(project, plate, View::Default, &sizes);
+    let pictures = photographer.shoot(document, plate, View::Default, &sizes);
     if pictures.len() != wanted.len() {
         return None;
     }

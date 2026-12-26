@@ -2,7 +2,9 @@
 //! that need only a glance at the models.
 
 use glam::DAffine3;
+use rslicer_config::enums::PrintSequence;
 use rslicer_config::validate::validate;
+use rslicer_config::{Lookup, keys};
 use rslicer_engine::Reason;
 use rslicer_model::{Object, ObjectId, Placement, SequentialClearance, overlaps, sequence_clashes};
 
@@ -20,7 +22,7 @@ pub const MANY_TRIANGLES: usize = 30_000_000;
 const MOST_TRIANGLES: usize = 300_000_000;
 
 pub fn check(job: &SliceRequest) -> Vec<Problem> {
-    let document = &job.project.document;
+    let document = &job.document;
     if !document.on_plate(job.plate).any(|(_, copy)| copy.printable) {
         return Vec::new();
     }
@@ -64,7 +66,7 @@ pub fn check(job: &SliceRequest) -> Vec<Problem> {
         .map(|p| problem(job, &objects, &p))
         .collect();
     for found in found.iter().filter(|p| !is_ours(&p.reason)) {
-        let is_known = found.setting.is_some_and(|id| problems.iter().any(|p| p.setting == Some(id.key())));
+        let is_known = found.setting.is_some_and(|id| problems.iter().any(|p| p.setting == Some(id)));
         if !is_known {
             problems.push(problem(job, &objects, found));
         }
@@ -127,13 +129,13 @@ pub fn check(job: &SliceRequest) -> Vec<Problem> {
             let text = format!("“{}” floats {:.1} mm above the plate.", object.name, bounds.min.z);
             problems.push(about(Severity::Warning, text, Some(Fix::DropToPlate)));
         }
-        if !job.is_on(Some(object), "enable_support") && !job.is_trial() {
+        if !job.is_on(Some(object), keys::ENABLE_SUPPORT.id) && !job.is_trial() {
             let area = overhang(object, &copy.transform, f64::from(threshold_angle(job, object)));
             if area > OVERHANG_AREA {
                 let text = format!("“{}” has steep overhangs and no supports.", object.name);
                 problems.push(Problem {
-                    setting: Some("enable_support"),
-                    ..about(Severity::Warning, text, Some(Fix::TurnOn("enable_support")))
+                    setting: Some(keys::ENABLE_SUPPORT.id),
+                    ..about(Severity::Warning, text, Some(Fix::TurnOn(keys::ENABLE_SUPPORT.id)))
                 });
             }
         }
@@ -154,7 +156,7 @@ pub fn check(job: &SliceRequest) -> Vec<Problem> {
             fix: Some(Fix::Arrange),
         });
     }
-    if job.text(None, "print_sequence") == "by object" {
+    if job.config.get_or_default(keys::PRINT_SEQUENCE) == PrintSequence::ByObject {
         let room = SequentialClearance::of(&*job.config, rslicer_config::queries::skirt_reach(&*job.config));
         for clash in sequence_clashes(document, job.plate, &job.config, &room) {
             let (id, text) = match clash {
@@ -177,7 +179,7 @@ pub fn check(job: &SliceRequest) -> Vec<Problem> {
                 severity: Severity::Error,
                 text,
                 object: Some(id),
-                setting: Some("print_sequence"),
+                setting: Some(keys::PRINT_SEQUENCE.id),
                 fix: Some(Fix::Arrange),
             });
         }
@@ -189,7 +191,7 @@ pub fn check(job: &SliceRequest) -> Vec<Problem> {
             text: "Pauses and other insertions between layers are left out while objects are printed one after the other."
                 .into(),
             object: None,
-            setting: Some("print_sequence"),
+            setting: Some(keys::PRINT_SEQUENCE.id),
             fix: None,
         });
     }
@@ -204,10 +206,10 @@ pub(super) fn problem(
     problem: &rslicer_engine::Problem,
 ) -> Problem {
     let object = problem.object.and_then(|index| objects.get(index)).copied();
-    let name = object.and_then(|id| job.project.document.object(id)).map(|o| o.name.as_str());
+    let name = object.and_then(|id| job.document.object(id)).map(|o| o.name.as_str());
     let text = match (&problem.reason, problem.setting) {
         (Reason::Setting(reason), Some(id)) => {
-            let title = catalogue().find(id).map_or(id.key(), |s| s.title.as_str());
+            let title = catalogue().find(id).map_or(id.name(), |s| s.title.as_str());
             format!("{title}: {}", plainly(reason))
         }
         (reason, _) => about(name, &reason.to_string()),
@@ -218,7 +220,7 @@ pub(super) fn problem(
         (Some(rslicer_print::Severity::Notice), _) => Severity::Note,
         (Some(rslicer_print::Severity::Critical), _) => Severity::Warning,
     };
-    Problem { severity, text, object, setting: problem.setting.map(|id| id.key()), fix: None }
+    Problem { severity, text, object, setting: problem.setting, fix: None }
 }
 
 /// Puts the name of an object into a sentence about "the object".
@@ -232,7 +234,7 @@ pub(super) fn about(name: Option<&str>, text: &str) -> String {
 
 /// Overhangs flatter than this need support, in degrees from the horizontal.
 fn threshold_angle(job: &SliceRequest, object: &Object) -> f32 {
-    let angle = job.number(Some(object), "support_threshold_angle") as f32;
+    let angle = job.number(Some(object), keys::SUPPORT_THRESHOLD_ANGLE.id) as f32;
     if angle <= 0.0 { 30.0 } else { angle }
 }
 
@@ -258,15 +260,13 @@ fn overhang(object: &Object, by: &DAffine3, angle: f64) -> f64 {
 #[cfg(test)]
 mod tests {
     use glam::DVec3;
-    use rslicer_config::enums::PrintSequence;
-    use rslicer_config::{Setting, keys};
+    use rslicer_model::Document;
 
     use super::*;
     use crate::engine::tests::job;
-    use crate::state::project::Project;
     use crate::state::project::tests::{add_cube, project};
 
-    fn problems(project: Project) -> Vec<Problem> {
+    fn problems(project: Document) -> Vec<Problem> {
         check(&job(project))
     }
 
@@ -278,20 +278,20 @@ mod tests {
     #[test]
     fn finds_what_is_wrong_and_how_to_fix_it() {
         let mut p = project();
-        let copy = p.document.objects[0].instances[0].id;
-        p.document.instance_mut(copy).unwrap().transform.translation = DVec3::new(2.0, 100.0, 5.0);
+        let copy = p.objects[0].instances[0].id;
+        p.instance_mut(copy).unwrap().transform.translation = DVec3::new(2.0, 100.0, 5.0);
         let found = problems(p);
         assert_eq!(found[0].severity, Severity::Error);
         assert_eq!(found[0].fix, Some(Fix::Arrange));
         assert!(found.iter().any(|p| p.fix == Some(Fix::DropToPlate)));
-        assert!(found.iter().any(|p| p.fix == Some(Fix::TurnOn("enable_support"))));
+        assert!(found.iter().any(|p| p.fix == Some(Fix::TurnOn(keys::ENABLE_SUPPORT.id))));
     }
 
     #[test]
     fn overlapping_objects_collide_but_neighbours_do_not() {
         for (x, expected) in [(110.0, true), (121.0, false)] {
             let mut p = project();
-            add_cube(&mut p.document, "Second", DVec3::new(x, 100.0, 0.0));
+            add_cube(&mut p, "Second", DVec3::new(x, 100.0, 0.0));
             assert_eq!(problems(p).iter().any(|p| p.text.contains("overlap")), expected);
         }
     }
@@ -299,29 +299,30 @@ mod tests {
     #[test]
     fn insertions_between_layers_need_all_objects_at_once() {
         let mut p = project();
-        add_cube(&mut p.document, "Second", DVec3::new(200.0, 200.0, 0.0));
-        let plate = p.document.plates[0].id;
+        add_cube(&mut p, "Second", DVec3::new(200.0, 200.0, 0.0));
+        let plate = p.plates[0].id;
         let pause = rslicer_config::CustomGcodeItem { print_z: 2.0, ..Default::default() };
-        p.document.plates.get_mut(plate).unwrap().custom_gcode.items.push(pause);
-        let is_left_out = |p: &Project| {
+        p.plates.get_mut(plate).unwrap().custom_gcode.items.push(pause);
+        let is_left_out = |p: &Document| {
             problems(p.clone())
                 .iter()
-                .any(|p| p.text.contains("left out") && p.setting == Some("print_sequence"))
+                .any(|p| p.text.contains("left out") && p.setting == Some(keys::PRINT_SEQUENCE.id))
         };
         assert!(!is_left_out(&p));
-        p.presets.process.set(keys::PRINT_SEQUENCE.id, PrintSequence::ByObject.to_value()).unwrap();
+        p.setup.as_mut().unwrap().edit().process.edits.set(keys::PRINT_SEQUENCE, PrintSequence::ByObject);
         assert!(is_left_out(&p));
-        let second = p.document.objects[1].id;
-        p.document.remove_object(second);
+        let second = p.objects[1].id;
+        p.remove_object(second);
         assert!(!is_left_out(&p), "one object is printed layer by layer all the same");
     }
 
     #[test]
     fn invalid_settings_block() {
         let mut p = project();
-        let id = rslicer_config::OptionId::from_key("layer_height").unwrap();
-        p.presets.process.set(id, rslicer_config::Value::Float(0.0)).unwrap();
+        p.setup.as_mut().unwrap().edit().process.edits.set(keys::LAYER_HEIGHT, 0.0);
         let found = problems(p);
-        assert!(found.iter().any(|p| p.setting == Some("layer_height") && p.severity == Severity::Error));
+        assert!(
+            found.iter().any(|p| p.setting == Some(keys::LAYER_HEIGHT.id) && p.severity == Severity::Error)
+        );
     }
 }

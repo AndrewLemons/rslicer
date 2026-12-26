@@ -99,6 +99,8 @@ pub enum JobKey {
     Keep,
     /// Writes a file that the user asked for. Never replaced, and not to be cut short.
     Write,
+    /// Changes or fetches libraries of presets. One comes after the other.
+    Libraries,
     /// Never replaced.
     Independent,
 }

@@ -1,6 +1,8 @@
 //! One setting: label, editor, and what it differs from.
 
-use egui::{Id, Rect, Sense, Ui, UiBuilder, pos2, vec2};
+use std::path::PathBuf;
+
+use egui::{Id, Popup, Rect, Sense, Ui, UiBuilder, pos2, vec2};
 use rslicer_ui::theme::{Type, colors};
 use rslicer_ui::{
     Button, Draft, Explanation, Icon, NumberField, Select, SelectItem, explain, expr, icon_button, switch,
@@ -9,8 +11,10 @@ use rslicer_ui::{
 
 use rslicer_config::text;
 
+use super::provenance;
 use crate::state::catalogue::{self, Setting, ValueKind};
 use crate::state::guide;
+use crate::state::origins::Origin;
 use crate::state::settings_list::{Row, Target};
 
 pub const ROW: f32 = 34.0;
@@ -31,6 +35,8 @@ pub enum RowAction {
     Own,
     /// Open the editor for long text.
     Edit,
+    /// Show the file that says it.
+    Reveal(PathBuf),
 }
 
 pub struct SettingRow<'a> {
@@ -45,18 +51,22 @@ pub struct SettingRow<'a> {
     pub invalid: Option<&'a str>,
     /// 0 to 1, fading: the row was just looked for.
     pub glow: f32,
+    /// Where the value comes from. Only asked when somebody looks.
+    pub origins: &'a dyn Fn() -> Vec<Origin>,
+    /// The file behind an origin, if it can be shown.
+    pub file: &'a dyn Fn(&Origin) -> Option<PathBuf>,
 }
 
 /// Whether somebody types in the editor of a setting.
-pub fn is_typed_in(field: Id, key: &str, target: &Target) -> bool {
-    let id = Id::unique(("setting", key, target));
+pub fn is_typed_in(field: Id, name: &str, target: &Target) -> bool {
+    let id = Id::unique(("setting", name, target));
     field == id.with("text") || field == id.with("number")
 }
 
 impl SettingRow<'_> {
     pub fn show(&self, ui: &mut Ui, rect: Rect) -> Option<RowAction> {
         let c = colors(ui);
-        let id = Id::unique(("setting", self.setting.key, self.target));
+        let id = Id::unique(("setting", self.setting.name, self.target));
         let mut action = None;
         if self.glow > 0.0 {
             ui.painter().rect_filled(
@@ -80,8 +90,9 @@ impl SettingRow<'_> {
         let text =
             Rect::from_min_max(rect.min + vec2(14.0, 0.0), pos2(rect.right() - taken - 20.0, rect.bottom()));
 
-        // The label explains the setting; F1 does the same from the keyboard.
-        let hover = ui.interact(text, id.with("label"), Sense::hover());
+        // The label explains the setting, and a click on it tells where the value comes from. F1 does the same from the
+        // keyboard, and so does Shift with it.
+        let hover = ui.interact(text, id.with("label"), Sense::click() - Sense::FOCUSABLE);
         let title = if self.alone { self.setting.title.as_str() } else { self.setting.label };
         let first = Rect::from_min_size(text.min, vec2(text.width(), ROW));
         let builder =
@@ -131,18 +142,28 @@ impl SettingRow<'_> {
             action = change.or(action.take());
             response
         });
-        let focused = response.inner.has_focus() && ui.input(|i| i.key_down(egui::Key::F1));
-        self.explain(hover, focused);
+        let has_focus = response.inner.has_focus();
+        let focused = has_focus && ui.input(|i| i.key_down(egui::Key::F1) && !i.modifiers.shift);
+        let popup = Popup::menu(&hover).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
+        if has_focus && ui.input(|i| i.key_pressed(egui::Key::F1) && i.modifiers.shift) {
+            Popup::toggle_id(ui.ctx(), popup.get_id());
+        }
+        let shown = popup.show(|ui| provenance::chain(ui, self.setting, &(self.origins)(), self.file));
+        match shown {
+            Some(shown) => action = shown.inner.map(RowAction::Reveal).or(action),
+            None => self.explain(hover, focused),
+        }
         action
     }
 
     fn explain(&self, hover: egui::Response, focused: bool) {
         let s = self.setting;
-        let plain = guide::plain(s.key).unwrap_or("");
+        let plain = guide::plain(s.name).unwrap_or("");
         let body = match (plain, s.tip) {
             ("", tip) => tip,
             (plain, _) => plain,
         };
+        let is_shown = focused || hover.hovered();
         let mut facts = Vec::new();
         let unit = if s.unit.contains('%') { "" } else { s.unit };
         match (s.def().min, s.def().max) {
@@ -154,7 +175,10 @@ impl SettingRow<'_> {
         if s.kind != ValueKind::Block {
             facts.push((base, s.display(&self.row.base)));
         }
-        facts.push(("In files", s.key.to_owned()));
+        if is_shown && let Some(origin) = (self.origins)().first() {
+            facts.push(("Set by", provenance::in_short(origin)));
+        }
+        facts.push(("In files", s.name.to_owned()));
         let explanation = Explanation { title: &s.title, body, facts: &facts, shortcut: "" };
         if focused {
             hover.show_tooltip_ui(|ui| {

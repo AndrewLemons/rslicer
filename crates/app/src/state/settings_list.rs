@@ -1,15 +1,13 @@
 //! Which settings the panel lists, and what each row says.
 
-use std::sync::Arc;
-
+use rslicer_config::variants::is_filament_override;
 use rslicer_config::{DynamicConfig, Lookup, OptionId, Value, keys};
-use rslicer_model::{ObjectId, PartId};
-use rslicer_orca::Choice;
+use rslicer_model::{Document, ObjectId, PartId, Setup};
 use rslicer_ui::fuzzy;
 
 use super::catalogue::{self, Catalogue, Level, Scope, Setting, Variant};
 use super::guide;
-use super::project::Project;
+use super::resolved::Resolved;
 
 /// Whose settings are being edited.
 #[derive(Clone, PartialEq, Eq, Debug, Hash)]
@@ -72,25 +70,26 @@ pub struct Filter {
 
 /// Reads settings of a target.
 pub struct Editor<'a> {
-    pub project: &'a Project,
-    /// The nozzle variant to show where a preset has values for several.
-    pub variant: Variant,
+    pub document: &'a Document,
+    pub presets: &'a Resolved,
+    /// The nozzle to show where a preset has values for several, counted from zero.
+    pub tool: usize,
     pub catalogue: &'static Catalogue,
 }
 
 impl<'a> Editor<'a> {
-    fn choice(&self, target: &Target) -> Option<&'a Choice> {
-        let presets = &self.project.presets;
-        match target.scope() {
-            Scope::Print => Some(&presets.process),
-            Scope::Filament => presets.filaments.get(target.slot()),
-            Scope::Printer => Some(&presets.printer),
-        }
+    /// Settings of the preset behind the target, with its changes.
+    fn settings(&self, target: &Target) -> Option<&'a DynamicConfig> {
+        Some(&self.presets.part(target.scope(), target.slot())?.settings)
+    }
+
+    pub fn variant(&self, target: &Target) -> Variant {
+        self.presets.variant(target.scope(), target.slot(), self.tool)
     }
 
     /// The configs in which the target keeps its own values.
     fn own(&self, target: &Target) -> Vec<&'a DynamicConfig> {
-        let document = &self.project.document;
+        let document = self.document;
         match target {
             Target::Objects(ids) => {
                 ids.iter().filter_map(|id| Some(&document.object(*id)?.settings)).collect()
@@ -100,32 +99,34 @@ impl<'a> Editor<'a> {
                 let range = document.object(*id).and_then(|object| object.height_ranges.get(*index));
                 range.map(|range| &range.settings).into_iter().collect()
             }
-            _ => self.choice(target).map(|c| &c.edits).into_iter().collect(),
+            _ => document.setup.as_ref().and_then(|setup| edits(setup, target)).into_iter().collect(),
         }
     }
 
     /// What reverting would restore.
     fn base(&self, target: &Target, id: OptionId) -> &'a Value {
-        let choice = self.choice(target);
-        let saved = || choice.and_then(|c| c.preset.config.value(id));
+        let print = || self.settings(target)?.value(id);
         let value = match target {
-            Target::Objects(_) => choice.and_then(|c| c.value(id)),
+            Target::Objects(_) => print(),
             Target::Part(part) => {
-                let object = self.project.document.part(*part).and_then(|(o, _)| o.settings.value(id));
-                object.or_else(|| choice.and_then(|c| c.value(id)))
+                let object = self.document.part(*part).and_then(|(o, _)| o.settings.value(id));
+                object.or_else(print)
             }
             Target::Range(object, _) => {
-                let object = self.project.document.object(*object).and_then(|o| o.settings.value(id));
-                object.or_else(|| choice.and_then(|c| c.value(id)))
+                let object = self.document.object(*object).and_then(|o| o.settings.value(id));
+                object.or_else(print)
             }
-            _ => saved(),
+            _ => self.presets.saved(target.scope(), target.slot()).and_then(|saved| saved.value(id)),
         };
         value.unwrap_or_else(|| id.default_value())
     }
 
     /// The value in force for the target; for several objects that of the first.
     pub fn value(&self, target: &Target, id: OptionId) -> &'a Value {
-        let own = self.own(target).first().and_then(|config| config.value(id));
+        let own = match target.is_override() {
+            true => self.own(target).first().and_then(|config| config.value(id)),
+            false => self.settings(target).and_then(|settings| settings.value(id)),
+        };
         own.unwrap_or_else(|| self.base(target, id))
     }
 
@@ -140,8 +141,9 @@ impl<'a> Editor<'a> {
             (a, b) => a.is_some() != b.is_some(),
         });
         let any = own.iter().any(|config| config.value(id).is_some());
-        let value = first.unwrap_or(base);
-        let read = |value| catalogue::read(def, value, self.variant);
+        let value = self.value(target, id);
+        let variant = self.variant(target);
+        let read = |value| catalogue::read(def, value, variant);
         // With another nozzle on show, a change to the other one is no news here.
         let changed = any && (target.is_override() || mixed || read(value) != read(base));
         Row { value: read(value), base: read(base), changed, mixed, varies: catalogue::varies(def, value) }
@@ -156,31 +158,10 @@ impl<'a> Editor<'a> {
         result
     }
 
-    /// The nozzle variants for which the presets of the target have values, with names. Empty if there is just one.
-    pub fn variants(&self, target: &Target) -> Vec<(Variant, String)> {
-        let (ids, names) = match target.scope() {
-            Scope::Print => (Some(keys::PRINT_EXTRUDER_ID), keys::PRINT_EXTRUDER_VARIANT),
-            Scope::Filament => (None, keys::FILAMENT_EXTRUDER_VARIANT),
-            Scope::Printer => (Some(keys::PRINTER_EXTRUDER_ID), keys::PRINTER_EXTRUDER_VARIANT),
-        };
-        let presets = &self.project.presets;
-        let Some(choice) = self.choice(target) else { return Vec::new() };
-        let names = choice.get(names).unwrap_or_default();
-        let ids = ids.and_then(|key| choice.get(key)).unwrap_or_default();
-        let nozzles = presets.nozzle_count();
-        if names.len() < 2 {
-            return Vec::new();
-        }
-        let name = |(index, name): (usize, &Arc<str>)| {
-            let extruder = ids.get(index).map_or(0, |id| usize::try_from(*id - 1).unwrap_or(0));
-            let kind = name.trim_start_matches("Direct Drive ").trim_start_matches("Bowden ");
-            let text = match nozzles {
-                2.. if !ids.is_empty() => format!("Nozzle {}, {}", extruder + 1, kind.to_lowercase()),
-                _ => kind.to_owned(),
-            };
-            (Variant { index, extruder }, text)
-        };
-        names.iter().enumerate().map(name).collect()
+    /// The names of the nozzles that the presets of the target can have different values for. Empty if there is just one.
+    pub fn tools(&self, target: &Target) -> Vec<String> {
+        let count = if target.scope() == Scope::Filament { 1 } else { self.presets.tool_count() };
+        if count < 2 { Vec::new() } else { (1..=count).map(|tool| format!("Nozzle {tool}")).collect() }
     }
 
     /// Whether the nozzle variants differ in anything the panel lists for the target.
@@ -212,7 +193,9 @@ impl<'a> Editor<'a> {
         if filter.level == Level::Essentials && !filter.changed_only {
             let mut group = "";
             for essential in guide::essentials(target.scope()) {
-                let Some(index) = self.catalogue.index(essential.key).filter(|&i| offered(i)) else {
+                let Some(index) =
+                    self.catalogue.index_in(target.scope(), essential.name).filter(|&i| offered(i))
+                else {
                     continue;
                 };
                 if group != essential.group {
@@ -254,13 +237,13 @@ impl<'a> Editor<'a> {
     fn hidden(&self, index: usize, level: Level) -> Option<Level> {
         let setting = &self.catalogue.settings[index];
         let hidden = match level {
-            Level::Essentials => guide::essentials(setting.scope).iter().all(|e| e.key != setting.key),
+            Level::Essentials => guide::essentials(setting.scope).iter().all(|e| e.name != setting.name),
             level => setting.level > level,
         };
         hidden.then_some(setting.level.max(Level::Standard))
     }
 
-    /// Settings that match, best first. Knows labels, keys, explanations and everyday words.
+    /// Settings that match, best first. Knows labels, names, what OrcaSlicer calls them, explanations and everyday words.
     pub fn search(&self, query: &str) -> Vec<(usize, i32)> {
         let words = query.to_lowercase();
         // The order in which the guide lists settings is their order of usefulness.
@@ -279,10 +262,12 @@ impl<'a> Editor<'a> {
             .iter()
             .enumerate()
             .filter_map(|(i, s)| {
-                let named = fuzzy::score_with(query, &s.title, s.key);
-                let known = everyday.iter().find(|(key, _)| *key == s.key).map(|(_, score)| *score);
+                let named = fuzzy::score_with(query, &s.title, &format!("{} {}", s.name, s.id.key()));
+                let known = everyday.iter().find(|(name, _)| *name == s.name).map(|(_, score)| *score);
                 let told = (words.len() > 3 && s.tip.to_lowercase().contains(&words)).then_some(1);
-                let useful = if guide::plain(s.key).is_some() { 25 } else { 20 - 10 * s.level as i32 };
+                let useful = if guide::plain(s.name).is_some() { 25 } else { 20 - 10 * s.level as i32 };
+                // What a filament replaces of the printer has the same name, and is seldom what somebody means.
+                let useful = if OptionId::from_name(s.name) == Some(s.id) { useful } else { useful - 5 };
                 named.max(known).max(told).map(|score| (i, score + useful))
             })
             .collect();
@@ -291,92 +276,135 @@ impl<'a> Editor<'a> {
     }
 }
 
+/// The changes to the preset of a target.
+pub fn edits<'a>(setup: &'a Setup, target: &Target) -> Option<&'a DynamicConfig> {
+    match target.scope() {
+        Scope::Print => Some(&setup.process.edits),
+        Scope::Printer => Some(&setup.printer.edits),
+        Scope::Filament => setup.filaments.get(target.slot()).map(|filament| &filament.edits),
+    }
+}
+
+pub fn edits_mut<'a>(setup: &'a mut Setup, target: &Target) -> Option<&'a mut DynamicConfig> {
+    match target.scope() {
+        Scope::Print => Some(&mut setup.process.edits),
+        Scope::Printer => Some(&mut setup.printer.edits),
+        Scope::Filament => setup.filaments.get_mut(target.slot()).map(|filament| &mut filament.edits),
+    }
+}
+
 /// Applies `value` to every member of the target; `None` reverts. Returns whether the value could be used.
 pub fn write(
-    project: &mut Project,
+    document: &mut Document,
+    presets: &Resolved,
     target: &Target,
     id: OptionId,
     value: Option<&str>,
-    variant: Variant,
+    tool: usize,
 ) -> bool {
-    let editor = Editor { project, variant, catalogue: catalogue::catalogue() };
+    let editor = Editor { document, presets, tool, catalogue: catalogue::catalogue() };
     let value = match value {
-        Some(text) => match catalogue::write(id.def(), editor.value(target, id), variant, text) {
-            Some(value) => Some(value),
-            None => return false,
-        },
+        Some(text) => {
+            match catalogue::write(id.def(), editor.value(target, id), editor.variant(target), text) {
+                Some(value) => Some(value),
+                None => return false,
+            }
+        }
         None => None,
     };
-    let apply = |config: &mut DynamicConfig| match &value {
+    let apply = |config: &mut DynamicConfig, value: &Option<Value>| match value {
         Some(value) => config.set_value(id, value.clone()).is_ok(),
         None => {
             config.remove(id);
             true
         }
     };
-    let presets = &mut project.presets;
-    let choice = match target {
+    match target {
         Target::Objects(ids) => {
             let mut done = true;
             for object in ids {
-                done &= project.document.object_mut(*object).is_none_or(|o| apply(&mut o.settings));
+                done &= document.object_mut(*object).is_none_or(|o| apply(&mut o.settings, &value));
             }
-            return done;
+            done
         }
-        Target::Part(id) => return project.document.part_mut(*id).is_none_or(|p| apply(&mut p.settings)),
+        Target::Part(id) => document.part_mut(*id).is_none_or(|p| apply(&mut p.settings, &value)),
         Target::Range(object, index) => {
-            let Some(object) = project.document.object_mut(*object) else { return true };
+            let Some(object) = document.object_mut(*object) else { return true };
             if id == keys::LAYER_HEIGHT.id {
                 // A curve that was drawn would hide the change.
                 object.layer_heights = Default::default();
             }
-            return object.height_ranges.get_mut(*index).is_none_or(|range| apply(&mut range.settings));
+            object.height_ranges.get_mut(*index).is_none_or(|range| apply(&mut range.settings, &value))
         }
-        Target::Print => &mut presets.process,
-        Target::Printer => &mut presets.printer,
-        Target::Filament(slot) => match presets.filaments.get_mut(*slot) {
-            Some(choice) => choice,
-            None => return false,
-        },
-    };
-    match value {
-        Some(value) => choice.set(id, value).is_ok(),
-        None => {
-            choice.revert(id);
-            true
+        Target::Print | Target::Printer | Target::Filament(_) => {
+            let saved = presets.saved(target.scope(), target.slot()).and_then(|saved| saved.value(id));
+            let value = value.and_then(|value| change_of(id, value, saved));
+            let Some(setup) = &mut document.setup else { return false };
+            let setup = setup.edit();
+            // Or it would win.
+            setup.project.remove(id);
+            edits_mut(setup, target).is_some_and(|edits| apply(edits, &value))
         }
     }
 }
 
+/// What to note down so that the value of a preset becomes another one. `None` if it is that already.
+fn change_of(id: OptionId, new: Value, saved: Option<&Value>) -> Option<Value> {
+    if saved.is_some_and(|saved| saved.is_close(&new)) {
+        return None;
+    }
+    let len = new.list_len().unwrap_or(0);
+    if len < 2 || id.def().per.is_none() {
+        return Some(new);
+    }
+    let first = new.select([0]);
+    if (1..len).all(|i| new.select([i]).is_close(&first)) {
+        return Some(first);
+    }
+    // There, nothing is a value too: to leave it to the printer. Most others cannot say that a nozzle stays as it is.
+    if is_filament_override(id) || !id.def().nullable {
+        return Some(new);
+    }
+    let is_as_saved = |i: usize| saved.is_some_and(|saved| saved.select([i]).is_close(&new.select([i])));
+    Some(new.with_nil(is_as_saved))
+}
+
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::state::project::tests::project;
+    use std::sync::Arc;
 
-    struct Fixture(Project);
+    use super::*;
+    use crate::state::project::tests::{project, resolved};
+
+    struct Fixture(Document, Arc<Resolved>);
 
     impl Fixture {
         fn new() -> Self {
-            Self(project())
+            let document = project();
+            let presets = resolved(&document);
+            Self(document, presets)
         }
 
         fn editor(&self) -> Editor<'_> {
-            Editor { project: &self.0, variant: Variant::default(), catalogue: catalogue::catalogue() }
+            Editor { document: &self.0, presets: &self.1, tool: 0, catalogue: catalogue::catalogue() }
         }
 
-        fn write(&mut self, target: &Target, key: &str, value: Option<&str>) {
-            let id = OptionId::from_key(key).unwrap();
-            assert!(write(&mut self.0, target, id, value, Variant::default()));
+        fn write(&mut self, target: &Target, name: &str, value: Option<&str>) {
+            let id = OptionId::from_name_in(target.scope().kind(), name).unwrap();
+            assert!(write(&mut self.0, &self.1, target, id, value, 0));
+            self.1 = resolved(&self.0);
         }
 
-        fn row(&self, target: &Target, key: &str) -> Row {
-            self.editor().row(target, catalogue::catalogue().get(key).unwrap())
+        fn row(&self, target: &Target, name: &str) -> Row {
+            let catalogue = catalogue::catalogue();
+            let index = catalogue.index_in(target.scope(), name).unwrap();
+            self.editor().row(target, &catalogue.settings[index])
         }
 
         fn keys(&self, target: &Target, filter: &Filter) -> Vec<&'static str> {
             let lines = self.editor().list(target, filter);
             let settings = lines.iter().filter_map(|l| match l {
-                Line::Setting { index, .. } => Some(catalogue::catalogue().settings[*index].key),
+                Line::Setting { index, .. } => Some(catalogue::catalogue().settings[*index].name),
                 Line::Heading { .. } => None,
             });
             settings.collect()
@@ -386,28 +414,28 @@ mod tests {
     #[test]
     fn changes_are_measured_against_the_preset() {
         let mut f = Fixture::new();
-        let row = f.row(&Target::Print, "wall_loops");
+        let row = f.row(&Target::Print, "wall.loops");
         assert!(!row.changed && row.value == row.base);
-        f.write(&Target::Print, "layer_height", Some("0.24"));
-        let row = f.row(&Target::Print, "layer_height");
+        f.write(&Target::Print, "layer.height", Some("0.24"));
+        let row = f.row(&Target::Print, "layer.height");
         assert_eq!((row.value.as_str(), row.base.as_str(), row.changed), ("0.24", "0.2", true));
-        f.write(&Target::Print, "layer_height", Some("0.20"));
-        assert!(!f.row(&Target::Print, "layer_height").changed, "the same value is no change");
-        f.write(&Target::Print, "layer_height", None);
-        assert!(!f.0.presets.process.is_modified());
+        f.write(&Target::Print, "layer.height", Some("0.20"));
+        assert!(!f.row(&Target::Print, "layer.height").changed, "the same value is no change");
+        f.write(&Target::Print, "layer.height", None);
+        assert!(f.0.setup.as_ref().unwrap().process.edits.is_empty());
     }
 
     #[test]
     fn objects_override_the_print() {
         let mut f = Fixture::new();
-        let target = Target::Objects(vec![f.0.document.objects[0].id]);
-        f.write(&Target::Print, "wall_loops", Some("3"));
-        assert_eq!(f.row(&target, "wall_loops").value, "3");
-        f.write(&target, "wall_loops", Some("6"));
-        let row = f.row(&target, "wall_loops");
+        let target = Target::Objects(vec![f.0.objects[0].id]);
+        f.write(&Target::Print, "wall.loops", Some("3"));
+        assert_eq!(f.row(&target, "wall.loops").value, "3");
+        f.write(&target, "wall.loops", Some("6"));
+        let row = f.row(&target, "wall.loops");
         assert_eq!((row.value.as_str(), row.base.as_str(), row.changed), ("6", "3", true));
-        assert_eq!(f.keys(&target, &Filter { changed_only: true, ..Filter::default() }), ["wall_loops"]);
-        assert!(!f.keys(&target, &Filter::default()).contains(&"print_sequence"));
+        assert_eq!(f.keys(&target, &Filter { changed_only: true, ..Filter::default() }), ["wall.loops"]);
+        assert!(!f.keys(&target, &Filter::default()).contains(&"sequence.mode"));
     }
 
     #[test]
@@ -415,12 +443,13 @@ mod tests {
         let f = Fixture::new();
         let first = |query: &str| {
             let (index, _) = f.editor().search(query)[0];
-            catalogue::catalogue().settings[index].key
+            catalogue::catalogue().settings[index].name
         };
-        assert_eq!(first("stringing"), "retraction_length");
-        assert_eq!(first("stronger"), "wall_loops");
-        assert_eq!(first("layer height"), "layer_height");
-        assert_eq!(first("wall_loops"), "wall_loops");
+        assert_eq!(first("stringing"), "retraction.length");
+        assert_eq!(first("stronger"), "wall.loops");
+        assert_eq!(first("layer height"), "layer.height");
+        assert_eq!(first("wall.loops"), "wall.loops");
+        assert_eq!(first("wall_loops"), "wall.loops", "what OrcaSlicer calls it");
     }
 
     #[test]

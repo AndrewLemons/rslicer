@@ -318,7 +318,6 @@ impl Shell {
                 let (name, about) = match &question.safe {
                     Safe::Presets => ("Use the preset’s values".into(), "Takes heat, limits, G-code and whatever else can do harm from the presets"),
                     Safe::Printer(name) => {
-                        let name = rslicer_orca::alias(name);
                         (format!("Switch to {}", short(name)), "Prints it with this printer and its presets")
                     }
                     Safe::Close => ("Close the project".into(), "Choose your printer first, then open it again"),

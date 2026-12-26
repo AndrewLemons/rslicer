@@ -134,7 +134,7 @@ impl Workspace {
         self.select(copies, false);
         if let Some(draft) = &mut self.draft
             && tag == Some(draft.tag)
-            && let Some(object) = self.history.present().document.object(draft.object)
+            && let Some(object) = self.history.present().object(draft.object)
         {
             draft.current = object.clone();
         }

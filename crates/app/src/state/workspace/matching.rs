@@ -58,7 +58,7 @@ impl Workspace {
     pub fn match_new(&mut self) {
         let Some(matching) = &self.matching else { return };
         let mut filaments = self.filament_colors();
-        let Some(like) = self.presets().filaments.first().map(|f| f.preset.clone()) else { return };
+        let Some(like) = self.key(Scope::Filament, 0).cloned() else { return };
         let had = filaments.len();
         let mut slots = Vec::new();
         for (tint, nearest) in matching.colors() {
@@ -72,10 +72,9 @@ impl Workspace {
             });
         }
         if filaments.len() > had {
-            self.edit_project("Add filaments", None, |project| {
-                for color in &filaments[had..] {
-                    project.add_filament(like.clone().into());
-                    project.set_color(project.presets.filaments.len() - 1, *color);
+            self.edit("Add filaments", None, |document| {
+                for [r, g, b] in &filaments[had..] {
+                    document.add_choice(like.clone(), rslicer_model::Color::rgb(*r, *g, *b));
                 }
             });
             self.remember();

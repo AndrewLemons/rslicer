@@ -4,7 +4,7 @@ use std::sync::{Arc, TryLockError};
 use std::time::Duration;
 
 use chrono::{Datelike, Timelike};
-use rslicer_config::Step;
+use rslicer_config::{Step, keys};
 use rslicer_engine::{Failure, Moment, Observer, Slicing, Snapshot};
 use rslicer_gcode::Owner;
 use rslicer_model::ObjectId;
@@ -12,7 +12,7 @@ use rslicer_model::ObjectId;
 use super::gcode::{Gcode, Source, Viewed};
 use super::{
     Cancelled, Engine, EngineError, FilamentUse, JobCtx, Problem, Severity, SliceRequest, Sliced, check,
-    toolpath,
+    open, toolpath,
 };
 
 /// How often a waiting job looks whether it was cancelled.
@@ -50,7 +50,9 @@ pub(super) fn slice(engine: &Engine, job: &SliceRequest, ctx: &JobCtx) -> Result
             Err(TryLockError::WouldBlock) => std::thread::sleep(PATIENCE),
         }
     };
-    let snapshot = snapshot(job);
+    let mut snapshot = snapshot(job);
+    // Templates can ask for the names of presets, and printers of Bambu Lab want to know the spools.
+    Arc::make_mut(&mut snapshot.config).apply(&open::described(&job.document, &job.presets).options);
     let objects = snapshot_objects(job);
     let handle = session.start(snapshot, Step::Gcode, Arc::new(Watcher(ctx.clone())));
     let outcome = loop {
@@ -125,7 +127,7 @@ fn filaments(statistics: &rslicer_gcode::Statistics) -> Vec<FilamentUse> {
 const TOWER_GAP: f64 = 5.0;
 
 pub(super) fn snapshot(job: &SliceRequest) -> Snapshot {
-    let mut snapshot = Snapshot::of_plate(&job.project.document, job.plate, (*job.config).clone());
+    let mut snapshot = Snapshot::of_plate(&job.document, job.plate, (*job.config).clone());
     let now = chrono::Local::now();
     snapshot.about.created = Moment {
         year: now.year(),
@@ -136,7 +138,7 @@ pub(super) fn snapshot(job: &SliceRequest) -> Snapshot {
         second: now.second(),
     };
     // Nobody has chosen a place for the tower yet.
-    if job.project.document.plate(job.plate).is_some_and(|plate| plate.tower.is_none()) {
+    if job.document.plate(job.plate).is_some_and(|plate| plate.tower.is_none()) {
         rslicer_engine::make_room_for_tower(&mut snapshot, TOWER_GAP);
     }
     snapshot
@@ -144,7 +146,7 @@ pub(super) fn snapshot(job: &SliceRequest) -> Snapshot {
 
 /// The document's objects behind those of [`Snapshot::of_plate`], which has one for each run of copies.
 pub(super) fn snapshot_objects(job: &SliceRequest) -> Vec<ObjectId> {
-    let copies = job.project.document.on_plate(job.plate).filter(|(_, copy)| copy.printable);
+    let copies = job.document.on_plate(job.plate).filter(|(_, copy)| copy.printable);
     let mut ids: Vec<ObjectId> = copies.map(|(object, _)| object.id).collect();
     ids.dedup();
     ids
@@ -152,7 +154,7 @@ pub(super) fn snapshot_objects(job: &SliceRequest) -> Vec<ObjectId> {
 
 /// What came up while slicing.
 fn problems(job: &SliceRequest, slicing: &Slicing, objects: &[ObjectId]) -> Vec<Problem> {
-    let document = &job.project.document;
+    let document = &job.document;
     let name = |id: ObjectId| document.object(id).map(|o| o.name.as_str()).unwrap_or_default();
     let mut problems: Vec<Problem> = Vec::new();
     for warning in &slicing.warnings {
@@ -175,8 +177,8 @@ fn problems(job: &SliceRequest, slicing: &Slicing, objects: &[ObjectId]) -> Vec<
             severity: if is_support { Severity::Warning } else { severity },
             text,
             object,
-            setting: is_support.then_some("enable_support"),
-            fix: is_support.then_some(super::Fix::TurnOn("enable_support")),
+            setting: is_support.then_some(keys::ENABLE_SUPPORT.id),
+            fix: is_support.then_some(super::Fix::TurnOn(keys::ENABLE_SUPPORT.id)),
         });
     }
     let Some(print) = &slicing.print else { return problems };
@@ -194,9 +196,8 @@ fn problems(job: &SliceRequest, slicing: &Slicing, objects: &[ObjectId]) -> Vec<
         problems.push(plain(Severity::Warning, crate::state::workspace::sentence(text)));
     }
     let filaments = |slots: &[u16]| {
-        let setup = &document.profiles;
-        let names = slots.iter().filter_map(|slot| setup.filaments.get(usize::from(*slot)));
-        let mut names: Vec<String> = names.map(|f| f.name.to_string()).collect();
+        let mut names: Vec<String> =
+            slots.iter().map(|slot| job.presets.filament_name(usize::from(*slot))).collect();
         names.dedup();
         names.join(", ")
     };
@@ -211,7 +212,7 @@ fn problems(job: &SliceRequest, slicing: &Slicing, objects: &[ObjectId]) -> Vec<
             ),
             rslicer_gcode::Warning::NozzleTooSoft { filaments: slots } => (
                 format!("{} wears out the nozzle. Use one of hardened steel.", filaments(slots)),
-                Some("nozzle_type"),
+                Some(keys::NOZZLE_TYPE.id),
             ),
             rslicer_gcode::Warning::Collision { extruder, z } => (
                 format!(

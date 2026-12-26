@@ -2,7 +2,7 @@
 //! sees every command before it runs for the first time.
 
 use rslicer_gcode::Scripts;
-use rslicer_orca::Origin;
+use rslicer_presets::ScriptSource;
 
 use super::sending::{Finished, Order};
 use super::*;
@@ -37,13 +37,17 @@ impl Workspace {
     /// Goes on with a plate, after the user was asked about commands that they have not seen yet.
     pub(super) fn check_scripts(&mut self, finished: Finished, held: Held) {
         let scripts = finished.sliced.gcode.scripts().unwrap_or_default();
-        if scripts.is_empty() || self.prefs.approved_scripts.contains(&scripts.fingerprint()) {
+        if scripts.is_empty() || self.is_approved(&scripts) {
             return self.go_on(finished, held, Scripting::Run(scripts.approve()));
         }
         let source = self.source_of_scripts(&finished);
         self.questions += 1;
         let number = self.questions;
         self.script_question = Some(ScriptQuestion { scripts, source, number, since: None, finished, held });
+    }
+
+    fn is_approved(&self, scripts: &Scripts) -> bool {
+        self.shelf.approvals.as_ref().is_some_and(|known| known.has(&scripts.fingerprint()))
     }
 
     fn go_on(&mut self, finished: Finished, held: Held, scripting: Scripting) {
@@ -54,15 +58,22 @@ impl Workspace {
     }
 
     fn source_of_scripts(&self, finished: &Finished) -> String {
-        let process = &finished.request.project.presets.process;
-        let is_edited = process.edits.get(keys::POST_PROCESS).is_some();
-        match &process.preset.origin {
-            Origin::Project | Origin::File => format!("the project “{}”", self.project_name()),
-            _ if is_edited => format!("the changed settings of the project “{}”", self.project_name()),
-            Origin::Bundle(bundle) => {
-                format!("the preset “{}” of the bundle “{bundle}”", process.preset.name)
+        let presets = &finished.request.presets;
+        let source = presets.composition.as_ref().and_then(|composition| composition.source_of_scripts());
+        match source {
+            Some(ScriptSource::Edit) => {
+                format!("the changed settings of the project “{}”", self.project_name())
             }
-            _ => format!("the preset “{}”", process.preset.name),
+            Some(ScriptSource::Preset { key, name }) if !key.library.is_project() => {
+                let library = presets.libraries.get(&key.library).filter(|_| !key.library.is_reserved());
+                match library {
+                    Some(library) => {
+                        format!("the preset “{name}” of the library “{}”", library.manifest().name)
+                    }
+                    None => format!("the preset “{name}”"),
+                }
+            }
+            _ => format!("the project “{}”", self.project_name()),
         }
     }
 
@@ -75,7 +86,11 @@ impl Workspace {
             ScriptAnswer::Skip => Scripting::Skip,
             ScriptAnswer::Run => {
                 // By what they are, not by where they come from: a file must not be able to say that it is trusted.
-                self.prefs.approved_scripts.insert(scripts.fingerprint());
+                if let Some(approvals) = &mut self.shelf.approvals
+                    && let Err(error) = approvals.add(&scripts.fingerprint())
+                {
+                    tracing::warn!(%error, "the user will be asked about the commands again");
+                }
                 Scripting::Run(scripts.approve())
             }
         };

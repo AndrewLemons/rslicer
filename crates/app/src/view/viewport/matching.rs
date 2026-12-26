@@ -25,10 +25,8 @@ impl Shell {
                 }
             }
             rslicer_ui::hairline(ui);
-            let filaments = w.presets().filaments.iter().enumerate();
-            let labels: Vec<String> = filaments
-                .map(|(i, f)| format!("{} {}", i + 1, rslicer_orca::alias(&f.preset.name)))
-                .collect();
+            let filaments = w.filament_names().into_iter().enumerate();
+            let labels: Vec<String> = filaments.map(|(i, name)| format!("{} {name}", i + 1)).collect();
             let items: Vec<_> = labels.iter().map(|label| SelectItem::new(label)).collect();
             let mut chosen = None;
             egui::ScrollArea::vertical().max_height(216.0).show(ui, |ui| {
@@ -38,7 +36,7 @@ impl Shell {
                         spot(ui, tint.color);
                         let (rect, _) = ui.allocate_exact_size(egui::vec2(16.0, 20.0), egui::Sense::hover());
                         Icon::ChevronRight.paint(ui.painter(), rect.center(), 14.0, c.ink_3);
-                        spot(ui, w.project().color(*slot));
+                        spot(ui, crate::state::project::color(w.document(), *slot));
                         let name = format!("Filament for colour {}", index + 1);
                         let select = Select::new(&name, Id::unique(("match", index)));
                         let select = select.width(ui.available_width()).list_width(260.0);

@@ -1,13 +1,15 @@
 //! Telling a printer what is on a spool that it cannot read.
 
+use std::sync::Arc;
+
 use egui::{Align, Color32, Id, Layout, Ui, vec2};
 use rslicer_device::{Command as Order, FilamentSlot, SlotId};
 use rslicer_ui::theme::{Type, colors};
 use rslicer_ui::{Button, Select, SelectItem, dialog, label, label_color, swatch};
 
+use super::pickers::{Row, Rows, position};
 use super::{Shell, bytes, rgb};
 use crate::state::project::FILAMENT_COLORS;
-use crate::state::workspace::Offer;
 
 const WIDTH: f32 = 340.0;
 
@@ -16,21 +18,21 @@ pub(super) struct SpoolEdit {
     slot: SlotId,
     /// Its name on the printer.
     name: String,
-    offers: Vec<Offer>,
+    rows: Arc<Rows>,
     chosen: Option<usize>,
     color: Color32,
 }
 
 impl Shell {
     pub(super) fn edit_spool(&mut self, printer: &str, slot: SlotId, name: String, filament: &FilamentSlot) {
-        let offers = self.workspace.all_filaments();
-        let like = self.workspace.filament_of(&offers, filament);
+        let rows = self.rows();
+        let like = self.workspace.filament_of(filament);
         self.sheets.printers.spool = Some(SpoolEdit {
             printer: printer.into(),
             slot,
             name,
-            chosen: like.and_then(|like| offers.iter().position(|offer| offer.name == like)),
-            offers,
+            chosen: position(&rows.filaments, like.as_ref()),
+            rows,
             color: match filament.colors.first() {
                 Some([r, g, b, _]) => Color32::from_rgb(*r, *g, *b),
                 None => rgb(FILAMENT_COLORS[0]),
@@ -50,11 +52,8 @@ impl Shell {
             let text = "For spools without a tag that the printer can read. The printer remembers it until the spool is changed.";
             label_color(ui, text, Type::Small, c.ink_2);
             ui.add_space(8.0);
-            let items: Vec<_> = work
-                .offers
-                .iter()
-                .map(|offer| SelectItem { label: &offer.label, detail: &offer.detail, group: &offer.group })
-                .collect();
+            let items: Vec<_> =
+                work.rows.filament_items().into_iter().map(|item| SelectItem { star: None, ..item }).collect();
             let select = Select::new("Filament on the spool", Id::unique("spool-filament")).width(WIDTH);
             if let (_, Some(chosen)) = select.show(ui, &items, work.chosen) {
                 work.chosen = Some(chosen);
@@ -85,10 +84,13 @@ impl Shell {
         });
         match done {
             Some(true) => {
-                let name = work.chosen.map(|chosen| work.offers[chosen].name.clone()).unwrap_or_default();
-                match self.workspace.slot_filament(&name, bytes(work.color)) {
-                    Ok(filament) => self.printers.command(id, Order::EditSlot { slot: work.slot, filament }),
-                    Err(error) => self.workspace.fail(error.to_string()),
+                let chosen = work.chosen.and_then(|chosen| work.rows.filaments.get(chosen));
+                match chosen.map(|Row { key, .. }| self.workspace.slot_filament(key, bytes(work.color))) {
+                    None => {}
+                    Some(Ok(filament)) => {
+                        self.printers.command(id, Order::EditSlot { slot: work.slot, filament })
+                    }
+                    Some(Err(error)) => self.workspace.fail(error),
                 }
             }
             Some(false) => {}

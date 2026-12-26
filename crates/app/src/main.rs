@@ -9,8 +9,8 @@ use rslicer_app::app::{App, Services, window};
 use rslicer_app::printers::Lan;
 use rslicer_app::state::datadir;
 use rslicer_app::state::prefs::{Loaded, Prefs};
+use rslicer_app::state::shelf::{Shelf, Web};
 use rslicer_device::SystemSecretStore;
-use rslicer_orca::{Catalog, Library};
 use tracing_subscriber::EnvFilter;
 
 mod measure;
@@ -45,11 +45,22 @@ fn main() -> eframe::Result {
             }
         }
     };
+    // Read while the system prepares the window.
+    let shelf = std::thread::spawn({
+        let folder = folder.clone();
+        move || {
+            let built_in = rslicer_library::official_with_assets();
+            match folder {
+                Some(folder) => Ok(Shelf::open(&folder, built_in, Arc::new(Web))),
+                None => Shelf::temporary(built_in),
+            }
+        }
+    });
     let path = folder.as_ref().map(|folder| folder.join("preferences.json"));
     let Loaded { mut prefs, damage } = path.as_deref().map(Prefs::load).unwrap_or_default();
     if measuring && prefs.printer.is_empty() {
         // Nothing can be sliced without one.
-        prefs.printer = "Bambu Lab P1S 0.4 nozzle".into();
+        prefs.printer = "rslicer:bambu/p1s".into();
     }
     // Without a copy of a file that could not be read, nothing may take its place.
     let path = path.filter(|_| damage.as_ref().is_none_or(|damage| damage.backup.is_ok()));
@@ -60,17 +71,14 @@ fn main() -> eframe::Result {
         "rslicer",
         options,
         Box::new(move |cc| {
-            let (catalog, warnings) = match &folder {
-                Some(folder) => Catalog::open(Library::embedded(), folder.join("presets")),
-                None => (Catalog::new(Library::embedded()), Vec::new()),
-            };
+            let shelf = shelf.join().map_err(|_| "the presets cannot be read")??;
             let secrets = Arc::new(SystemSecretStore::default());
-            let services = Services { catalog, network: Arc::new(Lan), secrets };
+            let services = Services { shelf, network: Arc::new(Lan), secrets };
             let mut app = App::new(cc, services, prefs, path)?;
             if let Some(damage) = &damage {
                 app.shell.workspace.report_damage(damage);
             }
-            app.shell.workspace.report_presets(&warnings);
+            app.shell.workspace.report_presets();
             if let Some(folder) = &folder {
                 app.shell.workspace.keep_copies(folder);
             }

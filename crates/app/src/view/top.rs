@@ -68,7 +68,9 @@ impl Shell {
                 let more = icon_button(ui, Icon::Ellipsis, "More");
                 Popup::menu(&more).show(|ui| {
                     ui.spacing_mut().item_spacing.y = 0.0;
-                    for command in [Command::Presets, Command::Preferences, Command::Shortcuts] {
+                    for command in
+                        [Command::Presets, Command::Libraries, Command::Preferences, Command::Shortcuts]
+                    {
                         menu_item(ui, &mut self.workspace, command);
                     }
                 });

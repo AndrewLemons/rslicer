@@ -14,16 +14,19 @@ use rslicer_app::printers::pretend::{self, Pretend};
 use rslicer_app::state::catalogue::Scope;
 use rslicer_app::state::command::Command;
 use rslicer_app::state::picking;
-use rslicer_app::state::prefs::{Prefs, ThemeChoice};
+use rslicer_app::state::prefs::{Prefs, ThemeChoice, parse_key};
 use rslicer_app::state::settings_list::Target;
+use rslicer_app::state::shelf::Shelf;
 use rslicer_app::state::workspace::{
-    Details, Joint, Medium, Motif, NoteAction, NoteKind, Pending, Request, Sent, SentObject, Sheet, Sight,
-    Size, Tip, Tool, Touch, Workspace,
+    Details, Joint, Medium, Motif, NoteAction, NoteKind, Offered, Pending, Request, Sent, SentObject, Sheet,
+    Sight, Size, Tip, Tool, Touch, Workspace,
 };
 use rslicer_device::{MemorySecretStore, PrinterConfig};
 use rslicer_model::PartKind;
-use rslicer_orca::{Catalog, Library};
+use rslicer_presets::sources::Offline;
 use rslicer_render::{ColorMode, Kind, Ray};
+
+const P1S: &str = "rslicer:bambu/p1s";
 
 type Screen = (&'static str, [f32; 2], bool, fn(&mut App));
 
@@ -35,8 +38,11 @@ const SCREENS: &[Screen] = &[
     ("welcome", NORMAL, false, |_| {}),
     ("welcome-dark", NORMAL, true, |_| {}),
     ("first-run", NORMAL, false, |_| {}),
-    ("first-run-maker", NORMAL, false, |app| app.shell.presets().show_vendor("Bambulab")),
-    ("first-run-printer-dark", NORMAL, true, |app| app.shell.presets().show_model("Bambu Lab P1S")),
+    ("first-run-maker", NORMAL, false, |app| app.shell.presets().show_maker("Bambu Lab")),
+    ("first-run-printer-dark", NORMAL, true, |app| {
+        let model = app.shell.workspace.shelf.models().get(&parse_key(P1S).unwrap()).unwrap().clone();
+        app.shell.presets().show_model(&model);
+    }),
     ("model", LARGE, false, model),
     ("model-dark", LARGE, true, model),
     ("full-plate", NORMAL, false, |app| {
@@ -49,7 +55,7 @@ const SCREENS: &[Screen] = &[
     ("toolpaths-dark", LARGE, true, toolpaths),
     ("layers-dark", LARGE, true, toolpaths),
     ("in-turn", NORMAL, false, |app| {
-        app.shell.workspace.set_setting(&Target::Print, "print_sequence", Some("by object"), None);
+        app.shell.workspace.set_setting(&Target::Print, "sequence.mode", Some("by object"), None);
         app.shell.workspace.run(Command::AddCube);
         app.shell.workspace.run(Command::Duplicate);
         app.shell.workspace.run(Command::Duplicate);
@@ -192,7 +198,12 @@ const SCREENS: &[Screen] = &[
     ("scripts-dark", NORMAL, true, |app| {
         model(app);
         let commands = "python3 ~/scripts/arcs.py --radius 2;/usr/local/bin/upload --quiet";
-        app.shell.workspace.set_setting(&Target::Print, "post_process", Some(commands), None);
+        app.shell.workspace.set_setting(
+            &Target::Print,
+            "output.post_processing_scripts",
+            Some(commands),
+            None,
+        );
         app.shell.workspace.run(Command::Slice);
     }),
     ("scripts-long", NORMAL, false, |app| {
@@ -200,24 +211,29 @@ const SCREENS: &[Screen] = &[
         let words: Vec<String> =
             (1..=70).map(|i| format!("--part-{i} /Volumes/Shared/jobs/{i:03}")).collect();
         let commands = format!("/usr/bin/python3 -c 'import sys';/opt/tools/collect {}", words.join(" "));
-        app.shell.workspace.set_setting(&Target::Print, "post_process", Some(&commands), None);
+        app.shell.workspace.set_setting(
+            &Target::Print,
+            "output.post_processing_scripts",
+            Some(&commands),
+            None,
+        );
         app.shell.workspace.run(Command::Slice);
     }),
     ("risks", NORMAL, false, |app| {
         model(app);
         let w = &mut app.shell.workspace;
-        w.set_setting(&Target::Filament(0), "nozzle_temperature", Some("320"), None);
+        w.set_setting(&Target::Filament(0), "temperature.nozzle", Some("320"), None);
         w.set_setting(
             &Target::Filament(1),
-            "filament_start_gcode",
+            "gcode.filament_start",
             Some("M117 Thank you\nM104 S400\nG1 Z-5"),
             None,
         );
-        w.set_setting(&Target::Printer, "z_offset", Some("-2"), None);
-        w.set_setting(&Target::Printer, "machine_max_acceleration_x", Some("90000"), None);
+        w.set_setting(&Target::Printer, "bed.z_offset", Some("-2"), None);
+        w.set_setting(&Target::Printer, "limits.max_acceleration.x", Some("90000"), None);
         for axis in ["y", "z", "e"] {
-            w.set_setting(&Target::Printer, &format!("machine_max_acceleration_{axis}"), Some("90000"), None);
-            w.set_setting(&Target::Printer, &format!("machine_max_speed_{axis}"), Some("9000"), None);
+            w.set_setting(&Target::Printer, &format!("limits.max_acceleration.{axis}"), Some("90000"), None);
+            w.set_setting(&Target::Printer, &format!("limits.max_speed.{axis}"), Some("9000"), None);
         }
         let path = std::env::temp_dir().join(format!("rslicer-shot-{}.3mf", std::process::id()));
         w.save(&path);
@@ -254,7 +270,7 @@ const SCREENS: &[Screen] = &[
         let object = app.shell.workspace.document().objects[0].id;
         app.shell.workspace.add_range(object);
         let target = app.shell.workspace.print_target();
-        app.shell.workspace.set_setting(&target, "wall_loops", Some("5"), None);
+        app.shell.workspace.set_setting(&target, "wall.loops", Some("5"), None);
     }),
     ("simplify", NORMAL, false, |app| {
         app.shell.workspace.run(Command::AddTorus);
@@ -302,15 +318,15 @@ const SCREENS: &[Screen] = &[
     ("stale", NORMAL, false, |app| {
         toolpaths(app);
         settle_result(app);
-        app.shell.workspace.set_setting(&Target::Print, "layer_height", Some("0.24"), None);
-        app.shell.workspace.set_setting(&Target::Print, "wall_loops", Some("4"), None);
+        app.shell.workspace.set_setting(&Target::Print, "layer.height", Some("0.24"), None);
+        app.shell.workspace.set_setting(&Target::Print, "wall.loops", Some("4"), None);
     }),
     ("object", LARGE, false, |app| {
         model(app);
         let w = &mut app.shell.workspace;
         let id = w.document().objects[1].id;
         w.select_object(id, false);
-        w.set_setting(&w.print_target(), "sparse_infill_density", Some("40%"), None);
+        w.set_setting(&w.print_target(), "sparse_infill.density", Some("40%"), None);
         w.tool = Tool::Scale;
     }),
     ("problems", NORMAL, true, |app| {
@@ -406,8 +422,8 @@ const SCREENS: &[Screen] = &[
     }),
     ("presets", NORMAL, false, |app| {
         model(app);
-        app.shell.workspace.set_setting(&Target::Filament(0), "nozzle_temperature", Some("215"), None);
-        app.shell.workspace.save_preset(Scope::Filament, 0, Some("My PLA"));
+        app.shell.workspace.set_setting(&Target::Filament(0), "temperature.nozzle", Some("215"), None);
+        app.shell.workspace.save_preset(Scope::Filament, 0, Some(("My PLA", Offered::Model)));
         app.shell.workspace.notes.clear();
         app.shell.open_sheet(Some(Sheet::Presets));
         app.shell.presets().scope = Scope::Filament;
@@ -418,7 +434,7 @@ const SCREENS: &[Screen] = &[
     ("invalid", NORMAL, false, |app| {
         model(app);
         app.shell.workspace.run(Command::Deselect);
-        app.shell.workspace.set_setting(&Target::Print, "layer_height", Some("0"), None);
+        app.shell.workspace.set_setting(&Target::Print, "layer.height", Some("0"), None);
     }),
     ("preferences-dark", NORMAL, true, |app| {
         model(app);
@@ -444,13 +460,13 @@ fn own_settings(app: &mut App) {
     let (plate, object) = (w.plate(), w.document().objects[0].id);
     w.edit("Change", None, |document| {
         let values = [
-            ("nozzle_temperature", "240"),
-            ("fan_max_speed", "0"),
-            ("spiral_mode", "0"),
-            ("skirt_loops", "2"),
+            ("temperature.nozzle", "240"),
+            ("fan.max_speed", "0"),
+            ("spiral_vase.enabled", "0"),
+            ("skirt.loops", "2"),
         ];
-        for (key, value) in values {
-            let id = rslicer_config::OptionId::from_key(key).expect("a setting");
+        for (name, value) in values {
+            let id = rslicer_config::OptionId::from_name(name).expect("a setting");
             let plate = document.plates.get_mut(plate).expect("a plate");
             plate.settings.set_text(id, value).expect("a value");
         }
@@ -696,8 +712,8 @@ fn main() {
             theme: if *dark { ThemeChoice::Dark } else { ThemeChoice::Light },
             printer: match *name {
                 name if name.starts_with("first") => "",
-                "plate-of-others-dark" => "Creality K1 Max (0.4 nozzle)",
-                _ => "Bambu Lab P1S 0.4 nozzle",
+                "plate-of-others-dark" => "rslicer:creality/k1-max",
+                _ => P1S,
             }
             .into(),
             connections: connections(name),
@@ -712,7 +728,7 @@ fn main() {
             .wgpu()
             .build_eframe(|cc| {
                 let services = Services {
-                    catalog: Catalog::open(Library::embedded(), &presets).0,
+                    shelf: Shelf::open(&presets, rslicer_library::official(), Arc::new(Offline)),
                     network: Arc::new(Pretend),
                     secrets: Arc::new(MemorySecretStore::default()),
                 };

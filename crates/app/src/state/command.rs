@@ -144,6 +144,7 @@ commands! {
         Printers "printers" "Printers" Wifi "";
         Calibrate "calibrate" "Calibrate" FlaskConical "";
         Presets "presets" "Printers and presets" SlidersHorizontal "";
+        Libraries "libraries" "Libraries of presets" BookOpen "";
     }
     Help {
         Shortcuts "shortcuts" "Keyboard shortcuts" Keyboard "?";

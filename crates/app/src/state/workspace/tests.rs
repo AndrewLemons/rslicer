@@ -1,18 +1,29 @@
+use rslicer_formats::threemf::Export;
+use rslicer_presets::Installed;
+
 use super::*;
-use crate::state::project::tests::PRINTER;
+use crate::state::project::tests::{A1, P1S, X1C, key};
 
 /// A workspace for a Bambu Lab X1 Carbon.
 pub(crate) fn workspace() -> Workspace {
-    let prefs = Prefs { printer: PRINTER.into(), ..Prefs::default() };
-    with_prefs(prefs)
+    for_printer(X1C)
 }
 
-fn with_prefs(prefs: Prefs) -> Workspace {
-    with_catalog(Catalog::new(rslicer_orca::Library::embedded()), prefs)
+pub(crate) fn for_printer(printer: &str) -> Workspace {
+    with_prefs(Prefs { printer: printer.into(), ..Prefs::default() })
 }
 
-pub(crate) fn with_catalog(catalog: Catalog, prefs: Prefs) -> Workspace {
-    Workspace::new(catalog, prefs, || {}).unwrap()
+pub(crate) fn with_prefs(prefs: Prefs) -> Workspace {
+    with_shelf(Shelf::temporary(rslicer_library::official()).unwrap(), prefs)
+}
+
+pub(crate) fn with_shelf(shelf: Shelf, prefs: Prefs) -> Workspace {
+    Workspace::new(shelf, prefs, || {})
+}
+
+/// The presets in a data folder, without a network.
+pub(crate) fn shelf_in(data: &Path) -> Shelf {
+    Shelf::open(data, rslicer_library::official(), Arc::new(rslicer_presets::sources::Offline))
 }
 
 pub(crate) fn settle(w: &mut Workspace) {
@@ -52,7 +63,7 @@ fn slicing_goes_stale_and_undo_makes_it_current_again() {
     settle(&mut w);
     let plate = w.plate();
     assert!(w.is_sliced(plate) && !w.can(Command::Slice) && w.can(Command::Print));
-    w.set_setting(&Target::Print, "wall_loops", Some("5"), None);
+    w.set_setting(&Target::Print, "wall.loops", Some("5"), None);
     assert!(w.is_stale(plate) && w.can(Command::Slice) && !w.can(Command::Print));
     assert!(w.result(plate).is_some(), "the old toolpaths stay for comparison");
     w.run(Command::Undo);
@@ -139,151 +150,290 @@ fn merging_and_splitting_leave_everything_in_place() {
 
 #[test]
 fn switching_presets_keeps_changes_and_offers_to_drop_them() {
-    let folder = tempfile::tempdir().unwrap();
-    let library = rslicer_orca::Library::embedded();
-    let prefs = Prefs { printer: PRINTER.into(), ..Prefs::default() };
-    let mut w = with_catalog(Catalog::open(library, folder.path()).0, prefs);
-    w.set_setting(&Target::Print, "wall_loops", Some("7"), None);
-    w.choose_quality("0.12mm Fine @BBL X1C");
-    assert_eq!(w.number(Scope::Print, 0, "wall_loops"), 7.0);
+    let mut w = workspace();
+    let loops = |w: &Workspace| w.number(Scope::Print, 0, keys::WALL_LOOPS);
+    w.set_setting(&Target::Print, "wall.loops", Some("7"), None);
+    w.choose_quality(&key("rslicer:bambu/fine-0.12"));
+    assert_eq!(loops(&w), 7.0);
     let note = w.notes.pop().unwrap();
     assert_eq!(note.text, "Kept your 1 changed setting");
     w.act(note.moment, note.action.unwrap());
-    assert!(!w.presets().process.is_modified());
-    w.set_setting(&Target::Print, "wall_loops", Some("7"), None);
-    assert!(!w.can_save_preset(Scope::Print, 0), "built-in presets are read-only");
-    w.save_preset(Scope::Print, 0, Some("Strong"));
-    assert!(!w.presets().process.is_modified());
+    assert_eq!(w.change_count(Scope::Print, 0), 0);
+    w.set_setting(&Target::Print, "wall.loops", Some("7"), None);
+    assert!(!w.can_save_preset(Scope::Print, 0), "presets of libraries are read-only");
+    w.save_preset(Scope::Print, 0, Some(("Strong", Offered::Model)));
+    assert_eq!((w.change_count(Scope::Print, 0), loops(&w)), (0, 7.0));
     assert_eq!(w.preset_name(Scope::Print, 0), "Strong");
-    assert_eq!(w.number(Scope::Print, 0, "wall_loops"), 7.0);
-    assert_eq!(w.offers().processes[0].name, "Strong", "the user's own come first");
-    w.set_setting(&Target::Print, "wall_loops", Some("8"), None);
+    let mine = w.key(Scope::Print, 0).cloned().unwrap();
+    assert!(w.offers().processes.iter().any(|offer| offer.key == mine && offer.is_own));
+    w.set_setting(&Target::Print, "wall.loops", Some("8"), None);
+    assert!(w.can_save_preset(Scope::Print, 0));
     w.save_preset(Scope::Print, 0, None);
-    w.rename_preset(Scope::Print, "Strong", "Stronger");
-    assert_eq!(w.preset_name(Scope::Print, 0), "Stronger");
-    assert_eq!(w.number(Scope::Print, 0, "wall_loops"), 8.0);
+    w.rename_preset(Kind::Process, &mine, "Stronger");
+    assert_eq!((w.preset_name(Scope::Print, 0).as_str(), loops(&w)), ("Stronger", 8.0));
+    // Each step takes the file along.
+    let files =
+        || shelf_in(w.shelf.data()).libraries.find(Kind::Process, &mine).map(|f| f.entry().name.to_string());
+    assert_eq!(files().as_deref(), Some("Stronger"));
+    w.run(Command::Undo);
+    assert_eq!(w.preset_name(Scope::Print, 0), "Strong");
+    w.run(Command::Undo);
+    assert_eq!((w.change_count(Scope::Print, 0), loops(&w)), (1, 8.0));
+    w.run(Command::Undo);
+    w.run(Command::Undo);
+    let stored = shelf_in(w.shelf.data());
+    assert!(stored.libraries.find(Kind::Process, &mine).is_none(), "as if it had never been saved");
+    assert_eq!((w.preset_name(Scope::Print, 0).as_str(), loops(&w)), ("Fine", 7.0));
+    w.run(Command::Redo);
+    assert_eq!((w.preset_name(Scope::Print, 0).as_str(), loops(&w)), ("Strong", 7.0));
+}
+
+#[test]
+fn new_presets_are_listed_where_the_user_says() {
+    for (offered, on_p1s, on_a1) in
+        [(Offered::Printer, false, false), (Offered::Model, true, false), (Offered::Anywhere, true, true)]
+    {
+        let mut w = for_printer(P1S);
+        // The user has two of them.
+        let first = w.add_printer(&key(P1S), Some("Left one"), &Installed::default()).unwrap();
+        let second = w.add_printer(&key(P1S), Some("Right one"), &Installed::default()).unwrap();
+        w.choose_printer(&first);
+        w.set_setting(&Target::Print, "wall.loops", Some("7"), None);
+        w.save_preset(Scope::Print, 0, Some(("Strong", offered)));
+        let mine = w.key(Scope::Print, 0).cloned().unwrap();
+        let is_offered = |w: &mut Workspace| w.offers().processes.iter().any(|offer| offer.key == mine);
+        assert!(is_offered(&mut w));
+        w.choose_printer(&second);
+        assert_eq!(is_offered(&mut w), on_p1s, "{offered:?}");
+        w.choose_printer(&key(A1));
+        assert_eq!(is_offered(&mut w), on_a1, "{offered:?}");
+        // A layer height that was made for one nozzle is not for all.
+        w.choose_printer(&first);
+        w.install(w.with_nozzle(0, &NozzleChange::Size(0.2)).unwrap());
+        assert!(!is_offered(&mut w), "{offered:?}");
+        // It can be changed later.
+        w.choose_printer(&second);
+        w.offer_preset(Kind::Process, &mine, Offered::Anywhere);
+        assert!(is_offered(&mut w));
+    }
+}
+
+#[test]
+fn deleting_a_preset_in_use_keeps_how_it_prints() {
+    let mut w = workspace();
+    let parent = w.key(Scope::Print, 0).cloned().unwrap();
+    w.set_setting(&Target::Print, "wall.loops", Some("7"), None);
+    w.save_preset(Scope::Print, 0, Some(("Strong", Offered::Model)));
+    let mine = w.key(Scope::Print, 0).cloned().unwrap();
+    w.delete_preset(Kind::Process, &mine);
+    assert_eq!(w.key(Scope::Print, 0), Some(&parent));
+    assert_eq!((w.number(Scope::Print, 0, keys::WALL_LOOPS), w.change_count(Scope::Print, 0)), (7.0, 1));
+    assert!(!w.has_own_preset(Kind::Process, "Strong"));
+    w.run(Command::Undo);
+    assert_eq!(w.key(Scope::Print, 0), Some(&mine));
+    assert!(w.has_own_preset(Kind::Process, "strong "), "whatever the case");
 }
 
 #[test]
 fn a_change_survives_the_way_to_another_nozzle_and_back() {
-    let mut w = with_prefs(Prefs { printer: "Bambu Lab P1S 0.4 nozzle".into(), ..Prefs::default() });
+    let mut w = with_prefs(Prefs::default());
+    w.add_printer(&key(P1S), None, &Installed::default()).unwrap();
     w.run(Command::AddCube);
-    w.set_setting(&Target::Print, "wall_loops", Some("4"), None);
-    w.choose_printer("Bambu Lab P1S 0.2 nozzle");
-    assert_eq!(w.presets().process.preset.config.get_or_default(keys::WALL_LOOPS), 4, "as this one has it");
-    w.choose_printer("Bambu Lab P1S 0.4 nozzle");
-    assert_eq!(w.presets().process.preset.config.get_or_default(keys::WALL_LOOPS), 2);
-    assert_eq!(w.number(Scope::Print, 0, "wall_loops"), 4.0);
+    w.set_setting(&Target::Print, "wall.loops", Some("4"), None);
+    let quality = w.preset_name(Scope::Print, 0);
+    w.install(w.with_nozzle(0, &NozzleChange::Size(0.2)).unwrap());
+    assert_eq!(w.installed()[0].nozzle, Some(0.2));
+    assert_eq!(w.my_printers().len(), 1, "it is the same printer");
+    w.install(w.with_nozzle(0, &NozzleChange::Size(0.4)).unwrap());
+    assert_eq!((w.preset_name(Scope::Print, 0), w.number(Scope::Print, 0, keys::WALL_LOOPS)), (quality, 4.0));
+    // The printer remembers it for the next project, and undo takes that along.
+    w.install(w.with_nozzle(0, &NozzleChange::Size(0.6)).unwrap());
+    let stored = |w: &Workspace| {
+        let printers = shelf_in(w.shelf.data()).libraries.my_printers();
+        printers[0].details.as_ref().unwrap().facts[0].nozzle
+    };
+    assert_eq!(stored(&w), Some(0.6));
+    w.run(Command::Undo);
+    assert_eq!((stored(&w), w.installed()[0].nozzle), (Some(0.4), Some(0.4)));
+    assert!(w.with_nozzle(0, &NozzleChange::Size(0.55)).is_none(), "there is none of that size");
 }
 
 #[test]
 fn a_quality_that_needs_another_filament_says_so() {
-    let mut w = with_prefs(Prefs { printer: "Snapmaker U1 (0.4 nozzle)".into(), ..Prefs::default() });
-    w.choose_quality("0.25 Benchy @Snapmaker U1 (0.4 nozzle)");
-    w.choose_filament(0, "Snapmaker ABS Benchy @U1");
-    for (key, value) in [("filament_density", "1.31"), ("filament_flow_ratio", "0.91")] {
-        w.set_setting(&Target::Filament(0), key, Some(value), None);
+    let mut w = for_printer("rslicer:snapmaker/u1");
+    let find = |w: &mut Workspace, name: &str| {
+        let offers = w.offers();
+        offers.processes.iter().find(|one| one.name.contains(name)).map(|one| one.key.clone())
+    };
+    let benchy = find(&mut w, "Benchy").unwrap();
+    w.choose_quality(&benchy);
+    let offers = w.offers();
+    let filaments = offers.brands.iter().flat_map(|brand| &brand.materials).flat_map(|one| &one.filaments);
+    let filament = filaments.clone().find(|one| one.name.contains("ABS Benchy")).unwrap().key.clone();
+    w.choose_filament(0, &filament);
+    for (name, value) in [("material.density", "1.31"), ("flow.ratio", "0.91")] {
+        w.set_setting(&Target::Filament(0), name, Some(value), None);
     }
     w.notes.clear();
-    let other = w.offers().processes.iter().map(|o| o.name.to_string()).find(|name| !name.contains("Benchy"));
-    w.choose_quality(&other.unwrap());
-    let filament = w.preset_name(Scope::Filament, 0);
-    assert_ne!(filament, "Snapmaker ABS Benchy @U1");
-    for (key, value) in [("filament_density", 1.31), ("filament_flow_ratio", 0.91)] {
-        assert_eq!(w.number(Scope::Filament, 0, key), value, "changes are carried over");
+    let other = w.offers().processes.iter().find(|one| !one.name.contains("Benchy")).unwrap().key.clone();
+    w.choose_quality(&other);
+    assert_ne!(w.key(Scope::Filament, 0), Some(&filament));
+    for (id, value) in [(keys::FILAMENT_DENSITY.id, 1.31), (keys::FILAMENT_FLOW_RATIO.id, 0.91)] {
+        assert_eq!(w.number(Scope::Filament, 0, id), value, "changes are carried over");
     }
-    assert!(!w.notes.iter().any(|note| note.text.contains("was for a nozzle")));
     let note = w.notes.iter().find(|note| note.text.contains("which fits this quality")).unwrap().clone();
-    assert!(note.text.contains(&filament), "{}", note.text);
+    assert!(note.text.contains(&w.preset_name(Scope::Filament, 0)), "{}", note.text);
     w.act(note.moment, note.action.unwrap());
-    assert_eq!(w.preset_name(Scope::Filament, 0), "Snapmaker ABS Benchy @U1");
-}
-
-#[test]
-fn changes_for_a_nozzle_that_is_gone_are_named() {
-    let mut w = with_prefs(Prefs { printer: "Bambu Lab H2D 0.4 nozzle".into(), ..Prefs::default() });
-    let usual = w.preset_name(Scope::Filament, 0);
-    // The third nozzle it knows is one for TPU, which others do not have.
-    w.choose_filament(0, "Bambu TPU 95A @BBL H2D");
-    let flow = rslicer_config::keys::FILAMENT_FLOW_RATIO.id;
-    let before = w.presets().filaments[0].value(flow).unwrap().select(0..4);
-    let mut values = rslicer_config::text::list_items(&before).unwrap();
-    values[2] = "0.5".into();
-    let values = values.join(",");
-    w.edit_project("Change", None, |p| p.presets.filaments[0].edits.set_text(flow, &values).unwrap());
-    let edits = w.presets().filaments[0].edits.clone();
-    w.notes.clear();
-    w.choose_filament(0, &usual);
-    let note = w.notes.last().unwrap().clone();
-    assert!(note.text.starts_with("Your change to “Flow ratio” was for a nozzle"), "{}", note.text);
-    assert!(!w.presets().filaments[0].is_modified());
-    w.act(note.moment, note.action.unwrap());
-    assert_eq!(w.presets().filaments[0].edits, edits);
+    assert_eq!(w.key(Scope::Filament, 0), Some(&filament));
 }
 
 #[test]
 fn a_new_printer_on_an_empty_plate_says_what_it_replaces() {
     let mut w = workspace();
-    w.set_setting(&Target::Print, "wall_loops", Some("7"), None);
-    w.choose_printer("Snapmaker U1 (0.4 nozzle)");
+    w.set_setting(&Target::Print, "wall.loops", Some("7"), None);
+    w.choose_printer(&key("rslicer:snapmaker/u1"));
     let note = w.notes.last().unwrap().clone();
     assert_eq!(note.text, "Your 1 change for the old printer did not come along");
     w.act(note.moment, note.action.unwrap());
-    assert_eq!(w.number(Scope::Print, 0, "wall_loops"), 7.0);
+    assert_eq!(w.number(Scope::Print, 0, keys::WALL_LOOPS), 7.0);
 }
 
 #[test]
 fn another_printer_brings_presets_that_suit_it() {
     let mut w = workspace();
     w.run(Command::AddCube);
-    w.set_setting(&Target::Print, "wall_loops", Some("7"), None);
-    let model = rslicer_orca::Library::embedded().find_vendor("Prusa").unwrap().models().next().unwrap();
-    w.add_printer(model, model.variants().next().unwrap());
-    assert_eq!(w.printer_model(), model.name());
-    assert_eq!(w.number(Scope::Print, 0, "wall_loops"), 7.0);
+    w.set_setting(&Target::Print, "wall.loops", Some("7"), None);
+    let model = w.shelf.models().iter().find(|model| model.maker == "Prusa").unwrap().clone();
+    w.add_printer(&model.key, None, &Installed::default());
+    assert_eq!((w.printer_model(), w.model_label()), (model.called.clone(), model.name.clone()));
+    assert_eq!(w.number(Scope::Print, 0, keys::WALL_LOOPS), 7.0);
     let offers = w.offers();
-    assert!(offers.processes.iter().any(|o| o.name == w.preset_name(Scope::Print, 0)));
-    assert!(offers.filaments.iter().any(|o| o.name == w.preset_name(Scope::Filament, 0)));
-    assert!(offers.printers.iter().any(|o| o.name == w.preset_name(Scope::Printer, 0)));
+    assert!(offers.processes.iter().any(|one| Some(&one.key) == w.key(Scope::Print, 0)));
+    let mut filaments =
+        offers.brands.iter().flat_map(|brand| &brand.materials).flat_map(|one| &one.filaments);
+    assert!(filaments.any(|one| Some(&one.key) == w.key(Scope::Filament, 0)));
+    assert_eq!(w.my_printers().len(), 1);
     w.run(Command::Undo);
-    assert_eq!(w.preset_name(Scope::Printer, 0), PRINTER);
+    assert_eq!(w.key(Scope::Printer, 0), Some(&key(X1C)));
 }
 
 #[test]
 fn the_first_printer_is_asked_for_and_remembered() {
-    let mut w = with_prefs(Prefs::default());
+    let data = tempfile::tempdir().unwrap();
+    let mut w = with_shelf(shelf_in(data.path()), Prefs::default());
     assert!(w.needs_printer());
-    let library = rslicer_orca::Library::embedded();
-    let model = library.find(rslicer_orca::Kind::Printer, PRINTER).unwrap().model().unwrap();
-    w.add_printer(model, "0.4");
+    w.add_printer(&key(P1S), Some("Garage"), &crate::state::models::with_nozzle(0.6));
     assert!(!w.needs_printer());
     w.set_color(0, [1, 2, 3], None);
-    let again = with_prefs(w.prefs.clone());
-    assert_eq!(again.preset_name(Scope::Printer, 0), PRINTER);
-    assert_eq!(again.preset_name(Scope::Filament, 0), w.preset_name(Scope::Filament, 0));
-    assert_eq!(again.project().color(0), [1, 2, 3]);
+    let again = with_shelf(shelf_in(data.path()), w.prefs.clone());
+    assert_eq!(again.preset_name(Scope::Printer, 0), "Garage");
+    assert_eq!(again.installed()[0].nozzle, Some(0.6));
+    assert_eq!(again.key(Scope::Filament, 0), w.key(Scope::Filament, 0));
+    assert_eq!(project::color(again.document(), 0), [1, 2, 3]);
 }
 
 #[test]
-fn only_ticked_filaments_are_offered() {
+fn favourites_and_what_was_used_come_first() {
     let mut w = workspace();
-    let all = w.offers().filaments.len();
-    let name = w.offers().filaments[3].name.clone();
-    w.offer_filament(&name, false);
-    assert_eq!(w.offers().filaments.len(), all - 1);
-    assert_eq!(w.all_filaments().len(), all);
-    w.offer_filament(&name, true);
-    assert_eq!(w.offers().filaments.len(), all);
+    let offers = w.offers();
+    let last = offers.brands.last().unwrap().materials.last().unwrap().filaments.last().unwrap();
+    w.mark_favorite(Kind::Filament, &last.key, true);
+    assert_eq!(w.offers().first_filaments, std::slice::from_ref(&last.key));
+    let other = offers.brands[0].materials[0].filaments[0].key.clone();
+    w.choose_filament(0, &other);
+    assert_eq!(w.offers().first_filaments, [last.key.clone(), other.clone()]);
+    w.mark_favorite(Kind::Filament, &last.key, false);
+    assert_eq!(w.offers().first_filaments, [other]);
+}
+
+#[test]
+fn the_origin_of_a_value_is_told_with_what_it_replaced() {
+    let mut w = for_printer(P1S);
+    let id = keys::WALL_LOOPS.id;
+    w.set_setting(&Target::Print, "wall.loops", Some("7"), None);
+    let origins = w.origins(&Target::Print, id);
+    assert_eq!((origins[0].what.as_str(), origins[0].value.as_str()), ("Your change", "7"));
+    let preset = origins.iter().find(|origin| origin.file.is_some()).expect("a preset says it");
+    let file = preset.file.as_ref().unwrap();
+    assert!(
+        file.file.ends_with(".toml") && file.line > 0 && file.library == "Comes with rslicer",
+        "{file:?}"
+    );
+    assert_eq!(origins.last().unwrap().what, "Without any preset");
+    // An object goes before all of them.
+    w.run(Command::AddCube);
+    w.run(Command::SelectAll);
+    let target = w.print_target();
+    assert!(matches!(target, Target::Objects(_)));
+    w.set_setting(&target, "wall.loops", Some("3"), None);
+    let origins = w.origins(&target, id);
+    let first: Vec<_> = origins.iter().take(2).map(|one| (one.what.as_str(), one.value.as_str())).collect();
+    assert_eq!(first, [("This object", "3"), ("Your change", "7")]);
+    // Conditions are told where a preset has some.
+    let says_when = |name: &str| {
+        let filament = rslicer_config::OptionId::from_name_in(Kind::Filament, name).unwrap();
+        w.origins(&Target::Filament(0), filament).iter().any(|one| one.when.starts_with("for "))
+    };
+    let all = w.catalogue.settings.iter().filter(|one| one.scope == Scope::Filament);
+    assert!(all.into_iter().any(|one| says_when(one.name)), "PLA of Bambu differs between their printers");
+}
+
+#[test]
+fn presets_change_on_disk_while_the_app_runs() {
+    let mut w = workspace();
+    w.set_setting(&Target::Print, "wall.loops", Some("7"), None);
+    w.save_preset(Scope::Print, 0, Some(("Strong", Offered::Model)));
+    let mine = w.key(Scope::Print, 0).cloned().unwrap();
+    let path = w.file_of(Kind::Process, &mine).unwrap();
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(text.contains("loops = 7"), "{text}");
+    std::fs::write(&path, text.replace("loops = 7", "loops = 11")).unwrap();
+    w.look_at_disk();
+    settle(&mut w);
+    assert_eq!(w.number(Scope::Print, 0, keys::WALL_LOOPS), 11.0);
+    assert!(w.notes.iter().all(|note| note.kind != NoteKind::Error), "{:?}", w.notes);
+    // A mistake takes the preset away, but nothing else.
+    std::fs::write(&path, "kind = 3").unwrap();
+    w.look_at_disk();
+    settle(&mut w);
+    assert!(w.presets().failure.is_some());
+    assert_eq!(w.number(Scope::Print, 0, keys::WALL_LOOPS), 11.0, "as it was last");
+    w.choose_quality(&key("rslicer:bambu/fine-0.12"));
+    assert!(w.presets().failure.is_none());
+}
+
+#[test]
+fn one_preset_goes_to_somebody_else() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut w = workspace();
+    w.set_setting(&Target::Filament(0), "flow.ratio", Some("0.91"), None);
+    w.save_preset(Scope::Filament, 0, Some(("Dried", Offered::Model)));
+    let mine = w.key(Scope::Filament, 0).cloned().unwrap();
+    for (how, name) in
+        [(rslicer_presets::Export::Linked, "a.toml"), (rslicer_presets::Export::Standalone, "b.toml")]
+    {
+        let path = folder.path().join(name);
+        w.export_preset(Kind::Filament, &mine, how, &path);
+        let mut other = workspace();
+        other.import_presets(&path);
+        assert!(other.has_own_preset(Kind::Filament, "Dried"), "{:?}", other.notes);
+        other.choose_filament(0, &mine);
+        assert_eq!(other.number(Scope::Filament, 0, keys::FILAMENT_FLOW_RATIO), 0.91, "{name}");
+        // It was one step.
+        other.run(Command::Undo);
+        other.run(Command::Undo);
+        assert!(!other.has_own_preset(Kind::Filament, "Dried"));
+    }
 }
 
 #[test]
 fn values_that_cannot_be_used_are_marked() {
     let mut w = workspace();
-    let id = OptionId::from_key("layer_height").unwrap();
+    let id = OptionId::from_name("layer.height").unwrap();
     assert_eq!(w.invalid(id), None);
-    w.set_setting(&Target::Print, "layer_height", Some("0"), None);
+    w.set_setting(&Target::Print, "layer.height", Some("0"), None);
     assert!(w.invalid(id).is_some());
-    w.set_setting(&Target::Print, "layer_height", Some("thick"), None);
+    w.set_setting(&Target::Print, "layer.height", Some("thick"), None);
     assert_eq!(w.notes.pop().unwrap().kind, NoteKind::Error);
 }
 
@@ -299,7 +449,7 @@ fn removing_a_filament_renumbers_the_rest() {
     w.remove_filament(1);
     assert_eq!(w.document().objects[0].filament(), 0);
     w.remove_filament(0);
-    assert_eq!(w.presets().filaments.len(), 1, "the last one stays");
+    assert_eq!(w.document().filament_count(), 1, "the last one stays");
 }
 
 #[test]
@@ -359,7 +509,7 @@ fn projects_come_back_with_their_presets_and_changes() {
     w.run(Command::AddCube);
     w.add_filament();
     w.set_color(1, [10, 200, 30], None);
-    w.set_setting(&Target::Print, "wall_loops", Some("5"), None);
+    w.set_setting(&Target::Print, "wall.loops", Some("5"), None);
     w.save(&path);
     settle(&mut w);
     assert!(!w.is_modified(), "{:?}", w.notes);
@@ -375,8 +525,8 @@ fn projects_come_back_with_their_presets_and_changes() {
     settle(&mut other);
     assert_eq!(other.document().objects[0].name, "Cube");
     assert_eq!(other.name(), "lamp");
-    assert_eq!(other.number(Scope::Print, 0, "wall_loops"), 5.0);
-    assert_eq!(other.project().color(1), [10, 200, 30]);
+    assert_eq!(other.number(Scope::Print, 0, keys::WALL_LOOPS), 5.0);
+    assert_eq!(project::color(other.document(), 1), [10, 200, 30]);
     let (mine, theirs) = (w.config(), other.config());
     let differs = |id: &OptionId| mine.value(*id) != theirs.value(*id);
     assert_eq!(mine.ids().chain(theirs.ids()).filter(differs).collect::<Vec<_>>(), [], "nothing got lost");
@@ -409,15 +559,15 @@ fn gcode_files_are_shown_and_the_project_stays() {
 fn the_build_plate_follows_the_printer_until_the_user_picks_one() {
     use rslicer_config::enums::BedType;
     let mut w = workspace();
-    w.choose_printer("Bambu Lab P1S 0.4 nozzle");
+    w.choose_printer(&key(P1S));
     let (plates, plate) = w.build_plates();
     assert_eq!(plate, BedType::TexturedPei);
     assert!(plates.len() > 3 && !plates.contains(&BedType::Default));
     w.run(Command::AddCube);
     w.choose_build_plate(BedType::HighTemp);
-    w.choose_printer(PRINTER);
+    w.choose_printer(&key(X1C));
     assert_eq!(w.build_plates().1, BedType::HighTemp, "what the user picked stays");
-    w.choose_printer("Bambu Lab P1S 0.4 nozzle");
+    w.choose_printer(&key(P1S));
     w.proceed(&Pending::New);
     assert_eq!(w.build_plates().1, BedType::HighTemp, "and is remembered");
 }
@@ -428,10 +578,12 @@ fn project_files_not_understood_are_kept_when_saving() {
     let path = folder.path().join("lamp.3mf");
     let mut w = workspace();
     w.run(Command::AddCube);
-    let mut project = (**w.project()).clone();
-    project.document.info.edit().presets =
-        vec![EmbeddedPreset { kind: PresetKind::Process, json: "{\"name\": \"fut".into() }];
-    w.engine.save(&project, &path, &crate::jobs::JobCtx::detached()).unwrap();
+    let mut project = Document::clone(w.document());
+    project.info.edit().presets = vec![rslicer_model::EmbeddedPreset {
+        kind: rslicer_model::PresetKind::Process,
+        json: "{\"name\": \"fut".into(),
+    }];
+    Export::new(&project, Some(&w.resolved.config)).save(&path).unwrap();
     let original = std::fs::read(&path).unwrap();
     let files = || std::fs::read_dir(folder.path()).unwrap().map(|e| e.unwrap().path()).collect::<Vec<_>>();
 
@@ -488,7 +640,7 @@ fn colours_of_models_become_filaments() {
     let matching = w.matching.as_ref().expect("a question about colours");
     assert_eq!(matching.colors().len(), 2);
     w.match_new();
-    assert_eq!(w.presets().filaments.len(), 3);
+    assert_eq!(w.document().filament_count(), 3);
     let slots: BTreeSet<_> = w.matching.as_ref().unwrap().colors().map(|(_, slot)| slot).collect();
     assert_eq!(slots, [1, 2].into());
     let states = |w: &Workspace| {
@@ -496,7 +648,7 @@ fn colours_of_models_become_filaments() {
     };
     assert_eq!(states(&w), [2, 3]);
     for (tint, slot) in w.matching.as_ref().unwrap().colors() {
-        assert_eq!(w.project().color(slot), tint.color);
+        assert_eq!(project::color(w.document(), slot), tint.color);
     }
     w.match_color(0, 0);
     assert!(states(&w).contains(&1));
@@ -573,7 +725,7 @@ fn unsaved_work_survives_a_crash() {
     keep(&mut w);
     assert_eq!(left(), 0, "nothing to keep");
     w.run(Command::AddCube);
-    w.set_setting(&Target::Print, "wall_loops", Some("5"), None);
+    w.set_setting(&Target::Print, "wall.loops", Some("5"), None);
     keep(&mut w);
     assert_eq!(left(), 1);
     assert_eq!(start().session.found.len(), 0, "it is in use");
@@ -595,7 +747,7 @@ fn unsaved_work_survives_a_crash() {
     w.recover(0);
     settle(&mut w);
     assert_eq!(w.document().objects[0].name, "Cube");
-    assert_eq!(w.number(Scope::Print, 0, "wall_loops"), 5.0);
+    assert_eq!(w.number(Scope::Print, 0, keys::WALL_LOOPS), 5.0);
     assert!(w.is_modified() && w.file.is_none());
     drop(w);
 
@@ -887,7 +1039,7 @@ fn commands_of_files_run_only_after_a_yes() {
     let command = format!("touch {}", proof.display());
     let mut w = workspace();
     w.run(Command::AddCube);
-    w.set_setting(&Target::Print, "post_process", Some(&command), None);
+    w.set_setting(&Target::Print, "output.post_processing_scripts", Some(&command), None);
     settle(&mut w);
     w.slice(w.plate());
     settle(&mut w);
@@ -905,9 +1057,10 @@ fn commands_of_files_run_only_after_a_yes() {
     w.export_gcode(w.finished().unwrap(), &path);
     w.answer_scripts(ScriptAnswer::Skip);
     settle(&mut w);
-    assert!(path.exists() && !proof.exists() && w.prefs.approved_scripts.is_empty());
+    assert!(path.exists() && !proof.exists());
 
     w.export_gcode(w.finished().unwrap(), &path);
+    assert!(is_asked(&w).is_some(), "to skip them is no yes");
     w.answer_scripts(ScriptAnswer::Run);
     settle(&mut w);
     assert!(proof.exists(), "{:?}", w.notes);
@@ -918,7 +1071,7 @@ fn commands_of_files_run_only_after_a_yes() {
     assert!(proof.exists());
 
     // One more letter is another command.
-    w.set_setting(&Target::Print, "post_process", Some(&format!("{command}2")), None);
+    w.set_setting(&Target::Print, "output.post_processing_scripts", Some(&format!("{command}2")), None);
     settle(&mut w);
     w.slice(w.plate());
     settle(&mut w);
@@ -1045,8 +1198,8 @@ fn overhangs_are_turned_towards_the_auxiliary_fan() {
     let lean = |fan: &str, has_fan: &str| {
         let mut w = workspace();
         w.place(vec![Object::new("Leaning", [rslicer_model::Part::new("Leaning", mesh.clone())])], None);
-        w.set_setting(&Target::Printer, "fan_direction", Some(fan), None);
-        w.set_setting(&Target::Printer, "auxiliary_fan", Some(has_fan), None);
+        w.set_setting(&Target::Printer, "auxiliary_fan.side", Some(fan), None);
+        w.set_setting(&Target::Printer, "capabilities.auxiliary_fan", Some(has_fan), None);
         w.run(Command::Orient);
         settle(&mut w);
         w.document().objects[0].instances.first().unwrap().transform.matrix3.x_axis.x
@@ -1060,11 +1213,10 @@ fn overhangs_are_turned_towards_the_auxiliary_fan() {
 #[test]
 fn spools_are_described_as_the_printer_knows_them() {
     let mut w = workspace();
-    let offers = w.all_filaments();
     let spool = rslicer_device::FilamentSlot { material: "PETG".into(), ..Default::default() };
-    let name = w.filament_of(&offers, &spool).unwrap();
-    assert!(name.starts_with("Generic PETG"), "{name}");
-    let filament = w.slot_filament(&name, [1, 2, 3]).unwrap();
+    let chosen = w.filament_of(&spool).unwrap();
+    assert_eq!(w.presets().name_of(Kind::Filament, &chosen), "Generic PETG");
+    let filament = w.slot_filament(&chosen, [1, 2, 3]).unwrap();
     assert_eq!((filament.material.as_str(), filament.color), ("PETG", [1, 2, 3, 255]));
     assert_eq!(filament.preset_id, "GFG99");
     assert!(filament.nozzle_range.0 >= 200 && filament.nozzle_range.1 > filament.nozzle_range.0);
@@ -1073,7 +1225,7 @@ fn spools_are_described_as_the_printer_knows_them() {
 #[test]
 fn models_arrive_turned_the_way_the_printer_prefers() {
     let mut w = workspace();
-    w.set_setting(&Target::Printer, "preferred_orientation", Some("90"), None);
+    w.set_setting(&Target::Printer, "bed.preferred_orientation", Some("90"), None);
     let folder = tempfile::tempdir().unwrap();
     let path = folder.path().join("bar.stl");
     let mesh = rslicer_mesh::shapes::cuboid(40.0, 10.0, 5.0);
@@ -1105,10 +1257,10 @@ fn projects_without_settings_are_models_for_the_open_one() {
     assert_eq!(w.document().objects.len(), 4, "nothing is replaced");
     assert!(!w.is_blocked(w.plate()), "nothing lies on anything else");
     // The file says that there are three filaments, but not which.
-    assert_eq!(w.presets().filaments.len(), 1);
+    assert_eq!(w.document().filament_count(), 1);
     assert!(w.matching.is_some());
     w.match_new();
-    assert_eq!(w.presets().filaments.len(), 3);
+    assert_eq!(w.document().filament_count(), 3);
     let used: Vec<_> = w.document().objects.iter().skip(1).map(|o| o.filament()).collect();
     assert_eq!(used, [0, 1, 2]);
 }
@@ -1133,14 +1285,25 @@ fn a_plate_fills_up_around_what_is_there() {
 #[test]
 fn a_new_p1s_starts_with_its_usual_filaments() {
     let mut w = with_prefs(Prefs::default());
-    let mut models = rslicer_orca::Library::embedded().find_vendor("BBL").unwrap().models();
-    let model = models.find(|model| model.name() == "Bambu Lab P1S").unwrap();
-    w.add_printer(model, "0.4");
-    assert_eq!(w.preset_name(Scope::Filament, 0), "Bambu PLA Basic @BBL P1S 0.4 nozzle");
-    let offered: Vec<_> = w.offers().filaments.iter().map(|f| f.label.clone()).collect();
-    for usual in ["Bambu PLA Basic", "Bambu PLA Matte", "Bambu PETG HF", "Bambu ABS", "Generic PLA"] {
-        assert_eq!(offered.iter().filter(|label| *label == usual).count(), 1, "{usual}: {offered:?}");
+    w.add_printer(&key(P1S), None, &Installed::default());
+    assert_eq!(w.preset_name(Scope::Printer, 0), "P1S");
+    let named = w.named(Scope::Filament, 0);
+    assert_eq!(
+        (named.name.as_str(), named.brand.as_str(), named.material.as_str()),
+        ("PLA Basic", "Bambu Lab", "PLA")
+    );
+    assert_eq!(w.named(Scope::Print, 0).text(), "Standard · 0.20 mm");
+    let offers = w.offers();
+    let bambu = offers.brands.iter().find(|brand| brand.name == "Bambu Lab").unwrap();
+    let names: Vec<_> =
+        bambu.materials.iter().flat_map(|one| &one.filaments).map(|one| one.name.as_str()).collect();
+    for usual in ["PLA Basic", "PLA Matte", "PETG HF", "ABS"] {
+        assert_eq!(names.iter().filter(|name| **name == usual).count(), 1, "{usual}: {names:?}");
     }
+    // Nobody has to read how other programs tell presets of the same name apart.
+    let all = offers.brands.iter().flat_map(|brand| &brand.materials).flat_map(|one| &one.filaments);
+    let all = all.map(|one| &one.name).chain(offers.processes.iter().map(|one| &one.name));
+    assert!(all.into_iter().all(|name| !name.contains('@') && !name.contains("BBL")));
 }
 
 /// That projects as such have none is tested where they are written.
@@ -1150,9 +1313,13 @@ fn copies_of_unsaved_work_have_no_keys_of_printers() {
     let mut w = workspace();
     w.keep_copies(data.path());
     w.run(Command::AddCube);
-    w.set_setting(&Target::Printer, "printhost_apikey", Some("hunter2"), None);
+    w.edit("Change", None, |document| {
+        let setup = document.setup.as_mut().unwrap().edit();
+        setup.printer.edits.set_text(keys::PRINTHOST_APIKEY.id, "hunter2").unwrap();
+    });
     let key = |w: &Workspace| {
-        w.presets().printer.get_or_default(rslicer_config::keys::PRINTHOST_APIKEY).to_string()
+        let key = w.setup().unwrap().printer.edits.get(keys::PRINTHOST_APIKEY);
+        key.map(|key| key.to_string()).unwrap_or_default()
     };
     assert_eq!(key(&w), "hunter2");
     w.keep_now();
@@ -1204,7 +1371,7 @@ fn the_badge_of_the_reference_opens_arranged_and_can_be_sliced() {
     println!(
         "{} objects, {} filaments, {} layers, {} s, {:?}, notes {:?}",
         w.document().objects.len(),
-        w.presets().filaments.len(),
+        w.document().filament_count(),
         result.sliced.toolpath.layers().len(),
         result.sliced.seconds,
         problems,
@@ -1314,7 +1481,7 @@ fn a_project_has_no_more_filaments_than_can_be_opened_again() {
     for _ in 0..70 {
         w.add_filament();
     }
-    assert_eq!(w.presets().filaments.len(), rslicer_config::MAX_FILAMENTS);
+    assert_eq!(w.document().filament_count(), rslicer_config::MAX_FILAMENTS);
 }
 
 #[test]
@@ -1330,8 +1497,8 @@ fn nothing_gets_out_that_leaves_the_printable_space() {
     w.run(Command::Slice);
     settle(&mut w);
     assert!(w.finished().is_some());
-    for (key, value) in [("raft_first_layer_expansion", "12"), ("xy_contour_compensation", "50")] {
-        w.set_setting(&Target::Print, "raft_layers", Some("2"), None);
+    for (key, value) in [("raft.first_layer_expansion", "12"), ("xy_compensation.contour", "50")] {
+        w.set_setting(&Target::Print, "raft.layers", Some("2"), None);
         w.set_setting(&Target::Print, key, Some(value), None);
         w.notes.clear();
         w.run(Command::Slice);
@@ -1408,7 +1575,7 @@ fn too_little_memory_is_told_and_everything_goes_on() {
     std::fs::write(&gcode, lines.collect::<String>()).unwrap();
 
     let usual = std::mem::replace(&mut w.engine, Arc::new(Engine::with_budget(Budget::new(1))));
-    let project = w.project().clone();
+    let project = w.document().clone();
     let attempts: [&dyn Fn(&mut Workspace); 3] =
         [&|w| w.run(Command::Slice), &|w| w.open(&model, None), &|w| w.open(&gcode, None)];
     for (i, attempt) in attempts.iter().enumerate() {
@@ -1418,7 +1585,7 @@ fn too_little_memory_is_told_and_everything_goes_on() {
         let [note] = &w.notes[..] else { panic!("{i}: {:?}", w.notes) };
         assert_eq!(note.kind, NoteKind::Error);
         assert!(note.text.contains("GB of memory"), "{i}: {}", note.text);
-        assert!(Arc::ptr_eq(w.project(), &project) && w.viewing.is_none(), "{i}: the project is as it was");
+        assert!(Arc::ptr_eq(w.document(), &project) && w.viewing.is_none(), "{i}: the project is as it was");
     }
     w.engine = usual;
     w.notes.clear();
@@ -1431,14 +1598,14 @@ fn too_little_memory_is_told_and_everything_goes_on() {
 
     // The same for what changes models, but not for keeping them.
     w.engine = Arc::new(Engine::with_budget(Budget::new(1)));
-    let project = w.project().clone();
+    let project = w.document().clone();
     for command in [Command::Arrange, Command::FillPlate, Command::Orient, Command::Repair] {
         w.notes.clear();
         w.run(command);
         settle(&mut w);
         let [note] = &w.notes[..] else { panic!("{command:?}: {:?}", w.notes) };
         assert!(note.text.contains("GB of memory"), "{command:?}: {}", note.text);
-        assert!(Arc::ptr_eq(w.project(), &project), "{command:?}");
+        assert!(Arc::ptr_eq(w.document(), &project), "{command:?}");
     }
     let saved = folder.path().join("saved.3mf");
     w.notes.clear();

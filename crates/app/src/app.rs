@@ -7,13 +7,13 @@ use std::time::{Duration, Instant};
 
 use egui::ViewportCommand;
 use rslicer_device::SecretStore;
-use rslicer_orca::Catalog;
+use rslicer_presets::{Export, Kind, PresetKey};
 use rslicer_ui::theme;
 
 use crate::engine;
 use crate::printers::{Network, Printers};
-use crate::state::catalogue::Scope;
 use crate::state::prefs::{Prefs, ThemeChoice, Window};
+use crate::state::shelf::{Shelf, Task};
 use crate::state::workspace::{Finished, Moment, Workspace};
 use crate::view::{Shell, SystemRequest};
 
@@ -24,7 +24,8 @@ const SETTLING: Duration = Duration::from_secs(2);
 
 /// What the application is built from. Tests pass printers that exist only in memory.
 pub struct Services {
-    pub catalog: Catalog,
+    /// The presets.
+    pub shelf: Shelf,
     pub network: Arc<dyn Network>,
     pub secrets: Arc<dyn SecretStore>,
 }
@@ -53,9 +54,10 @@ enum Picked {
     Project(Moment, PathBuf),
     Gcode(Finished, PathBuf),
     Drawing(PathBuf),
-    PresetFile(Scope, usize, PathBuf),
+    PresetFile(Kind, PresetKey, bool, PathBuf),
     Presets(Vec<PathBuf>),
     Installation(PathBuf),
+    Libraries(Task),
 }
 
 /// The smallest size of the window in points of the interface as it is scaled now, but never more than fits on the screen.
@@ -104,18 +106,17 @@ impl App {
     pub fn new(
         cc: &eframe::CreationContext,
         services: Services,
-        mut prefs: Prefs,
+        prefs: Prefs,
         prefs_path: Option<PathBuf>,
     ) -> Result<Self, Box<dyn std::error::Error + Send + Sync>> {
         let render = cc
             .wgpu_render_state
             .clone()
             .ok_or("rslicer needs a graphics card with Metal, Vulkan or DirectX 12")?;
-        prefs.complete(services.catalog.library());
         theme::install(&cc.egui_ctx);
         apply_theme(&cc.egui_ctx, &prefs);
         let wake = cc.egui_ctx.clone();
-        let workspace = Workspace::new(services.catalog, prefs.clone(), move || wake.request_repaint())?;
+        let workspace = Workspace::new(services.shelf, prefs.clone(), move || wake.request_repaint());
         let wake = cc.egui_ctx.clone();
         let printers = Printers::new(services.network, services.secrets, move || wake.request_repaint());
         let mut shell = Shell::new(workspace, printers, render);
@@ -208,16 +209,18 @@ impl App {
                     answer(pollster::block_on(file).map(|f| Picked::Drawing(f.path().into())))
                 });
             }
-            SystemRequest::ExportPreset(scope, slot) => {
-                let (scope, slot) = (*scope, *slot);
-                let name = format!("{}.json", workspace.preset_name(scope, slot).replace(['/', ':'], "-"));
-                let file = dialog.add_filter("Preset", &["json"]).set_file_name(name).save_file();
+            SystemRequest::ExportPreset(kind, key, is_whole) => {
+                let (kind, key, is_whole) = (*kind, key.clone(), *is_whole);
+                let name = workspace.presets().name_of(kind, &key).replace(['/', ':'], "-");
+                let dialog = dialog.add_filter("Preset", &["toml"]).set_file_name(format!("{name}.toml"));
+                let file = dialog.save_file();
                 std::thread::spawn(move || {
-                    answer(pollster::block_on(file).map(|f| Picked::PresetFile(scope, slot, f.path().into())))
+                    let picked = pollster::block_on(file);
+                    answer(picked.map(|file| Picked::PresetFile(kind, key, is_whole, file.path().into())))
                 });
             }
             SystemRequest::ImportPresets => {
-                let kinds = ["json", "zip", "orca_printer", "orca_filament", "bbscfg", "bbsflmt"];
+                let kinds = ["toml", "json", "zip", "orca_printer", "orca_filament", "bbscfg", "bbsflmt"];
                 let files = dialog.add_filter("Presets", &kinds).pick_files();
                 std::thread::spawn(move || answer(paths(pollster::block_on(files)).map(Picked::Presets)));
             }
@@ -229,6 +232,37 @@ impl App {
                 let folder = dialog.set_title("The data folder of OrcaSlicer or Bambu Studio").pick_folder();
                 std::thread::spawn(move || {
                     answer(pollster::block_on(folder).map(|f| Picked::Installation(f.path().into())))
+                });
+            }
+            SystemRequest::AddLibrary => {
+                let folder = dialog.set_title("The folder of the library").pick_folder();
+                std::thread::spawn(move || {
+                    let picked = pollster::block_on(folder);
+                    let task = |folder: rfd::FileHandle| Task::Add(folder.path().display().to_string());
+                    answer(picked.map(task).map(Picked::Libraries))
+                });
+            }
+            SystemRequest::CreateLibrary(new) => {
+                let (new, title) = (new.clone(), "Where to put the folder of the library");
+                let folder = dialog.set_title(title).pick_folder();
+                std::thread::spawn(move || {
+                    let picked = pollster::block_on(folder);
+                    let task =
+                        |folder: rfd::FileHandle| Task::Create(folder.path().join(new.id.as_str()), new);
+                    answer(picked.map(task).map(Picked::Libraries))
+                });
+            }
+            SystemRequest::PublishLibrary(library, id) => {
+                let (library, id) = (library.clone(), id.clone());
+                let folder = dialog.set_title("Where to put the files to upload").pick_folder();
+                std::thread::spawn(move || {
+                    let picked = pollster::block_on(folder);
+                    let task = |out: rfd::FileHandle| Task::Publish {
+                        folder: library,
+                        out: out.path().to_owned(),
+                        id,
+                    };
+                    answer(picked.map(task).map(Picked::Libraries))
                 });
             }
             SystemRequest::Quit => {}
@@ -352,12 +386,14 @@ impl eframe::App for App {
                 Picked::Project(moment, path) => self.shell.workspace.save_as(&path, moment),
                 Picked::Gcode(finished, path) => self.shell.workspace.export_gcode(finished, &path),
                 Picked::Drawing(path) => self.shell.draw(&path),
-                Picked::PresetFile(scope, slot, path) => {
-                    self.shell.workspace.export_preset(scope, slot, &path);
+                Picked::PresetFile(kind, key, is_whole, path) => {
+                    let how = if is_whole { Export::Standalone } else { Export::Linked };
+                    self.shell.workspace.export_preset(kind, &key, how, &path);
                 }
                 Picked::Presets(files) => {
                     files.iter().for_each(|path| self.shell.workspace.import_presets(path));
                 }
+                Picked::Libraries(task) => self.shell.workspace.arrange_libraries(task),
                 Picked::Installation(folder) => {
                     self.shell.workspace.import_installation(&folder);
                     if !self.shell.workspace.needs_printer() {
@@ -374,7 +410,7 @@ impl eframe::App for App {
         self.shell.ui(ui);
 
         for request in std::mem::take(&mut self.shell.system) {
-            if request == SystemRequest::Quit {
+            if matches!(request, SystemRequest::Quit) {
                 self.quitting = true;
                 ctx.send_viewport_cmd(ViewportCommand::Close);
             } else {

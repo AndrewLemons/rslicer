@@ -8,14 +8,18 @@ pub mod gpu;
 mod images;
 mod keys;
 mod left;
+mod libraries;
 pub mod menus;
 mod palette;
+mod pickers;
 mod pictures;
 mod presets;
 mod print;
 mod printers;
+mod provenance;
 mod right;
 mod setting_row;
+mod setup;
 mod sheets;
 mod skipping;
 mod spool_edit;
@@ -29,11 +33,12 @@ use std::sync::Arc;
 use egui::{Id, Key, Modifiers, Rect, Stroke, Ui, vec2};
 use egui_wgpu::RenderState;
 use rslicer_model::Unit;
+use rslicer_presets::sources::NewLibrary;
+use rslicer_presets::{Kind, LibraryId, Offers, PresetKey};
 use rslicer_ui::theme::{self, Colors, colors};
 use rslicer_ui::{Button, CommandPalette, Icon, Toast, ToastKind, Toasts, Type, icon_button, label_color};
 
 use crate::printers::Printers;
-use crate::state::catalogue::Scope;
 use crate::state::command::Command;
 use crate::state::prefs::Motion;
 use crate::state::workspace::{
@@ -44,15 +49,22 @@ use crate::state::workspace::{
 const NARROW: f32 = 1100.0;
 
 /// Jobs for the operating system, done by [`crate::app`].
-#[derive(Clone, PartialEq, Debug)]
+#[derive(Clone, Debug)]
 pub enum SystemRequest {
     Open,
     Import,
     SaveProject,
     SaveGcode,
     Drawing,
-    ExportPreset(Scope, usize),
+    /// With `true`, the file needs nothing else.
+    ExportPreset(Kind, PresetKey, bool),
     ImportPresets,
+    /// The folder of a library that somebody made.
+    AddLibrary,
+    /// Where to make a library.
+    CreateLibrary(NewLibrary),
+    /// Where to put the archive of a library.
+    PublishLibrary(PathBuf, Option<LibraryId>),
     /// Takes over an installation: one in its usual place, or one the user points at.
     ImportInstallation(Option<&'static str>),
     Quit,
@@ -88,6 +100,8 @@ pub struct Shell {
     viewport: viewport::ViewportPanel,
     settings: right::SettingsPanel,
     left: left::LeftPanel,
+    /// What can be chosen, as lists. Made anew when the offers change.
+    rows: (Option<Arc<Offers>>, Arc<pickers::Rows>),
     sheets: sheets::Sheets,
     /// Open the list of problems in the next frame.
     pub problems_open: bool,
@@ -118,6 +132,7 @@ impl Shell {
             palette_items: palette::Items::default(),
             settings: right::SettingsPanel::default(),
             left: left::LeftPanel::default(),
+            rows: Default::default(),
             sheets: sheets::Sheets::default(),
             problems_open: false,
             region: 0,
@@ -146,7 +161,8 @@ impl Shell {
     }
 
     pub fn open_palette(&mut self, query: &str) {
-        self.palette_items = palette::Items::build(&mut self.workspace, self.settings.slot);
+        let rows = self.rows();
+        self.palette_items = palette::Items::build(&self.workspace, &rows, self.settings.slot);
         self.palette.open(query);
     }
 
@@ -451,10 +467,10 @@ impl Shell {
                     self.open_sheet(None);
                     self.settings.focus_search = true;
                 }
-                Request::ShowSetting(key) => {
+                Request::ShowSetting(id) => {
                     self.open_sheet(None);
                     self.workspace.prefs.right_open = true;
-                    self.settings.reveal(&self.workspace, key);
+                    self.settings.reveal(&self.workspace, id);
                 }
                 Request::Sheet(sheet) => {
                     let sheet = Some(sheet).filter(|s| self.sheet != Some(*s));

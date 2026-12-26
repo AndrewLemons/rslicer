@@ -11,8 +11,6 @@ use rslicer_device::{Activity, AfterUpload, Command as Order, JobState, PrinterS
 
 use super::*;
 
-const P1S: &str = "Bambu Lab P1S 0.4 nozzle";
-
 /// With a printer that is on show.
 pub fn with_printer(id: &str) -> Harness<'static, App> {
     let connections = vec![pretend::config(id, "Workshop")];
@@ -153,7 +151,7 @@ fn typed_values_are_saved_and_stay_with_what_they_are_for() {
 fn texts_of_any_length_can_be_looked_at() {
     let mut harness = with_cube();
     let text = "a comment that goes on ".repeat(20_000);
-    workspace(&mut harness).set_setting(&Target::Print, "post_process", Some(&text), None);
+    workspace(&mut harness).set_setting(&Target::Print, "output.post_processing_scripts", Some(&text), None);
     harness.state_mut().shell.find_setting("post-processing scripts");
     harness.run_steps(4);
     harness
@@ -549,7 +547,7 @@ fn layers_of_objects_printed_in_turn_can_all_be_reached() {
     let mut harness = with_cube();
     let w = workspace(&mut harness);
     w.run(Command::AddCylinder);
-    w.set_setting(&Target::Print, "print_sequence", Some("by object"), None);
+    w.set_setting(&Target::Print, "sequence.mode", Some("by object"), None);
     let pause = rslicer_config::CustomGcodeItem { print_z: 10.0, ..Default::default() };
     w.add_layer_event(pause);
     w.run(Command::Arrange);

@@ -1,6 +1,7 @@
 //! What plates, objects and parts have set for themselves, apart from the settings of the whole print. The panel only shows
 //! it for what is selected, so there is a list of everything.
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 use rslicer_config::enums::BedType;
@@ -119,14 +120,15 @@ pub(super) fn value_text(id: OptionId, value: &Value) -> String {
 }
 
 /// A setting by a name that stands on its own.
-pub(super) fn label(id: OptionId) -> &'static str {
+pub(super) fn label(id: OptionId) -> Cow<'static, str> {
     let Some(setting) = catalogue::catalogue().find(id).filter(|setting| !setting.label.is_empty()) else {
-        return id.key();
+        // "nozzle.height" is in no list, but files can have it.
+        return sentence(id.name().replace(['.', '_'], " ")).into();
     };
     match setting.title.split_once(": ") {
         // "Filament start G-code: Start G-code"
-        Some((group, name)) if group.to_lowercase().ends_with(&name.to_lowercase()) => group,
-        _ => &setting.title,
+        Some((group, name)) if group.to_lowercase().ends_with(&name.to_lowercase()) => group.into(),
+        _ => setting.title.as_str().into(),
     }
 }
 
@@ -144,7 +146,7 @@ fn owner(name: Option<String>, settings: BTreeMap<OptionId, Vec<&Value>>) -> Own
             OwnSetting { id, text: format!("{}: {text}", label(id)) }
         })
         .collect();
-    settings.sort_by_key(|setting| (!is_risky(setting.id), setting.id.key()));
+    settings.sort_by_key(|setting| (!is_risky(setting.id), setting.id.name()));
     Owner { name, settings }
 }
 

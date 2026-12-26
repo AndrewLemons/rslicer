@@ -13,13 +13,21 @@ use egui_kittest::kittest::{NodeT, Queryable};
 use rslicer_app::app::{App, Services};
 use rslicer_app::printers::pretend::{self, Pretend};
 use rslicer_app::state::command::Command;
-use rslicer_app::state::prefs::Prefs;
+use rslicer_app::state::prefs::{Prefs, parse_key};
+use rslicer_app::state::shelf::Shelf;
 use rslicer_app::state::workspace::{Sheet, Workspace};
 use rslicer_device::MemorySecretStore;
-use rslicer_orca::{Catalog, Library};
+use rslicer_presets::{Kind, PresetKey};
+
+const X1C: &str = "rslicer:bambu/x1-carbon";
+const P1S: &str = "rslicer:bambu/p1s";
+
+fn key(text: &str) -> PresetKey {
+    parse_key(text).unwrap()
+}
 
 fn window(width: f32, height: f32) -> Harness<'static, App> {
-    let printer = "Bambu Lab X1 Carbon 0.4 nozzle".into();
+    let printer = X1C.into();
     window_with(width, height, Prefs { printer, ..Prefs::default() })
 }
 
@@ -31,7 +39,7 @@ fn window_with(width: f32, height: f32, prefs: Prefs) -> Harness<'static, App> {
         .wgpu()
         .build_eframe(|cc| {
             let services = Services {
-                catalog: Catalog::new(Library::embedded()),
+                shelf: Shelf::temporary(rslicer_library::official()).unwrap(),
                 network: Arc::new(Pretend),
                 secrets: Arc::new(MemorySecretStore::default()),
             };
@@ -125,7 +133,8 @@ fn the_first_run_asks_for_the_printer() {
     harness.get_by_label("Use this printer").click();
     settle(&mut harness);
     let w = workspace(&mut harness);
-    assert_eq!(w.prefs.printer, "Bambu Lab X1 Carbon 0.4 nozzle");
+    assert_eq!(w.prefs.printer, "my:x1-carbon", "it is one of the user's own from now on");
+    assert_eq!((w.printer_name().as_str(), w.printer_model().as_str()), ("X1 Carbon", "Bambu Lab X1 Carbon"));
     assert!(harness.query_by_label("Use this printer").is_none());
 }
 
@@ -248,7 +257,7 @@ fn preferences_are_written_only_after_a_change() {
         let path = path.clone();
         let mut harness = Harness::builder().with_size(vec2(1000.0, 700.0)).wgpu().build_eframe(|cc| {
             let services = Services {
-                catalog: Catalog::new(Library::embedded()),
+                shelf: Shelf::temporary(rslicer_library::official()).unwrap(),
                 network: Arc::new(Pretend),
                 secrets: Arc::new(MemorySecretStore::default()),
             };
@@ -257,7 +266,7 @@ fn preferences_are_written_only_after_a_change() {
         settle(&mut harness);
         harness
     };
-    let printer: String = "Bambu Lab X1 Carbon 0.4 nozzle".into();
+    let printer: String = X1C.into();
     for prefs in [Prefs::default(), Prefs { printer, left_width: 900.0, ..Prefs::default() }] {
         let mut harness = start(prefs);
         eframe::App::on_exit(harness.state_mut());
@@ -291,7 +300,7 @@ fn logins_leave_the_preferences_for_the_store_of_the_system() {
     let prefs = Prefs { connections: vec![config.clone()], ..Prefs::default() };
     let mut harness = Harness::builder().with_size(vec2(1000.0, 700.0)).wgpu().build_eframe(|cc| {
         let services = Services {
-            catalog: Catalog::new(Library::embedded()),
+            shelf: Shelf::temporary(rslicer_library::official()).unwrap(),
             network: Arc::new(Pretend),
             secrets: secrets.clone(),
         };
@@ -427,7 +436,7 @@ fn a_printer_is_found_verified_and_added() {
 
 #[test]
 fn a_plate_goes_to_the_printer() {
-    let printer = "Bambu Lab P1S 0.4 nozzle".into();
+    let printer = P1S.into();
     let connections = vec![pretend::config("p1s", "Workshop")];
     let mut harness = window_with(1400.0, 1000.0, Prefs { printer, connections, ..Prefs::default() });
     workspace(&mut harness).run(Command::AddCube);
@@ -502,7 +511,7 @@ fn a_plate_goes_to_the_printer() {
 #[test]
 fn nothing_connects_before_printers_are_looked_at() {
     let connections = vec![pretend::config("p1s", "Workshop")];
-    let printer = "Bambu Lab P1S 0.4 nozzle".into();
+    let printer = P1S.into();
     let mut harness = window_with(1200.0, 800.0, Prefs { printer, connections, ..Prefs::default() });
     harness.run_steps(20);
     assert!(harness.state().shell.printers.status("p1s").is_none());

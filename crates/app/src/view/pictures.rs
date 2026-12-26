@@ -5,11 +5,11 @@ use std::sync::Arc;
 use egui_wgpu::RenderState;
 use glam::UVec2;
 use image::RgbaImage;
-use rslicer_model::PlateId;
+use rslicer_model::{Document, PlateId};
 use rslicer_render::{Aabb, Backdrop, Camera, GpuMesh, Instance, Renderer, Scene, UploadError, View};
 
 use super::viewport::matrix;
-use crate::state::project::Project;
+use crate::state::project::color;
 use crate::state::workspace::Photographer;
 
 pub(super) struct Studio {
@@ -18,11 +18,11 @@ pub(super) struct Studio {
 }
 
 impl Studio {
-    fn scene(&self, project: &Project, plate: PlateId) -> Result<(Scene, Aabb), UploadError> {
+    fn scene(&self, document: &Document, plate: PlateId) -> Result<(Scene, Aabb), UploadError> {
         let mut meshes: Vec<(*const rslicer_mesh::Mesh, Arc<GpuMesh>)> = Vec::new();
         let mut instances = Vec::new();
         let mut bounds = Aabb::EMPTY;
-        for (object, copy) in project.document.on_plate(plate).filter(|(_, copy)| copy.printable) {
+        for (object, copy) in document.on_plate(plate).filter(|(_, copy)| copy.printable) {
             for part in object.solids() {
                 let source = part.mesh.mesh();
                 let known = meshes.iter().find(|(of, _)| *of == Arc::as_ptr(source));
@@ -37,11 +37,11 @@ impl Studio {
                 };
                 let matrix = matrix(&(copy.transform * part.transform));
                 bounds = bounds.union(mesh.bounds().transformed(&matrix));
-                instances.push(Instance::new(mesh, matrix, project.color(object.filament_of(part))));
+                instances.push(Instance::new(mesh, matrix, color(document, object.filament_of(part))));
                 for patch in part.paint.color.patches(source) {
                     let skin =
                         GpuMesh::new(&self.render.device, patch.mesh.vertices(), patch.mesh.triangles())?;
-                    let color = project.color(usize::from(patch.state) - 1);
+                    let color = color(document, usize::from(patch.state) - 1);
                     instances.push(Instance { skin: true, ..Instance::new(skin.into(), matrix, color) });
                 }
             }
@@ -51,9 +51,9 @@ impl Studio {
 }
 
 impl Photographer for Studio {
-    fn shoot(&self, project: &Project, plate: PlateId, view: View, sizes: &[[u32; 2]]) -> Vec<RgbaImage> {
+    fn shoot(&self, document: &Document, plate: PlateId, view: View, sizes: &[[u32; 2]]) -> Vec<RgbaImage> {
         // No picture is better than one with parts missing.
-        let (mut scene, bounds) = match self.scene(project, plate) {
+        let (mut scene, bounds) = match self.scene(document, plate) {
             Ok(scene) => scene,
             Err(error) => {
                 tracing::warn!(%error, "no pictures");

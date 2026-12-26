@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use egui::{Id, Key, PointerButton, Pos2, Sense, Stroke, Ui, vec2};
 use glam::Mat4;
+use rslicer_config::keys;
 use rslicer_mesh::{Painter, Plane, State};
 use rslicer_model::{InstanceId, Part, PartId};
 use rslicer_render::{GpuMesh, Instance};
@@ -119,7 +120,9 @@ impl PaintView {
 /// What a kind of paint looks like.
 fn ink(w: &Workspace, medium: Medium, state: State) -> [u8; 3] {
     match (medium, state) {
-        (Medium::Color, state) => w.project().color(usize::from(state).saturating_sub(1)),
+        (Medium::Color, state) => {
+            crate::state::project::color(w.document(), usize::from(state).saturating_sub(1))
+        }
         (Medium::Fuzzy, _) => FUZZY,
         (_, 1) => YES,
         _ => NO,
@@ -409,7 +412,7 @@ impl Shell {
 
     /// Painted supports are not printed while supports are off.
     fn supports_off(&mut self, ui: &mut Ui) {
-        if self.workspace.number(Scope::Print, 0, "enable_support") != 0.0 {
+        if self.workspace.number(Scope::Print, 0, keys::ENABLE_SUPPORT) != 0.0 {
             return;
         }
         let c = colors(ui);
@@ -417,7 +420,7 @@ impl Shell {
             label_color(ui, "Supports are off", Type::Body, c.changed);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui.add(Button::new("Turn on").compact()).clicked() {
-                    self.workspace.set_setting(&Target::Print, "enable_support", Some("1"), None);
+                    self.workspace.set_setting(&Target::Print, "support.enabled", Some("1"), None);
                 }
             });
         });
@@ -430,9 +433,7 @@ fn states(w: &Workspace, medium: Medium) -> Vec<String> {
         Medium::Supports => vec!["Support here".into(), "No support here".into()],
         Medium::Seam => vec!["Seam here".into(), "No seam here".into()],
         Medium::Fuzzy => vec!["Fuzzy here".into()],
-        Medium::Color => {
-            w.presets().filaments.iter().map(|f| rslicer_orca::alias(&f.preset.name).to_owned()).collect()
-        }
+        Medium::Color => w.filament_names(),
     }
 }
 

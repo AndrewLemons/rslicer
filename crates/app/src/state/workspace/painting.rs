@@ -253,7 +253,7 @@ impl Workspace {
             self.easel.canvases.clear();
             return;
         };
-        let document = &self.history.present().document;
+        let document = &**self.history.present();
         self.easel.canvases.retain(|id, _| document.part(*id).is_some());
         let open: Vec<PartId> = self.easel.canvases.keys().copied().collect();
         for (_, part) in open.into_iter().filter_map(|id| document.part(id)) {
@@ -388,7 +388,7 @@ impl Workspace {
 
     /// Surfaces tilted less than this from level need support, in degrees.
     pub fn support_threshold(&self) -> f64 {
-        let angle = self.number(Scope::Print, 0, "support_threshold_angle");
+        let angle = self.number(Scope::Print, 0, keys::SUPPORT_THRESHOLD_ANGLE.id);
         if angle > 0.0 { angle } else { 30.0 }
     }
 }

@@ -22,9 +22,8 @@ use super::images::Images;
 use super::presets::fit;
 use super::{Shell, duration, menu_row};
 use crate::printers::{AttemptState, Chosen, Event, is_same_printer, open_page, spools};
-use crate::state::workspace::{
-    NoteAction, NoteKind, Pending, Sheet, find_model, is_known, model_name, sentence,
-};
+use crate::state::models::BAMBU;
+use crate::state::workspace::{NoteAction, NoteKind, Pending, Sheet, is_known, sentence};
 
 /// Pictures older than this get their age written on them. Some printers send less than one a second.
 const FRESH: Duration = Duration::from_secs(5);
@@ -332,8 +331,10 @@ impl Shell {
         ui.painter().rect(rect, RADIUS, fill, Stroke::new(1.0, c.line), StrokeKind::Inside);
         focus_ring(ui, &response, rect);
         let picture = Rect::from_min_size(rect.min + vec2(10.0, 10.0), vec2(PICTURE, PICTURE));
-        let cover = find_model(&config.model).and_then(|model| model.cover());
-        match cover.and_then(|id| self.sheets.printers.images.get(ui.ctx(), id)) {
+        let shelf = &self.workspace.shelf;
+        let model = shelf.models().find(&config.model);
+        let images = &mut self.sheets.printers.images;
+        match model.and_then(|model| images.of(ui.ctx(), &shelf.libraries, model)) {
             Some(cover) => fit(ui, cover, picture),
             None => Icon::Printer.paint(ui.painter(), picture.center(), 26.0, c.ink_3),
         }
@@ -356,9 +357,11 @@ impl Shell {
                     label_color(ui, progress, Type::Small, c.ink_2);
                 }
                 _ => {
-                    let model =
-                        if config.model.is_empty() { config.kind.label() } else { model_name(&config.model) };
-                    truncated(ui, model, Type::Small, c.ink_3);
+                    let model = match config.model.as_str() {
+                        "" => config.kind.label().to_owned(),
+                        model => self.workspace.model_name(model),
+                    };
+                    truncated(ui, &model, Type::Small, c.ink_3);
                 }
             }
         });
@@ -1013,13 +1016,13 @@ impl Shell {
         let mut chosen = None;
         for printer in &found {
             let is_mine = is_known(printer, &self.workspace.prefs.connections);
-            let model = model_name(&printer.model);
+            let model = self.workspace.model_name(&printer.model);
             let detail = if is_mine {
                 "Added".to_owned()
             } else if model.is_empty() {
                 printer.kind.label().to_owned()
             } else {
-                model.to_owned()
+                model
             };
             let id = Id::unique(("found", printer.kind, &printer.address));
             let row = rslicer_ui::TreeRow::new(id, &printer.name).flat().icon(Icon::Printer, c.ink_2);
@@ -1052,8 +1055,8 @@ impl Shell {
         label(ui, "Not in the list?", Type::Strong);
         label_color(ui, "Enter its address yourself.", Type::Small, c.ink_2);
         if ui.add(Button::new("Enter an address").icon(Icon::Keyboard)).clicked() {
-            let is_bambu = find_model(&self.workspace.printer_model())
-                .is_none_or(|model| model.name().starts_with("Bambu Lab"));
+            let model = self.workspace.printer_section();
+            let is_bambu = model.is_none_or(|model| model.maker.as_deref() == Some(BAMBU));
             let kind = if is_bambu { HostKind::BambuLan } else { HostKind::Moonraker };
             chosen = Some(Form::new(PrinterConfig { kind, ..PrinterConfig::default() }, true));
         }

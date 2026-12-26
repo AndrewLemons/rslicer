@@ -463,7 +463,7 @@ impl Shell {
         let printable = here.iter().any(|x| x.printable);
         let count = if here.len() > 1 { format!("{} copies", here.len()) } else { String::new() };
         let detail = if printable { count } else { "Skipped".into() };
-        let several = self.workspace.presets().filaments.len() > 1;
+        let several = self.workspace.document().filament_count() > 1;
         let overridden =
             has_settings(&object.settings) || object.parts.iter().any(|p| has_settings(&p.settings));
         let icon_ink = if overridden { c.accent } else { c.ink_2 };
@@ -544,14 +544,14 @@ impl Shell {
             }
             ui.separator();
             let document = self.workspace.document().clone();
-            let filaments = self.workspace.presets().filaments.clone();
-            if filaments.len() > 1 {
+            let presets = self.workspace.presets().clone();
+            if document.filament_count() > 1 {
                 ui.menu_button("Filament", |ui| {
-                    for (slot, filament) in filaments.iter().enumerate() {
+                    for slot in 0..document.filament_count() {
                         if menu_row(
                             ui,
                             None,
-                            &format!("{}  {}", slot + 1, rslicer_orca::alias(&filament.preset.name)),
+                            &format!("{}  {}", slot + 1, presets.filament_name(slot)),
                             "",
                             true,
                         ) {
@@ -574,7 +574,7 @@ impl Shell {
     }
 
     fn filament_dot(&self, ui: &mut Ui, slot: usize) {
-        let color = rgb(self.workspace.project().color(slot));
+        let color = rgb(crate::state::project::color(self.workspace.document(), slot));
         let (rect, response) = ui.allocate_exact_size(vec2(20.0, 24.0), Sense::hover());
         let dot = Rect::from_center_size(rect.center(), vec2(17.0, 17.0));
         ui.painter().rect(dot, RADIUS, color, Stroke::new(1.0, colors(ui).outline), StrokeKind::Inside);
@@ -700,14 +700,9 @@ impl Shell {
         for used in used {
             ui.horizontal(|ui| {
                 self.filament_dot(ui, used.slot);
-                let name = self
-                    .workspace
-                    .presets()
-                    .filaments
-                    .get(used.slot)
-                    .map(|f| rslicer_orca::alias(&f.preset.name).to_owned());
+                let name = self.workspace.presets().filament_name(used.slot);
                 ui.add_space(4.0);
-                label(ui, &name.unwrap_or_default(), Type::Body);
+                label(ui, &name, Type::Body);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     label(ui, &format!("{:.1} g", used.grams), Type::ValueSmall);
                 });

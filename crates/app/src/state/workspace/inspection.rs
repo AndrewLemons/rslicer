@@ -8,12 +8,12 @@ use rslicer_engine::inspect::{Found, Harm, InspectError, LONGEST, Machine};
 use rslicer_formats::threemf::{Package, write_anew};
 use rslicer_gcode::{Change, Effect, Heater, Probe};
 use rslicer_mesh::Monitor;
-use rslicer_orca::{Library, Origin, Preset, SystemPreset, trusted};
+use rslicer_presets::{Libraries, PrinterInUse};
 use tempfile::TempDir;
 
-use super::sending::{find_model, usual_nozzle};
 use super::*;
 use crate::jobs::JobCtx;
+use crate::state::models::Models;
 
 /// The file on show, looked through for one printer.
 pub struct Inspected {
@@ -38,43 +38,26 @@ pub enum Look {
 }
 
 pub(super) struct Inspection {
-    /// Id and model of the printer, and the preset that stands for it.
+    /// See [`stamp`].
     of: [String; 3],
     look: Look,
 }
 
 /// What a file is held against.
 struct Judge {
+    libraries: Libraries,
     /// `None` if nobody said what printer it is.
-    printer: Option<Choice>,
+    printer: Option<PrinterInUse>,
+    /// What G-code calls it, and what each printer is called for people.
     model: String,
-    own_filaments: Vec<Arc<Preset>>,
+    models: Arc<Models>,
 }
 
-/// What is known about a printer that files are sent to.
-enum Behind<'a> {
-    Unknown,
-    Mine(&'a Preset),
-    Shipped(SystemPreset<'static>),
-}
-
-impl Behind<'_> {
-    fn key(&self, connection: &PrinterConfig) -> [String; 3] {
-        let name = match self {
-            Self::Unknown => "",
-            Self::Mine(preset) => &preset.name,
-            Self::Shipped(preset) => preset.name(),
-        };
-        [connection.id.clone(), connection.model.clone(), name.to_owned()]
-    }
-
-    fn choice(&self) -> Option<Choice> {
-        match self {
-            Self::Unknown => None,
-            Self::Mine(preset) => Some((*preset).clone().into()),
-            Self::Shipped(preset) => Some(Preset::from_system(*preset).ok()?.into()),
-        }
-    }
+/// Stands for what is known about a printer that files are sent to.
+fn stamp(connection: &PrinterConfig, printer: Option<&PrinterInUse>) -> [String; 3] {
+    let printer =
+        printer.map(|printer| format!("{} {:?}", printer.preset, printer.installed)).unwrap_or_default();
+    [connection.id.clone(), connection.model.clone(), printer]
 }
 
 impl Workspace {
@@ -82,15 +65,19 @@ impl Workspace {
     pub fn inspect(&mut self, connection: &PrinterConfig) -> Look {
         let Some(viewing) = &self.viewing else { return Look::Failed("There is no file to look at.".into()) };
         let path = viewing.path.clone();
-        let behind = self.printer_behind(connection);
-        let of = behind.key(connection);
+        let printer = self.printer_behind(connection);
+        let of = stamp(connection, printer.as_ref());
         if let Some(inspection) = self.inspection.as_ref().filter(|inspection| inspection.of == of) {
             return inspection.look.clone();
         }
-        let printer = behind.choice();
-        let model = printer.as_ref().map(|p| p.get_or_default(keys::PRINTER_MODEL).to_string());
-        let own_filaments = printer.as_ref().map(|p| self.own_filaments(p)).unwrap_or_default();
-        let judge = Judge { printer, model: model.unwrap_or_default(), own_filaments };
+        let models = self.shelf.models().clone();
+        // Only presets that did not come with the project say what is usual.
+        let libraries = self.shelf.libraries.clone();
+        let model = printer.as_ref().map(|_| match models.find(&connection.model) {
+            Some(model) => model.called.clone(),
+            None => self.printer_model(),
+        });
+        let judge = Judge { libraries, printer, model: model.unwrap_or_default(), models };
         self.inspection = Some(Inspection { of: of.clone(), look: Look::Running });
         self.jobs.start(JobKey::Inspect, "Checking the file", move |ctx| {
             Done::Inspected(of, judge.look(&path, ctx))
@@ -101,10 +88,9 @@ impl Workspace {
     /// The result for a connection as it is now.
     pub(super) fn look_for(&self, printer: &str) -> Option<Look> {
         let connection = self.prefs.connections.iter().find(|connection| connection.id == printer)?;
-        let inspection = self
-            .inspection
-            .as_ref()
-            .filter(|inspection| inspection.of == self.printer_behind(connection).key(connection))?;
+        let inspection = self.inspection.as_ref().filter(|inspection| {
+            inspection.of == stamp(connection, self.printer_behind(connection).as_ref())
+        })?;
         Some(inspection.look.clone())
     }
 
@@ -125,42 +111,40 @@ impl Workspace {
 
     /// The preset that says what a connected printer can do. The one in use, if it is for the same model or if nobody said what
     /// model the printer is.
-    fn printer_behind(&self, connection: &PrinterConfig) -> Behind<'_> {
+    fn printer_behind(&self, connection: &PrinterConfig) -> Option<PrinterInUse> {
         // Whatever a project brought says nothing about the printer on the desk.
-        let mine = trusted(&self.presets().printer).filter(|preset| preset.origin != Origin::Default);
-        let Some(model) = find_model(&connection.model) else {
-            return mine.filter(|_| connection.model.is_empty()).map_or(Behind::Unknown, Behind::Mine);
+        let mine = || {
+            let preset = self.trusted_printer()?;
+            let setup = self.setup()?;
+            let installed = if setup.printer.preset == preset {
+                setup.printer.installed.clone()
+            } else {
+                Default::default()
+            };
+            Some(PrinterInUse { installed, ..preset.into() })
         };
-        if let Some(mine) =
-            mine.filter(|mine| *mine.config.get_or_default(keys::PRINTER_MODEL) == *model.name())
-        {
-            return Behind::Mine(mine);
+        let Some(model) = self.shelf.models().find(&connection.model) else {
+            return mine().filter(|_| connection.model.is_empty());
+        };
+        if self.printer_model() == model.called {
+            return mine();
         }
-        let nozzle = usual_nozzle(model);
-        let preset = model.printers().find(|preset| preset.variant() == nozzle);
-        preset.map_or(Behind::Unknown, Behind::Shipped)
+        Some(model.key.clone().into())
     }
 
-    fn own_filaments(&self, printer: &Choice) -> Vec<Arc<Preset>> {
-        let mut own = self
-            .catalog
-            .own(Kind::Filament)
-            .filter(|stored| matches!(stored.preset.origin, Origin::User))
-            .peekable();
-        if own.peek().is_none() {
-            return Vec::new();
-        }
-        let fit = self.catalog.fit(printer);
-        let own = own.filter(|stored| fit.accepts(rslicer_orca::Entry::Own(stored)));
-        own.map(|stored| stored.preset.clone()).collect()
-    }
-
-    /// The size of the nozzle in the preset that is in use, if that is for this model.
+    /// The sizes of the nozzles of the printer in use, if it is of this model.
     pub fn usual_nozzles(&self, connection: &PrinterConfig) -> Vec<f64> {
-        let printer = &self.presets().printer;
-        let is_it = find_model(&connection.model).is_some_and(|model| *model.name() == *self.printer_model());
-        let mine = trusted(printer).filter(|_| is_it);
-        mine.map(|preset| preset.config.get_or_default(keys::NOZZLE_DIAMETER).to_vec()).unwrap_or_default()
+        let model = self.shelf.models().find(&connection.model);
+        let Some(printer) =
+            model.filter(|model| model.called == self.printer_model()).and(self.trusted_printer())
+        else {
+            return Vec::new();
+        };
+        let facts = match self.setup() {
+            Some(setup) if setup.printer.preset == printer => self.installed(),
+            _ => self.shelf.libraries.facts_in_use(&printer.into()).unwrap_or_default(),
+        };
+        facts.iter().filter_map(|tool| tool.nozzle).collect()
     }
 }
 
@@ -185,7 +169,7 @@ impl Judge {
         }
         ctx.check()?;
         let machine = match &self.printer {
-            Some(printer) => Machine::of(Library::embedded(), printer, &self.own_filaments)
+            Some(printer) => Machine::of(&self.libraries, printer)
                 .map_err(|error| EngineError::Other(error.to_string()))?,
             None => Machine::unknown(),
         };
@@ -224,8 +208,10 @@ impl Judge {
             let found_here = machine.inspect(source, &mut left, is_wanted).map_err(unread)?;
             found.extend(found_here.into_iter().map(|found| (None, found)));
         }
-        let mut others: Vec<String> =
-            models.iter().map(|model| sending::model_name(model).to_owned()).collect();
+        let mut others: Vec<String> = models
+            .iter()
+            .map(|model| self.models.find(model).map_or(model.clone(), |known| known.called.clone()))
+            .collect();
         others.retain(|model| !model.is_empty() && *model != self.model && !self.model.is_empty());
         others.sort();
         others.dedup();

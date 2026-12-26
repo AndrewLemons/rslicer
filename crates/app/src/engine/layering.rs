@@ -12,10 +12,10 @@ use super::{SliceRequest, slice};
 /// not allow to slice it.
 pub fn layering(job: &SliceRequest, copy: InstanceId) -> Option<(SlicingParams, DAffine3, Vec<HeightRange>)> {
     // Only this object: others do not matter and may have problems.
-    let mut project = (*job.project).clone();
-    project.document.remove_instances(|other| other.id != copy);
-    project.document.instance_mut(copy)?.printable = true;
-    let job = SliceRequest { project: project.into(), ..job.clone() };
+    let mut document = (*job.document).clone();
+    document.remove_instances(|other| other.id != copy);
+    document.instance_mut(copy)?.printable = true;
+    let job = SliceRequest { document: document.into(), ..job.clone() };
     let plate = Plate::new(&slice::snapshot(&job)).ok()?;
     let print = plate.objects.first()?;
     let height = |range: &rslicer_engine::Range| {

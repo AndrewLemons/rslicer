@@ -106,7 +106,7 @@ impl Workspace {
     /// Changes the ears of the object. They count only with the right kind of brim, which comes and goes with them.
     fn edit_ears(&mut self, label: &str, tag: Option<u64>, change: impl FnOnce(&mut Vec<BrimEar>)) {
         let Some(id) = self.ears.as_ref().map(|ears| ears.object) else { return };
-        let of_print = self.presets().process.get_or_default(keys::BRIM_TYPE);
+        let of_print = self.config().get_or_default(keys::BRIM_TYPE);
         self.edit(label, tag, |document| {
             let Some(object) = document.object_mut(id) else { return };
             change(&mut object.brim_ears);

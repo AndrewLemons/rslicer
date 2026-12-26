@@ -4,6 +4,7 @@ use std::path::Path;
 
 use rslicer_app::state::catalogue::Scope;
 use rslicer_app::state::settings_list::Target;
+use rslicer_app::state::workspace::Offered;
 use rslicer_config::{Lookup, keys};
 
 use super::late::{click, has, is_online, says, until, with_printer};
@@ -15,7 +16,7 @@ const USUAL: &str = "Use the preset’s values";
 /// Asks to export a plate with these commands.
 fn ask(harness: &mut Harness<'static, App>, commands: &[String], path: &Path) {
     let w = workspace(harness);
-    w.set_setting(&Target::Print, "post_process", Some(&commands.join(";")), None);
+    w.set_setting(&Target::Print, "output.post_processing_scripts", Some(&commands.join(";")), None);
     w.run(Command::Slice);
     settle(harness);
     let finished = workspace(harness).finished().unwrap();
@@ -105,10 +106,8 @@ fn haste_runs_no_commands() {
 
 /// Saves a cube with these settings, as somebody else with presets of their own.
 fn project(path: &Path, change: impl Fn(&mut Workspace)) {
-    let presets = tempfile::tempdir().unwrap();
-    let prefs = Prefs { printer: "Bambu Lab X1 Carbon 0.4 nozzle".into(), ..Prefs::default() };
-    let catalog = Catalog::open(Library::embedded(), presets.path()).0;
-    let mut w = Workspace::new(catalog, prefs, || {}).unwrap();
+    let prefs = Prefs { printer: X1C.into(), ..Prefs::default() };
+    let mut w = Workspace::new(Shelf::temporary(rslicer_library::official()).unwrap(), prefs, || {});
     w.run(Command::AddCube);
     change(&mut w);
     w.save(path);
@@ -124,11 +123,11 @@ fn a_project_that_could_damage_the_printer_says_so_once() {
     let folder = tempfile::tempdir().unwrap();
     let path = folder.path().join("lamp.3mf");
     project(&path, |w| {
-        w.set_setting(&Target::Filament(0), "nozzle_temperature", Some("320"), None);
-        w.set_setting(&Target::Filament(0), "filament_start_gcode", Some("M104 S400"), None);
-        w.set_setting(&Target::Printer, "z_offset", Some("-2"), None);
-        w.set_setting(&Target::Printer, "machine_max_acceleration_x", Some("90000"), None);
-        w.set_setting(&Target::Print, "wall_loops", Some("5"), None);
+        w.set_setting(&Target::Filament(0), "temperature.nozzle", Some("320"), None);
+        w.set_setting(&Target::Filament(0), "gcode.filament_start", Some("M104 S400"), None);
+        w.set_setting(&Target::Printer, "bed.z_offset", Some("-2"), None);
+        w.set_setting(&Target::Printer, "limits.max_acceleration.x", Some("90000"), None);
+        w.set_setting(&Target::Print, "wall.loops", Some("5"), None);
     });
     let mut harness = window(1200.0, 780.0);
     workspace(&mut harness).open(&path, None);
@@ -173,13 +172,13 @@ fn long_lists_say_what_they_leave_out() {
         let gcode: String = (0..12).map(|i| format!("G1 X{i}\n")).collect();
         w.set_setting(
             &Target::Filament(0),
-            "filament_end_gcode",
+            "gcode.filament_end",
             Some(&format!("M117 Thank you\n{gcode}")),
             None,
         );
         for axis in ["x", "y", "z", "e"] {
-            w.set_setting(&Target::Printer, &format!("machine_max_acceleration_{axis}"), Some("90000"), None);
-            w.set_setting(&Target::Printer, &format!("machine_max_speed_{axis}"), Some("9000"), None);
+            w.set_setting(&Target::Printer, &format!("limits.max_acceleration.{axis}"), Some("90000"), None);
+            w.set_setting(&Target::Printer, &format!("limits.max_speed.{axis}"), Some("9000"), None);
         }
     });
     let mut harness = window(1200.0, 1100.0);
@@ -206,10 +205,11 @@ fn a_strange_printer_is_swapped_for_that_of_the_user() {
     let folder = tempfile::tempdir().unwrap();
     let path = folder.path().join("lamp.3mf");
     project(&path, |w| {
-        w.set_setting(&Target::Printer, "z_offset", Some("-2"), None);
-        w.save_preset(Scope::Printer, 0, Some("Mine"));
-        w.detach_preset(Scope::Printer, "Mine");
-        assert_eq!(&*w.presets().printer.preset.name, "Mine");
+        w.set_setting(&Target::Printer, "bed.z_offset", Some("-2"), None);
+        w.save_preset(Scope::Printer, 0, Some(("Mine", Offered::Model)));
+        let mine = w.key(Scope::Printer, 0).cloned().unwrap();
+        w.detach_preset(Kind::Printer, &mine);
+        assert_eq!(w.printer_name(), "Mine");
     });
     let mut harness = window(1200.0, 780.0);
     workspace(&mut harness).open(&path, None);
@@ -219,7 +219,7 @@ fn a_strange_printer_is_swapped_for_that_of_the_user() {
     press(&mut harness, Modifiers::NONE, Key::Enter);
     settle(&mut harness);
     let w = workspace(&mut harness);
-    assert_eq!(&*w.presets().printer.preset.name, "Bambu Lab X1 Carbon 0.4 nozzle");
+    assert_eq!(w.key(Scope::Printer, 0), Some(&key(X1C)));
     assert_eq!(w.config().get_or_default(keys::Z_OFFSET), 0.0);
     assert!(!harness.state().shell.is_asking());
 }
@@ -229,11 +229,11 @@ fn ordinary_projects_open_without_a_question() {
     let folder = tempfile::tempdir().unwrap();
     let path = folder.path().join("lamp.3mf");
     project(&path, |w| {
-        w.set_setting(&Target::Filament(0), "nozzle_temperature", Some("235"), None);
-        w.set_setting(&Target::Filament(0), "textured_plate_temp", Some("65"), None);
-        w.set_setting(&Target::Printer, "z_offset", Some("-0.05"), None);
-        w.set_setting(&Target::Print, "outer_wall_speed", Some("300"), None);
-        w.set_setting(&Target::Print, "layer_height", Some("0.24"), None);
+        w.set_setting(&Target::Filament(0), "temperature.nozzle", Some("235"), None);
+        w.set_setting(&Target::Filament(0), "temperature.bed.textured_pei", Some("65"), None);
+        w.set_setting(&Target::Printer, "bed.z_offset", Some("-0.05"), None);
+        w.set_setting(&Target::Print, "speed.outer_wall", Some("300"), None);
+        w.set_setting(&Target::Print, "layer.height", Some("0.24"), None);
     });
     let mut harness = window(1200.0, 780.0);
     workspace(&mut harness).open(&path, None);
@@ -250,8 +250,9 @@ fn what_only_a_plate_has_is_on_the_screen() {
     let (plate, object) = (w.plate(), w.document().objects[0].id);
     w.edit("Change", None, |document| {
         let plate = document.plates.get_mut(plate).unwrap();
-        for (key, value) in [("nozzle_temperature", "300"), ("z_offset", "-0.1"), ("fan_max_speed", "0")] {
-            let id = rslicer_config::OptionId::from_key(key).unwrap();
+        for (name, value) in [("temperature.nozzle", "300"), ("bed.z_offset", "-0.1"), ("fan.max_speed", "0")]
+        {
+            let id = rslicer_config::OptionId::from_name(name).unwrap();
             plate.settings.set_text(id, value).unwrap();
         }
         document.object_mut(object).unwrap().settings.set(keys::WALL_LOOPS, 9);

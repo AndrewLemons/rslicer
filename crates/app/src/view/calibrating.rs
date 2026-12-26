@@ -33,9 +33,8 @@ impl Shell {
         label_color(ui, text, Type::Body, c.ink_2);
         ui.add_space(4.0);
 
-        let filaments = &self.workspace.presets().filaments;
-        let names: Vec<String> =
-            filaments.iter().enumerate().map(|(i, f)| format!("{}  {}", i + 1, f.preset.name)).collect();
+        let filaments = self.workspace.filament_names().into_iter().enumerate();
+        let names: Vec<String> = filaments.map(|(i, name)| format!("{}  {name}", i + 1)).collect();
         let on = &mut self.sheets.calibrating;
         on.filament = on.filament.min(names.len().saturating_sub(1));
         label(ui, "Filament to test", Type::Strong);

@@ -374,7 +374,8 @@ impl ViewportPanel {
                         * DAffine3::from_scale(is.size().as_dvec3().max(DVec3::splat(1e-3)))
                         * DAffine3::from_translation(-unit.center().as_dvec3());
                 }
-                let filament = plain.unwrap_or_else(|| w.project().color(object.filament_of(part)));
+                let filament = plain
+                    .unwrap_or_else(|| crate::state::project::color(w.document(), object.filament_of(part)));
                 let (color, opacity) = match part.kind {
                     PartKind::Solid => (filament, if copy.printable { 1.0 } else { SKIPPED }),
                     PartKind::Negative => ([120, 128, 126], 0.35),

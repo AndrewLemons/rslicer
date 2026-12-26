@@ -11,10 +11,10 @@ use rslicer_app::app::{App, Services};
 use rslicer_app::printers::pretend::Pretend;
 use rslicer_app::state::command::Command;
 use rslicer_app::state::prefs::Prefs;
+use rslicer_app::state::shelf::Shelf;
 use rslicer_app::state::workspace::{Medium, NoteKind, Tip};
 use rslicer_device::MemorySecretStore;
 use rslicer_model::SharedMesh;
-use rslicer_orca::{Catalog, Library};
 
 /// As if the graphics card took no buffer over 1 MiB.
 fn small_card() -> WgpuSetup {
@@ -52,11 +52,11 @@ fn large_models_can_be_shown_painted_and_filled() {
         .wgpu_setup(small_card())
         .build_eframe(|cc| {
             let services = Services {
-                catalog: Catalog::new(Library::embedded()),
+                shelf: Shelf::temporary(rslicer_library::official()).unwrap(),
                 network: Arc::new(Pretend),
                 secrets: Arc::new(MemorySecretStore::default()),
             };
-            let printer = "Bambu Lab X1 Carbon 0.4 nozzle".into();
+            let printer = "rslicer:bambu/x1-carbon".into();
             App::new(cc, services, Prefs { printer, ..Prefs::default() }, None).expect("the app starts")
         });
     settle(&mut harness);

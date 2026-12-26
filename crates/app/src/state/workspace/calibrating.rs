@@ -8,7 +8,7 @@ use crate::engine::{Wish, value_text};
 impl Workspace {
     /// The settings without those of the plate that is open, which can be another test.
     fn untouched(&self) -> SliceRequest {
-        SliceRequest { config: self.derived.config.clone(), ..self.job(self.plate) }
+        SliceRequest { config: Arc::new(DynamicConfig::clone(self.config())), ..self.job(self.plate) }
     }
 
     /// What suits a calibration with the filament in a slot, before the user decides otherwise.
@@ -20,7 +20,7 @@ impl Workspace {
     pub fn calibrate(&mut self, kind: Calibration, wish: Wish) {
         self.close_view();
         let made = self.engine.calibration(kind, wish, &self.untouched());
-        let volume = self.derived.volume.clone();
+        let volume = self.resolved.volume.clone();
         let middle = volume.outline.bounds().center();
         let plate = self.edit(&format!("Add {} calibration", kind.label().to_lowercase()), None, |d| {
             let id = d.add_plate();
@@ -55,16 +55,17 @@ impl Workspace {
     }
 
     /// The name of the filament in the slot that a test is for.
-    pub fn tested(&self, trial: &Trial) -> Option<&str> {
-        self.presets().filaments.get(trial.filament).map(|f| &*f.preset.name)
+    pub fn tested(&self, trial: &Trial) -> Option<String> {
+        self.key(Scope::Filament, trial.filament)?;
+        Some(self.resolved.filament_name(trial.filament))
     }
 
     /// Writes the best value into the filament that was tested.
     pub fn use_result(&mut self, trial: &Trial, value: f64) {
         let target = Target::Filament(trial.filament);
-        let Some(name) = self.tested(trial).map(str::to_owned) else { return };
-        let mut changed = Project::clone(self.project());
-        let present = |id: OptionId| self.number(Scope::Filament, trial.filament, id.key());
+        let Some(name) = self.tested(trial) else { return };
+        let mut changed = Document::clone(self.document());
+        let present = |id: OptionId| self.number(Scope::Filament, trial.filament, id);
         let mut changes = Vec::new();
         let what = match trial.kind {
             Calibration::Temperature => {
@@ -95,14 +96,11 @@ impl Workspace {
             Calibration::Tolerance => return,
         };
         for (id, value) in changes {
-            if !settings_list::write(&mut changed, &target, id, Some(&value.to_string()), self.variant) {
+            if !settings_list::write(&mut changed, &self.resolved, &target, id, Some(&value.to_string()), 0) {
                 return self.fail(format!("{value} is not a value for {}", id.def().title()));
             }
         }
-        self.edit_project(&format!("Use result for {}", what.to_lowercase()), None, |project| {
-            *project = changed;
-            project.sync();
-        });
+        self.edit(&format!("Use result for {}", what.to_lowercase()), None, |document| *document = changed);
         let text = format!(
             "{what} of {name} is now {}. Save the filament preset to use it in other projects too.",
             value_text(trial.kind, value)
@@ -144,7 +142,7 @@ mod tests {
             let folder = tempfile::tempdir().unwrap();
             let path = folder.path().join("test.3mf");
             let ctx = JobCtx::detached();
-            w.engine.save(w.project(), &path, &ctx).unwrap();
+            w.engine.save(w.document(), w.presets(), &Default::default(), &path, &ctx).unwrap();
             let read = w.engine.open(&path, false, StepOptions::default(), &ctx).unwrap();
             let Opened::Project(read) = read else { panic!("a project") };
             let (old, new) = (w.document().plate(w.plate()).unwrap(), read.document.plates.last().unwrap());
@@ -160,30 +158,36 @@ mod tests {
 
     #[test]
     fn results_go_into_the_filament_that_was_tested() {
-        let number = |w: &Workspace, slot, key| w.number(Scope::Filament, slot, key);
+        let number = |w: &Workspace, slot, name| {
+            w.number(Scope::Filament, slot, OptionId::from_name_in(Kind::Filament, name).unwrap())
+        };
         for (kind, key) in [
-            (Calibration::Temperature, "nozzle_temperature"),
-            (Calibration::FlowRate, "filament_flow_ratio"),
-            (Calibration::PressureAdvance, "pressure_advance"),
-            (Calibration::MaxFlow, "filament_max_volumetric_speed"),
+            (Calibration::Temperature, "temperature.nozzle"),
+            (Calibration::FlowRate, "flow.ratio"),
+            (Calibration::PressureAdvance, "pressure_advance.value"),
+            (Calibration::MaxFlow, "flow.max_volumetric_speed"),
         ] {
             let mut w = workspace();
             w.add_filament();
             let before = number(&w, 0, key);
             w.calibrate(kind, w.wish(1));
             let trial = w.trial().cloned().unwrap();
-            let first =
-                number(&w, 1, "nozzle_temperature_initial_layer") - number(&w, 1, "nozzle_temperature");
+            let first = number(&w, 1, "temperature.first_layer_nozzle") - number(&w, 1, "temperature.nozzle");
             assert_eq!(trial.filament, 1);
             assert!(w.document().on_plate(w.plate()).all(|(object, _)| object.filament() == 1));
             let value = trial.values[1];
             w.use_result(&trial, value);
-            assert!((number(&w, 1, key) - value).abs() < 1e-9, "{kind:?}");
+            assert!(
+                (number(&w, 1, key) - value).abs() < 1e-9,
+                "{kind:?}: {} {value} {:?}",
+                number(&w, 1, key),
+                w.notes
+            );
             assert_eq!(number(&w, 0, key), before, "{kind:?}: the other one stays");
-            let now = number(&w, 1, "nozzle_temperature_initial_layer") - number(&w, 1, "nozzle_temperature");
+            let now = number(&w, 1, "temperature.first_layer_nozzle") - number(&w, 1, "temperature.nozzle");
             assert_eq!(first, now, "{kind:?}");
             if kind == Calibration::PressureAdvance {
-                assert_eq!(number(&w, 1, "enable_pressure_advance"), 1.0);
+                assert_eq!(number(&w, 1, "pressure_advance.enabled"), 1.0);
             }
             w.undo();
             assert_ne!(number(&w, 1, key), value, "{kind:?}");

@@ -20,7 +20,7 @@ pub use overlay::{
 };
 pub use palette::{CommandPalette, PaletteItem};
 pub use rule::{Mark, RuleResponse, bottom_of, layer_rule, move_scrubber};
-pub use select::{Select, SelectItem};
+pub use select::{Pick, Select, SelectItem};
 pub use slider::slider;
 pub use status::{badge, empty_state, notice, progress_bar};
 pub use structure::{Section, TreeRow, TreeRowResponse, hairline, splitter, tabs};

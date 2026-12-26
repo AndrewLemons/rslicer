@@ -5,11 +5,11 @@ use std::sync::Arc;
 use glam::{UVec2, Vec2};
 use resvg::{tiny_skia, usvg};
 use rslicer_config::enums::BedType;
-use rslicer_config::{Lookup, keys};
-use rslicer_orca::{AssetId, Assets, Format};
+use rslicer_presets::{Kind, Library, Section};
 use rslicer_render::BedPrint;
 
 use super::gpu::Slot;
+use crate::state::models::{BAMBU, asset};
 use crate::state::workspace::Workspace;
 
 /// Pixels on the longer side: lettering stays sharp until it fills the window.
@@ -34,17 +34,29 @@ const PLATES: &[(&str, &[u8])] = drawings!(
 /// A drawing and its place on the bed: left, front, width and depth in mm.
 type Mark = (Drawing, [f32; 4]);
 
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone)]
 enum Drawing {
     Plate(&'static str),
-    Asset(AssetId),
+    /// A file of a library.
+    Asset(Arc<Library>, String),
+}
+
+impl PartialEq for Drawing {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Plate(a), Self::Plate(b)) => a == b,
+            // Another version of a library can have another drawing at the same path.
+            (Self::Asset(a, path), Self::Asset(b, other)) => Arc::ptr_eq(a, b) && path == other,
+            _ => false,
+        }
+    }
 }
 
 impl Drawing {
-    fn tree(self) -> Option<usvg::Tree> {
+    fn tree(&self) -> Option<usvg::Tree> {
         let bytes = match self {
-            Self::Plate(name) => PLATES.iter().find(|(known, _)| *known == name)?.1.into(),
-            Self::Asset(id) => Assets::embedded().get(id).ok().filter(|(f, _)| *f == Format::Svg)?.1,
+            Self::Plate(name) => PLATES.iter().find(|(known, _)| known == name)?.1.to_vec(),
+            Self::Asset(library, path) => asset(library, path)?,
         };
         let read = usvg::Tree::from_data(&bytes, &usvg::Options::default(), &usvg::Resolvers::default());
         read.inspect_err(|error| tracing::warn!(%error, "cannot draw what is on the build plate")).ok()
@@ -94,19 +106,59 @@ impl BedPrintCache {
 }
 
 fn marks(w: &Workspace) -> Vec<Mark> {
-    let printer = &w.presets().printer;
-    let Some(model) = printer.preset.system(w.catalog.library()).and_then(|preset| preset.model()) else {
-        return Vec::new();
-    };
+    let Some(section) = w.printer_section() else { return Vec::new() };
     let size = w.bed().size().truncate();
-    if !printer.get_or_default(keys::PRINTER_MODEL).starts_with("Bambu Lab") {
-        let whole = |id| vec![(Drawing::Asset(id), [0.0, 0.0, size.x, size.y])];
-        return model.bed_texture().map(whole).unwrap_or_default();
+    if section.maker.as_deref() == Some(BAMBU) {
+        let model = section.model.as_deref().unwrap_or_default();
+        let field = |key: &str| {
+            let (_, fields) = LETTERING.iter().find(|(name, _)| *name == model)?;
+            fields.iter().find(|(name, _)| *name == key).map(|(_, value)| *value)
+        };
+        return bambu_marks(w.build_plate(), size, w.installed().len() > 1, field);
     }
-    let plate = w.build_plate();
-    let nozzles = printer.get_or_default(keys::NOZZLE_DIAMETER).len();
-    bambu_marks(plate, size, nozzles > 1, |key| model.field(key))
+    let texture = || {
+        let libraries = &w.presets().libraries;
+        let printer = libraries.find(Kind::Printer, &w.setup()?.printer.preset)?;
+        libraries.ancestry(printer).ok()?.iter().find_map(|one| match &one.entry().section {
+            Section::Printer(section) => {
+                let library = libraries.get(one.library.id())?.clone();
+                Some(Drawing::Asset(library, section.bed.texture.clone()?))
+            }
+            _ => None,
+        })
+    };
+    texture().map(|texture| (texture, [0.0, 0.0, size.x, size.y])).into_iter().collect()
 }
+
+/// Which printers of Bambu Lab have lettering of their own on their plates, and where.
+// Orca: resources/profiles/BBL/machine
+const LETTERING: &[(&str, &[(&str, &str)])] = &[
+    (
+        "Bambu Lab A2L",
+        &[
+            ("use_double_extruder_default_texture", "true"),
+            ("bottom_texture_rect_longer", "45, -14.5, 240, 8"),
+        ],
+    ),
+    ("Bambu Lab H2C", &[("bottom_texture_rect_longer", "45, -14.5, 240, 8")]),
+    (
+        "Bambu Lab H2S",
+        &[
+            ("bottom_texture_rect", "40,-14.5,70,8"),
+            ("use_double_extruder_default_texture", "true"),
+            ("bottom_texture_rect_longer", "40,-14.5,260,8"),
+        ],
+    ),
+    ("Bambu Lab P2S", &[("bottom_texture_end_name", "n")]),
+    (
+        "Bambu Lab X2D",
+        &[
+            ("bottom_texture_end_name", "n"),
+            ("bottom_texture_rect", "74,-10,148,12"),
+            ("middle_texture_rect", "13,240,236.12,10"),
+        ],
+    ),
+];
 
 /// Where the lettering of the different plates is.
 // Orca: PartPlate.cpp::PartPlateList::init_bed_type_info

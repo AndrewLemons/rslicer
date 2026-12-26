@@ -60,7 +60,7 @@ impl Workspace {
     /// Everything but the curve itself that decides about the layers.
     fn ladder_key(&self, object: &Object, copy: &Instance) -> u64 {
         let mut hash = DefaultHasher::new();
-        self.document().profiles.version().hash(&mut hash);
+        self.config().version().hash(&mut hash);
         (object.id, copy.id).hash(&mut hash);
         copy.transform.to_cols_array().map(f64::to_bits).hash(&mut hash);
         for part in &object.parts {
@@ -205,7 +205,7 @@ impl Workspace {
         let third = ((to - from) / 3.0 * 10.0).round() / 10.0;
         let (from, to) = if third >= LEAST { (from + third, from + 2.0 * third) } else { (from, to) };
         let height = object.settings.get(keys::LAYER_HEIGHT);
-        let height = height.unwrap_or_else(|| self.presets().process.get_or_default(keys::LAYER_HEIGHT));
+        let height = height.unwrap_or_else(|| self.config().get_or_default(keys::LAYER_HEIGHT));
         let mut settings = DynamicConfig::default();
         settings.set(keys::LAYER_HEIGHT, height);
         let index = object.height_ranges.partition_point(|range| range.from < from);

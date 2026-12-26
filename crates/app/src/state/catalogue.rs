@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
-use rslicer_config::{Choice, Editor, Kind, Mode, OptionDef, OptionId, Per, Presets, Value, text};
+use rslicer_config::{Choice, Editor, Kind, Mode, OptionDef, OptionId, Per, PresetKind, Value, text};
 use serde::{Deserialize, Serialize};
 
 use super::guide;
@@ -21,12 +21,17 @@ pub enum Scope {
 impl Scope {
     pub const ALL: [Scope; 3] = [Self::Print, Self::Filament, Self::Printer];
 
-    pub fn kind(self) -> rslicer_orca::Kind {
+    pub fn kind(self) -> PresetKind {
         match self {
-            Self::Print => rslicer_orca::Kind::Process,
-            Self::Filament => rslicer_orca::Kind::Filament,
-            Self::Printer => rslicer_orca::Kind::Printer,
+            Self::Print => PresetKind::Process,
+            Self::Filament => PresetKind::Filament,
+            Self::Printer => PresetKind::Printer,
         }
+    }
+
+    /// Where presets store an option, if they do.
+    pub fn of(id: OptionId) -> Option<Self> {
+        Self::ALL.into_iter().find(|scope| id.is_in(scope.kind()))
     }
 }
 
@@ -57,7 +62,8 @@ pub enum ValueKind {
 #[derive(Debug)]
 pub struct Setting {
     pub id: OptionId,
-    pub key: &'static str,
+    /// Of the setting. A filament has the same names for what it replaces of the printer.
+    pub name: &'static str,
     /// Orca's label. May only make sense under its heading: "Length".
     pub label: &'static str,
     /// A label that stands on its own: "Retraction length".
@@ -151,7 +157,7 @@ impl Catalogue {
         }
         let mut result = Self { settings: Vec::new(), pages: Vec::new(), by_id: HashMap::new() };
         let mut scope = Scope::Print;
-        for line in layout.lines().skip(2) {
+        for line in layout.lines().skip_while(|line| !line.starts_with("= ")) {
             if let Some(title) = line.strip_prefix("= ") {
                 scope = match title {
                     "Filament" => Scope::Filament,
@@ -165,7 +171,9 @@ impl Catalogue {
             } else if let Some(title) = line.strip_prefix("# ") {
                 result.pages.push(Page { scope, title, groups: Vec::new() });
             } else {
-                for id in line.split_whitespace().filter_map(OptionId::from_key) {
+                for id in
+                    line.split_whitespace().filter_map(|name| OptionId::from_name_in(scope.kind(), name))
+                {
                     result.add(id, scope, &uses);
                 }
             }
@@ -178,7 +186,7 @@ impl Catalogue {
         let page = self.pages.len().wrapping_sub(1);
         let Some(group) = self.pages.last_mut().and_then(|p| p.groups.last_mut()) else { return };
         let label = if def.label.is_empty() { group.title } else { def.label };
-        let title = match guide::title(def.key) {
+        let title = match guide::title(id.name()) {
             Some(title) => title.to_owned(),
             None if !def.full_label.is_empty() => def.full_label.to_owned(),
             None if uses.get(label).is_some_and(|n| *n > 1) => format!("{}: {label}", group.title),
@@ -189,7 +197,7 @@ impl Catalogue {
         self.by_id.insert(id, self.settings.len());
         self.settings.push(Setting {
             id,
-            key: def.key,
+            name: id.name(),
             label,
             title,
             tip: def.tooltip,
@@ -215,12 +223,14 @@ impl Catalogue {
         self.by_id.get(&id).copied()
     }
 
-    pub fn index(&self, key: &str) -> Option<usize> {
-        self.index_of(OptionId::from_key(key)?)
+    /// The setting that a kind of preset has under a name.
+    pub fn index_in(&self, scope: Scope, name: &str) -> Option<usize> {
+        self.index_of(OptionId::from_name_in(scope.kind(), name)?)
     }
 
-    pub fn get(&self, key: &str) -> Option<&Setting> {
-        self.index(key).map(|i| &self.settings[i])
+    /// The setting with a name: that of the printer or the process if filaments have one of the same name.
+    pub fn get(&self, name: &str) -> Option<&Setting> {
+        self.find(OptionId::from_name(name)?)
     }
 }
 
@@ -324,66 +334,41 @@ pub fn is_on(value: &str) -> bool {
     matches!(value.trim(), "1" | "true")
 }
 
-/// Whether options of this kind of preset are what the panel's tab for it edits.
-pub fn belongs(def: &OptionDef, scope: Scope) -> bool {
-    def.presets.contains(match scope {
-        Scope::Print => Presets::PROCESS,
-        Scope::Filament => Presets::FILAMENT,
-        Scope::Printer => Presets::PRINTER,
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     /// Handled in other places or by the program itself, not values to set.
-    #[rustfmt::skip]
-    const UNLISTED: &[&str] = &[
-        // Which presets go together, what they are for and where they come from.
-        "compatible_printers", "compatible_prints", "default_filament_profile", "default_print_profile", "inherits",
-        "upward_compatible_machine", "printer_model", "printer_technology", "printer_variant",
-        // The nozzle variants that values are for.
-        "extruder_variant_list", "filament_extruder_variant", "print_extruder_id", "print_extruder_variant",
-        "printer_extruder_id", "printer_extruder_variant", "master_extruder_id",
-        // The colour beside each filament.
-        "filament_colour", "wiping_volumes_extruders",
-        // How to reach a printer belongs to the printer, not to a preset that people share.
-        "flashforge_serial_number", "host_type", "print_host", "print_host_webui", "printhost_apikey",
-        "printhost_authorization_type", "printhost_cafile", "printhost_password", "printhost_port",
-        "printhost_ssl_ignore_revoke", "printhost_user",
-    ];
+    const UNLISTED: &[&str] =
+        &["extruder.main", "prime_tower.load_unload_volumes", "project.filament_colors"];
 
     #[test]
     fn every_setting_has_its_place() {
         let layout = include_str!("../../assets/settings-layout.txt");
-        let keys: Vec<&str> =
+        let names: Vec<&str> =
             layout.lines().filter(|l| !l.starts_with(['#', '='])).flat_map(str::split_whitespace).collect();
-        let unknown: Vec<_> = keys.iter().filter(|k| OptionId::from_key(k).is_none()).collect();
+        let unknown: Vec<_> = names.iter().filter(|name| OptionId::from_name(name).is_none()).collect();
         assert!(unknown.is_empty(), "not settings: {unknown:?}");
         let catalogue = catalogue();
-        assert_eq!(catalogue.settings.len(), keys.len(), "listed twice");
-        let wrong: Vec<_> =
-            catalogue.settings.iter().filter(|s| !belongs(s.def(), s.scope)).map(|s| s.key).collect();
-        assert!(wrong.is_empty(), "in the wrong tab: {wrong:?}");
+        assert_eq!(catalogue.by_id.len(), names.len(), "listed twice, or in the wrong tab");
         let mut missing: Vec<_> = OptionId::all()
             .filter(|id| {
                 let def = id.def();
-                let offered = Scope::ALL.iter().any(|s| belongs(def, *s));
-                offered && !def.label.is_empty() && def.mode != Mode::Develop && !def.readonly
+                Scope::of(*id).is_some()
+                    && !def.label.is_empty()
+                    && def.mode != Mode::Develop
+                    && !def.readonly
             })
             .filter(|id| catalogue.find(*id).is_none())
-            .map(OptionId::key)
+            .map(OptionId::name)
             .collect();
-        let mut known = UNLISTED.to_vec();
-        known.sort_unstable();
         missing.sort_unstable();
-        assert_eq!(missing, known);
+        assert_eq!(missing, UNLISTED);
     }
 
     #[test]
     fn values_of_one_nozzle_change_alone_once_they_differ() {
-        let setting = catalogue().get("outer_wall_speed").unwrap();
+        let setting = catalogue().get("speed.outer_wall").unwrap();
         let def = setting.def();
         let same = text::parse_value(def, "200,200").unwrap();
         let second = Variant { index: 1, extruder: 0 };

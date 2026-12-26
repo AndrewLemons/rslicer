@@ -1,16 +1,17 @@
 //! Preferences and window layout, kept between sessions.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use rslicer_device::PrinterConfig;
 use rslicer_formats::StepOptions;
-use rslicer_orca::{Enabled, EnabledPrinter, Library, StoreError, back_up, write_atomically};
+use rslicer_presets::{PresetKey, Reference};
 use rslicer_render::{FeaturePalette, Navigation, Ramp};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::catalogue::Level;
+use super::disk::{DiskError, back_up, write_atomically};
 use super::salvage::{Salvaged, salvage};
 
 /// Of the file. Raise it when a field changes its meaning, and convert the old one in [`Prefs::load`]. New fields only
@@ -34,22 +35,13 @@ pub enum Motion {
     Reduced,
 }
 
-/// A printer of the library in the user's list.
-#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Debug, Default, Serialize, Deserialize)]
-#[serde(default)]
-pub struct MyPrinter {
-    /// Empty in files from before version 1; see [`Prefs::complete`].
-    pub vendor: String,
-    pub model: String,
-    pub nozzle: String,
-}
-
 /// The presets last used with a printer.
 #[derive(Clone, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct LastUsed {
+    /// Ids of presets, as [`parse_key`] reads them.
     pub process: String,
-    /// Names and colours.
+    /// Ids and colours.
     pub filaments: Vec<(String, String)>,
     /// The kind of build plate, if not the usual one.
     pub plate: Option<String>,
@@ -79,11 +71,8 @@ pub struct Prefs {
     pub plates_height: f32,
     pub window: Option<Window>,
 
-    /// Name of the printer preset in use. Empty until the user has chosen one.
+    /// Id of the printer in use: one of the user's, or a model. Empty until the user has chosen one.
     pub printer: String,
-    pub printers: BTreeSet<MyPrinter>,
-    /// Names of the filament presets to offer; all if there are none.
-    pub filaments: BTreeSet<String>,
     /// The printers on the network. What they are secured with is in the system's store for passwords.
     pub connections: Vec<PrinterConfig>,
     /// Id of the one that was last sent something.
@@ -92,14 +81,14 @@ pub struct Prefs {
     pub sent: BTreeMap<String, Sent>,
     /// The number in the name of the last print that was sent, see [`Prefs::next_print`].
     pub prints: u32,
-    /// By name of the printer preset.
+    /// By id of the printer.
     pub last_used: BTreeMap<String, LastUsed>,
     pub recent: Vec<PathBuf>,
     /// What new texts start with: what was last used.
     pub text: Option<rslicer_emboss::Preset>,
     pub text_styles: Vec<rslicer_emboss::Preset>,
-    /// Fingerprints of commands in settings that the user has allowed to run.
-    pub approved_scripts: BTreeSet<String>,
+    /// The user was asked whether to take over the presets of an earlier version.
+    pub asked_about_old_presets: bool,
     /// Stand for the content of project files that need no question about what they do to the printer, latest last: the user
     /// agreed to it, or saved it.
     pub known_files: Vec<String>,
@@ -158,7 +147,7 @@ pub struct Damage {
     /// The fields that lost something.
     pub lost: Vec<String>,
     /// The file as it was, or why there is no copy. Without one the file must not be written.
-    pub backup: Result<PathBuf, StoreError>,
+    pub backup: Result<PathBuf, DiskError>,
 }
 
 /// How to turn STEP files into triangles.
@@ -241,8 +230,6 @@ impl Default for Prefs {
             plates_height: 148.0,
             window: None,
             printer: String::new(),
-            printers: BTreeSet::new(),
-            filaments: BTreeSet::new(),
             connections: Vec::new(),
             send_to: String::new(),
             sent: BTreeMap::new(),
@@ -251,7 +238,7 @@ impl Default for Prefs {
             recent: Vec::new(),
             text: None,
             text_styles: Vec::new(),
-            approved_scripts: BTreeSet::new(),
+            asked_about_old_presets: false,
             known_files: Vec::new(),
             shortcuts: BTreeMap::new(),
             others: BTreeMap::new(),
@@ -277,15 +264,10 @@ impl Prefs {
                 return Loaded { prefs: Self::default(), damage: Some(damage) };
             }
         };
-        let Salvaged { value: mut prefs, mut lost } = salvage::<Self>(&String::from_utf8_lossy(&text));
+        let Salvaged { value: mut prefs, lost } = salvage::<Self>(&String::from_utf8_lossy(&text));
         prefs.version = prefs.version.max(VERSION);
         prefs.scale = prefs.scale.clamp(*SCALES.start(), *SCALES.end());
-        let count = prefs.printers.len();
-        prefs.printers.retain(|printer| !printer.model.is_empty() && !printer.nozzle.is_empty());
-        let printers = "printers".to_owned();
-        if prefs.printers.len() < count && !lost.contains(&printers) {
-            lost.push(printers);
-        }
+        prefs.forget_names();
         if lost.is_empty() {
             return Loaded { prefs, damage: None };
         }
@@ -299,56 +281,21 @@ impl Prefs {
         Loaded { prefs, damage: Some(Damage { lost, backup }) }
     }
 
-    pub fn save(&self, path: &Path) -> Result<(), StoreError> {
+    pub fn save(&self, path: &Path) -> Result<(), DiskError> {
         let text = serde_json::to_vec_pretty(self).map_err(std::io::Error::from);
-        write_atomically(path, &text.map_err(|source| StoreError::Io { path: path.to_owned(), source })?)
+        write_atomically(path, &text.map_err(DiskError::at(path))?)
     }
 
-    /// Fills in what files of older versions did not say: the vendors of printers, and which printer is in use.
-    pub fn complete(&mut self, library: &Library) {
-        if self.printers.iter().any(|printer| printer.vendor.is_empty()) {
-            let vendor = |model: &str| {
-                let has = |vendor: &rslicer_orca::Vendor| vendor.models().any(|m| m.name() == model);
-                library.vendors().find(has).map(|vendor| vendor.id().to_owned())
-            };
-            let complete = |mut printer: MyPrinter| {
-                if printer.vendor.is_empty() {
-                    printer.vendor = vendor(&printer.model).unwrap_or_default();
-                }
-                printer
-            };
-            self.printers = std::mem::take(&mut self.printers).into_iter().map(complete).collect();
+    /// Versions before the libraries of presets kept names of presets here, which mean nothing any more.
+    fn forget_names(&mut self) {
+        if parse_key(&self.printer).is_none() {
+            self.printer.clear();
         }
-        if self.printer.is_empty() {
-            let preset = |mine: &MyPrinter| {
-                let models = library.find_vendor(&mine.vendor)?.models();
-                let model = models.into_iter().find(|model| model.name() == mine.model)?;
-                let preset = model.printers().find(|preset| preset.variant() == mine.nozzle)?;
-                Some(preset.name().to_owned())
-            };
-            self.printer = self.printers.iter().find_map(preset).unwrap_or_default();
+        self.last_used
+            .retain(|printer, used| parse_key(printer).is_some() && parse_key(&used.process).is_some());
+        for gone in ["printers", "filaments", "approved_scripts"] {
+            self.others.remove(gone);
         }
-    }
-
-    /// What the preset catalog offers.
-    pub fn enabled(&self) -> Enabled {
-        let printer = |p: &MyPrinter| EnabledPrinter {
-            vendor: p.vendor.clone(),
-            model: p.model.clone(),
-            nozzle: p.nozzle.clone(),
-        };
-        Enabled { printers: self.printers.iter().map(printer).collect(), filaments: self.filaments.clone() }
-    }
-
-    /// The other way round, after the catalog enabled something.
-    pub fn set_enabled(&mut self, enabled: &Enabled) {
-        let printer = |p: &EnabledPrinter| MyPrinter {
-            vendor: p.vendor.clone(),
-            model: p.model.clone(),
-            nozzle: p.nozzle.clone(),
-        };
-        self.printers = enabled.printers.iter().map(printer).collect();
-        self.filaments = enabled.filaments.clone();
     }
 
     /// A number that tells a print from those before it. It starts over at some point, so that the files of one project do not
@@ -388,6 +335,12 @@ impl Prefs {
     }
 }
 
+/// Reads the id of a preset with that of its library: `rslicer:bambu/p1s`.
+pub fn parse_key(text: &str) -> Option<PresetKey> {
+    let Reference { library, id } = text.parse().ok()?;
+    Some(PresetKey { library: library?, id })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -400,7 +353,9 @@ mod tests {
         assert!(!path.exists(), "reading writes nothing");
         let mut prefs = Prefs { scale: 1.25, auto_slice: true, ..Prefs::default() };
         prefs.add_recent(Path::new("/a.stl"));
-        prefs.printers.insert(MyPrinter { vendor: "V".into(), model: "M".into(), nozzle: "0.4".into() });
+        prefs.printer = "my:workshop".into();
+        let used = LastUsed { process: "rslicer:bambu/standard-0.20".into(), ..LastUsed::default() };
+        prefs.last_used.insert(prefs.printer.clone(), used);
         prefs.window = Some(Window::default());
         prefs.save(&path).unwrap();
         let loaded = Prefs::load(&path);
@@ -414,40 +369,30 @@ mod tests {
         std::fs::read_dir(folder.path().join("deep")).unwrap().count()
     }
 
-    /// As the version of 23 December 2026 wrote it, when printers had no vendor.
-    const OLD: &str = r#"{
+    /// As a version wrote it that had presets by name.
+    const OLD: &str = r##"{
         "theme": "Dark", "scale": 1.25, "scroll_zooms": true, "left_width": 260.0,
         "window": {"position": [10.0, 20.0], "size": [1400.0, 900.0], "maximized": false},
-        "printers": [
-            {"model": "Bambu Lab P1S", "nozzle": "0.4"},
-            {"model": "Voron 2.4 350", "nozzle": "0.6"}
-        ],
-        "quality": "0.20mm Standard", "filament": "Generic PLA", "qualities": [], "filaments": [],
+        "printer": "Bambu Lab P1S 0.4 nozzle",
+        "printers": [{"vendor": "BBL", "model": "Bambu Lab P1S", "nozzle": "0.4"}],
+        "last_used": {"Bambu Lab P1S 0.4 nozzle": {
+            "process": "0.20mm Standard @BBL X1C", "filaments": [["Bambu PLA Basic @BBL X1C", "#FFFFFF"]]
+        }},
+        "filaments": ["Generic PLA"], "approved_scripts": ["a"],
         "recent": ["/a.stl"], "shortcuts": {"arrange": "B"}
-    }"#;
+    }"##;
 
     #[test]
-    fn files_of_older_versions_keep_their_printers() {
+    fn names_of_presets_from_older_versions_are_forgotten() {
         let folder = tempfile::tempdir().unwrap();
         let path = folder.path().join("preferences.json");
         std::fs::write(&path, OLD).unwrap();
-        let Loaded { mut prefs, damage } = Prefs::load(&path);
+        let Loaded { prefs, damage } = Prefs::load(&path);
         assert!(damage.is_none(), "{damage:?}");
         assert_eq!(std::fs::read_to_string(&path).unwrap(), OLD, "reading writes nothing");
-        prefs.complete(Library::embedded());
-        let printer = |vendor: &str, model: &str, nozzle: &str| MyPrinter {
-            vendor: vendor.into(),
-            model: model.into(),
-            nozzle: nozzle.into(),
-        };
-        let expected = [printer("BBL", "Bambu Lab P1S", "0.4"), printer("Voron", "Voron 2.4 350", "0.6")];
-        assert_eq!(prefs.printers, BTreeSet::from(expected));
-        assert_eq!(prefs.printer, "Bambu Lab P1S 0.4 nozzle");
+        assert!(prefs.printer.is_empty() && prefs.last_used.is_empty() && prefs.others.is_empty());
         assert_eq!((prefs.theme, prefs.scale), (ThemeChoice::Dark, 1.25));
         assert_eq!(prefs.shortcuts["arrange"], "B");
-        // What this version has no use for stays in the file.
-        prefs.save(&path).unwrap();
-        assert!(std::fs::read_to_string(&path).unwrap().contains("0.20mm Standard"));
     }
 
     #[test]
@@ -455,21 +400,16 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let path = folder.path().join("deep").join("preferences.json");
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        for (text, printers, lost) in [
-            (r#"{"theme": "Sepia", "printers": [{"model": "A", "nozzle": "0.4"}, 3]}"#, 1, 2),
-            (r#"{"printers": [{"model": "A", "nozzle": "0.4"}, {"nozzle": "0.4"}], "scale": 1}"#, 1, 1),
-            (
-                r#"{"printers": [{"model": "A", "nozzle": "0.4"}, {"model": "B", "nozzle": "0.4"}, {"mod"#,
-                2,
-                2,
-            ),
+        for (text, recent, lost) in [
+            (r#"{"theme": "Sepia", "recent": ["/a.stl", 3]}"#, 1, 2),
+            (r#"{"recent": ["/a.stl", "/b.stl", "/c.s"#, 2, 1),
             ("", 0, 1),
         ] {
             _ = std::fs::remove_dir_all(path.parent().unwrap());
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
             std::fs::write(&path, text).unwrap();
             let loaded = Prefs::load(&path);
-            assert_eq!(loaded.prefs.printers.len(), printers, "{text}");
+            assert_eq!(loaded.prefs.recent.len(), recent, "{text}");
             let damage = loaded.damage.expect("something is wrong with the file");
             assert_eq!(damage.lost.len(), lost, "{text}: {:?}", damage.lost);
             assert_eq!(std::fs::read_to_string(damage.backup.unwrap()).unwrap(), text);

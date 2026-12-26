@@ -2,7 +2,7 @@
 
 use rslicer_device::{AfterUpload, UploadJob};
 
-use super::tests::{settle, workspace};
+use super::tests::{settle, shelf_in, with_shelf, workspace};
 use super::*;
 
 /// As after "Discard changes".
@@ -150,7 +150,7 @@ fn what_changes_while_arranging_stays() {
 
     // Colours and settings do not move anything.
     w.run(Command::Arrange);
-    w.set_setting(&Target::Print, "wall_loops", Some("5"), None);
+    w.set_setting(&Target::Print, "wall.loops", Some("5"), None);
     settle(&mut w);
     assert_eq!(w.undo_label(), Some("Arrange"));
 }
@@ -161,7 +161,7 @@ fn slicing_starts_over_when_asked_after_a_change() {
     w.run(Command::AddCube);
     settle(&mut w);
     w.slice(w.plate());
-    w.set_setting(&Target::Print, "wall_loops", Some("5"), None);
+    w.set_setting(&Target::Print, "wall.loops", Some("5"), None);
     w.slice(w.plate());
     settle(&mut w);
     assert!(w.is_sliced(w.plate()));
@@ -191,7 +191,7 @@ fn exports_are_what_the_user_asked_for() {
 fn the_plate_is_the_one_that_was_asked_about() {
     let mut w = workspace();
     w.run(Command::AddCube);
-    w.set_setting(&Target::Print, "post_process", Some("/usr/bin/true"), None);
+    w.set_setting(&Target::Print, "output.post_processing_scripts", Some("/usr/bin/true"), None);
     w.run(Command::NewPlate);
     w.run(Command::AddSphere);
     let plates: Vec<_> = w.document().plates.iter().map(|plate| plate.id).collect();
@@ -284,82 +284,62 @@ fn presets_of_a_project_leave_with_it() {
     let path = folder.path().join("a.3mf");
     let mut w = workspace();
     w.run(Command::AddCube);
-    w.set_setting(&Target::Print, "wall_loops", Some("7"), None);
-    let save = rslicer_orca::SaveAs { name: "Theirs", in_project: true, detach: false, replace: false };
-    let choice = w.presets().process.clone();
-    let saved = w.catalog.save_as(&choice, save).unwrap();
-    w.edit_project("Use it", None, |project| project.presets.process = saved);
+    w.set_setting(&Target::Print, "wall.loops", Some("7"), None);
+    w.save_preset(Scope::Print, 0, Some(("Theirs", Offered::Model)));
     w.save(&path);
     settle(&mut w);
     let mut other = workspace();
     other.open(&path, None);
     settle(&mut other);
+    let is_offered = |w: &mut Workspace| w.offers().processes.iter().any(|offer| offer.name == "Theirs");
     assert_eq!(other.preset_name(Scope::Print, 0), "Theirs");
-    assert_eq!(other.embedded_presets().len(), 1);
+    assert_eq!(other.number(Scope::Print, 0, keys::WALL_LOOPS), 7.0);
+    assert!(is_offered(&mut other) && other.document().library.is_some());
+    assert!(!other.has_own_preset(Kind::Process, "Theirs"), "it is only in the project");
     start_over(&mut other);
-    assert_eq!(other.embedded_presets().len(), 0);
+    assert!(!is_offered(&mut other) && other.document().library.is_none());
     assert_ne!(other.preset_name(Scope::Print, 0), "Theirs");
+    // At home it is the preset of the user, not a second one.
+    let mut again = with_shelf(shelf_in(w.shelf.data()), w.prefs.clone());
+    again.open(&path, None);
+    settle(&mut again);
+    assert!(again.key(Scope::Print, 0).is_some_and(|key| key.library == rslicer_presets::OwnLibrary::id()));
 }
 
 #[test]
 fn undo_brings_presets_back_and_redo_takes_them_away() {
-    let folder = tempfile::tempdir().unwrap();
-    let library = rslicer_orca::Library::embedded();
-    let prefs = Prefs { printer: crate::state::project::tests::PRINTER.into(), ..Prefs::default() };
-    let mut w = super::tests::with_catalog(Catalog::open(library, folder.path()).0, prefs);
-    let file = |name: &str| folder.path().join(format!("process/{name}.json"));
-    let quality = w.preset_name(Scope::Print, 0);
-    w.set_setting(&Target::Print, "wall_loops", Some("7"), None);
-    w.save_preset(Scope::Print, 0, Some("Mine"));
-    w.set_setting(&Target::Print, "wall_loops", Some("8"), None);
-    w.save_preset(Scope::Print, 0, None);
-    let eight = std::fs::read(file("Mine")).unwrap();
-    w.rename_preset(Scope::Print, "Mine", "Ours");
-    w.choose_quality(&quality);
+    let mut w = workspace();
+    w.set_setting(&Target::Print, "wall.loops", Some("7"), None);
+    w.save_preset(Scope::Print, 0, Some(("Mine", Offered::Model)));
+    let mine = w.key(Scope::Print, 0).cloned().unwrap();
+    let file = w.file_of(Kind::Process, &mine).unwrap();
+    let written = std::fs::read(&file).unwrap();
+    w.choose_quality(&crate::state::project::tests::key("rslicer:bambu/fine-0.12"));
     w.notes.clear();
-    w.delete_preset(Scope::Print, "Ours");
-    assert!(!file("Ours").exists());
+    w.delete_preset(Kind::Process, &mine);
+    assert!(!file.exists());
     // By the button in the message.
     let note = w.notes.pop().unwrap();
     w.act(note.moment, note.action.unwrap());
-    assert!(file("Ours").exists());
-    assert!(w.offers().processes.iter().any(|offer| offer.name == "Ours"));
+    assert_eq!(std::fs::read(&file).unwrap(), written);
+    let is_offered = |w: &mut Workspace| w.offers().processes.iter().any(|offer| offer.key == mine);
+    assert!(is_offered(&mut w));
     w.run(Command::Redo);
-    assert!(!file("Ours").exists());
-    assert!(!w.offers().processes.iter().any(|offer| offer.name == "Ours"));
+    assert!(!file.exists() && !is_offered(&mut w));
     w.run(Command::Undo);
-    assert!(file("Ours").exists());
-    // Back over the choice of another one and the new name.
+    assert!(file.exists());
+    // Back over the choice of another one and the file itself, and forward again.
     w.run(Command::Undo);
+    assert_eq!(w.key(Scope::Print, 0), Some(&mine));
     w.run(Command::Undo);
-    assert!(!file("Ours").exists() && w.preset_name(Scope::Print, 0) == "Mine");
-    // Saving is not rolled back, because other projects use the preset too. This one is as it was.
-    let state = |w: &Workspace| {
-        (
-            w.preset_name(Scope::Print, 0),
-            w.number(Scope::Print, 0, "wall_loops"),
-            w.presets().process.is_modified(),
-        )
-    };
+    assert!(!file.exists() && w.change_count(Scope::Print, 0) == 1);
+    w.run(Command::Redo);
+    assert_eq!(std::fs::read(&file).unwrap(), written);
+    // What somebody wrote in the meantime is not lost.
+    std::fs::write(&file, String::from_utf8(written).unwrap() + "\n# mine\n").unwrap();
     w.run(Command::Undo);
-    assert_eq!(state(&w), ("Mine".into(), 8.0, false), "that is what the preset has now");
-    w.run(Command::Undo);
-    assert_eq!(state(&w), ("Mine".into(), 7.0, true));
-    w.run(Command::Undo);
-    assert_eq!(state(&w), (quality.clone(), 7.0, true));
-    assert!(w.notes.last().unwrap().text.contains("stays saved"));
-    assert_eq!(std::fs::read(file("Mine")).unwrap(), eight);
-    for _ in 0..5 {
-        w.run(Command::Redo);
-    }
-    assert!(file("Ours").exists() && !file("Mine").exists());
-    // A change after undoing ends the way forward, but takes nothing from the user.
-    for _ in 0..6 {
-        w.run(Command::Undo);
-    }
-    w.set_setting(&Target::Print, "wall_loops", Some("3"), None);
-    assert!(!w.can(Command::Redo));
-    assert!(file("Mine").exists() && w.offers().processes.iter().any(|offer| offer.name == "Mine"));
+    assert!(std::fs::read_to_string(&file).unwrap().contains("# mine"));
+    assert!(w.notes.iter().any(|note| note.kind == NoteKind::Error), "{:?}", w.notes);
 }
 
 #[test]

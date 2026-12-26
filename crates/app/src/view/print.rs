@@ -19,7 +19,7 @@ use crate::printers::spools::{
     Fit, Need, Spool, assign, choice as spool_choice, fit, is_blocked_by_holder, is_other_color, spools,
 };
 use crate::state::command::Command;
-use crate::state::workspace::{Look, Order, Request, Sheet, find_model, model_name, plate_label};
+use crate::state::workspace::{Look, Order, Request, Sheet, plate_label};
 
 /// Why a harmful file cannot be sent yet.
 const NOT_ACCEPTED: &str = "This file can harm the printer. Say above that you want to send it anyway.";
@@ -398,10 +398,14 @@ impl Shell {
         let mut offers = Vec::new();
         for config in self.workspace.prefs.connections.clone() {
             let status = self.printers.status(&config.id);
-            let is_other = !model.is_empty() && find_model(&config.model).is_some_and(|m| m.name() != model);
+            let is_other = !model.is_empty() && {
+                let known = self.workspace.shelf.models().find(&config.model);
+                known.is_some_and(|known| known.called != model)
+            };
             let is_unusable = self.printers.unusable(&config.id).is_some();
             offers.push((config, status, is_other, is_unusable));
         }
+        let models = self.workspace.shelf.models().clone();
         let chosen = &mut self.workspace.prefs.send_to;
         if !offers.iter().any(|(config, ..)| config.id == *chosen) {
             // The likely one is of the right kind and idle.
@@ -434,7 +438,7 @@ impl Shell {
                 let progress = status.as_deref().and_then(printers::progress_text);
                 let detail = match progress {
                     Some(progress) => progress,
-                    None if *is_other => model_name(&config.model).to_owned(),
+                    None if *is_other => models.name(&config.model),
                     None => state.to_owned(),
                 };
                 let is_on = *chosen == config.id;

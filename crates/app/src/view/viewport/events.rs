@@ -45,10 +45,9 @@ impl Shell {
             ui.data_mut(|d| d.insert_temp(memory, layer));
         }
         let layer = ui.data(|d| d.get_temp::<usize>(memory)).unwrap_or(0).min(tops.len() - 1);
-        let presets = self.workspace.presets();
-        let filaments: Vec<String> =
-            presets.filaments.iter().map(|f| rslicer_orca::alias(&f.preset.name).to_owned()).collect();
-        let has_template = !presets.printer.get_or_default(keys::TEMPLATE_CUSTOM_GCODE).trim().is_empty();
+        let filaments = self.workspace.filament_names();
+        let has_template =
+            !self.workspace.config().get_or_default(keys::TEMPLATE_CUSTOM_GCODE).trim().is_empty();
         Popup::context_menu(&response.context).show(|ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
             ui.set_max_width(270.0);

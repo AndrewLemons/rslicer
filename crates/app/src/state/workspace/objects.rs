@@ -120,7 +120,7 @@ impl Workspace {
         let count = objects.len();
         let label =
             if count == 1 { format!("Add {}", objects[0].name) } else { format!("Add {count} objects") };
-        let volume = self.derived.volume.clone();
+        let volume = self.resolved.volume.clone();
         let spot = at.map(|(_, spot)| spot).filter(|_| count == 1);
         let ids = self.edit(&label, None, |d| {
             let put = |object| put(d, object, plate, spot, &volume);
@@ -434,7 +434,7 @@ impl Workspace {
 
     /// Adds a linked copy of everything selected, beside the originals.
     pub(super) fn duplicate(&mut self) {
-        let volume = self.derived.volume.clone();
+        let volume = self.resolved.volume.clone();
         let chosen: Vec<_> = self.selected().collect();
         let ids = self.edit("Duplicate", None, |d| {
             let mut ids = Vec::new();

@@ -17,7 +17,7 @@ use super::{Cancelled, EngineError, JobCtx, SliceRequest, with_monitor};
 /// New transforms for the copies on a plate; those that do not fit are left out.
 pub fn arrange(job: &SliceRequest, ctx: &JobCtx) -> Result<Vec<(InstanceId, DAffine3)>, EngineError> {
     ctx.progress(0.0, "Arranging");
-    let copies: Vec<_> = job.project.document.on_plate(job.plate).collect();
+    let copies: Vec<_> = job.document.on_plate(job.plate).collect();
     let items = items(job, &copies, ctx)?;
     let plate = plate(&job.volume);
     let options = options(job);
@@ -39,7 +39,7 @@ pub fn fill(
     ctx: &JobCtx,
 ) -> Result<Vec<DAffine3>, EngineError> {
     ctx.progress(0.0, "Filling the plate");
-    let copies: Vec<_> = job.project.document.on_plate(job.plate).collect();
+    let copies: Vec<_> = job.document.on_plate(job.plate).collect();
     let items = items(job, &copies, ctx)?;
     let Some(index) = copies.iter().position(|(_, copy)| copy.id == like) else { return Ok(Vec::new()) };
     let like = copies[index].1.transform;

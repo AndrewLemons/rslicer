@@ -295,14 +295,15 @@ impl Workspace {
             partly_read: self.partly_read.is_some(),
             is_settled: self.is_settled(),
         };
-        let (engine, mut project) = (self.engine.clone(), (**self.project()).clone());
-        project.document.info.edit().presets = self.embedded_presets();
+        let (engine, document, presets) =
+            (self.engine.clone(), self.document().clone(), self.resolved.clone());
+        let addresses = self.shelf.addresses.clone();
         self.jobs.start(JobKey::Keep, "Keeping a copy", move |ctx| {
             let result = (|| {
                 let json = serde_json::to_vec_pretty(&about).unwrap_or_default();
-                rslicer_orca::write_atomically(&about_path, &json)
+                crate::state::disk::write_atomically(&about_path, &json)
                     .map_err(|error| EngineError::Other(error.to_string()))?;
-                engine.save(&project, &path, ctx)?;
+                engine.save(&document, &presets, &addresses, &path, ctx)?;
                 own_only(&path);
                 Ok(())
             })();
