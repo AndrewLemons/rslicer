@@ -23,7 +23,7 @@ mod spreading;
 
 use std::collections::{BTreeSet, HashMap, VecDeque};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
 
@@ -66,6 +66,7 @@ use super::shelf::{Imported, Reading, Shelf, Task, Told};
 use super::skipping::Skipping;
 use super::stage::{InspectorPage, LibraryTab, Place, PrinterPage, Sheet, Side, Stage, Surface};
 use super::tree::{Renamed, Tree};
+use super::units::Clock;
 use crate::engine::{
     self, Calibration, Engine, EngineError, Opened, Problem, Severity, Shape, SliceRequest, Sliced,
 };
@@ -77,7 +78,7 @@ use shaping::Shaped;
 pub use super::prefs::{Sent, SentObject};
 pub use calibrating::piece_text;
 pub use connections::{
-    Again, Crowd, FreePrinter, PrinterEntry, Transfer, TransferState, by_need, connection_kinds, is_known,
+    Again, Crowd, FreePrinter, PrinterEntry, Transfer, TransferState, among, by_need, connection_kinds, is_known,
     transfers,
 };
 pub use ears::EarWork;
@@ -141,6 +142,16 @@ pub enum Tool {
     Combine,
     Simplify,
     Paint(Medium),
+}
+
+impl Tool {
+    /// Does one thing when asked to, and is left by a cross. With the others every change is there at once, and one is done.
+    pub fn is_one_shot(self) -> bool {
+        matches!(
+            self,
+            Self::PlaceOnFace | Self::Arrange | Self::Orient | Self::Cut | Self::Combine | Self::Simplify
+        )
+    }
 }
 
 /// A message for the user.
@@ -223,7 +234,11 @@ pub enum Request {
     Palette,
     FindSetting,
     Frame(Aabb),
+    /// Goes closer to something that is worked on, unless it is well in sight already.
+    Approach(Aabb),
     View(View),
+    /// Looks at something from below, and with `None` as before again.
+    Beneath(Option<Aabb>),
     Minimize,
     FullScreen,
     /// Nothing is lost by it any more.
@@ -335,6 +350,7 @@ pub struct Workspace {
     pub(super) stage: Stage,
     /// Nobody can see the window: it is in the Dock, or behind others.
     pub is_hidden: bool,
+    pub clock: Clock,
     pub file: Option<PathBuf>,
     /// What the project is called for as long as there is no file.
     title: Option<String>,
@@ -371,7 +387,9 @@ pub struct Workspace {
     filaments_before: usize,
     /// Tells the open project from those that were open before.
     number: u64,
-    resolved: Arc<Resolved>,
+    pub(super) resolved: Arc<Resolved>,
+    /// What another printer than that of the project can print on, for which presets and which printer.
+    pub(super) other_volume: Option<(Weak<Resolved>, PresetKey, Option<Arc<BuildVolume>>)>,
     basis: Basis,
     offers: presets::Cached,
     plate: PlateId,
@@ -457,6 +475,7 @@ impl Workspace {
             engine: Arc::default(),
             photographer: None,
             is_hidden: false,
+            clock: Clock::default(),
             shelf,
             catalogue: catalogue::catalogue(),
             shortcuts: Shortcuts::new(prefs.shortcuts.clone()),
@@ -480,6 +499,7 @@ impl Workspace {
             recording: None,
             last_run: Vec::new(),
             resolved: Arc::new(Resolved::new(&Document::default(), &Default::default())),
+            other_volume: None,
             basis: Basis::default(),
             offers: presets::Cached::default(),
             plate: document.plates[0].id,
@@ -811,11 +831,6 @@ impl Workspace {
     /// How far the slicing of a plate is.
     pub fn slicing_progress(&self, plate: PlateId) -> Option<Progress> {
         self.jobs.get(JobKey::Slice(plate.0)).map(|job| job.progress())
-    }
-
-    /// For how long a plate is being sliced already.
-    pub fn slicing_time(&self, plate: PlateId) -> Option<Duration> {
-        self.jobs.get(JobKey::Slice(plate.0)).map(|job| job.started.elapsed())
     }
 
     /// Jobs worth showing.
@@ -1331,7 +1346,7 @@ impl Workspace {
                 copies.peek().is_some() && copies.all(|(_, copy)| copy.printable)
             }
             C::LockPlate => self.document().plate(self.plate).is_some_and(|plate| plate.locked),
-            C::Select => self.tool == Tool::Select,
+            C::Select => self.tool == Tool::Select && self.matching.is_none(),
             C::Move => self.tool == Tool::Move,
             C::Rotate => self.tool == Tool::Rotate,
             C::Scale => self.tool == Tool::Scale,
@@ -1437,7 +1452,12 @@ impl Workspace {
             C::ViewLeft => self.requests.push(Request::View(View::Left)),
             C::ViewRight => self.requests.push(Request::View(View::Right)),
             C::Orthographic => self.prefs.orthographic = !self.prefs.orthographic,
-            C::Overhangs => self.shows_overhangs = !self.shows_overhangs,
+            C::Overhangs => {
+                self.shows_overhangs = !self.shows_overhangs;
+                let copies = self.document().on_plate(self.plate).map(|(_, copy)| self.world_bounds(copy));
+                let all = copies.fold(Aabb::EMPTY, Aabb::union);
+                self.requests.push(Request::Beneath(self.shows_overhangs.then_some(all)));
+            }
             C::Section => self.section = self.section.is_none().then(Section::default),
             C::GcodeText => self.layers.shows_gcode = !self.layers.shows_gcode,
             C::LeftPanel => self.toggle_panel(Side::Left),
@@ -1467,7 +1487,7 @@ impl Workspace {
                 self.select_only();
                 self.pick_tool(Tool::Layers);
                 if self.tool == Tool::Layers {
-                    self.requests.push(Request::Frame(self.selection_bounds()));
+                    self.requests.push(Request::Approach(self.selection_bounds()));
                 }
             }
             C::Cut => {
@@ -1476,7 +1496,7 @@ impl Workspace {
                 if self.tool == Tool::Cut && !self.draw_knife() {
                     self.put_knife_down();
                 } else if self.tool == Tool::Cut {
-                    self.requests.push(Request::Frame(self.selection_bounds()));
+                    self.requests.push(Request::Approach(self.selection_bounds()));
                 }
             }
             C::Simplify => {
@@ -1596,6 +1616,16 @@ impl Workspace {
         self.tool = Tool::Select;
     }
 
+    /// The way out of a tool: what one that does a thing when asked to has only tried is undone.
+    pub fn leave_tool(&mut self) {
+        match self.tool {
+            Tool::Select => self.matching = None,
+            Tool::Emboss => self.run(Command::Deselect),
+            Tool::Simplify => self.drop_draft(),
+            _ => self.put_tool_away(),
+        }
+    }
+
     /// Whether a sheet lies over what the command is about, so that no key may do it unseen.
     pub fn is_covered(&self, command: Command) -> bool {
         self.stage.sheet().is_some() && is_about_plate(command)
@@ -1629,7 +1659,7 @@ impl Workspace {
         } else if !self.stage.place().is_of_project() {
             self.show(Surface::Printer(PrinterPage::Overview));
         } else if self.tool != Tool::Select {
-            self.put_tool_away();
+            self.leave_tool();
         } else {
             self.run(Command::Deselect);
         }
@@ -1735,6 +1765,17 @@ pub(crate) fn plainly(reason: &Reason) -> String {
         Reason::OutOfRange { max: Some(max), .. } => format!("Must be at most {max}"),
         Reason::LineTooWide(_) => "Too wide for this nozzle".into(),
         other => sentence(other.to_string()),
+    }
+}
+
+/// The same as a sentence about the setting.
+pub(crate) fn unusable(title: &str, reason: &Reason) -> String {
+    let told = plainly(reason);
+    match reason {
+        Reason::Value(value) if !told.starts_with("Must") => format!("{title} cannot be {value}."),
+        Reason::Value(_) | Reason::OutOfRange { .. } => format!("{title} {}.", lower_first(&told)),
+        Reason::LineTooWide(_) => format!("{title} is {}.", lower_first(&told)),
+        _ => format!("{title}: {told}"),
     }
 }
 

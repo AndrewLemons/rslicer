@@ -109,9 +109,15 @@ Reference size 1440 × 900 pt. All numbers are points at 100% scale.
  └────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-- **Scene**: the whole window, under everything. The camera keeps the plate centered in the *free space*: the window
-  minus the panels. Folding a panel moves the plate over smoothly; the scene's size never changes, so nothing is
-  reallocated.
+- **Scene**: the whole window, under everything. The camera frames things in the *free space*, for which there is one
+  source (`Layout::free`): the window minus the panels, the layer rule, the G-code, the curve of layer heights, the row at
+  the bottom with the place for a strip above it, and the place for a pill at the top. Those places are kept also while
+  nothing is in them, so that choosing a tool moves nothing. Bars and marks at the objects stay in it too; only the cluster
+  at the lower left stands inside, and what is framed goes beside it if it would touch it. Folding a panel moves the plate
+  over smoothly; the scene's size never changes, so nothing is reallocated.
+- **The camera moves only for a reason.** *Frame* and a plate fill the free space; an object that is worked on takes three
+  quarters of it, for its handles. Opening a tool moves the camera only if the object is partly hidden or smaller than a third
+  of the free space. What was framed stays framed while panels, scale and window change, until a hand pans or zooms.
 - **Panels** rest on the scene with 8 pt to the window's edge and to each other. They are opaque enough to read on
   (see *Material*), have a 12 pt radius and one soft shadow. They do not move, float or overlap.
 - **Top row**, 44 pt high, three capsules:
@@ -128,24 +134,27 @@ Reference size 1440 × 900 pt. All numbers are points at 100% scale.
 - **Inspector**, 320 pt (280–480), foldable (⌘⌥2): setup card, then settings. Other things open *in* it as a page with a
   back arrow and a title (send a print, save a preset, where a value is from), so the scene stays usable.
 - **Bottom of the free space**: at the left one cluster for looking, the axes above a pill with *Frame*, section view,
-  perspective and *Views*, which say their names where there is room; centered the tool dock (Prepare) or the move scrubber
-  (Preview). In Preview the layer rule stands at the right edge of the free space, with the G-code beside it on request.
-  Plate, tool options, dock and scrubber share one middle, and everything in the bottom row is 44 pt high. In narrow
-  windows they share what is right of the cluster.
+  perspective and *Views*; centered the tool dock (Prepare) or the move scrubber (Preview). Where the pill does not fit beside
+  the dock it is *Frame* and *Views* alone, with the rest in the menu of *Views*, and in narrow windows a column of icons. In
+  Preview the layer rule stands at the right edge, with the G-code beside it on request; below 1300 pt the G-code takes the
+  place of the inspector. Plate, tool options, dock and scrubber share one middle, as far as the cluster lets them, and
+  everything in the bottom row is 44 pt high.
+- **Top of the free space**: pills, one below the other. *Section* (axis, place, flip) and *Overhangs under 30°* stay while
+  they are on, whatever tool is in use, and each has its *Turn off*. A job comes below them.
 - **Focus** (⌘.) hides every panel except *Next*, the printer and the primary button, and brings them back with the same key or Esc. A small
   pill says how to get back for the first few times.
 - **Narrow windows**: below 1180 pt the left panel folds by itself; below 780 pt, which only a large scale of the interface
   gets to, there is room for one panel at a time. The tool dock shows icons without names wherever the names do not fit
   between the view controls and the inspector. Minimum 900 × 600.
-- **Who gives way in the top row**: the primary button never does. *Next* and *Project* are as wide as the panel below
-  them, or wider where the names in them need it. *Places* gives up the search field for an icon,
-  then its words; on very small screens at a large scale undo and redo stay in the menus. The printer's state gets shorter,
-  then is left to its sign; names lose their middle last, keep six letters at least, and are told in full on hover.
+- **Who gives way in the top row**, in this order: empty room, the printer's state (its sign stays), the names of the
+  places; on very small screens at a large scale undo and redo stay in the menus. The primary button never does. *Next* and
+  *Project* end where the panel below them does. Names lose their middle last, keep six letters at least, and are told in full
+  on hover.
 - **Pages that need room** (Library, Preferences, Calibrate, first run) open as a *sheet*: a panel centered
   on the stage (on the window below 1180 pt, so that no side panel is covered by half), at most 880 × 640, with the scene dimmed behind it. Esc closes it. They are not modal for jobs: slicing
   goes on. What is on a page lines up with its title at both sides; the fill of rows and the scroll bar are in the margin.
 - There is no home screen. An empty project shows the plate and, centered on it, a drop target: *Drop a model here*,
-  *Open…*, recent files and basic shapes. The dock and the inspector's settings stay quiet until there is something to
+  *Open…*, recent files, *or start with* Cube, Cylinder, Text or More. The dock and the inspector's settings stay quiet until there is something to
   act on. While a file is held over the window, only the plate lights up and says what happens: *Add bracket.stl to
   Plate 1*.
 
@@ -157,15 +166,20 @@ Reference size 1440 × 900 pt. All numbers are points at 100% scale.
   tool in use. Its tools are put into another order by dragging them with ⌘ or after a long press, so that clicks stay
   clicks; a right-click offers *Remove from dock* and *Customize…*, which is the way for the keyboard.
 - **Tool options** appear as a strip directly above the dock, as wide as it needs to be. All strips have one frame: icon
-  and name of the tool │ options │ what a click does │ the step it is for, *Done*. What does not fit, and what is rarely
-  needed, is on a page in the inspector, so that nothing covers the object. In narrow windows the tool's name goes before
-  an option does: the dock shows it too. Numeric entry is always there: position,
+  and name of the tool │ options │ what a click does │ the end. There are two kinds of tools and two ends. With **live** ones
+  every change is there at once: Move, Rotate, Scale, Paint, Text, Brim ears, Layer heights, Measure end with *Done*. **One-shot**
+  ones do one thing when asked to: Cut, Arrange, Orient, Join or subtract, Simplify, Lay flat end with that verb and a cross,
+  which leaves without doing it. What does not fit, and what is rarely
+  needed, is on a page in the inspector, so that nothing covers the object. The name of the tool stays as long as one option
+  fits beside it. Brushes have their words on the page always, and in the strip where there is room; the one in use has it
+  in any case. Numeric entry is always there: position,
   angle, size. Tools can always be chosen; without a selection they ask for a click on an object.
 - **At the selection**: a small bar above the selected object with what is most likely next: *Lay flat*, *Duplicate*,
   the filament, and `⋯` (the object's full menu). It hides while dragging and when a tool with options is open. It goes
   above, below or beside the object, wherever it covers least of its neighbors, marks and the plate's name.
-- **Problems are marked where they are**: a warning mark on the object in the tree and in the scene, where it stands on
-  the object's highest point. Objects in the wrong place get an outline in the color of danger, and hatching only where
+- **Problems are marked where they are**: a warning mark on the object in the tree and in the scene, where it stands at
+  the top of the object, over its middle or where it is clear of its neighbors. A wrong value of the whole print marks the
+  plate, not its objects. *Overhangs* looks at the plate from below while it is on, and counts angles as the setting does. Objects in the wrong place get an outline in the color of danger, and hatching only where
   they overlap or leave the plate. Their own color stays: it is that of the filament. The explanation
   and the fix are in the inspector's *Problems* row, which appears above the settings only while there are any. Problems of one
   kind are one problem (*3 objects need supports*) with one button that repairs all of them; the worst comes first.
@@ -195,19 +209,24 @@ Reference size 1440 × 900 pt. All numbers are points at 100% scale.
 A place of its own, usable with an empty project: watching a print, loading filament, calibrating, maintenance.
 
 - **Left panel** lists the user's printers (picture, name, state, progress) and *Add a printer*; the project's is marked.
-  Several printers: the stage shows *All printers* as cards, those that need somebody first: the plate that is printed or
-  the printer, a ring with the percentage, the job, when it is done, the loaded spools, one action. Chips above them count
-  what they do, and show only those.
-- **Stage** shows the printer: the camera picture large, or the printer's picture when there is none; the running job
-  with progress, layer, time left, and *Pause*, *Stop*, *Skip objects*. A printer that is free offers to load and unload
-  filament and to print the last file again. What has to be known (a fault, a lock, a file that did not arrive) is a tinted
-  strip across the top of that card, with its remedy.
+  Several printers: the stage shows *All printers*, as *Cards* or as a *List* with a line for each, those that need somebody
+  first and tinted: the plate that is printed or the printer, a ring with the percentage, the job or why it waits, when it is
+  done, the loaded spools, one action. Chips above them count what they do, and show only those. More than six can be searched.
+- **Stage** shows the print. If it was sliced here and is still in memory, that is the plate of the printer with the print on it
+  up to the layer that is being printed, and the layer rule fills beside it. Otherwise it is the picture of the camera; a
+  switch *Print │ Camera* chooses where there are both. Of any other print nothing is known but how far it is, so that is the
+  picture: a dial. A free printer shows its empty plate. Nothing is ever guessed: a layer that the printer does not tell, or
+  another number of layers than the plate has, means no such picture. The lines are kept in memory only while they are printed.
+- **A card at the lower end of the stage** has what goes with it: the job, the time left, when it is done, the layer, *Stop*
+  and *Skip objects* (only where there is something to skip). For a free printer: what was printed last, with *Print again*,
+  and loading and unloading filament. For one that does not answer: when and where it was seen last, and *Change the address…*.
+  What has to be known (a fault, a lock, a file that did not arrive) is a tinted strip across its top, with its remedy.
 - **Inspector** holds the controls in sections: *Temperatures*, *Spools* (AMS and external; load, unload, name a
   spool), *Move* (jog, home), *Fans and speed*, *Maintenance* (calibrations of the printer, whatever its firmware
   offers), *Connection* (address, access code, certificate), *Profile* (the printer's settings: the same rows as in
   *All settings · Printer*).
-- The printer chip in the top row is always visible: `● P1S Ready`, `◔ P1S 43% · 1 h 32 min`, `▲ P1S Paused`; why it
-  paused is said on its page. A hollow ring is a printer that is not there; the words beside it say whether it ever was.
+- The printer chip in the top row: `● P1S Ready`, `◔ P1S 43% · 1 h 32 min`, `▲ P1S Paused`; why it paused is said on its page.
+  In Printers it is there only while the list of printers is not, and never for all of them. A hollow ring is a printer that is not there; the words beside it say whether it ever was.
 - Nothing connects to a printer before the user opens Printers or sends a print.
 
 ### The primary button
@@ -215,19 +234,22 @@ A place of its own, usable with an empty project: watching a print, loading fila
 | State | Label | Menu |
 | --- | --- | --- |
 | Nothing on the plate | *Slice plate* (disabled, says why on hover) | |
-| A problem that prevents slicing | *Fix 1 problem* (opens the problem) | Slice anyway, where that is safe (overlapping objects) |
-| Not sliced, or out of date | *Slice plate* | Slice all plates, if there are several · Slice automatically ✓ |
+| A problem that prevents slicing | *Fix 1 problem* (opens the problem). The number is that of what prevents it; warnings are counted apart, everywhere by the same function | Slice anyway · Slice automatically ✓ |
+| Not sliced | *Slice plate* | Slice all plates, if there are several · Slice automatically ✓ |
+| Out of date | *Slice again* | the same |
 | Slicing | progress inside the button, with *Cancel* | |
 | Sliced, a printer is connected | *Print* (opens *Send* in the inspector) | Export G-code… · Send without printing |
 | Sliced, no printer | *Export G-code…* | Add a printer… |
 | *Problems* is open | the first remedy: *Arrange* | Slice anyway, where that is safe |
 | *Send* is open | *Start print*, or what is missing: *Choose a spool*, *Unload and print* | |
 | In Printers | the next step of the printer on show: *Connect*, *Print a file…*, *Pause*, *Resume*; nothing that spoils a print | Print the last file again, when the printer is free |
+| In Printers, with all of them on show | *Print a file…*: *Send* then asks for the printer | |
 | In Printers, without a printer | *Add a printer* | |
 
 When it turns into another button, it ignores clicks for 0.4 s: they were meant for what it was before.
 
-*Send* is an inspector page: the plate's name and picture, each filament mapped to a spool by material and color
+*Send* is an inspector page: the picture of the plate with time, weight and build surface, what to do at the printer (*Leave the
+door open for PLA*), each filament mapped to a spool by material and color
 (a spool of another material is never chosen for the user: the button stays *Choose a spool* until it is; the
 same material in another color is proposed, with both swatches side by side and a remark in the warning tone,
 because the colors of a project are often only for the screen), and options that the printer offers. The page has no
@@ -269,7 +291,7 @@ The inspector below the setup card.
    | --- | --- | --- |
    | Strength | Light · Normal · Strong | wall loops, infill density, infill pattern, top and bottom layers |
    | Supports | Off · Auto · Painted | support type and style, threshold angle, on plate only, interface layers |
-   | Surface | Plain · Hide seam · Ironed | seam position, scarf seam, ironing, wall order, fuzzy skin |
+   | Surface | Plain · No seam · Ironed | seam position, scarf seam, ironing, wall order, fuzzy skin |
    | Speed | Quiet · Normal · Fast | speeds of outer wall, inner wall, infill and travel, acceleration |
    | Adhesion | Off · Auto · Brim | brim type and width, skirt, raft, speed and height of the first layer |
 
@@ -420,7 +442,7 @@ is drawn in the color of the grid. A person can see which plate the settings are
 - Each print sent to a Bambu printer in the local network gets a number in its file name, because the printer tells prints
   apart by nothing else.
 - **Orders that spoil a print are asked for first**: stopping, skipping objects. They name the print and are sent only while
-  that print is still running. *Emergency stop* is the exception: it stands alone in the printer's header and acts at once,
+  that print is still running. *Emergency stop* is the exception: it stands in the printer's header, always in sight, and acts at once,
   because a second can cost more than a print. Objects to skip are chosen on a map of the plate, or in a list, for prints started from here.
 - **Not enough filament is said, not forbidden**: *A1 has about 40 g, this needs 64 g*, where the printer reports it.
 - A file that failed can be sent again only while the spools chosen for it are known to be in the printer still. If the sliced
@@ -603,7 +625,7 @@ secondary ink.
 
 ### Details that carry the identity
 
-- The **steel rule**: layer slider and move scrubber are engraved scales with real graduations. Handles sit centered
+- The **steel rule**: the layer slider is an engraved scale with real graduations. Handles sit centered
   on the value they mark and carry no number; the value appears beside the rule while a handle is hovered, dragged or
   focused.
 - **Marks are true to scale**: a seam mark is as large as the line it sits on.
@@ -614,7 +636,8 @@ secondary ink.
   barred circle. A test keeps two commands from sharing an icon, and the gallery (*Tokens*) lists the meanings.
 - **The selected object** has a 1.5 pt accent outline and nothing else: no tint, so its filament color stays true.
 - **The plate** shows what the real one shows: the build surface's name and marks, in the color of the grid.
-- **One way to write each quantity** (`state/units.rs`): *9.4 g* and *86 g*, *1 h 24 min*, layers of *0.20 mm*. Texts have
+- **One way to write each quantity** (`state/units.rs`): *9.4 g* and *86 g*, *1 h 24 min*, layers of *0.20 mm*, the time of day
+  as the system writes it (*20:18* or *8:18 PM*; read from the system on macOS only so far). Texts have
   the characters of print (’ … × −); a test looks at all of them, also at the names and tips of settings.
 - **Numbers that are results** (time, grams, cost) are the largest type on screen. Numbers that are settings are quiet.
 - **Empty states** say what the place is for in one line and offer the one action that fills it.

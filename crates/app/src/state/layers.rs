@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use glam::{Vec2, Vec3};
 use rslicer_config::{CustomGcodeItem, CustomGcodeKind, Lookup, keys};
-use rslicer_render::{ColorMode, Feature, Kind, Ray, Visibility};
+use rslicer_render::{ColorMode, Feature, Kind, Ray, ValueRange, Visibility};
 use rslicer_ui::{Icon, bottom_of};
 
 use super::result::Subject;
@@ -33,8 +33,8 @@ pub struct Layers {
     is_playing: bool,
     /// Which of [`SPEEDS`]. `None` is the usual one.
     speed: Option<usize>,
-    /// What is printed when, of a layer of a toolpath.
-    ribbon: ((usize, usize), Arc<[Option<Feature>]>),
+    /// What is printed when, of a layer of a toolpath, as a color mode has it.
+    ribbon: ((usize, usize, ColorMode), Arc<[Option<f32>]>),
     /// Layers below the top one are dimmed.
     pub(super) dims_below: bool,
     pub(super) color_mode: ColorMode,
@@ -59,9 +59,9 @@ pub struct LayersOnShow {
     pub dims_below: bool,
     /// "Layer 12 of 160".
     pub title: String,
-    /// "2.40 mm · 1 min 20 s".
+    /// How high the top layer is, and when the printer is done with it: "2.40 mm · after 1 h 20 min".
     pub detail: String,
-    /// What the last move on show does: "Outer wall · 120 mm/s".
+    /// What the last move on show does, if it is not the last one of the layer: "Outer wall · 120 mm/s".
     pub doing: Option<String>,
     /// Where it ends on the plate, if it is not the last one of the layer.
     pub nozzle: Option<Vec3>,
@@ -230,11 +230,16 @@ impl Workspace {
             let height = format!("{:.2}–{:.2} mm", bottom_of(&tops, first), layer.z);
             (format!("{which} of {}", tops.len()), height)
         };
-        let detail = format!("{height} · {}", duration(layer.seconds));
+        let elapsed = path.layers()[..=top].iter().map(|layer| layer.seconds).sum();
+        let detail = format!("{height} · after {}", duration(elapsed));
         let current = at.checked_sub(1).and_then(|index| path.get(moves.start + index));
-        let doing = current.map(|(step, _)| {
+        let doing = current.filter(|_| at < moves.len()).map(|(step, _)| {
             let what = if step.kind == Kind::Extrude { step.feature.label() } else { step.kind.label() };
-            if step.speed > 0.0 { format!("{what} · {:.0} mm/s", step.speed) } else { what.to_owned() }
+            if step.kind == Kind::Extrude && step.speed > 0.0 {
+                format!("{what} · {:.0} mm/s", step.speed)
+            } else {
+                what.to_owned()
+            }
         });
         let nozzle = (at > 0 && at < moves.len()).then(|| path.position(moves.start + at - 1)).flatten();
         let layer_of = |z: f32| tops.partition_point(|top| *top < z - 1e-3).min(tops.len() - 1);
@@ -343,16 +348,31 @@ impl Workspace {
         self.layers.speed = SPEEDS.iter().position(|known| *known == speed);
     }
 
-    /// What is printed in the course of the top layer, in equal steps. `None` where nothing is.
-    pub fn ribbon(&mut self) -> Arc<[Option<Feature>]> {
+    /// The colors of what is printed in the course of the top layer, in equal steps, as the toolpaths have them. `None` where
+    /// nothing is printed. `range` is that of the color mode.
+    pub fn ribbon(&mut self, range: ValueRange) -> Vec<Option<[u8; 3]>> {
+        let (mode, colors) = (self.layers.color_mode, self.path_colors());
+        let span = (range.max - range.min).max(f32::EPSILON);
+        let color = |value: f32| {
+            let last = colors.len().saturating_sub(1);
+            let share = ((value - range.min) / span).clamp(0.0, 1.0);
+            let at =
+                if mode.is_categorical() { value as usize } else { (share * last as f32).round() as usize };
+            colors.get(at.min(last)).copied()
+        };
+        self.pieces().iter().map(|piece| piece.and_then(color)).collect()
+    }
+
+    fn pieces(&mut self) -> Arc<[Option<f32>]> {
         let Some(sliced) = self.follow_layers() else { return Arc::default() };
-        let key = (self.layers.of, self.layers.range[1]);
+        let key = (self.layers.of, self.layers.range[1], self.layers.color_mode);
         if self.layers.ribbon.0 != key || self.layers.ribbon.1.is_empty() {
             let moves = sliced.toolpath.layer_moves(key.1);
             let pieces = PIECES.min(moves.len());
             let of = |piece: usize| {
-                let (step, _) = sliced.toolpath.get(moves.start + piece * moves.len() / pieces)?;
-                (step.kind == Kind::Extrude).then_some(step.feature)
+                let index = moves.start + piece * moves.len() / pieces;
+                let (step, _) = sliced.toolpath.get(index)?;
+                (step.kind == Kind::Extrude).then(|| sliced.toolpath.value(index, key.2)).flatten()
             };
             self.layers.ribbon = (key, (0..pieces).map(of).collect());
         }
@@ -647,7 +667,7 @@ mod tests {
         let mut w = sliced();
         let shown = w.layers_on_show().unwrap();
         let path = shown.sliced.toolpath.clone();
-        let ribbon = w.ribbon();
+        let ribbon = w.ribbon(ValueRange { min: 0.0, max: 0.0 });
         assert!(ribbon.len() > 10 && ribbon.iter().any(Option::is_some));
         // In the middle of a wall of the top layer.
         let (index, step) = shown

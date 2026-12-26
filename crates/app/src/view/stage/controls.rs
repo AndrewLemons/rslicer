@@ -3,11 +3,17 @@
 use egui::{Id, RectAlign, Ui, Vec2};
 use rslicer_render::{Navigation, navigator};
 use rslicer_ui::theme::{Type, colors, reduced_motion, size, space};
-use rslicer_ui::{Button, Icon, MenuItem, Surface, icon_toggle, label_color};
+use rslicer_ui::{
+    Button, Icon, MenuItem, NumberField, Segment, Segments, Surface, icon_button, icon_toggle, label_color,
+    slider,
+};
 
+use super::strip::NUMBER;
 use crate::state::command::Command;
 use crate::state::menus::Entry;
-use crate::state::stage::Place;
+use crate::state::section::Section;
+use crate::state::stage::Lasting;
+use crate::view::shell::Controls;
 use crate::view::{Layout, Shell, menus, tip};
 
 const FRAME: &str = "Frame";
@@ -16,16 +22,17 @@ const VIEWS: &str = "Views";
 const MARGIN: f32 = space::S;
 
 impl Shell {
-    /// How wide the buttons are in a row, with words.
-    pub(in crate::view) fn controls_width(ui: &Ui) -> f32 {
+    /// How wide the buttons are in a row, all of them and only those with words.
+    pub(in crate::view) fn controls_width(ui: &Ui) -> [f32; 2] {
         let words = [frame_button(), views_button()].map(|button| button.natural_width(ui));
-        (words.iter().sum::<f32>() + 2.0 * size::PRIMARY + 2.0 * MARGIN).ceil()
+        let named = words.iter().sum::<f32>() + 2.0 * MARGIN;
+        [named + 2.0 * size::PRIMARY, named].map(f32::ceil)
     }
 
     /// The axes and the buttons below them, which are one group.
     pub(super) fn view_controls(&mut self, ui: &mut Ui, layout: &Layout) {
         self.axes(ui, layout);
-        let is_upright = layout.has_upright_controls;
+        let is_upright = layout.controls == Controls::Upright;
         let surface = if is_upright {
             Surface::panel().margin(MARGIN as i8)
         } else {
@@ -33,7 +40,9 @@ impl Shell {
         };
         layout.view_controls().show(ui, Id::unique("view controls"), surface.named("View controls"), |ui| {
             ui.spacing_mut().item_spacing = Vec2::ZERO;
-            for command in [Command::Frame, Command::Section, Command::Orthographic] {
+            let all = [Command::Frame, Command::Section, Command::Orthographic];
+            for command in if layout.controls == Controls::Named { &all[..1] } else { &all[..] } {
+                let command = *command;
                 let name = tip(ui, &self.workspace, command);
                 let is_clicked = if command == Command::Frame && !is_upright {
                     ui.add(frame_button()).on_hover_text(name).clicked()
@@ -68,31 +77,77 @@ impl Shell {
                         ui.close();
                     }
                 }
-                let rest = vec![Entry::Line, Entry::Command(Overhangs)];
+                let mut rest = vec![Entry::Line, Entry::Command(Overhangs)];
+                if layout.controls == Controls::Named {
+                    rest.extend([Section, Orthographic].map(Entry::Command));
+                }
                 menus::entries(ui, &mut self.workspace, &rest);
             });
         });
     }
 
-    /// Tells that steep places are pointed out, and what counts as steep.
-    pub(super) fn overhang_pill(&mut self, ui: &mut Ui, layout: &Layout) {
-        let w = &self.workspace;
-        if !w.is_on(Command::Overhangs) || w.stage().place() != Place::Prepare {
-            return;
+    /// What changes how the scene looks until it is turned off, one below the other under the places.
+    pub(super) fn lasting_pills(&mut self, ui: &mut Ui, layout: &Layout) {
+        for (index, lasting) in self.workspace.lasting().into_iter().enumerate() {
+            let margin = egui::Margin { left: 12, right: 6, top: 2, bottom: 2 };
+            let (name, id) = match lasting {
+                Lasting::Section(_) => ("Section", "section"),
+                Lasting::Overhangs => ("Overhangs", "overhangs"),
+            };
+            let slot = layout.pill(index);
+            let room = slot.within.span();
+            slot.show(ui, Id::unique(id), Surface::bar().named(name).margin(margin), |ui| {
+                ui.spacing_mut().item_spacing.x = space::S;
+                match lasting {
+                    Lasting::Section(section) => self.section_pill(ui, section, room),
+                    Lasting::Overhangs => {
+                        let degrees = self.workspace.support_threshold();
+                        rslicer_ui::label(ui, &format!("Overhangs under {degrees:.0}°"), Type::Small)
+                            .on_hover_text("As steep as supports begin, by the settings for supports");
+                        if ui.add(Button::quiet("Turn off").compact()).clicked() {
+                            self.workspace.run(Command::Overhangs);
+                        }
+                    }
+                }
+            });
         }
-        let degrees = 90.0 - w.support_threshold();
-        // Below a job, if there is one.
-        let mut slot = layout.job();
-        if w.job_on_show().is_some() || w.shows_old_toolpaths() {
-            slot.at.y += size::PRIMARY + space::GAP;
+    }
+
+    /// Where the section view cuts, while other tools are used.
+    fn section_pill(&mut self, ui: &mut Ui, section: Section, room: f32) {
+        const AXES: [&str; 3] = ["X", "Y", "Z"];
+        /// With less room than this there is no slider: the number can be dragged too. With still less, there is no name.
+        const SLIDER: f32 = 480.0;
+        const NAME: f32 = 330.0;
+        let [low, high] = self.workspace.section_span(section.axis);
+        let mut mm = low + (high - low) * f64::from(section.at);
+        let mut now = section;
+        if room >= NAME {
+            rslicer_ui::label(ui, "Section", Type::Small);
         }
-        let margin = egui::Margin { left: 12, right: 6, top: 2, bottom: 2 };
-        slot.show(ui, Id::unique("overhangs"), Surface::bar().margin(margin), |ui| {
-            rslicer_ui::label(ui, &format!("Overhangs over {degrees:.0}°"), Type::Small);
-            if ui.add(Button::quiet("Turn off").compact()).clicked() {
-                self.workspace.run(Command::Overhangs);
-            }
-        });
+        let segments = AXES.map(Segment::new);
+        let chosen = Segments::new(Id::unique("section axis"), "Direction of the cut", &segments)
+            .height(size::TARGET)
+            .show(ui, Some(section.axis));
+        let mut has_moved = false;
+        if room >= SLIDER {
+            has_moved |= slider(ui, "Position of the section", &mut mm, low..=high, 140.0).changed();
+        }
+        let field = NumberField::new("Position", &mut mm).unit("mm").range(low, high).decimals(1);
+        has_moved |= field.width(NUMBER).show(ui, Id::unique("section at")).changed();
+        if has_moved {
+            now.at = ((mm - low) / (high - low).max(1e-3)) as f32;
+        }
+        if icon_button(ui, Icon::FlipHorizontal, "Show the other side").clicked() {
+            now.flipped = !now.flipped;
+        }
+        now.axis = chosen.unwrap_or(now.axis);
+        if now != section {
+            self.workspace.cut_away(Some(now));
+        }
+        if ui.add(Button::quiet("Turn off").compact()).clicked() {
+            self.workspace.cut_away(None);
+        }
     }
 
     /// Drawn on the scene. A click on an axis looks along it, a drag turns the view.
@@ -102,9 +157,7 @@ impl Shell {
         let view = &mut self.viewport.view;
         match navigator(ui, Id::unique("navigator"), center, radius, &view.camera, &style) {
             Some(Navigation::Look(to)) => {
-                let mut camera = view.camera;
-                camera.look(to);
-                view.motion.fly(&mut view.camera, camera, !reduced_motion(ui.ctx()));
+                view.look(to, !reduced_motion(ui.ctx()));
             }
             Some(Navigation::Orbit(by)) => {
                 view.motion.cancel();

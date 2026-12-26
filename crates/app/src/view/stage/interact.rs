@@ -52,8 +52,12 @@ impl Shell {
             view.motion.cancel();
             match action {
                 CameraAction::Orbit(by) => view.camera.orbit(by.into()),
-                CameraAction::Pan(by) => view.camera.pan(by.into(), size.y),
+                CameraAction::Pan(by) => {
+                    view.let_go();
+                    view.camera.pan(by.into(), size.y);
+                }
                 CameraAction::Zoom { factor, at_pointer } => {
+                    view.let_go();
                     let pointer = response.hover_pos().filter(|_| at_pointer);
                     let at = pointer.unwrap_or(response.rect.center()) - response.rect.min;
                     view.camera.zoom(factor, Vec2::new(at.x, at.y), size);

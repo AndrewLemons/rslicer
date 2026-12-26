@@ -5,14 +5,12 @@ use rslicer_arrange::orient::Prefer;
 use rslicer_mesh::BooleanOp;
 use rslicer_ui::theme::{Type, colors, row_height, size, space};
 use rslicer_ui::{
-    Button, Icon, NumberField, Pick, PickList, icon_button, icon_toggle, label, label_color, paint_swatch,
-    slider, truncated,
+    Icon, NumberField, Pick, PickList, icon_button, icon_toggle, label, label_color, paint_swatch, truncated,
 };
 
 use super::strip::{BARE_NUMBER, Item, NUMBER, Number, Strip, Where};
 use crate::state::command::Command;
 use crate::state::hints::{Hint, thousands};
-use crate::state::section::Section;
 use crate::state::stage::{InspectorPage, Surface};
 use crate::state::workspace::{Fusion, MOST_COLORS, Thinning, Tool};
 use crate::view::pickers::filament_items;
@@ -59,11 +57,7 @@ impl Shell {
             Tool::Simplify => self.simplify_strip(hint),
             Tool::Paint(medium) => self.paint_strip(hint, medium),
         };
-        strip.actions.push(Item::done(match self.workspace.tool {
-            Tool::Select => |shell: &mut Shell| shell.workspace.matching = None,
-            Tool::Emboss => |shell: &mut Shell| shell.workspace.run(Command::Deselect),
-            _ => |shell: &mut Shell| shell.workspace.put_tool_away(),
-        }));
+        strip.actions.push(Item::leave(self.workspace.tool));
         Some(strip)
     }
 
@@ -76,7 +70,6 @@ impl Shell {
         let percents = numbers.percents.filter(|_| in_percent);
         // Not those of the last selection, should it change while somebody types.
         let of = Id::unique(("transform", numbers.title, percents.is_some(), &w.selection.copies));
-        let is_position = w.tool == Tool::Move;
         let mut options: Vec<Item> = Vec::new();
         for axis in 0..3 {
             let (value, unit) = match percents {
@@ -86,9 +79,6 @@ impl Shell {
             let (id, is_percent) = (of.with(axis), percents.is_some());
             let item = Item::new(["x", "y", "z"][axis], move |shell, ui, place| {
                 let is_bare = place == Where::Strip && shell.viewport.is_strip_narrow;
-                if axis == 0 && is_position && !is_bare {
-                    label_color(ui, "Position", Type::Body, colors(ui).ink_2);
-                }
                 label_color(ui, AXES[axis], Type::Strong, axes[axis]);
                 let mut value = value;
                 let field = NumberField::new(AXES[axis], &mut value).step(1.0);
@@ -273,17 +263,9 @@ impl Shell {
                 label_color(ui, "Loses its paint", Type::Small, colors(ui).warning);
             }));
         }
-        let back = Item::new("back", |shell, ui, _| {
-            let is_back = if shell.viewport.is_strip_tight {
-                icon_button(ui, Icon::RotateCcw, "Cancel").clicked()
-            } else {
-                ui.add(Button::quiet("Cancel")).clicked()
-            };
-            if is_back {
-                shell.workspace.drop_draft();
-            }
-        });
-        Strip { id: "simplify", hint, options, more: Vec::new(), actions: vec![back] }
+        // It is on show already, once it is made.
+        let keep = Item::finish("keep", "Simplify", |shell| shell.workspace.put_tool_away());
+        Strip { id: "simplify", hint, options, more: Vec::new(), actions: vec![keep] }
     }
 
     fn thin(&mut self, thinning: Thinning) {
@@ -313,15 +295,17 @@ impl Shell {
             })
             .collect();
         let count = pairs.len();
+        let has_choice = pairs.iter().any(|(_, _, slot)| *slot != pairs[0].2);
         let mut options = Vec::new();
         if matching.can_vary() {
             let most = Number::new("most", "Colors", matching.most as f64, "").range(2.0, MOST_COLORS as f64);
-            options.push(most.decimals(0).show(|shell, count, _| {
+            let most = most.decimals(0).show(|shell, count, _| {
                 shell.workspace.match_count(count.round() as usize);
-            }));
+            });
+            options.push(most.plain());
         }
         let shown = pairs.clone();
-        options.push(Item::new("colors", move |shell, ui, _| {
+        let swatches = Item::new("colors", move |shell, ui, _| {
             /// More than these are a pattern.
             const MOST: usize = 6;
             let size = size::SWATCH * 0.75;
@@ -339,7 +323,11 @@ impl Shell {
             if button.on_hover_text("Choose a filament for each").clicked() {
                 shell.workspace.show(Surface::Page(InspectorPage::Tool));
             }
-        }));
+        });
+        // One color for all of them says nothing.
+        if has_choice {
+            options.push(swatches);
+        }
         options.push(Item::button(
             "add",
             "Add as filaments",
@@ -407,36 +395,6 @@ impl Shell {
                 }
             }
         });
-    }
-
-    /// Where the section view cuts. It stays while other tools are used.
-    pub(super) fn section_strip(&mut self, ui: &mut Ui, layout: &Layout, section: Section) {
-        let axis =
-            Item::choice("axis", "Direction of the cut", &AXES, Some(section.axis), move |shell, axis| {
-                shell.workspace.cut_away(Some(Section { axis, ..section }));
-            });
-        let [low, high] = self.workspace.section_span(section.axis);
-        let place = low + (high - low) * f64::from(section.at);
-        let set = move |shell: &mut Shell, mm: f64| {
-            let at = ((mm - low) / (high - low).max(1e-3)) as f32;
-            shell.workspace.cut_away(Some(Section { at, ..section }));
-        };
-        let at = Item::new("at", move |shell, ui, _| {
-            let mut mm = place;
-            if slider(ui, "Position of the section", &mut mm, low..=high, 160.0).changed() {
-                set(shell, mm);
-            }
-        });
-        let number = Number::new("section at", "Position", place, "mm").range(low, high).decimals(1);
-        let number = number.show(move |shell, mm, _| set(shell, mm));
-        let flip = Item::button("flip", "Flip", Icon::FlipHorizontal, "Show the other side", move |shell| {
-            shell.workspace.cut_away(Some(Section { flipped: !section.flipped, ..section }));
-        });
-        let options = vec![axis, number, at, flip];
-        let done = Item::done(|shell| shell.workspace.cut_away(None));
-        let hint = Section::hint();
-        let strip = Strip { id: "section", hint, options, more: Vec::new(), actions: vec![done] };
-        self.show_strip(ui, layout, &strip);
     }
 }
 

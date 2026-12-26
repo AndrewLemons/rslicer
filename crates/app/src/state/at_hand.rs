@@ -2,9 +2,10 @@
 
 use glam::{DAffine3, DVec3, Vec3};
 use rslicer_model::{Instance, InstanceId, ObjectId, PartKind};
-use rslicer_render::{Aabb, Hatch};
+use rslicer_render::{Aabb, Hatch, Ray};
 
 use super::command::Command;
+use super::picking;
 use super::stage::{InspectorPage, Place, Surface};
 use super::workspace::{Tool, Workspace, counted};
 use crate::engine::{Fix, Problem, Severity};
@@ -143,18 +144,40 @@ impl Workspace {
         marks
     }
 
-    /// The highest point of a copy in the world, the one in the middle if there are several: where a mark stands.
-    pub fn top_of(&self, copy: InstanceId) -> Option<Vec3> {
-        let (object, copy) = self.document().instance(copy)?;
+    /// Points at the top of a copy in the world where a mark could stand: over its middle if there is something, and around it.
+    pub fn tops_of(&self, copy: InstanceId) -> Vec<Vec3> {
+        const SIDES: usize = 16;
+        let Some((object, copy)) = self.document().instance(copy) else { return Vec::new() };
         let place = self.placement(copy);
-        let points = object.solids().flat_map(|part| {
+        let bounds = self.world_bounds(copy);
+        let middle = bounds.center().truncate();
+        let mut sides: [Option<Vec3>; SIDES] = [None; SIDES];
+        let mut top: Option<Vec3> = None;
+        for part in object.solids() {
             let place = place * part.transform;
-            part.mesh.vertices().iter().map(move |at| place.transform_point3(at.as_dvec3()).as_vec3())
-        });
-        let middle = self.world_bounds(copy).center().truncate();
-        // As if everything rose a little towards the middle.
-        let rank = |at: &Vec3| at.z - at.truncate().distance(middle) * 0.02;
-        points.max_by(|a, b| rank(a).total_cmp(&rank(b)))
+            for at in part.mesh.vertices() {
+                let at = place.transform_point3(at.as_dvec3()).as_vec3();
+                let side = (at.truncate() - middle).to_angle() / std::f32::consts::TAU;
+                let side = (side.rem_euclid(1.0) * SIDES as f32) as usize % SIDES;
+                // As if everything rose a little towards the middle.
+                let rank = |at: Vec3| at.z - at.truncate().distance(middle) * 0.02;
+                if sides[side].is_none_or(|known| rank(known) < rank(at)) {
+                    sides[side] = Some(at);
+                }
+            }
+            let back = place.inverse();
+            let from = middle.extend(bounds.max.z + 1.0).as_dvec3();
+            let ray = Ray {
+                origin: back.transform_point3(from).as_vec3(),
+                direction: back.transform_vector3(DVec3::NEG_Z).as_vec3(),
+            };
+            if let Some(hit) = picking::cast(&part.mesh, &ray) {
+                let at = place.transform_point3(ray.at(hit.t).as_dvec3()).as_vec3();
+                top = Some(top.filter(|known| known.z >= at.z).unwrap_or(at));
+            }
+        }
+        let highest = bounds.max.z - 0.35 * bounds.size().z;
+        top.into_iter().chain(sides.into_iter().flatten()).filter(|at| at.z >= highest).collect()
     }
 
     /// Selects the object of a mark, with everything that is wrong beside it.
@@ -355,6 +378,6 @@ mod tests {
         }
         let marked: Vec<_> = w.problem_marks().into_iter().map(|mark| mark.copy).collect();
         assert!(marked.contains(&near) && marked.contains(&sphere), "both say so");
-        assert!((w.top_of(near).unwrap().z - own.max.z).abs() < 1e-3);
+        assert!(w.tops_of(near).iter().all(|at| (at.z - own.max.z).abs() < 1e-3));
     }
 }

@@ -2,17 +2,22 @@
 
 use std::path::PathBuf;
 
-use egui::{Align, Align2, Id, Layout as Lay, Pos2, Rect, Shape, Stroke, Ui, pos2, vec2};
-use glam::Vec3;
-use rslicer_render::Bed;
+use egui::{Align, Align2, Id, Layout as Lay, Pos2, Rect, Shape, Stroke, Ui, vec2};
+use glam::Vec2;
+use rslicer_model::Outline;
+use rslicer_render::{Aabb, Bed};
 use rslicer_ui::theme::{Type, colors, row_height, size, space};
-use rslicer_ui::{Button, Icon, Surface, drop_target, icon_button, label, label_color};
+use rslicer_ui::{Button, Icon, Surface, drop_target, label, label_color};
 
 use crate::state::command::Command;
 use crate::state::customizing::ADDS;
 use crate::state::workspace::Tool;
 use crate::view::shell::{Slot, cover};
-use crate::view::{Layout, Shell, tip};
+use crate::view::{Layout, Shell, menu_item, tip};
+
+/// What most start with who have no model.
+const FIRST: [(Command, &str); 3] =
+    [(Command::AddCube, "Cube"), (Command::AddCylinder, "Cylinder"), (Command::AddText, "Text")];
 
 impl Shell {
     pub(in crate::view) fn has_drop_target(&self) -> bool {
@@ -25,13 +30,12 @@ impl Shell {
         const HEIGHT: f32 = 184.0;
         let recent = self.workspace.recent_files(3);
         let rows = recent.len() as f32 * row_height(ui) + if recent.is_empty() { 0.0 } else { space::L };
-        // On the smallest screens the view controls are in the way.
-        let controls = layout.view_controls().rect();
-        let free = if layout.free.min.x < controls.right() && layout.free.width() < WIDTH {
-            layout.free.with_min_x(controls.right() + space::GAP)
-        } else {
-            layout.free
-        };
+        let mut free = layout.free;
+        if let Some(cluster) =
+            layout.cluster.filter(|cluster| free.center().x - WIDTH / 2.0 < cluster.right())
+        {
+            free.min.x = cluster.right();
+        }
         let size = vec2(WIDTH, HEIGHT + rows).min(free.size() - vec2(space::GAP, space::GAP));
         // On the middle of the plate, as far as it fits in there.
         let middle = self.plate_middle().unwrap_or(free.center());
@@ -61,21 +65,28 @@ impl Shell {
             if !recent.is_empty() {
                 ui.add_space(space::S);
             }
-            let room = ui.available_width() - 2.0 * space::M;
             // The dock has all of them too.
-            let adds = &ADDS[..ADDS.len().min((room / size::TARGET) as usize)];
-            let count = adds.len() as f32;
-            let gap = ((room - count * size::TARGET) / (count - 1.0).max(1.0)).clamp(0.0, space::M);
-            let width = count * (size::TARGET + gap) - gap;
-            ui.allocate_ui_with_layout(vec2(width, size::PRIMARY), Lay::left_to_right(Align::Center), |ui| {
-                ui.spacing_mut().item_spacing.x = gap;
-                for &command in adds {
-                    let name = command.title().trim_start_matches("Add ");
-                    let name = name[..1].to_uppercase() + &name[1..];
-                    if icon_button(ui, command.icon(), &name).clicked() {
+            label_color(ui, "or start with", Type::Small, c.ink_2);
+            let width = |ui: &Ui| {
+                let more = Button::quiet("More").trailing(Icon::ChevronDown).natural_width(ui);
+                let words = FIRST.map(|(_, name)| Button::quiet(name).natural_width(ui));
+                words.iter().sum::<f32>() + more + 3.0 * space::XS
+            };
+            let size = vec2(width(ui), size::PRIMARY);
+            ui.allocate_ui_with_layout(size, Lay::left_to_right(Align::Center), |ui| {
+                ui.spacing_mut().item_spacing.x = space::XS;
+                for (command, name) in FIRST {
+                    if ui.add(Button::quiet(name)).clicked() {
                         self.workspace.run(command);
                     }
                 }
+                let more = ui.add(Button::quiet("More").trailing(Icon::ChevronDown));
+                rslicer_ui::menu(&more).gap(space::M).show(|ui| {
+                    for command in ADDS.into_iter().filter(|add| FIRST.iter().all(|(first, _)| first != add))
+                    {
+                        menu_item(ui, &mut self.workspace, command);
+                    }
+                });
             });
         });
     }
@@ -89,15 +100,12 @@ impl Shell {
     pub(super) fn drop_here(&self, ui: &Ui, layout: &Layout, files: &[PathBuf]) {
         let c = colors(ui);
         let bounds = self.workspace.plate_bounds(self.workspace.plate());
-        let front = Vec3::Y * self.viewport.bed_print.front();
-        let (min, max) = (bounds.min - Bed::MARGIN - front, bounds.max + Bed::MARGIN);
-        let corners = [(min.x, min.y), (max.x, min.y), (max.x, max.y), (min.x, max.y)];
-        let corners = corners.map(|(x, y)| self.project(Vec3::new(x, y, bounds.min.z)));
-        if let [Some(a), Some(b), Some(c_), Some(d)] = corners {
-            let area = vec![a, b, c_, d];
-            let line = Stroke::new(2.0, c.accent);
-            ui.painter().add(Shape::convex_polygon(area, c.accent.gamma_multiply(0.14), line));
-        }
+        let area = self.plate_outline(bounds);
+        ui.painter().add(Shape::convex_polygon(
+            area,
+            c.accent.gamma_multiply(0.14),
+            Stroke::new(2.0, c.accent),
+        ));
         let text = self.workspace.drop_hint(files);
         let width = layout.stage.width() - 2.0 * space::XXL;
         let mut job = egui::text::LayoutJob::simple_singleline(text, Type::Title.font(), c.ink);
@@ -111,6 +119,26 @@ impl Shell {
         ui.painter().galley(around.min + vec2(space::XL, space::L), text, c.ink);
     }
 
+    /// The edge of a plate as it is drawn, on the screen: with its rim and its corners.
+    fn plate_outline(&self, bounds: Aabb) -> Vec<Pos2> {
+        let front = self.viewport.bed_print.front();
+        let (min, max) = (bounds.min.truncate() - Bed::MARGIN, bounds.max.truncate() + Bed::MARGIN);
+        let min = min - Vec2::Y * front;
+        let is_round = matches!(self.workspace.volume().outline, Outline::Circle { .. });
+        let radius = if is_round { (max.x - min.x) / 2.0 } else { Bed::CORNER };
+        const STEPS: u32 = 12;
+        let quarters = [(max.x, max.y, 0.0), (min.x, max.y, 1.0), (min.x, min.y, 2.0), (max.x, min.y, 3.0)];
+        let corners = quarters.into_iter().flat_map(|(x, y, quarter)| {
+            let out = Vec2::new(if x == max.x { 1.0 } else { -1.0 }, if y == max.y { 1.0 } else { -1.0 });
+            let middle = Vec2::new(x, y) - out * radius;
+            (0..=STEPS).map(move |step| {
+                let turn = (quarter + step as f32 / STEPS as f32) * std::f32::consts::FRAC_PI_2;
+                middle + Vec2::from_angle(turn) * radius
+            })
+        });
+        corners.filter_map(|at| self.project(at.extend(bounds.min.z))).collect()
+    }
+
     /// On a plate without objects, while there are some on others.
     pub(super) fn empty_plate(&mut self, ui: &mut Ui, layout: &Layout) {
         let w = &self.workspace;
@@ -120,17 +148,16 @@ impl Shell {
             return;
         }
         let Some(at) = self.plate_middle() else { return };
-        let most = vec2(layout.stage.width(), 36.0);
-        // Around its middle, for which the size is not needed.
-        let slot = Slot { pivot: Align2::CENTER_CENTER, at, most, backdrop: layout.backdrop };
-        if !layout.stage.contains(pos2(at.x, at.y)) {
+        let (most, within) = (vec2(layout.free.width(), 36.0), layout.free.x_range());
+        let slot = Slot { pivot: Align2::CENTER_CENTER, at, most, within, backdrop: layout.backdrop };
+        if !layout.free.contains(at) {
             return;
         }
         let margin = egui::Margin { left: 12, right: 4, top: 4, bottom: 4 };
         slot.show(ui, Id::unique("empty plate"), Surface::bar().margin(margin), |ui| {
             ui.spacing_mut().item_spacing.x = space::M;
             label_color(ui, "This plate is empty", Type::Body, colors(ui).ink_2);
-            if ui.add(Button::new("Add a model…").icon(Icon::Import)).clicked() {
+            if ui.add(Button::new("Open…").icon(Icon::FolderOpen)).clicked() {
                 self.workspace.run(Command::Import);
             }
         });

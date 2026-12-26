@@ -6,8 +6,9 @@ use serde::{Deserialize, Serialize};
 
 use super::catalogue::Scope;
 use super::command::Command;
+use super::section::Section;
 use super::settings_list::Target;
-use super::workspace::Workspace;
+use super::workspace::{Tool, Workspace};
 
 /// Where the user is. The first two are views of the project; the last one works without any project.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
@@ -162,6 +163,13 @@ pub enum Surface {
     Printer(PrinterPage),
 }
 
+/// See [`Workspace::lasting`].
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Lasting {
+    Section(Section),
+    Overhangs,
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Side {
     Left,
@@ -267,6 +275,8 @@ impl Layout {
     }
 }
 
+/// In windows narrower than this the G-code takes the place of the inspector.
+const CROWDED: f32 = 1300.0;
 /// Windows narrower than this fold the left panel by themselves.
 const NARROW: f32 = 1180.0;
 /// Windows narrower than this have room for one panel only.
@@ -290,6 +300,8 @@ pub struct Stage {
     /// The first run went to look for the printer on the network.
     pub(super) is_first_run: bool,
     is_focused: bool,
+    /// Has no room for the G-code beside an inspector.
+    is_crowded: bool,
     is_narrow: bool,
     is_tight: bool,
     /// The user opened the left panel although the window is narrow.
@@ -372,6 +384,27 @@ impl Workspace {
         self.stage.view == Place::Preview
     }
 
+    /// Whether the G-code stands beside the toolpaths.
+    pub fn shows_code(&self) -> bool {
+        self.stage.place == Place::Preview && self.layers.shows_gcode && self.shows_toolpaths()
+    }
+
+    /// Whether the curve of layer heights stands beside the plate.
+    pub fn shows_curve(&self) -> bool {
+        self.tool == Tool::Layers && self.ladder.as_ref().is_some_and(|ladder| ladder.top() > 0.0)
+    }
+
+    /// What changes how the scene looks for as long as it is on, whatever else is done.
+    pub fn lasting(&self) -> Vec<Lasting> {
+        let overhangs =
+            self.is_on(Command::Overhangs) && self.stage.place == Place::Prepare && !self.is_viewing();
+        let all = [
+            self.section().filter(|_| self.stage.place.is_of_project()).map(Lasting::Section),
+            overhangs.then_some(Lasting::Overhangs),
+        ];
+        all.into_iter().flatten().collect()
+    }
+
     /// Whether the toolpaths on show are those of an earlier version, with no newer ones on their way.
     pub fn shows_old_toolpaths(&self) -> bool {
         let plate = self.plate();
@@ -437,6 +470,10 @@ impl Workspace {
     fn open_inspector(&mut self) {
         self.stage.is_focused = false;
         self.stage.has_left &= !self.stage.is_tight;
+        self.layers.shows_gcode &= !(self.stage.is_crowded && self.shows_code());
+        if self.stage.is_tight && self.shows_curve() {
+            self.put_tool_away();
+        }
         self.prefs.layout.of_mut(self.stage.place).inspector.open = true;
     }
 
@@ -486,6 +523,7 @@ impl Workspace {
     pub fn fit_window(&mut self, width: f32) {
         self.leave_tool_page();
         self.stage.is_tight = width < TIGHT;
+        self.stage.is_crowded = width < CROWDED;
         let is_narrow = width < NARROW;
         if is_narrow != self.stage.is_narrow {
             (self.stage.is_narrow, self.stage.has_left) = (is_narrow, false);
@@ -505,6 +543,9 @@ impl Workspace {
         let is_open = match side {
             Side::Left if self.stage.is_narrow => self.stage.has_left,
             Side::Inspector if self.stage.is_tight && self.stage.has_left => false,
+            // The plate would have no room between the two.
+            Side::Inspector if self.stage.is_crowded && self.shows_code() => false,
+            Side::Inspector if self.stage.is_tight && self.shows_curve() => false,
             _ => panel.open,
         };
         (is_open && !self.stage.is_focused).then_some(panel.width)
@@ -561,7 +602,6 @@ impl Workspace {
 mod tests {
     use super::*;
     use crate::state::prefs::Prefs;
-    use crate::state::workspace::Tool;
     use crate::state::workspace::tests::{settle, with_prefs, workspace};
 
     #[test]
@@ -675,6 +715,24 @@ mod tests {
         w.fit_window(1100.0);
         assert_eq!(w.panel(Side::Left), None);
         assert_eq!(w.prefs.layout, before);
+    }
+
+    #[test]
+    fn in_a_narrow_window_the_code_takes_the_place_of_the_inspector() {
+        let mut w = workspace();
+        w.run(Command::AddCube);
+        w.run(Command::Preview);
+        settle(&mut w);
+        w.fit_window(1400.0);
+        w.run(Command::GcodeText);
+        assert!(w.shows_code() && w.panel(Side::Inspector).is_some(), "there is room for both");
+        w.fit_window(1000.0);
+        assert!(w.shows_code() && w.panel(Side::Inspector).is_none());
+        w.show(Surface::Page(InspectorPage::Problems));
+        assert!(!w.shows_code() && w.panel(Side::Inspector).is_some(), "what was asked for last is there");
+        w.run(Command::GcodeText);
+        w.run(Command::Prepare);
+        assert!(w.panel(Side::Inspector).is_some(), "only beside the code");
     }
 
     #[test]

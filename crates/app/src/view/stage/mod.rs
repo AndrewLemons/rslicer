@@ -12,12 +12,14 @@ mod interact;
 mod knife;
 mod lettering;
 mod measure;
+mod nozzle;
 mod paint;
 mod pictures;
 mod preview;
 mod selection;
 mod strip;
 mod tools;
+mod watching;
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -26,10 +28,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use egui::{Id, Pos2, Rect, Stroke, StrokeKind, Ui, vec2};
 use egui_wgpu::RenderState;
 use glam::{DAffine3, DVec3, Mat4, UVec2, Vec2, Vec3};
-use rslicer_model::{InstanceId, ObjectId, Outline, PartId, PartKind, PlateId};
+use rslicer_model::{BuildVolume, InstanceId, ObjectId, Outline, PartId, PartKind, PlateId};
 use rslicer_render::{
-    Aabb, Bed, Camera, Instance, Ray, Scene, SceneLook, SectionPlane, Target, ToolpathView, ValueRange, View,
-    Viewport,
+    Aabb, Bed, Camera, Instance, Pose, Ray, Room, Scene, SceneLook, SectionPlane, Target, ToolpathView,
+    ValueRange, View, Viewport,
 };
 use rslicer_ui::theme::{colors, reduced_motion};
 
@@ -69,8 +71,12 @@ pub struct ViewportPanel {
     cut: Option<SectionPlane>,
     thumbnails: HashMap<PlateId, Thumbnail>,
     rect: Rect,
+    /// How the camera stood at the project while the plate of a printer is on show, and of which one.
+    away: Option<(Pose, String)>,
     /// Framed as soon as the size of the viewport is known.
-    pending_frame: Option<Aabb>,
+    pending_frame: Option<Frame>,
+    /// How the camera stood before it looked from below.
+    upright: Option<Pose>,
     listing: gcode::Listing,
     /// How far down the layer is that something is asked about.
     asked_at: f32,
@@ -112,6 +118,13 @@ pub struct ViewportPanel {
     crate_: Arc<rslicer_mesh::Mesh>,
 }
 
+/// What the camera should show.
+enum Frame {
+    Fit(Aabb),
+    /// Only if it is not well in sight.
+    Approach(Aabb),
+}
+
 struct Thumbnail {
     key: (u64, bool),
     target: Target,
@@ -147,7 +160,9 @@ impl ViewportPanel {
             paths: PathCache::default(),
             thumbnails: HashMap::new(),
             rect: Rect::NOTHING,
-            pending_frame: Some(workspace.plate_bounds(workspace.plate())),
+            away: None,
+            pending_frame: Some(Frame::Fit(workspace.plate_bounds(workspace.plate()))),
+            upright: None,
             listing: Default::default(),
             asked_at: 0.0,
             drag: None,
@@ -193,7 +208,11 @@ impl ViewportPanel {
     }
 
     pub fn frame(&mut self, bounds: &Aabb) {
-        self.pending_frame = Some(*bounds);
+        self.pending_frame = Some(Frame::Fit(*bounds));
+    }
+
+    pub fn approach(&mut self, bounds: &Aabb) {
+        self.pending_frame = Some(Frame::Approach(*bounds));
     }
 
     pub fn camera(&mut self) -> &mut Camera {
@@ -201,9 +220,23 @@ impl ViewportPanel {
     }
 
     pub fn look(&mut self, view: View) {
-        let mut to = self.view.camera;
-        to.look(view);
-        self.view.motion.fly(&mut self.view.camera, to, true);
+        self.view.look(view, true);
+    }
+
+    /// Looks at `bounds` from below, or as before that. Somebody who turned the view since stays there.
+    pub fn look_beneath(&mut self, bounds: Option<Aabb>) {
+        let is_below = self.view.motion.goal(&self.view.camera).pitch < 0.0;
+        match (bounds, self.upright.take()) {
+            (Some(bounds), _) if !is_below => {
+                self.upright = Some(self.view.pose());
+                self.view.look(View::Beneath, true);
+                if !bounds.is_empty() {
+                    self.pending_frame = Some(Frame::Fit(bounds));
+                }
+            }
+            (None, Some(pose)) if is_below => self.view.go_back(pose, true),
+            _ => {}
+        }
     }
 
     pub fn is_settled(&mut self) -> bool {
@@ -383,9 +416,24 @@ impl ViewportPanel {
         let bounds = framed(w, plate);
         let scene = Scene { beds: vec![bed(w, plate, false)], instances, ..Scene::new(look(ui)) };
         let mut camera = Camera::default();
-        camera.fit(&bounds, THUMBNAIL.x as f32 / THUMBNAIL.y as f32);
+        camera.fit(&bounds, THUMBNAIL.x as f32 / THUMBNAIL.y as f32, pictures::FILLED);
         renderer.render(&self.render.device, &self.render.queue, &scene, &camera, &thumbnail.target, 1.0);
         Some(thumbnail.texture)
+    }
+
+    /// Where a whole plate is to be seen, all of it is: also its rim, and what is written in front of it.
+    fn with_rim(&self, w: &Workspace, bounds: Aabb) -> (Aabb, f32) {
+        let is_in = |plate: &Aabb| {
+            let (low, high) = (bounds.min.truncate() - 0.1, bounds.max.truncate() + 0.1);
+            plate.min.truncate().cmpge(low).all() && plate.max.truncate().cmple(high).all()
+        };
+        let mut plates = w.document().plates.iter().map(|plate| w.plate_bounds(plate.id));
+        if !plates.any(|plate| is_in(&plate)) {
+            return (bounds, BESIDE_TOOLS);
+        }
+        let rim = Vec3::new(Bed::MARGIN, Bed::MARGIN, 0.0);
+        let front = Vec3::Y * self.bed_print.front();
+        (Aabb { min: bounds.min - rim - front, max: bounds.max + rim }, pictures::FILLED)
     }
 
     fn forget_thumbnails(&mut self, w: &Workspace) {
@@ -424,6 +472,9 @@ fn framed(w: &Workspace, plate: PlateId) -> Aabb {
 /// As large as the widest card on a screen with two pixels to a point, and of its shape.
 const THUMBNAIL: UVec2 = UVec2::new(384, 240);
 
+/// How much of the free room something has that is worked on. The rest is for what stands at it.
+const BESIDE_TOOLS: f32 = 0.75;
+
 /// The scene in the colors of the theme.
 fn look(ui: &Ui) -> SceneLook {
     let c = colors(ui);
@@ -442,14 +493,19 @@ pub(super) fn matrix(by: &DAffine3) -> Mat4 {
 }
 
 fn bed(w: &Workspace, plate: PlateId, active: bool) -> Bed {
-    let bed = w.bed();
+    bed_of(w.volume(), w.plate_origin(plate), active)
+}
+
+fn bed_of(volume: &BuildVolume, origin: Vec3, active: bool) -> Bed {
+    let bed = volume.bounds();
+    let (min, size) = (bed.min.as_vec3(), (bed.max - bed.min).as_vec3());
     Bed {
-        origin: (w.plate_origin(plate) + bed.min).truncate(),
-        size: bed.size().truncate(),
-        round: matches!(w.volume().outline, Outline::Circle { .. }),
+        origin: (origin + min).truncate(),
+        size: size.truncate(),
+        round: matches!(volume.outline, Outline::Circle { .. }),
         active,
-        excluded: w.volume().excluded.first().map(|area| {
-            let points = area.outline.iter().map(|p| p.as_vec2() - bed.min.truncate());
+        excluded: volume.excluded.first().map(|area| {
+            let points = area.outline.iter().map(|p| p.as_vec2() - min.truncate());
             points.fold([Vec2::INFINITY, Vec2::NEG_INFINITY], |[a, b], p| [a.min(p), b.max(p)])
         }),
         front: 0.0,
@@ -529,15 +585,21 @@ impl Shell {
         let animate = !is_first && !reduced_motion(ui.ctx());
         // An edge that is dragged takes the plate along; it does not follow behind.
         let is_resizing = ui.input(|i| i.pointer.any_down());
-        self.viewport.view.make_room(rect, layout.free, animate && !is_resizing);
-        if let Some(bounds) = self.viewport.pending_frame.take() {
-            self.viewport.view.frame(rect, &bounds, animate);
-        }
         if self.workspace.stage().place().is_of_project() {
+            self.come_back();
+            let room = Room { free: layout.free, corner: layout.cluster };
+            self.viewport.view.make_room(rect, room, animate && !is_resizing);
+            match self.viewport.pending_frame.take() {
+                Some(Frame::Fit(bounds)) => {
+                    let (bounds, share) = self.viewport.with_rim(&self.workspace, bounds);
+                    self.viewport.view.frame(&bounds, share, animate);
+                }
+                Some(Frame::Approach(bounds)) => self.viewport.view.approach(&bounds, BESIDE_TOOLS, animate),
+                None => {}
+            }
             self.project_scene(ui, layout);
         } else {
-            // Printers has nothing on the plate to show.
-            self.viewport.view.paint(ui, rect, &self.viewport.render, Scene::new(look(ui)));
+            self.printer_scene(ui, layout, animate && !is_resizing);
         }
         let behind = self.viewport.view.frosted(rect, rect);
         layout.backdrop = behind.map(|(texture, _)| rslicer_ui::Backdrop { texture, covers: rect });
@@ -593,7 +655,6 @@ impl Shell {
             let stroke = Stroke::new(1.0, c.accent);
             ui.painter().rect(area, 0.0, c.accent.gamma_multiply(0.12), stroke, StrokeKind::Inside);
         }
-        self.slicing_line(ui);
         if self.is_preparing() {
             self.gizmo(ui, rect);
             self.knife_overlay(ui, rect);
@@ -602,7 +663,6 @@ impl Shell {
             self.brush_ring(ui);
             self.ears_overlay(ui, rect, response.hovered());
         } else if toolpaths {
-            self.nozzle_marker(ui);
             self.line_tip(ui, &response);
         }
         // Numbers that are typed take the focus, but show where they go by themselves.
@@ -638,7 +698,7 @@ impl Shell {
                 scene.instances.extend(self.viewport.instances(ui.ctx(), w, plate.id, dark, false));
             }
         }
-        if toolpaths && let Some(shown) = shown {
+        if toolpaths && let Some(shown) = &shown {
             let mode = w.color_mode();
             let device = &self.viewport.render.device;
             if let Some(path) = self.viewport.paths.get(device, ui.ctx(), &shown.sliced.toolpath, mode) {
@@ -653,6 +713,9 @@ impl Shell {
                     fade: if w.is_stale(active) { 0.55 } else { 0.0 },
                 });
             }
+        }
+        if let Some(shown) = &shown {
+            scene.instances.extend(self.nozzle(ui, shown));
         }
         scene.instances.extend(self.viewport.fill_preview(&self.workspace).filter(|_| !toolpaths));
         if !toolpaths {
@@ -690,12 +753,9 @@ impl Shell {
             }
         }
         self.view_controls(ui, layout);
-        self.overhang_pill(ui, layout);
+        self.lasting_pills(ui, layout);
         if self.is_preparing() {
             self.tool_strip(ui, layout);
-        }
-        if let Some(section) = self.workspace.section() {
-            self.section_strip(ui, layout, section);
         }
         if self.is_preparing() {
             self.height_curve(ui, layout);

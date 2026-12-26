@@ -36,7 +36,7 @@ const ALIGN_ICONS: [Icon; 6] = [
 ];
 
 /// Where the marks of copies stand, for the shape and place that they had.
-pub(super) type Tops = HashMap<InstanceId, ((u64, DAffine3), Vec3)>;
+pub(super) type Tops = HashMap<InstanceId, ((u64, DAffine3), Vec<Vec3>)>;
 
 impl Shell {
     /// Whether the scene is being moved, so that what stands at the objects would only be in the way.
@@ -60,22 +60,21 @@ impl Shell {
         let Some(seen) = self.seen(&bounds) else { return };
         let id = Id::unique("selection bar");
         let size: Vec2 = ui.data(|d| d.get_temp(id)).unwrap_or(vec2(260.0, 36.0));
-        let foot = self.strip.map_or(layout.strip().at.y, |strip| strip.top() - space::GAP);
-        let room = layout.stage.with_max_y(foot);
+        let room = layout.free;
         // What it had better not cover: the object, its neighbors, marks, the axes, and the name of the plate.
         let w = &self.workspace;
         let neighbors = w.document().on_plate(w.plate()).map(|(_, copy)| copy);
         let neighbors = neighbors.filter(|copy| !w.selection.copies.contains(&copy.id));
         let mut others: Vec<Rect> = neighbors.filter_map(|copy| self.seen(&w.world_bounds(copy))).collect();
         others.extend(&self.viewport.marks);
-        others.extend([layout.view_controls()].map(|slot| slot.pivot.anchor_size(slot.at, slot.most)));
-        others.extend(
-            layout.navigator().map(|(at, radius)| Rect::from_center_size(at, Vec2::splat(2.0 * radius))),
-        );
+        others.extend(layout.cluster);
         let origin = w.plate_origin(w.plate());
         // In pieces: what is around all of a long line of letters is mostly empty where that runs across the screen.
         const PIECES: u8 = 8;
-        let lettering = self.viewport.bed_print.areas().flat_map(|[x, y, width, height]| {
+        // A drawing over much of the plate is nothing to read.
+        const LARGEST: f32 = 50.0;
+        let areas = self.viewport.bed_print.areas().filter(|[_, _, w, h]| w.min(*h) < LARGEST);
+        let lettering = areas.flat_map(|[x, y, width, height]| {
             let step = if width > height { Vec3::X * width } else { Vec3::Y * height } / f32::from(PIECES);
             let size = Vec3::new(width.min(height), width.min(height), 0.0).max(step);
             (0..PIECES)
@@ -88,6 +87,7 @@ impl Shell {
             pivot: Align2::LEFT_TOP,
             at: place,
             most: vec2(room.width(), size.y),
+            within: room.x_range(),
             backdrop: layout.backdrop,
         };
         slot.float(ui, id, |ui| {
@@ -224,19 +224,19 @@ impl Shell {
         Some(Rect::from_points(&points?))
     }
 
-    /// The place in the world where the mark of a copy stands.
-    fn top_of(&mut self, id: InstanceId) -> Option<Vec3> {
-        let (object, copy) = self.workspace.document().instance(id)?;
+    /// The places in the world where the mark of a copy can stand.
+    fn tops_of(&mut self, id: InstanceId) -> Vec<Vec3> {
+        let Some((object, copy)) = self.workspace.document().instance(id) else { return Vec::new() };
         let version = object.solids().fold(0, |all, part| all ^ part.mesh.version().rotate_left(7));
         let key = (version, self.workspace.placement(copy));
-        if let Some((known, at)) = self.viewport.tops.get(&id)
+        if let Some((known, tops)) = self.viewport.tops.get(&id)
             && *known == key
         {
-            return Some(*at);
+            return tops.clone();
         }
-        let at = self.workspace.top_of(id)?;
-        self.viewport.tops.insert(id, (key, at));
-        Some(at)
+        let tops = self.workspace.tops_of(id);
+        self.viewport.tops.insert(id, (key, tops.clone()));
+        tops
     }
 
     /// Marks at objects that something is wrong with. A click selects the object and tells what.
@@ -250,12 +250,15 @@ impl Shell {
             return;
         }
         let c = colors(ui);
-        let foot = self.strip.map_or(layout.strip().at.y, |strip| strip.top() - space::GAP);
-        let room = layout.stage.with_max_y(foot);
+        let room = layout.free;
         let mut opened = None;
         let mut taken: Vec<Rect> = Vec::new();
         for mark in marks {
-            let Some(at) = self.top_of(mark.copy).and_then(|at| self.project(at)) else { continue };
+            let w = &self.workspace;
+            let others = w.document().on_plate(w.plate()).filter(|(_, copy)| copy.id != mark.copy);
+            let others: Vec<Rect> = others.filter_map(|(_, copy)| self.seen(&w.world_bounds(copy))).collect();
+            let tops = self.tops_of(mark.copy).into_iter().filter_map(|at| self.project(at));
+            let Some(at) = clearest(tops, &others) else { continue };
             let Some(rect) = free_mark(at, &taken, room) else { continue };
             taken.push(rect);
             let target = rect.expand((size::TARGET - MARK).max(0.0) / 2.0);
@@ -283,6 +286,29 @@ impl Shell {
     }
 }
 
+/// Which of these points on the screen has its mark farthest from the `others`. Far enough is as good as farther, and then the
+/// first one is best.
+fn clearest(points: impl Iterator<Item = Pos2>, others: &[Rect]) -> Option<Pos2> {
+    const ENOUGH: f32 = 24.0;
+    let clear = |at: &Pos2| {
+        let mark = Rect::from_min_max(*at - vec2(MARK / 2.0, MARK + STEM), *at + vec2(MARK / 2.0, 0.0));
+        let gaps = others.iter().map(|other| {
+            let gap = (other.min - mark.max).max(mark.min - other.max);
+            // Below zero where both overlap, by how much.
+            if gap.max_elem() < 0.0 { gap.max_elem() } else { gap.max(Vec2::ZERO).length() }
+        });
+        gaps.fold(ENOUGH, f32::min)
+    };
+    let mut best: Option<(f32, Pos2)> = None;
+    for at in points {
+        let clear = clear(&at);
+        if best.is_none_or(|(known, _)| clear > known + 0.5) {
+            best = Some((clear, at));
+        }
+    }
+    best.map(|(_, at)| at)
+}
+
 /// Where the mark for a point goes: right above it, or higher if there is another one. `None` if that is out of sight.
 fn free_mark(at: Pos2, taken: &[Rect], room: Rect) -> Option<Rect> {
     let above =
@@ -308,15 +334,18 @@ fn short(command: Command) -> &'static str {
 fn beside(about: Rect, size: Vec2, room: Rect, others: &[Rect], minor: &[Rect]) -> Pos2 {
     let (middle, gap) = (about.center() - size / 2.0, space::L);
     let last = (room.max - size).max(room.min);
+    let above = |lift: f32| pos2(middle.x, about.top() - gap - size.y - lift);
     let places = [
-        pos2(middle.x, about.top() - gap - size.y),
-        pos2(middle.x, about.top() - gap - size.y - MARK - STEM - space::M),
+        above(0.0),
+        above(space::L),
+        above(2.0 * space::L),
+        above(MARK + STEM + space::M),
         pos2(middle.x, about.bottom() + gap),
         pos2(about.right() + gap, middle.y),
         pos2(about.left() - gap - size.x, middle.y),
     ];
     // Above is where one looks for it: for a little of the lettering it does not leave.
-    let habits = [0.0, 0.02, 0.05, 0.12, 0.12].map(|share| share * size.x * size.y);
+    let habits = [0.0, 0.01, 0.02, 0.03, 0.12, 0.2, 0.2].map(|share| share * size.x * size.y);
     let places = places.into_iter().zip(habits).map(|(at, habit)| (at.clamp(room.min, last), habit));
     let cost = |(at, habit): &(Pos2, f32)| {
         let bar = Rect::from_min_size(*at, size);
@@ -325,7 +354,7 @@ fn beside(about: Rect, size: Vec2, room: Rect, others: &[Rect], minor: &[Rect]) 
             common.width().max(0.0) * common.height().max(0.0)
         };
         let all: f32 = others.iter().map(covered).sum();
-        habit + 2.0 * covered(&about) + all + 0.25 * minor.iter().map(covered).sum::<f32>()
+        habit + 2.0 * covered(&about) + all + 0.8 * minor.iter().map(covered).sum::<f32>()
     };
     places.min_by(|a, b| cost(a).total_cmp(&cost(b))).map_or(room.min, |(at, _)| at)
 }
@@ -367,6 +396,11 @@ mod tests {
         let below = above.translate(vec2(0.0, 210.0));
         assert_eq!(with(&[above, below]), pos2(562.0, 332.0));
         let mark = Rect::from_min_max(pos2(489.0, 270.0), pos2(511.0, 292.0));
-        assert_eq!(with(&[mark]).y, 252.0 - MARK - STEM - space::M, "higher where there is a mark");
+        assert!(with(&[mark]).y + size.y <= mark.top(), "higher where there is a mark");
+        let near = |left: f32| Rect::from_min_max(pos2(left, 100.0), pos2(left + 60.0, 400.0));
+        let points = [pos2(100.0, 90.0), pos2(200.0, 90.0), pos2(300.0, 90.0)];
+        assert_eq!(clearest(points.into_iter(), &[]), Some(points[0]));
+        assert_eq!(clearest(points.into_iter(), &[near(60.0)]), Some(points[1]));
+        assert_eq!(clearest(points.into_iter(), &[near(60.0), near(170.0)]), Some(points[2]));
     }
 }

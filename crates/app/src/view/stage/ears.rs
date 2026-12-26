@@ -151,7 +151,7 @@ impl Shell {
         true
     }
 
-    pub(super) fn ears_strip(&self, hint: Hint) -> Strip {
+    pub(super) fn ears_strip(&self, mut hint: Hint) -> Strip {
         if self.workspace.ears.as_ref().is_none_or(|work| work.outline.is_empty()) {
             return plain("ears", hint);
         }
@@ -170,15 +170,16 @@ impl Shell {
         ];
         let EarView { angle, detail, diameter, .. } = *view;
         let free = self.workspace.free_corners(angle, detail, diameter / 2.0).len();
-        let mut actions = Vec::new();
+        let count = self.workspace.brim_ears().len();
         if free > 0 {
             let text =
                 if free == 1 { "Add to 1 corner".to_owned() } else { format!("Add to all {free} corners") };
-            actions.push(Item::finish("all", text, move |shell| {
+            options.push(Item::button("all", text, Icon::Plus, "", move |shell| {
                 shell.workspace.add_ears_at_corners(angle, detail, diameter / 2.0);
             }));
+        } else if count == 0 {
+            hint.text = format!("No corners under {angle:.0}° · Click the edge to add an ear");
         }
-        let count = self.workspace.brim_ears().len();
         if count > 0 {
             let text = format!("Remove {}", counted(count, "ear"));
             options
@@ -187,6 +188,6 @@ impl Shell {
         let detail =
             Number::new("detail", "Ignore bumps below", view.detail, "mm").range(0.0, 10.0).step(0.1);
         let more = vec![detail.show(|shell, detail, _| shell.viewport.ears.detail = detail)];
-        Strip { id: "ears", hint, options, more, actions }
+        Strip { id: "ears", hint, options, more, actions: Vec::new() }
     }
 }

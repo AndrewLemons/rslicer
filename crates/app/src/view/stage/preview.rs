@@ -2,10 +2,10 @@
 
 use std::time::Duration;
 
-use egui::{Align, Align2, Id, Layout as Lay, PopupAnchor, Pos2, Shape, Stroke, Tooltip, Ui, vec2};
+use egui::{Align, Id, Layout as Lay, PopupAnchor, Pos2, Stroke, Tooltip, Ui, vec2};
 use glam::Vec3;
-use rslicer_render::{Bed, Ray};
-use rslicer_ui::theme::{Type, colors, radius, size, space};
+use rslicer_render::{Ray, ValueRange};
+use rslicer_ui::theme::{Type, colors, size, space};
 use rslicer_ui::{
     Button, Icon, Mark, Segment, Segments, Surface, icon_button, icon_toggle, label, label_color, layer_rule,
     move_scrubber, truncated,
@@ -16,16 +16,22 @@ use crate::state::layers::{LayersOnShow, LineFacts, SPEEDS};
 use crate::view::shell::cover;
 use crate::view::{Layout, Shell, rgb, tip};
 
+/// What stands out.
+const LAYERS: [&str; 2] = ["This layer", "All layers"];
 /// For how long the pointer rests on a line before it is explained.
 const REST: f32 = 0.35;
-/// How wide the scrubber is for everything in words, and for all of its buttons.
-const WORDS: f32 = 560.0;
+/// How wide the scrubber is for both choices of what stands out side by side, for the one in use in words, and for all of its
+/// buttons.
+const CHOICES: f32 = 700.0;
+const WORDS: f32 = 550.0;
 const BUTTONS: f32 = 380.0;
+/// Of what is said about the layer and the move, so that the track does not change with the words.
+const FACTS: f32 = 172.0;
+const LEAST_FACTS: f32 = 108.0;
+/// How high its two lines are.
+const LINES: f32 = 34.0;
 /// What shows a print that is not what the settings say any more.
 const STALE: f32 = 0.45;
-/// Height of the words in the scrubber, and of the track below them.
-const TEXT: f32 = 18.0;
-const TRACK: f32 = 20.0;
 
 /// The line under the pointer, which is only searched when the pointer or the picture changed.
 #[derive(Default)]
@@ -106,22 +112,19 @@ impl Shell {
                 ui.spacing_mut().item_spacing.x = 0.0;
                 self.toggles(ui, shown, area.width());
                 ui.add_space(space::M);
-                ui.with_layout(Lay::top_down(Align::Min), |ui| {
-                    ui.spacing_mut().item_spacing.y = 0.0;
-                    let width = ui.available_width();
-                    ui.add_space(area.top() - ui.cursor().top() + (area.height() - TEXT - TRACK) / 2.0);
-                    let line = Lay::left_to_right(Align::Center);
-                    ui.allocate_ui_with_layout(vec2(width, TEXT), line, |ui| {
-                        ui.spacing_mut().item_spacing.x = space::M;
+                ui.with_layout(Lay::left_to_right(Align::Center), |ui| {
+                    let facts = if area.width() < WORDS { LEAST_FACTS } else { FACTS };
+                    ui.allocate_ui_with_layout(vec2(facts, LINES), Lay::top_down(Align::Min), |ui| {
+                        ui.set_min_size(vec2(facts, LINES));
+                        ui.spacing_mut().item_spacing.y = 0.0;
                         truncated(ui, &shown.title, Type::Strong, colors(ui).ink);
                         let more = shown.doing.as_ref().unwrap_or(&shown.detail);
-                        if ui.available_width() > 24.0 {
-                            truncated(ui, more, Type::Small, colors(ui).ink_2);
-                        }
+                        truncated(ui, more, Type::Small, colors(ui).ink_2);
                     });
+                    ui.add_space(space::M);
                     let (mut at, count) = (shown.at, shown.moves.len());
                     let (id, tip) = (Id::unique("scrubber"), area.top() - space::M);
-                    if move_scrubber(ui, id, width, &mut at, count, &ribbon, tip) {
+                    if move_scrubber(ui, id, ui.available_width(), &mut at, count, &ribbon, tip) {
                         self.workspace.show_moves(at);
                     }
                 });
@@ -141,9 +144,8 @@ impl Shell {
         }
         ui.add_space(space::XS);
         let speed = self.workspace.playing_speed();
-        let has_words = width >= WORDS;
-        let text = if has_words { format!("Speed {speed}×") } else { format!("{speed}×") };
-        let button = Button::quiet(&text).min_width(if has_words { 78.0 } else { 38.0 });
+        let text = format!("{speed}×");
+        let button = Button::quiet(&text).min_width(38.0);
         let button = ui.add(button).on_hover_text("How fast it plays");
         ui.ctx().accesskit_node_builder(button.id, |node| node.set_label(format!("Playing speed {speed}×")));
         if button.clicked() {
@@ -151,16 +153,21 @@ impl Shell {
             self.workspace.play_at(SPEEDS[(now + 1) % SPEEDS.len()]);
         }
         let mut dims = shown.dims_below;
-        if has_words {
-            let mut layer = Segment::new("Layer");
-            layer.tip = "Dims everything below the top layer";
-            let mut whole = Segment::new("Whole print");
-            whole.tip = "Shows all layers alike";
+        let about = ["Dims everything below the top layer", "Shows all layers alike"];
+        if width >= CHOICES {
+            let [mut layer, mut whole] = LAYERS.map(Segment::new);
+            (layer.tip, whole.tip) = (about[0], about[1]);
             ui.add_space(space::S);
             let clicked = Segments::new(Id::unique("dims below"), "What stands out", &[layer, whole])
                 .height(size::TARGET)
                 .show(ui, Some(usize::from(!dims)));
             dims = clicked.map_or(dims, |choice| choice == 0);
+        } else if width >= WORDS {
+            let now = usize::from(!dims);
+            let widest =
+                LAYERS.map(|text| Button::quiet(text).natural_width(ui)).into_iter().fold(0.0, f32::max);
+            let button = ui.add(Button::quiet(LAYERS[now]).min_width(widest)).on_hover_text(about[now]);
+            dims ^= button.clicked();
         } else if icon_toggle(ui, Icon::Layers2, "Dim the layers below", dims, size::TARGET).clicked() {
             dims = !dims;
         }
@@ -171,28 +178,9 @@ impl Shell {
 
     /// The colors of what the top layer prints, one after the other.
     fn ribbon(&mut self, ui: &Ui) -> Vec<egui::Color32> {
-        let palette = self.workspace.prefs.feature_palette();
         let none = colors(ui).line;
-        let pieces = self.workspace.ribbon();
-        pieces.iter().map(|piece| piece.map_or(none, |feature| rgb(palette.color(feature)))).collect()
-    }
-
-    /// The nozzle where the moves on show end, standing on what it prints.
-    pub(super) fn nozzle_marker(&mut self, ui: &Ui) {
-        let Some(at) = self.workspace.layers_on_show().and_then(|shown| shown.nozzle) else { return };
-        let origin = self.workspace.plate_origin(self.workspace.plate());
-        let Some(tip) = self.project(at + origin) else { return };
-        let c = colors(ui);
-        // The cone, the hexagon and a bit of the thread.
-        let parts = [([1.5, 6.5], [0.0, 9.0]), ([8.0, 8.0], [8.5, 15.0]), ([4.5, 4.5], [14.5, 20.0])];
-        let shapes = parts.map(|([low, high], [from, to])| {
-            let at = |x: f32, y: f32| tip + vec2(x, -y);
-            vec![at(-low, from), at(-high, to), at(high, to), at(low, from)]
-        });
-        // The casing goes around all of it, so that it stands out from toolpaths of any color.
-        let casing = Stroke::new(4.0, c.panel);
-        ui.painter().extend(shapes.iter().map(|points| Shape::closed_line(points.clone(), casing)));
-        ui.painter().extend(shapes.map(|points| Shape::convex_polygon(points, c.ink, Stroke::NONE)));
+        let range = self.viewport.value_range().unwrap_or(ValueRange { min: 0.0, max: 1.0 });
+        self.workspace.ribbon(range).into_iter().map(|piece| piece.map_or(none, rgb)).collect()
     }
 
     /// Explains the line that the pointer rests on.
@@ -247,34 +235,5 @@ impl Shell {
                     }
                 });
             });
-    }
-
-    /// How far the slicing is, on the front edge of the plate. The button at the top tells it as well.
-    pub(super) fn slicing_line(&self, ui: &Ui) {
-        let w = &self.workspace;
-        let Some(progress) = w.slicing_progress(w.plate()) else { return };
-        let bounds = w.plate_bounds(w.plate());
-        let front = bounds.min.y - self.viewport.bed_print.front() - Bed::MARGIN;
-        // Where the edge is straight, between its round corners.
-        let inset = Bed::CORNER - Bed::MARGIN;
-        let (left, right) = (bounds.min.x + inset, bounds.max.x - inset);
-        let at = |share: f32| self.project(Vec3::new(left + (right - left) * share, front, bounds.min.z));
-        let (Some(start), Some(end)) = (at(0.0), at(1.0)) else { return };
-        let c = colors(ui);
-        let painter = ui.painter();
-        painter.line_segment([start, end], Stroke::new(3.0, c.outline));
-        if let Some(now) = progress.fraction.and_then(at) {
-            painter.line_segment([start, now], Stroke::new(3.0, c.accent));
-        }
-        if progress.text.is_empty() {
-            return;
-        }
-        let share = progress.fraction.map(|share| format!(" · {:.0}%", share * 100.0));
-        let text = progress.text + &share.unwrap_or_default();
-        let text = painter.layout_no_wrap(text, Type::Small.font(), c.ink);
-        let pad = vec2(space::M, space::XS);
-        let place = Align2::RIGHT_TOP.anchor_size(end + vec2(0.0, space::M), text.size() + 2.0 * pad);
-        painter.rect_filled(place, radius::CONTROL, c.panel_fill());
-        painter.galley(place.min + pad, text, c.ink);
     }
 }

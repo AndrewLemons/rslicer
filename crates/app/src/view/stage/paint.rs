@@ -10,7 +10,7 @@ use rslicer_mesh::{Painter, Plane, State};
 use rslicer_model::{InstanceId, Part, PartId};
 use rslicer_render::{GpuMesh, Instance};
 use rslicer_ui::theme::{Type, colors, radius, row_height, size, space};
-use rslicer_ui::{Button, Icon, icon_toggle, label_color, swatch};
+use rslicer_ui::{Button, Icon, swatch};
 
 use super::gpu;
 use super::strip::{Item, Number, Strip, Where};
@@ -337,29 +337,23 @@ impl Shell {
         if is_off {
             // Painted supports are not printed then.
             options.push(Item::new("off", |shell, ui, _| {
-                // Shorter where the brush needs the room.
-                let is_told = shell.viewport.is_strip_wide;
-                if is_told {
-                    label_color(ui, "Supports are off", Type::Body, colors(ui).warning);
-                }
-                let button = Button::new(if is_told { "Turn on" } else { "Turn on supports" });
+                let button = Button::new("Turn on supports");
                 let about = "Painted supports are not printed while supports are off";
                 if ui.add(button).on_hover_text(about).clicked() {
                     shell.workspace.set_setting(&Target::Print, "support.enabled", Some("1"), None);
                 }
             }));
         }
-        options.push(Item::new("tip", move |shell, ui, _| {
+        options.push(Item::new("tip", move |shell, ui, place| {
+            let has_words = has_words || place == Where::Page;
             ui.spacing_mut().item_spacing.x = space::HAIR;
             for (tip, icon, name) in TIPS {
                 let is_on = brush.tip == tip;
-                let is_picked = if has_words {
-                    let (word, about) = name.split_once('\n').unwrap_or((name, ""));
-                    ink_chip(ui, word, Mark::Icon(icon), is_on, true).on_hover_text(about).clicked()
-                } else {
-                    icon_toggle(ui, icon, name, is_on, row_height(ui)).clicked()
-                };
-                if is_picked {
+                let (word, about) = name.split_once('\n').unwrap_or((name, ""));
+                // The one in use always says what it is.
+                let has_word = has_words || is_on && !shell.viewport.is_strip_tight;
+                let chip = ink_chip(ui, word, Mark::Icon(icon), is_on, has_word);
+                if chip.on_hover_text(about).clicked() {
                     shell.workspace.easel.brush.tip = tip;
                 }
             }

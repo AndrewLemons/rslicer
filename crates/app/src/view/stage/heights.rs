@@ -14,8 +14,7 @@ use crate::state::workspace::{Pull, Tool};
 use crate::view::shell::cover;
 use crate::view::{Layout, Shell};
 
-/// Of the curve, with room for the numbers beside it.
-pub(super) const CURVE: f32 = 140.0;
+/// Beside the curve.
 const NUMBERS: f32 = 34.0;
 
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
@@ -175,10 +174,8 @@ impl Shell {
             .object(ladder.object)
             .map(|object| object.height_ranges.iter().map(|r| [r.from, r.to]).collect())
             .unwrap_or_default();
-        // Down to the options, which may be as wide as the stage.
-        let foot = self.strip.map_or(layout.strip().at.y, |strip| strip.top() - space::GAP);
-        let area = layout.stage.with_min_x(layout.stage.right() - CURVE).with_max_y(foot);
-        if area.height() < 120.0 || top <= 0.0 {
+        let Some(area) = layout.curve else { return };
+        if area.height() < 120.0 {
             return;
         }
         let c = colors(ui);

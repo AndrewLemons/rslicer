@@ -66,7 +66,7 @@ impl Photographer for Studio {
         let mut shoot = |size: [u32; 2]| {
             let mut camera = Camera::default();
             camera.look(view);
-            camera.fit(&bounds, size[0] as f32 / size[1] as f32);
+            camera.fit(&bounds, size[0] as f32 / size[1] as f32, FILLED);
             let mut on = |shade: u8| {
                 scene.look = plain(shade);
                 let (device, queue) = (&self.render.device, &self.render.queue);
@@ -86,6 +86,9 @@ impl Photographer for Studio {
         sizes.iter().filter_map(|size| shoot(*size)).collect()
     }
 }
+
+/// How much of a picture is filled.
+pub(super) const FILLED: f32 = 0.93;
 
 fn plain(shade: u8) -> SceneLook {
     let c = [shade; 3];

@@ -26,10 +26,10 @@ use rslicer_presets::sources::NewLibrary;
 use rslicer_presets::{Kind, LibraryId, Offers, PresetKey};
 use rslicer_ui::theme::{self, Colors, radius, size, space};
 use rslicer_ui::{
-    Icon, MenuItem, ScrollArea, Surface, Toast, ToastKind, Toasts, Type, icon_button, shortcut_text,
+    Icon, MenuItem, Toast, ToastKind, Toasts, Type, icon_button, shortcut_text,
 };
 
-use self::shell::{Layout, Slot};
+use self::shell::Layout;
 use crate::printers::Printers;
 use crate::state::command::Command;
 use crate::state::customizing::SystemTaste;
@@ -232,6 +232,7 @@ impl Shell {
     pub fn ui(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
         self.workspace.is_hidden = false;
+        self.workspace.clock = self.taste.clock;
         theme::track_focus_source(&ctx);
         theme::set_reduced_motion(&ctx, self.workspace.prefs.reduces_motion(&self.taste));
         if self.workspace.photographer.is_none() {
@@ -255,6 +256,7 @@ impl Shell {
         self.regions = Default::default();
         self.strip = None;
         self.follow_next(ui);
+        self.follow_watched();
         let mut layout = self.lay_out(ui);
         // From back to front, where the pointer finds what was drawn last, and in the order of the Tab key. The scene is first,
         // because everything lies on it.
@@ -288,7 +290,10 @@ impl Shell {
 
     fn overlays(&mut self, ui: &mut Ui, layout: &Layout) {
         let ctx = ui.ctx().clone();
-        for Note { kind, text, action, moment } in self.workspace.notes.drain(..) {
+        // While a dialog asks something, messages wait. The question about a layer stands beside its rule.
+        let is_held = self.workspace.is_asking() && self.workspace.layer_question().is_none();
+        let notes = if is_held { Vec::new() } else { std::mem::take(&mut self.workspace.notes) };
+        for Note { kind, text, action, moment } in notes {
             let kind = match kind {
                 NoteKind::Info => ToastKind::Info,
                 NoteKind::Success => ToastKind::Success,
@@ -300,7 +305,9 @@ impl Shell {
         let workspace = &self.workspace;
         self.toasts.drop_actions(|(moment, action)| !workspace.applies(*moment, action));
         let toasts = layout.toasts(self.strip);
-        if let Some((moment, action)) = self.toasts.show(&ctx, toasts.at, toasts.most.x) {
+        if !is_held
+            && let Some((moment, action)) = self.toasts.show(&ctx, toasts.at, toasts.most.x)
+        {
             self.workspace.act(moment, action);
         }
         self.show_palette(ui, layout);
@@ -379,34 +386,15 @@ impl Shell {
                 Request::Palette => self.open_palette(""),
                 Request::FindSetting => self.settings.focus_search = true,
                 Request::Frame(bounds) => self.viewport.frame(&bounds),
+                Request::Approach(bounds) => self.viewport.approach(&bounds),
                 Request::View(view) => self.viewport.look(view),
+                Request::Beneath(bounds) => self.viewport.look_beneath(bounds),
                 Request::Minimize => self.system.push(SystemRequest::Minimize),
                 Request::FullScreen => self.system.push(SystemRequest::FullScreen),
                 Request::Quit => self.system.push(SystemRequest::Quit),
             }
         }
     }
-}
-
-/// A panel of a tool in `slot`, `width` wide and as high as what is in it. Scrolls where there is not enough room.
-fn fitted<R>(ui: &mut Ui, id: Id, slot: Slot, width: f32, add: impl FnOnce(&mut Ui) -> R) -> R {
-    let margin = egui::Margin { left: 12, right: 2, top: 12, bottom: 12 };
-    let shown = slot.show(ui, id, Surface::panel().margin(margin), |ui| {
-        // The bar goes in the margin.
-        ui.set_width(width - f32::from(margin.left + margin.right));
-        let scroll = ScrollArea::vertical().id_salt(id).auto_shrink([false, true]);
-        let most = slot.most.y - 2.0 * space::INSET;
-        scroll
-            .max_height(most)
-            .min_scrolled_height(most)
-            .show(ui, |ui| {
-                ui.spacing_mut().item_spacing = vec2(space::S, space::S);
-                ui.set_width(width - 2.0 * space::INSET);
-                add(ui)
-            })
-            .inner
-    });
-    shown.inner
 }
 
 /// An icon button that runs a command and explains itself with its shortcut.

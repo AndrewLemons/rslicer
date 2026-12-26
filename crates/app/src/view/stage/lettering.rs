@@ -301,7 +301,7 @@ fn typography(source: &TextSource, units: f64) -> Vec<Item> {
     let to_units = move |percent: f64| (percent / 100.0 * units).round() as i32;
     let slant = Number::new("slant", "Slant", style.skew.atan().to_degrees(), "°").range(-60.0, 60.0);
     vec![
-        Item::choice("side", "Lines align", &["Left", "Middle", "Right"], chosen, |shell, index| {
+        Item::choice("side", "Alignment", &["Left", "Center", "Right"], chosen, |shell, index| {
             shell.with_source(|source| source.style.horizontal = SIDES[index]);
         }),
         percent("letter gap", "Letter spacing", style.char_gap).show(move |shell, percent, _| {

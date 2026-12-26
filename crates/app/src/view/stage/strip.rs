@@ -5,12 +5,13 @@
 use egui::{Align, Id, Layout as Lay, Ui, vec2};
 use rslicer_ui::theme::{Type, colors, row_height, size, space};
 use rslicer_ui::{
-    Button, Icon, NumberField, Segment, Segments, Select, SelectItem, Surface, divider, key_hint, label,
-    label_color, switch, truncated,
+    Button, Icon, NumberField, Segment, Segments, Select, SelectItem, Surface, divider, icon_button,
+    key_hint, label, label_color, switch, truncated,
 };
 
 use crate::state::hints::Hint;
 use crate::state::stage::{InspectorPage, Surface as Shown};
+use crate::state::workspace::Tool;
 use crate::view::Shell;
 use crate::view::shell::Layout;
 
@@ -43,6 +44,8 @@ pub(super) struct Item {
     key: &'static str,
     /// Written before it.
     name: String,
+    /// The name of the tool says it already.
+    is_plain: bool,
     /// Has all of the width of the page.
     is_wide: bool,
     /// Says nothing without the one after it.
@@ -52,11 +55,23 @@ pub(super) struct Item {
 
 impl Item {
     pub fn new(key: &'static str, draw: impl Fn(&mut Shell, &mut Ui, Where) + 'static) -> Self {
-        Self { key, name: String::new(), is_wide: false, is_joined: false, draw: Box::new(draw) }
+        Self {
+            key,
+            name: String::new(),
+            is_plain: false,
+            is_wide: false,
+            is_joined: false,
+            draw: Box::new(draw),
+        }
     }
 
     pub fn named(self, name: &str) -> Self {
         Self { name: name.into(), ..self }
+    }
+
+    /// Without its name in the strip.
+    pub fn plain(self) -> Self {
+        Self { is_plain: true, ..self }
     }
 
     /// The name of the options below it on the page.
@@ -96,7 +111,7 @@ impl Item {
         })
     }
 
-    /// The step that the tool is for: at the right end, before *Done*.
+    /// The step that a tool is for which does one thing: at the right end, before the cross.
     pub fn finish(key: &'static str, text: impl Into<String>, press: impl Fn(&mut Shell) + 'static) -> Self {
         let text = text.into();
         Self::new(key, move |shell, ui, _| {
@@ -106,11 +121,17 @@ impl Item {
         })
     }
 
-    /// The way out, the same for every tool.
-    pub fn done(leave: impl Fn(&mut Shell) + 'static) -> Self {
+    /// The way out: *Done* where every change is there already, and a cross where one has to ask for it.
+    pub fn leave(tool: Tool) -> Self {
         Self::new("done", move |shell, ui, _| {
-            if ui.add(Button::quiet("Done")).on_hover_text("Esc").clicked() {
-                leave(shell);
+            let is_left = if tool.is_one_shot() {
+                let name = if tool == Tool::Simplify { "Cancel (Esc)" } else { "Close (Esc)" };
+                icon_button(ui, Icon::X, name).clicked()
+            } else {
+                ui.add(Button::quiet("Done")).on_hover_text("Esc").clicked()
+            };
+            if is_left {
+                shell.workspace.leave_tool();
             }
         })
     }
@@ -256,8 +277,8 @@ struct Needs {
     actions: f32,
 }
 
-/// Keys are the first to go, then the explanation, then the name of the tool if that saves an option, for the dock shows it too,
-/// and then options from the last one on.
+/// Keys are the first to go, then the explanation, and then options from the last one on. The name of the tool stays, unless
+/// there is no room for a single option beside it.
 fn fit(needs: &Needs, has_more: bool, room: f32) -> Fit {
     let more = |has| if has { needs.more } else { 0.0 };
     let all: f32 = needs.title + needs.options.iter().sum::<f32>() + needs.actions + more(has_more);
@@ -272,10 +293,6 @@ fn fit(needs: &Needs, has_more: bool, room: f32) -> Fit {
         let has_name = needs.title + needs.actions + more(has_more) <= room;
         return Fit { has_name, has_text: true, has_keys: false, options: 0, has_more };
     }
-    if all - needs.name <= room {
-        let options = needs.options.len();
-        return Fit { has_name: false, has_text: false, has_keys: false, options, has_more };
-    }
     let fitting = |title: f32| {
         let mut used = title + needs.actions + needs.more;
         let options = needs.options.iter().take_while(|width| {
@@ -289,8 +306,9 @@ fn fit(needs: &Needs, has_more: bool, room: f32) -> Fit {
         count
     };
     let (named, unnamed) = (fitting(needs.title), fitting(needs.title - needs.name));
-    let has_name = named == unnamed && needs.title + needs.actions + needs.more <= room;
-    Fit { has_name, has_text: false, has_keys: false, options: unnamed, has_more: true }
+    let has_name = named > 0 || unnamed == 0 && needs.title + needs.actions + needs.more <= room;
+    let options = if has_name { named } else { unnamed };
+    Fit { has_name, has_text: false, has_keys: false, options, has_more: true }
 }
 
 /// A hairline between two groups.
@@ -301,13 +319,10 @@ fn rule(ui: &mut Ui) {
 }
 
 impl Shell {
-    /// Shows a strip above the dock, or above the one that is there already. Returns how many of its options fit.
+    /// Shows a strip above the dock. Returns how many of its options fit.
     pub(super) fn show_strip(&mut self, ui: &mut Ui, layout: &Layout, strip: &Strip) -> usize {
         let id = Id::unique(("strip", strip.id));
-        let mut slot = layout.strip();
-        if let Some(below) = self.strip {
-            slot.at.y = below.top() - space::GAP;
-        }
+        let slot = layout.strip();
         let margin = egui::Margin { left: 12, right: 6, top: 0, bottom: 0 };
         let room = slot.most.x - f32::from(margin.left + margin.right);
         // Options are shorter in a narrow window.
@@ -380,7 +395,7 @@ impl Shell {
                 }
                 let width = measured(ui, &mut |ui| {
                     ui.spacing_mut().item_spacing.x = space::S;
-                    if !item.name.is_empty() {
+                    if !item.name.is_empty() && !item.is_plain {
                         label_color(ui, &item.name, Type::Body, ink);
                     }
                     (item.draw)(self, ui, Where::Strip);
@@ -497,9 +512,9 @@ mod tests {
         assert_eq!(shown(650.0), (true, true, true, 3, false));
         assert_eq!(shown(620.0), (true, true, false, 3, false));
         assert_eq!(shown(400.0), (true, false, false, 3, false));
-        assert_eq!(shown(380.0), (false, false, false, 3, false), "the name goes before an option does");
-        assert_eq!(shown(350.0), (true, false, false, 2, true));
-        assert_eq!(shown(320.0), (false, false, false, 2, true));
+        assert_eq!(shown(380.0), (true, false, false, 2, true), "an option goes before the name does");
+        assert_eq!(shown(320.0), (true, false, false, 1, true));
+        assert_eq!(shown(240.0), (false, false, false, 1, true), "but one of them is worth more");
         assert_eq!(shown(170.0), (true, false, false, 0, true));
         assert_eq!(shown(100.0), (false, false, false, 0, true));
         let joined = Needs { joined: vec![true, true, false], options: needs.options.clone(), ..needs };

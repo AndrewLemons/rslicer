@@ -32,15 +32,11 @@ impl Workspace {
         self.spread
     }
 
-    /// Changes how to arrange or turn, and does it again.
+    /// Changes how to arrange or turn the next time.
     pub fn respread(&mut self, change: impl FnOnce(&mut Spread)) {
-        let was = self.spread;
         change(&mut self.spread);
         self.spread.spacing =
             self.spread.spacing.map(|mm| if mm.is_finite() { mm.max(0.0) } else { SPACING });
-        if self.spread != was {
-            self.spread_again();
-        }
     }
 
     pub fn spread_again(&mut self) {
@@ -196,10 +192,15 @@ mod tests {
                 w.document().instances().map(|(_, copy)| w.world_bounds(copy).center()).collect();
             all[0].distance(all[1])
         };
+        let was = w.document().clone();
         w.respread(|spread| spread.spacing = Some(5.0));
+        settle(&mut w);
+        assert!(Arc::ptr_eq(w.document(), &was), "nothing moves before it is asked for");
+        w.spread_again();
         settle(&mut w);
         let near = gap(&w);
         w.respread(|spread| spread.spacing = Some(40.0));
+        w.spread_again();
         settle(&mut w);
         assert!((gap(&w) - near - 35.0).abs() < 1.0, "{near} {}", gap(&w));
         w.undo();

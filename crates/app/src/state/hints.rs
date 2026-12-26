@@ -3,7 +3,6 @@
 use rslicer_ui::Icon;
 
 use super::command::Command;
-use super::section::Section;
 use super::workspace::{Joint, Medium, Tip, Tool, Workspace, counted};
 
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -17,12 +16,6 @@ pub struct Hint {
 }
 
 const SNAP: &[(&str, &str)] = &[("shift", "Snap")];
-
-impl Section {
-    pub fn hint() -> Hint {
-        Hint { icon: Command::Section.icon(), title: "Section", text: String::new(), keys: &[] }
-    }
-}
 
 /// What can be painted with, from state 1 on. Without the filaments, which have names of their own.
 pub fn paint_names(medium: Medium) -> &'static [&'static str] {
@@ -61,7 +54,7 @@ impl Workspace {
             Tool::Arrange if self.is_plate_locked() => {
                 ("Arrange", "This plate is locked, so everything stays where it is".into(), &[])
             }
-            Tool::Arrange => ("Arrange", "Every change here arranges the plate again".into(), &[]),
+            Tool::Arrange => ("Arrange", "Places everything on the plate".into(), &[]),
             Tool::Orient => {
                 let count = self.selection.copies.len();
                 let what =

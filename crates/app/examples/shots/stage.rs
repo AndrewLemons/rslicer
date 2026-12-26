@@ -236,10 +236,8 @@ pub fn act(name: &str, harness: &mut App_) {
             }
         }
         "stage-overhangs" => {
-            for command in [Command::Overhangs, Command::ViewFront] {
-                harness.state_mut().shell.workspace.run(command);
-                harness.run_steps(40);
-            }
+            harness.state_mut().shell.workspace.run(Command::Overhangs);
+            harness.run_steps(40);
         }
         "stage-views" => press(harness, "Views"),
         "stage-drop" | "stage-drop-model" => {

@@ -424,8 +424,8 @@ fn a_stroke_of_the_brush_is_one_step_to_undo() {
         [area(1), area(2)]
     };
     let camera = harness.state_mut().shell.viewport().camera().yaw;
-    // Things are framed beside the panel of the tool.
-    let center = harness.get_by_label("Plate with 1 object").rect().center() + vec2(140.0, 0.0);
+    let center = workspace(&mut harness).selection_bounds().center();
+    let center = harness.state_mut().shell.viewport().on_screen(center).expect("in view");
     let stroke = |harness: &mut Harness<'static, App>, from: egui::Vec2, to: egui::Vec2| {
         harness.hover_at(center + from);
         harness.run_steps(2);
@@ -575,7 +575,7 @@ fn a_plate_goes_to_the_printer() {
     }
     assert!(is_skipped(&harness));
     harness.run_steps(3);
-    assert!(harness.get_by_label("Skip objects…").accesskit_node().is_disabled(), "only one is left");
+    assert!(harness.query_by_label("Skip objects…").is_none(), "only one is left");
     // Stopping is asked for first.
     harness.get_by_label("Stop…").click();
     wait_for(&mut harness, "Stop the print");
