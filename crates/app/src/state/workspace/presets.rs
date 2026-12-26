@@ -9,6 +9,7 @@ use rslicer_presets::{
 };
 
 use super::*;
+use crate::state::guide::dials::{self, Dial};
 use crate::state::models::{BAMBU, Model};
 use crate::state::origins::{self, Origin};
 use crate::state::prefs::{Damage, LastUsed, parse_key};
@@ -708,6 +709,16 @@ impl Workspace {
             ));
         }
         self.edit(&label, tag, |document| *document = changed);
+    }
+
+    /// Makes a choice of a dial: all settings of its recipe, in one step.
+    pub fn turn(&mut self, target: &Target, dial: Dial, choice: usize) {
+        let mut changed = Document::clone(self.document());
+        if !dials::turn(&mut changed, &self.resolved, target, dial, choice) {
+            return self.fail(format!("{} cannot be changed for this printer.", dial.label()));
+        }
+        let label = format!("{}: {}", dial.label(), dial.choices()[choice.min(2)]);
+        self.edit(&label, None, |document| *document = changed);
     }
 
     /// Reverts everything the target changes.

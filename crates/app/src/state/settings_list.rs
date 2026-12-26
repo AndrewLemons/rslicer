@@ -104,7 +104,7 @@ impl<'a> Editor<'a> {
     }
 
     /// What reverting would restore.
-    fn base(&self, target: &Target, id: OptionId) -> &'a Value {
+    pub(super) fn base(&self, target: &Target, id: OptionId) -> &'a Value {
         let print = || self.settings(target)?.value(id);
         let value = match target {
             Target::Objects(_) => print(),
@@ -316,6 +316,17 @@ pub fn write(
         }
         None => None,
     };
+    put(document, presets, target, id, value)
+}
+
+/// Gives every member of the target a whole value, of all nozzles; `None` reverts.
+pub(super) fn put(
+    document: &mut Document,
+    presets: &Resolved,
+    target: &Target,
+    id: OptionId,
+    value: Option<Value>,
+) -> bool {
     let apply = |config: &mut DynamicConfig, value: &Option<Value>| match value {
         Some(value) => config.set_value(id, value.clone()).is_ok(),
         None => {

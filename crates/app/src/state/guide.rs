@@ -1,5 +1,8 @@
 //! What a person needs to find and understand settings: the hand-picked essentials, plain explanations and everyday words.
 
+pub mod dials;
+pub mod quality;
+
 use super::catalogue::Scope;
 
 /// A setting on the *Essentials* page.
