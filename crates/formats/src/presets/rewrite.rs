@@ -4,7 +4,7 @@
 //! version does not know: files of newer versions can be used too.
 
 use rslicer_presets::{Kind, LibraryId, PresetFile, PresetId, Reference};
-use toml_edit::{DocumentMut, Item, Table, TableLike, Value};
+use toml_edit::{DocumentMut, Item, TableLike, Value};
 
 /// How to rename.
 pub(super) struct Names<'a> {
@@ -32,6 +32,7 @@ pub(super) fn rename(text: &str, kind: Kind, names: &Names, forget: bool) -> Opt
         if forget {
             section.remove("image");
             section.remove("bed");
+            section.remove("hotend_model");
         }
         if let Some(default) = section.get_mut("default").and_then(Item::as_table_like_mut) {
             change(default.get_mut("process"), &refer(Kind::Process));
@@ -41,15 +42,7 @@ pub(super) fn rename(text: &str, kind: Kind, names: &Names, forget: bool) -> Opt
         change(section.get_mut("runs_gcode_of"), &refer(Kind::Printer));
     };
     if let Some(printer) = root.get_mut("printer").and_then(Item::as_table_like_mut) {
-        let suffix = |item: &Item| item.as_value()?.decor().suffix()?.as_str().map(str::to_owned);
-        let is_added = printer.get("model").and_then(suffix).as_deref() == Some(ADDED);
-        if is_added {
-            printer.remove("model");
-        }
         section(printer);
-        if is_added && printer.is_empty() {
-            root.remove("printer");
-        }
     }
     for name in ["for", "when"] {
         each_table(root.get_mut(name), &mut |table| {
@@ -60,21 +53,6 @@ pub(super) fn rename(text: &str, kind: Kind, names: &Names, forget: bool) -> Opt
             }
             change(table.get_mut("process"), &refer(Kind::Process));
         });
-    }
-    Some(document.to_string())
-}
-
-/// Marks the model that [`with_model`] added, which is not of the author.
-const ADDED: &str = " # added for this project";
-
-/// Says what G-code calls the model of a printer, unless its file does. [`rename`] takes it out again.
-pub(super) fn with_model(text: &str, model: &str) -> Option<String> {
-    let mut document: DocumentMut = text.parse().ok()?;
-    let section = document.entry("printer").or_insert(Item::Table(Table::new())).as_table_like_mut()?;
-    if !section.contains_key("model") {
-        let mut model = Value::from(model);
-        model.decor_mut().set_suffix(ADDED);
-        section.insert("model", Item::Value(model));
     }
     Some(document.to_string())
 }
@@ -172,17 +150,6 @@ new_fact = "a/base"
         assert_eq!(new, expected);
         let short = rename(FILE, Kind::Printer, &names, true).unwrap();
         assert!(!short.contains("image") && !short.contains("replaces"), "{short}");
-    }
-
-    #[test]
-    fn an_added_model_goes_away_again() {
-        let names = Names { id: &PresetId::clone, reference: &|_, one| one.clone() };
-        for text in [FILE, &FILE[..FILE.find("[printer]").unwrap()], "[printer]\nmodel = \"A\" # x\n"] {
-            let text = text.replace("'", "\"");
-            let added = with_model(&text, "Acme One").unwrap();
-            assert_eq!(added.contains("Acme One"), !text.contains("model"));
-            assert_eq!(rename(&added, Kind::Printer, &names, false).unwrap(), text);
-        }
     }
 
     #[test]

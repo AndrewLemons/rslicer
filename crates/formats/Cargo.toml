@@ -33,8 +33,10 @@ rustc-hash = "2"
 serde.workspace = true
 serde_json.workspace = true
 sha2 = "0.10"
-tempfile = "3"
 thiserror.workspace = true
 toml_edit = { version = "0.25", default-features = false, features = ["parse", "display"] }
 tracing.workspace = true
 zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+
+[dev-dependencies]
+tempfile = "3"

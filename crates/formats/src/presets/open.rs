@@ -12,7 +12,6 @@ use rslicer_config::names::clean_name;
 use rslicer_config::variants::nozzle_type_of;
 use rslicer_config::{DynamicConfig, EnumValue, List, Lookup, MAX_FILAMENTS, OptionId, Value, keys};
 use rslicer_model::Document;
-use rslicer_presets::pack::{self, Quality};
 use rslicer_presets::sources::MAX_DEPTH;
 use rslicer_presets::trust::Place;
 use rslicer_presets::{
@@ -21,7 +20,7 @@ use rslicer_presets::{
 };
 use sha2::{Digest, Sha256};
 
-use super::rewrite::{Names, meaning, rename, with_model};
+use super::rewrite::{Names, meaning, rename};
 use super::table::to_toml;
 use super::{Carried, File, Used, choices, hash_of, hex, official, setup, shown};
 
@@ -128,9 +127,6 @@ impl Opened {
 #[derive(Default)]
 struct Copies {
     files: Vec<File>,
-    /// What G-code calls the model of the printer. For a printer of a user, that is the one it builds on, but in another library
-    /// than the user's own it would count as a model itself.
-    model: Option<String>,
 }
 
 impl Copies {
@@ -153,11 +149,9 @@ impl Copies {
             hash.update(format!("{}\n{}\n{}\n", file.kind, file.key(), file.text.len()));
             hash.update(&file.text);
         }
-        hash.update(self.model.as_deref().unwrap_or_default());
-        let id: LibraryId = format!("project-{}", &hex(&hash.finalize())[..16]).parse().expect("it is valid");
-        // There is no other way to make a library; it does not stay.
-        let folder = tempfile::tempdir()?;
-        std::fs::write(folder.path().join(MANIFEST), setup::project_manifest(&id, from))?;
+        let id: LibraryId =
+            format!("{}{}", LibraryId::PROJECT, &hex(&hash.finalize())[..16]).parse().expect("it is valid");
+        let mut files = vec![(MANIFEST.to_owned(), setup::project_manifest(&id, from).into_bytes())];
         for file in &self.files {
             let home = &file.library;
             let inner = |id: &PresetId| inner_id(home, id).unwrap_or_else(|| id.clone());
@@ -169,16 +163,10 @@ impl Copies {
                 }
             };
             let names = Names { id: &inner, reference: &reference };
-            let mut text = rename(&file.text, file.kind, &names, true).unwrap_or_default();
-            if let Some(model) = self.model.as_ref().filter(|_| file.is_own_printer()) {
-                text = with_model(&text, model).unwrap_or(text);
-            }
-            let path = folder.path().join(usual_path(file.kind, &inner(&file.id)));
-            std::fs::create_dir_all(path.parent().unwrap_or(folder.path()))?;
-            std::fs::write(path, text)?;
+            let text = rename(&file.text, file.kind, &names, true).unwrap_or_default();
+            files.push((usual_path(file.kind, &inner(&file.id)), text.into_bytes()));
         }
-        let library = Library::open_folder(folder.path())?;
-        Ok(Library::from_pack(pack::presets(&library, Quality::Fast)?).map_err(LibraryError::from)?)
+        Ok(Library::from_files(files)?)
     }
 }
 
@@ -192,10 +180,6 @@ fn find<'a>(files: &'a [File], kind: Kind, key: &PresetKey) -> Option<&'a File> 
 }
 
 impl File {
-    fn is_own_printer(&self) -> bool {
-        self.kind == Kind::Printer && self.library.as_str() == LibraryId::OWN
-    }
-
     fn key(&self) -> PresetKey {
         PresetKey { library: self.library.clone(), id: self.id.clone() }
     }
@@ -295,8 +279,6 @@ impl Carried {
         if !missing.is_empty() {
             return Err(OpenError::Missing(missing));
         }
-        copies.model = saved.and_then(|saved| saved.get(keys::PRINTER_MODEL)).map(|model| clean_name(&model));
-        copies.model = copies.model.take().filter(|model| !model.is_empty());
         let library =
             if copies.files.is_empty() { None } else { Some(Arc::new(copies.library(&self.libraries)?)) };
         let mut all = libraries.clone();
