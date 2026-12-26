@@ -35,8 +35,7 @@ unsafe impl GlobalAlloc for Counting {
 static ALLOCATOR: Counting = Counting;
 
 fn main() {
-    let default =
-        concat!(env!("CARGO_MANIFEST_DIR"), "/../ui/assets/fonts/AtkinsonHyperlegibleNext-Regular.ttf");
+    let default = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fonts/AtkinsonHyperlegibleNext-Regular.ttf");
     let path = std::env::args().nth(1).unwrap_or_else(|| default.to_owned());
     let font = Font::open(Path::new(&path), 0, &[]).expect("a font");
     time("find the system fonts", 1, || Fonts::system().families().len());

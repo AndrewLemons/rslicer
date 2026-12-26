@@ -9,7 +9,7 @@ use rslicer_geometry::{MultiPolygon, Point, Polygon, UNITS_PER_MM};
 use rslicer_mesh::{Mesh, Monitor};
 
 pub fn font_path() -> std::path::PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../ui/assets/fonts/AtkinsonHyperlegibleNext-Regular.ttf")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fonts/AtkinsonHyperlegibleNext-Regular.ttf")
 }
 
 pub fn font() -> Font {
