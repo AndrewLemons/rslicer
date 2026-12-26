@@ -339,7 +339,7 @@ independent_extruders.mode_gcode parallel_printheads.excluded_areas
 
 # Extruder
 ## Basic information
-nozzle.diameter nozzle.material nozzle.volume extruder.type extruder.color extruder.printable_height
+nozzle.volume extruder.type extruder.color extruder.printable_height
 extruder.printable_area extruder.excluded_volumes
 ## Layer height limits
 layer.min_height layer.max_height

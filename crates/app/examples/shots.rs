@@ -16,7 +16,7 @@ use rslicer_app::state::command::Command;
 use rslicer_app::state::picking;
 use rslicer_app::state::prefs::{Prefs, ThemeChoice, parse_key};
 use rslicer_app::state::settings_list::Target;
-use rslicer_app::state::shelf::Shelf;
+use rslicer_app::state::shelf::{Shelf, Task};
 use rslicer_app::state::workspace::{
     Details, Joint, Medium, Motif, NoteAction, NoteKind, Offered, Pending, Request, Sent, SentObject, Sheet,
     Sight, Size, Tip, Tool, Touch, Workspace,
@@ -411,6 +411,19 @@ const SCREENS: &[Screen] = &[
         app.shell.open_sheet(Some(Sheet::Printers));
         app.shell.add_connection();
     }),
+    ("setup", NORMAL, false, set_up),
+    ("setup-dark", NORMAL, true, set_up),
+    ("setup-nozzle", NORMAL, false, set_up),
+    ("setup-filaments", NORMAL, false, set_up),
+    ("setup-filaments-dark", NORMAL, true, set_up),
+    ("setup-quality", NORMAL, false, set_up),
+    ("provenance", NORMAL, false, set_up),
+    ("save-as", NORMAL, false, |app| {
+        set_up(app);
+        app.shell.workspace.set_setting(&Target::Print, "wall.loops", Some("4"), None);
+    }),
+    ("libraries", NORMAL, false, libraries),
+    ("libraries-dark", NORMAL, true, libraries),
     ("calibration", NORMAL, false, |app| {
         let wish = app.shell.workspace.wish(0);
         app.shell.workspace.calibrate(Calibration::FlowRate, wish);
@@ -429,6 +442,8 @@ const SCREENS: &[Screen] = &[
         app.shell.presets().scope = Scope::Filament;
     }),
     ("presets-printers", NORMAL, false, |app| {
+        set_up(app);
+        app.shell.workspace.add_printer(&parse_key("rslicer:prusa/mk4s").unwrap(), None, &Default::default());
         app.shell.open_sheet(Some(Sheet::Presets));
     }),
     ("invalid", NORMAL, false, |app| {
@@ -451,6 +466,68 @@ const SCREENS: &[Screen] = &[
         app.shell.workspace.prefs.scale = 1.5;
     }),
 ];
+
+/// Somebody's P1S with two filaments, of which one is their own.
+fn set_up(app: &mut App) {
+    app.shell.workspace.run(Command::AddCone);
+    let w = &mut app.shell.workspace;
+    w.add_printer(&parse_key(P1S).unwrap(), Some("Workshop"), &Default::default());
+    w.add_filament();
+    w.choose_filament(1, &parse_key("rslicer:bambu/petg-basic").unwrap());
+    w.set_setting(&Target::Filament(1), "temperature.nozzle", Some("245"), None);
+    w.save_preset(Scope::Filament, 1, Some(("Dried PETG", Offered::Model)));
+    w.mark_favorite(rslicer_presets::Kind::Filament, &parse_key("rslicer:bambu/petg-hf").unwrap(), true);
+    w.notes.clear();
+    w.run(Command::Deselect);
+}
+
+/// One library is in use, and another waits for a look.
+fn libraries(app: &mut App) {
+    set_up(app);
+    let library = |id: &str, name: &str, about: &str, filaments: &[(&str, &str, &str)]| {
+        let folder = std::env::temp_dir().join("rslicer-shots").join(id);
+        _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir_all(folder.join("filaments")).unwrap();
+        let text = format!(
+            "schema = 1\nid = \"{id}\"\nname = \"{name}\"\nversion = \"1.2\"\ndescription = \"{about}\"\nauthors = [\"Kim\"]\n"
+        );
+        std::fs::write(folder.join("library.toml"), text).unwrap();
+        for (id, name, settings) in filaments {
+            let text = format!(
+                "schema = 1\nkind = \"filament\"\nid = \"{id}\"\nname = \"{name}\"\n\
+                 extends = \"rslicer:bambu/petg-basic\"\n\n[settings]\n{settings}\n"
+            );
+            std::fs::write(folder.join(format!("filaments/{id}.toml")), text).unwrap();
+        }
+        folder.display().to_string()
+    };
+    let print_farm = library(
+        "print-farm",
+        "Print farm",
+        "What our printers run every day.",
+        &[("a", "Farm PETG", "flow.ratio = 0.94"), ("b", "Farm PETG matte", "flow.ratio = 0.96")],
+    );
+    let fast = library(
+        "fast",
+        "Fast filaments",
+        "High temperatures for high speeds.",
+        &[
+            ("petg", "Fast PETG", "temperature.nozzle = 330"),
+            ("glass", "Glass PETG", "gcode.filament_start = \"M104 S340\\nM302 P1\""),
+        ],
+    );
+    let w = &mut app.shell.workspace;
+    w.arrange_libraries(Task::Add(print_farm));
+    settle_work(app);
+    let w = &mut app.shell.workspace;
+    let pending = &w.shelf.reviews.first().expect("something to look at").pending;
+    let task = Task::Agree(pending.id.clone(), pending.content.hash);
+    w.arrange_libraries(task);
+    w.arrange_libraries(Task::Add(fast));
+    settle_work(app);
+    app.shell.workspace.notes.clear();
+    app.shell.open_sheet(Some(Sheet::Libraries));
+}
 
 /// Two objects in two colours, a modifier, some copies, and a second plate.
 /// A plate and an object with settings that the rest of the print does not have.
@@ -728,7 +805,7 @@ fn main() {
             .wgpu()
             .build_eframe(|cc| {
                 let services = Services {
-                    shelf: Shelf::open(&presets, rslicer_library::official(), Arc::new(Offline)),
+                    shelf: Shelf::open(&presets, rslicer_library::official_with_assets(), Arc::new(Offline)),
                     network: Arc::new(Pretend),
                     secrets: Arc::new(MemorySecretStore::default()),
                 };
@@ -863,6 +940,36 @@ fn main() {
             let top = bounds.center().with_z(bounds.max.z);
             let at = harness.state_mut().shell.viewport().on_screen(top).expect("in view");
             harness.hover_at(at);
+        }
+        let opened = match *name {
+            "setup-nozzle" => Some("Nozzle:"),
+            "setup-filaments" => Some("Filament"),
+            "setup-filaments-dark" => Some("Filament 2"),
+            "setup-quality" => Some("Quality"),
+            "save-as" => Some("Save as your own preset"),
+            _ => None,
+        };
+        if let Some(label) = opened {
+            harness.run_steps(10);
+            harness
+                .query_all_by(|node| {
+                    node.label().is_some_and(|it| it == label || label == "Nozzle:" && it.starts_with(label))
+                })
+                .next()
+                .expect(label)
+                .click();
+            harness.run_steps(3);
+        }
+        if *name == "provenance" {
+            // Onto its name, beside the field.
+            harness.run_steps(10);
+            let field =
+                harness.get_by_role_and_label(egui::accesskit::Role::SpinButton, "Top solid layers").rect();
+            let at = field.left_center() - vec2(150.0, 0.0);
+            harness.hover_at(at);
+            harness.run_steps(2);
+            harness.drag_at(at);
+            harness.drop_at(at);
         }
         harness.run_steps(12);
         let path = Path::new(&dir).join(format!("{name}.png"));

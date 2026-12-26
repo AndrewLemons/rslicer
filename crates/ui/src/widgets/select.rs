@@ -1,3 +1,4 @@
+use egui::style::ScrollAnimation;
 use egui::{
     Align2, Color32, Id, Key, Popup, Rect, Response, Role, ScrollArea, Sense, Stroke, StrokeKind, Ui,
     WidgetInfo, pos2, vec2,
@@ -55,10 +56,14 @@ pub struct Select<'a> {
 struct State {
     query: String,
     highlighted: usize,
+    /// The list was drawn at least once since it opened. The first pass only measures it, and forgets what gets the focus.
+    is_shown: bool,
 }
 
 const SEARCH_THRESHOLD: usize = 8;
 const ROW: f32 = 28.0;
+/// How high a list gets before it scrolls.
+const LIST: f32 = 320.0;
 
 impl<'a> Select<'a> {
     pub fn new(name: &'a str, id: Id) -> Self {
@@ -161,13 +166,15 @@ impl<'a> Select<'a> {
         focus_ring(ui, &response, rect);
 
         // Down opens a closed list, as native combo boxes do.
-        if response.has_focus() && !was_open && ui.input(|i| i.key_pressed(Key::ArrowDown) && i.modifiers.alt)
-        {
+        let by_key = response.has_focus()
+            && !was_open
+            && ui.input(|i| i.key_pressed(Key::ArrowDown) && i.modifiers.alt);
+        if by_key {
             Popup::open_id(ui.ctx(), popup_id);
         }
         let state_id = self.id.with("state");
-        if response.clicked() && !was_open {
-            let state = State { query: String::new(), highlighted: selected.unwrap_or(0) };
+        if by_key || response.clicked() && !was_open {
+            let state = State { highlighted: selected.unwrap_or(0), ..State::default() };
             ui.data_mut(|d| d.insert_temp(state_id, state));
         }
         let width = self.list_width.max(self.width);
@@ -178,7 +185,7 @@ impl<'a> Select<'a> {
             .width(width)
             .show(|ui| {
                 ui.set_width(width - 8.0);
-                list(ui, state_id, items, selected, !was_open)
+                list(ui, state_id, items, selected)
             })
             .and_then(|inner| inner.inner);
         if matches!(picked, Some(Pick::Item(_))) {
@@ -189,16 +196,12 @@ impl<'a> Select<'a> {
     }
 }
 
-fn list(
-    ui: &mut Ui,
-    state_id: Id,
-    items: &[SelectItem],
-    selected: Option<usize>,
-    opening: bool,
-) -> Option<Pick> {
+fn list(ui: &mut Ui, state_id: Id, items: &[SelectItem], selected: Option<usize>) -> Option<Pick> {
     let c = colors(ui);
     ui.spacing_mut().item_spacing.y = 0.0;
     let mut state: State = ui.data(|d| d.get_temp(state_id)).unwrap_or_default();
+    let opening = !state.is_shown;
+    state.is_shown = !ui.is_sizing_pass();
     let (up, down, enter) = ui.input_mut(|i| {
         let mut take = |key| i.consume_key(egui::Modifiers::NONE, key);
         (take(Key::ArrowUp), take(Key::ArrowDown), take(Key::Enter))
@@ -262,7 +265,9 @@ fn list(
         ui.vertical_centered(|ui| super::label(ui, "Nothing matches", Type::Small));
         ui.add_space(8.0);
     }
-    ScrollArea::vertical().max_height(320.0).auto_shrink([false, true]).show(ui, |ui| {
+    // The popup is as high as it was when last measured, which is too low for a list that got longer or found its width.
+    let area = ScrollArea::vertical().max_height(LIST).min_scrolled_height(LIST);
+    area.auto_shrink([false, true]).show(ui, |ui| {
         let mut group = "";
         for (row, &index) in visible.iter().enumerate() {
             let item = &items[index];
@@ -284,7 +289,10 @@ fn list(
                     &*crate::line(item.label),
                 )
             });
-            if (up || down || opening) && row == position {
+            if opening && row == position {
+                // Where it was, from the start. The way there through a long list tells nothing.
+                ui.scroll_to_rect_animation(rect, Some(egui::Align::Center), ScrollAnimation::none());
+            } else if (up || down) && row == position {
                 response.scroll_to_me(None);
             }
             if !ui.is_rect_visible(rect) {

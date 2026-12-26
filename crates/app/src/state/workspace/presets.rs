@@ -461,12 +461,13 @@ impl Workspace {
 
     /// Says what became of the presets on another printer. `left` is how many changes of the old one stayed behind.
     fn tell_adapted(&mut self, adapted: &Adapted, left: usize) {
+        let is_one = self.document().filament_count() < 2;
         let what: Vec<String> = adapted
             .replaced
             .iter()
             .map(|one| match one.slot {
-                Slot::Filament(i) if adapted.replaced.len() > 2 => format!("filament {}", i + 1),
-                Slot::Filament(_) => "filament".to_owned(),
+                Slot::Filament(_) if is_one => "filament".to_owned(),
+                Slot::Filament(i) => format!("filament {}", i + 1),
                 _ => "quality".to_owned(),
             })
             .collect();
@@ -474,7 +475,7 @@ impl Workspace {
             let text = format!("Your {} for the old printer did not come along", counted(left, "change"));
             self.note(NoteKind::Info, text, Some(NoteAction::Undo));
         } else if !what.is_empty() {
-            let text = format!("Switched {} to match the printer", what.join(" and "));
+            let text = format!("Switched {} to match the printer", listed(&what));
             self.note(NoteKind::Info, text, Some(NoteAction::Undo));
         }
         let title =

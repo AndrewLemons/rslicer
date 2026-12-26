@@ -101,7 +101,7 @@ pub struct Shell {
     settings: right::SettingsPanel,
     left: left::LeftPanel,
     /// What can be chosen, as lists. Made anew when the offers change.
-    rows: (Option<Arc<Offers>>, Arc<pickers::Rows>),
+    rows: (Option<(Arc<Offers>, Vec<PresetKey>)>, Arc<pickers::Rows>),
     sheets: sheets::Sheets,
     /// Open the list of problems in the next frame.
     pub problems_open: bool,

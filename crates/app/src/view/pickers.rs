@@ -37,8 +37,14 @@ const FIRST: &str = "Favourites and last used";
 const OWN: &str = "Yours";
 
 impl Rows {
-    /// `model` is what users call the printer in use.
-    pub fn of(offers: &Offers, libraries: &Libraries, model: &str) -> Self {
+    /// `model` is what users call the printer in use. Filaments `in_use` are among the first ones.
+    pub fn of(offers: &Offers, libraries: &Libraries, model: &str, in_use: &[PresetKey]) -> Self {
+        let mut first = offers.first_filaments.clone();
+        for key in in_use {
+            if !first.contains(key) {
+                first.push(key.clone());
+            }
+        }
         let mut filaments = Vec::new();
         for brand in &offers.brands {
             let group: Arc<str> = if brand.name.is_empty() { "Without a maker" } else { &brand.name }.into();
@@ -84,7 +90,7 @@ impl Rows {
         // Within each group they stay in the order of their layer heights.
         processes.sort_by_key(|row| (!row.is_own, !row.is_tuned));
         Self {
-            filaments: with_first(filaments, &offers.first_filaments, true),
+            filaments: with_first(filaments, &first, true),
             processes: with_first(processes, &offers.first_processes, false),
             tuned: if model.is_empty() {
                 "Tuned for your printer".into()

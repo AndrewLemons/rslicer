@@ -339,8 +339,13 @@ mod tests {
     use super::*;
 
     /// Handled in other places or by the program itself, not values to set.
-    const UNLISTED: &[&str] =
-        &["extruder.main", "prime_tower.load_unload_volumes", "project.filament_colors"];
+    const UNLISTED: &[&str] = &[
+        "extruder.main",
+        "nozzle.diameter",
+        "nozzle.material",
+        "prime_tower.load_unload_volumes",
+        "project.filament_colors",
+    ];
 
     #[test]
     fn every_setting_has_its_place() {

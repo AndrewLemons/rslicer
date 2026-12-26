@@ -9,7 +9,7 @@ use rslicer_ui::{Icon, icon_button, label, truncated};
 use crate::state::catalogue::Setting;
 use crate::state::origins::Origin;
 
-pub const WIDTH: f32 = 320.0;
+pub const WIDTH: f32 = 306.0;
 
 /// `Standard, for 0.4 mm nozzles`.
 pub fn in_short(origin: &Origin) -> String {

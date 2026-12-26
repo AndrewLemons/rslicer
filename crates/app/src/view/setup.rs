@@ -27,10 +27,14 @@ impl Shell {
     /// The lists of what can be chosen, made anew when that changes.
     pub(super) fn rows(&mut self) -> Arc<Rows> {
         let offers = self.workspace.offers();
-        if self.rows.0.as_ref().is_none_or(|old| !Arc::ptr_eq(old, &offers)) {
+        let filaments = 0..self.workspace.document().filament_count();
+        let in_use: Vec<_> =
+            filaments.filter_map(|slot| self.workspace.key(Scope::Filament, slot).cloned()).collect();
+        let is_same = |(old, was): &(_, Vec<_>)| Arc::ptr_eq(old, &offers) && *was == in_use;
+        if !self.rows.0.as_ref().is_some_and(is_same) {
             let model = self.workspace.model_label();
-            let rows = Rows::of(&offers, &self.workspace.presets().libraries, &model);
-            self.rows = (Some(offers), rows.into());
+            let rows = Rows::of(&offers, &self.workspace.presets().libraries, &model, &in_use);
+            self.rows = (Some((offers, in_use)), rows.into());
         }
         self.rows.1.clone()
     }
@@ -68,7 +72,10 @@ impl Shell {
             let button = if nozzles.is_empty() { 0.0 } else { nozzle_width(ui, &nozzles) + 6.0 };
             let placeholder = if key.is_none() { "Choose your printer" } else { &name };
             // The model is in the list. Here it would only take the room of the name.
-            let select = Select::new("Printer", Id::unique("printer")).width(width - button).strong();
+            let select = Select::new("Printer", Id::unique("printer"))
+                .width(width - button)
+                .list_width(width)
+                .strong();
             if let (_, Some(i)) = select.placeholder(placeholder).show(ui, &items, current) {
                 match printers.get(i) {
                     Some(printer) => self.workspace.choose_printer(&printer.key),

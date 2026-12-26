@@ -228,15 +228,14 @@ impl Shell {
             picture.right_top() + vec2(12.0, 4.0),
             pos2(rect.right() - 44.0, rect.bottom() - 6.0),
         );
-        ui.scope_builder(UiBuilder::new().max_rect(text), |ui| {
-            ui.spacing_mut().item_spacing.y = 3.0;
-            truncated(ui, &printer.name, Type::Strong, c.ink);
-            truncated(ui, &printer_detail(printer), Type::Small, c.ink_2);
-        });
+        // Children of their own, because the next line begins below the card and not below them.
+        let mut beside = ui.new_child(UiBuilder::new().max_rect(text));
+        beside.spacing_mut().item_spacing.y = 3.0;
+        truncated(&mut beside, &printer.name, Type::Strong, c.ink);
+        truncated(&mut beside, &printer_detail(printer), Type::Small, c.ink_2);
         let place = Rect::from_center_size(pos2(rect.right() - 24.0, rect.center().y), vec2(28.0, 28.0));
-        ui.scope_builder(UiBuilder::new().max_rect(place), |ui| {
-            self.preset_actions(ui, Kind::Printer, &printer.key, &printer.name, None);
-        });
+        let mut end = ui.new_child(UiBuilder::new().max_rect(place));
+        self.preset_actions(&mut end, Kind::Printer, &printer.key, &printer.name, None);
         if let Err(error) = &printer.details {
             response.on_hover_text(sentence(error.to_string()));
         } else if response.clicked() && !is_on {
@@ -747,9 +746,9 @@ fn printer_card(ui: &mut Ui, texture: Option<&egui::TextureHandle>, rect: Rect, 
     }
     let text = Rect::from_min_max(pos2(rect.left() + 8.0, rect.bottom() - 30.0), rect.max - vec2(8.0, 4.0));
     let center = egui::Layout::centered_and_justified(egui::Direction::LeftToRight);
-    ui.scope_builder(UiBuilder::new().max_rect(text).layout(center), |ui| {
-        truncated(ui, &model.name, Type::Small, c.ink);
-    });
+    // A child of its own, because the place for the next card has nothing to do with where this text ends.
+    let mut below = ui.new_child(UiBuilder::new().max_rect(text).layout(center));
+    truncated(&mut below, &model.name, Type::Small, c.ink);
     focus_ring(ui, &response, rect);
     response.clicked()
 }

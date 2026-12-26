@@ -12,7 +12,7 @@ use rslicer_ui::{
 
 use super::{Shell, SystemRequest, menu_row};
 use crate::state::shelf::{Listed, Review, Task};
-use crate::state::workspace::{Details, Request, counted, in_words, reveal};
+use crate::state::workspace::{Details, Request, counted, file_name, in_words, reveal};
 
 /// How many risks are told before the user asks for all of them.
 const FEW: usize = 6;
@@ -105,8 +105,9 @@ impl Shell {
                 authors => format!("By {}. ", authors.join(", ")),
             };
             let from = review.pending.source.as_ref().map(ToString::to_string).unwrap_or_default();
+            let place = review.pending.source.as_ref().map(place_of).unwrap_or_default();
             label_color(ui, &format!("{by}{}", review.manifest.description), Type::Body, c.ink_2);
-            truncated(ui, &from, Type::Small, c.ink_3).on_hover_text(&from);
+            truncated(ui, &place, Type::Small, c.ink_3).on_hover_text(&from);
             let counts = [(&review.new, "new"), (&review.changed, "changed"), (&review.gone, "gone")];
             let counts: Vec<_> = counts.into_iter().filter(|(names, _)| !names.is_empty()).collect();
             if !counts.is_empty() {
@@ -166,6 +167,7 @@ impl Shell {
                     last = place;
                 }
                 let (text, lines) = in_words(&self.workspace.shelf.libraries, risk);
+                let text = text.replace(" °C", "\u{a0}°C");
                 // As it is, not cut like other labels.
                 ui.add(
                     egui::Label::new(egui::RichText::new(text).font(Type::Body.font()).color(c.ink)).wrap(),
@@ -212,8 +214,7 @@ impl Shell {
                     }
                 });
                 let place = match &library.source {
-                    Some(Source::Address(address)) => address.host_str().unwrap_or_default().to_owned(),
-                    Some(Source::Folder(folder)) => folder.display().to_string(),
+                    Some(source) => place_of(source),
                     None if is_built_in => "Comes with rslicer".into(),
                     None => String::new(),
                 };
@@ -394,6 +395,16 @@ impl Shell {
                 }
             });
         }
+    }
+}
+
+/// The part of an address or path that tells one from another. All of it is a hover away.
+fn place_of(source: &Source) -> String {
+    match source {
+        Source::Address(address) => {
+            format!("{}{}", address.host_str().unwrap_or_default(), address.path().trim_end_matches('/'))
+        }
+        Source::Folder(folder) => format!("Folder “{}”", file_name(folder)),
     }
 }
 

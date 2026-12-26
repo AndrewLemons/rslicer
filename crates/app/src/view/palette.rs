@@ -146,7 +146,7 @@ mod tests {
         w.add_filament();
         w.run(Command::AddCube);
         let slot = |w: &mut Workspace, shown| {
-            let rows = Rows::of(&w.offers(), &w.presets().libraries, "");
+            let rows = Rows::of(&w.offers(), &w.presets().libraries, "", &[]);
             let targets = Items::build(w, &rows, shown).targets;
             targets
                 .into_iter()

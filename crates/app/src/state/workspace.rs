@@ -1420,6 +1420,15 @@ pub(crate) fn sentence(text: impl Into<String>) -> String {
     text
 }
 
+/// `a, b and c`.
+pub(crate) fn listed(names: &[String]) -> String {
+    match names {
+        [] => String::new(),
+        [one] => one.clone(),
+        [first @ .., last] => format!("{} and {last}", first.join(", ")),
+    }
+}
+
 /// What is wrong with a value, for the row that shows it.
 pub(crate) fn plainly(reason: &Reason) -> String {
     match reason {
