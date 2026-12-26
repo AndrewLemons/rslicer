@@ -286,13 +286,12 @@ impl Shell {
                 Stroke::new(2.0, c.accent),
                 egui::StrokeKind::Inside,
             );
-            painter.text(
-                plate.center(),
-                egui::Align2::CENTER_CENTER,
-                "Drop to open",
-                Type::Title.font(),
-                c.ink,
-            );
+            let text = painter.layout_no_wrap("Let go to open".into(), Type::Title.font(), c.ink);
+            let place = Rect::from_center_size(plate.center(), text.size());
+            let around = place.expand2(vec2(space::XL, space::L));
+            painter.add(c.floating.as_shape(around, radius::PANEL));
+            painter.rect_filled(around, radius::PANEL, c.raised);
+            painter.galley(place.min, text, c.ink);
         }
         let dropped: Vec<PathBuf> =
             ctx.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_owned()).collect());
@@ -300,6 +299,7 @@ impl Shell {
             let at = ctx.input(|i| i.pointer.latest_pos()).and_then(|p| self.viewport.plate_point(p));
             dropped.iter().for_each(|path| self.workspace.open(path, at));
         }
+        self.type_numbers(ui);
     }
 
     fn keyboard(&mut self, ui: &Ui) {

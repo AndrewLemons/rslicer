@@ -2,14 +2,15 @@
 
 use egui::{CursorIcon, Id, PointerButton, Pos2, Rect, Sense, Shape, Stroke, Ui, vec2};
 use glam::DVec2;
-use rslicer_ui::theme::{Type, colors};
-use rslicer_ui::{Button, NumberField, hairline, label, label_color};
+use rslicer_ui::Icon;
+use rslicer_ui::theme::colors;
 
-use super::paint::number;
+use super::strip::{Item, Number, Strip};
+use super::tools::plain;
+use crate::state::hints::Hint;
 use crate::state::workspace::{NoteKind, Tool, counted};
-use crate::view::{Shell, Slot, fitted};
+use crate::view::Shell;
 
-pub(super) const WIDTH: f32 = 252.0;
 /// Pieces that ears are drawn with.
 const PIECES: usize = 32;
 /// Screen distance at which corners attract the pointer, and the outline does.
@@ -142,61 +143,38 @@ impl Shell {
         true
     }
 
-    pub(super) fn ears_panel(&mut self, ui: &mut Ui, slot: Slot) {
+    pub(super) fn ears_strip(&self, hint: Hint) -> Strip {
+        if self.workspace.ears.as_ref().is_none_or(|work| work.outline.is_empty()) {
+            return plain("ears", hint);
+        }
+        let view = &self.viewport.ears;
+        let mut options = vec![
+            Number::new("diameter", "Diameter", view.diameter, "mm").range(5.0, 100.0).decimals(1).show(
+                |shell, diameter, tag| {
+                    shell.viewport.ears.diameter = diameter;
+                    shell.workspace.resize_ears(diameter / 2.0, tag);
+                },
+            ),
+            Number::new("angle", "Corners sharper than", view.angle, "°")
+                .range(0.0, 180.0)
+                .decimals(0)
+                .show(|shell, angle, _| shell.viewport.ears.angle = angle),
+            Item::button("all", "Add to these corners", Icon::Plus, "", |shell| {
+                let EarView { angle, detail, diameter, .. } = shell.viewport.ears;
+                if shell.workspace.add_ears_at_corners(angle, detail, diameter / 2.0) == 0 {
+                    shell.workspace.note(NoteKind::Info, "No other corner is that sharp", None);
+                }
+            }),
+        ];
         let count = self.workspace.brim_ears().len();
-        let state = self.workspace.ears.as_ref().map(|work| work.outline.is_empty());
-        fitted(ui, Id::unique("ears"), slot, WIDTH, |ui| {
-            let c = colors(ui);
-            label(ui, "Brim ears", Type::Strong);
-            let hint = match state {
-                None => "Select an object first.",
-                Some(true) => "This object does not touch the plate.",
-                Some(false) => {
-                    "Click next to a corner that could lift. Drag ears to move them, right-click to remove them."
-                }
-            };
-            label_color(ui, hint, Type::Small, c.ink_2);
-            if state != Some(false) {
-                return;
-            }
-            let view = &mut self.viewport.ears;
-            let id = Id::unique("ear-diameter");
-            let mut size = None;
-            ui.horizontal(|ui| {
-                label(ui, "Diameter", Type::Body);
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let field = NumberField::new("Diameter", &mut view.diameter).unit("mm").step(1.0);
-                    let response = field.range(5.0, 100.0).decimals(1).width(96.0).show(ui, id);
-                    if response.changed() {
-                        size = Some((view.diameter / 2.0, response.dragged().then(|| id.value())));
-                    }
-                    if response.drag_stopped() {
-                        self.workspace.seal();
-                    }
-                });
-            });
-            if let Some((radius, tag)) = size {
-                self.workspace.resize_ears(radius, tag);
-            }
-            hairline(ui);
-            number(ui, "Corners sharper than", &mut view.angle, "°", (0.0, 180.0));
-            number(ui, "Ignore bumps below", &mut view.detail, "mm", (0.0, 10.0));
-            let (angle, detail, radius) = (view.angle, view.detail, view.diameter / 2.0);
-            if ui.add(Button::new("Add to all corners").compact()).clicked() {
-                let new = self.workspace.add_ears_at_corners(angle, detail, radius);
-                if new == 0 {
-                    self.workspace.note(NoteKind::Info, "No other corner is that sharp", None);
-                }
-            }
-            hairline(ui);
-            ui.horizontal(|ui| {
-                label_color(ui, &counted(count, "ear"), Type::Small, c.ink_2);
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.add_enabled(count > 0, Button::quiet("Remove all").compact()).clicked() {
-                        self.workspace.remove_ears();
-                    }
-                });
-            });
-        });
+        if count > 0 {
+            let text = format!("Remove {}", counted(count, "ear"));
+            options
+                .push(Item::button("remove", text, Icon::Trash2, "", |shell| shell.workspace.remove_ears()));
+        }
+        let detail =
+            Number::new("detail", "Ignore bumps below", view.detail, "mm").range(0.0, 10.0).step(0.1);
+        let more = vec![detail.show(|shell, detail, _| shell.viewport.ears.detail = detail)];
+        Strip { id: "ears", hint, options, more, actions: vec![Item::done()] }
     }
 }

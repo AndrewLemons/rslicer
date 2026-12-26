@@ -1,23 +1,25 @@
-//! Painting on parts: the brush under the pointer, what it leaves behind and the panel to set it up.
+//! Painting on parts: the brush under the pointer, what it leaves behind and its options.
 
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
-use egui::{Id, Key, PointerButton, Pos2, Sense, Stroke, Ui, vec2};
+use egui::{Key, PointerButton, Pos2, Sense, Stroke, Ui, vec2};
 use glam::Mat4;
 use rslicer_config::keys;
 use rslicer_mesh::{Painter, Plane, State};
 use rslicer_model::{InstanceId, Part, PartId};
 use rslicer_render::{GpuMesh, Instance};
-use rslicer_ui::theme::{Type, colors};
-use rslicer_ui::{Button, Icon, NumberField, icon_toggle, label, label_color, swatch, switch, truncated};
+use rslicer_ui::theme::{Type, colors, radius, size, space};
+use rslicer_ui::{Button, Icon, icon_toggle, label_color, swatch};
 
 use super::gpu;
+use super::strip::{Item, Number, Strip, Where};
 use super::{ViewportPanel, matrix};
 use crate::state::catalogue::Scope;
+use crate::state::hints::{Hint, paint_names};
 use crate::state::settings_list::Target;
 use crate::state::workspace::{Area, Brush, Medium, Sight, Tip, Touch, Workspace, brush_band};
-use crate::view::{Shell, Slot, fitted, rgb};
+use crate::view::{Shell, rgb};
 
 const YES: [u8; 3] = [0x2E, 0x9E, 0x7B];
 const NO: [u8; 3] = [0xD0, 0x45, 0x3A];
@@ -313,127 +315,110 @@ impl Shell {
         }
     }
 
-    pub(super) fn paint_panel(&mut self, ui: &mut Ui, slot: Slot, medium: Medium) {
-        const WIDTH: f32 = 236.0;
-        fitted(ui, Id::unique("paint"), slot, WIDTH, |ui| {
-            label(ui, medium.label(), Type::Strong);
-            self.inks(ui, medium);
-            rslicer_ui::hairline(ui);
-            let brush = &mut self.workspace.easel.brush;
-            let tips = [
-                (Tip::Round, Icon::Paintbrush, "Brush: what you see inside the circle"),
-                (Tip::Ball, Icon::Circle, "Ball: all surfaces within reach, also those facing away"),
-                (Tip::Fill, Icon::PaintBucket, "Fill: a whole face, up to its edges"),
-                (Tip::Band, Icon::Layers, "Band: everything between two heights"),
-            ];
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 2.0;
-                for (tip, icon, name) in tips {
-                    if icon_toggle(ui, icon, name, brush.tip == tip, 32.0).clicked() {
-                        brush.tip = tip;
-                    }
+    pub(super) fn paint_strip(&self, hint: Hint, medium: Medium, is_narrow: bool) -> Strip {
+        const TIPS: [(Tip, Icon, &str); 4] = [
+            (Tip::Round, Icon::Paintbrush, "Circle: what you see inside it"),
+            (Tip::Ball, Icon::Circle, "Sphere: all surfaces within reach, also those facing away"),
+            (Tip::Fill, Icon::PaintBucket, "Fill: a whole face, up to its edges"),
+            (Tip::Band, Icon::Layers, "Height band: everything between two heights"),
+        ];
+        let w = &self.workspace;
+        let brush = w.easel.brush;
+        let is_off = medium == Medium::Supports && w.number(Scope::Print, 0, keys::SUPPORT_ENABLED) == 0.0;
+        // What to do about that needs the room.
+        let is_narrow = is_narrow || is_off;
+        let mut options = vec![Item::new("ink", move |shell, ui, place| {
+            shell.inks(ui, medium, is_narrow && place == Where::Strip);
+        })];
+        if is_off {
+            // Painted supports are not printed then.
+            options.push(Item::new("off", |shell, ui, _| {
+                label_color(ui, "Supports are off", Type::Body, colors(ui).warning);
+                if ui.add(Button::new("Turn on")).clicked() {
+                    shell.workspace.set_setting(&Target::Print, "support.enabled", Some("1"), None);
                 }
-            });
-            match brush.tip {
-                Tip::Round | Tip::Ball => {
-                    let mut size = brush.radius * 2.0;
-                    let range = (*Brush::RADIUS.start() * 2.0, *Brush::RADIUS.end() * 2.0);
-                    if number(ui, "Size", &mut size, "mm", range) {
-                        brush.radius = size / 2.0;
-                    }
-                }
-                Tip::Fill => {
-                    number(ui, "Stop at edges over", &mut brush.angle, "°", (0.0, 90.0));
-                }
-                Tip::Band => {
-                    number(ui, "Height", &mut brush.height, "mm", (0.05, 500.0));
+            }));
+        }
+        options.push(Item::new("tip", move |shell, ui, _| {
+            ui.spacing_mut().item_spacing.x = space::HAIR;
+            for (tip, icon, name) in TIPS {
+                if icon_toggle(ui, icon, name, brush.tip == tip, 28.0).clicked() {
+                    shell.workspace.easel.brush.tip = tip;
                 }
             }
-            if medium == Medium::Supports {
-                ui.horizontal(|ui| {
-                    switch(ui, &mut brush.only_overhangs, "Only on overhangs");
-                    label(ui, "Only on overhangs", Type::Body);
-                });
-                self.supports_off(ui);
-            }
-            ui.horizontal(|ui| {
-                let clear = Button::quiet("Remove all").icon(Icon::Trash2).compact();
-                let painted = self.workspace.is_painted(medium);
-                let clear = ui.add_enabled(painted, clear);
-                if clear.on_hover_text("From what is selected, or from the whole plate").clicked() {
-                    self.workspace.remove_paint(medium);
-                }
-            });
-            label(
-                ui,
-                "Hold Shift to erase. Alt and scroll changes the size. Drag beside the model to turn it.",
-                Type::Small,
-            );
+        }));
+        options.push(match brush.tip {
+            Tip::Round | Tip::Ball => Number::new("size", "Size", brush.radius * 2.0, "mm")
+                .range(*Brush::RADIUS.start() * 2.0, *Brush::RADIUS.end() * 2.0)
+                .step(0.5)
+                .show(|shell, size, _| shell.workspace.easel.brush.radius = size / 2.0),
+            Tip::Fill => Number::new("edges", "Stop at edges over", brush.angle, "°")
+                .range(0.0, 90.0)
+                .decimals(0)
+                .show(|shell, angle, _| shell.workspace.easel.brush.angle = angle),
+            Tip::Band => Number::new("band", "Height", brush.height, "mm")
+                .range(0.05, 500.0)
+                .step(0.5)
+                .show(|shell, height, _| shell.workspace.easel.brush.height = height),
         });
+        if medium == Medium::Supports {
+            options.push(Item::switch(
+                "overhangs",
+                "Only on overhangs",
+                brush.only_overhangs,
+                |shell, is_on| {
+                    shell.workspace.easel.brush.only_overhangs = is_on;
+                },
+            ));
+        }
+        if w.is_painted(medium) {
+            let tip = "From what is selected, or from the whole plate";
+            options.push(Item::button("clear", "Remove all", Icon::Trash2, tip, move |shell| {
+                shell.workspace.remove_paint(medium);
+            }));
+        }
+        Strip { id: medium.label(), hint, options, more: Vec::new(), actions: vec![Item::done()] }
     }
 
-    /// What to paint with.
-    fn inks(&mut self, ui: &mut Ui, medium: Medium) {
+    /// What to paint with, with icons for the names if there is little room.
+    fn inks(&mut self, ui: &mut Ui, medium: Medium, is_short: bool) {
         let w = &mut self.workspace;
         let current = w.easel.brush.state(medium);
         let mut chosen = None;
-        let c = colors(ui);
-        if medium == Medium::Color {
-            ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
-                for (state, name) in (1..).zip(states(w, medium)) {
-                    let color = rgb(ink(w, medium, state));
-                    let response = swatch(ui, color, &state.to_string(), &name, 28.0);
-                    if state == current {
-                        let ring = response.rect.expand(2.5);
-                        let stroke = Stroke::new(2.0, c.accent);
-                        ui.painter().rect_stroke(ring, 6.0, stroke, egui::StrokeKind::Middle);
-                    }
-                    if response.on_hover_text(name).clicked() {
-                        chosen = Some(state);
-                    }
+        ui.spacing_mut().item_spacing.x = space::XS;
+        for (state, name) in (1..).zip(states(w, medium)) {
+            let color = rgb(ink(w, medium, state));
+            let is_on = state == current;
+            let response = if medium == Medium::Color {
+                let response = swatch(ui, color, &state.to_string(), &name, 24.0);
+                let ring = response.rect.expand(2.0);
+                if is_on {
+                    let stroke = Stroke::new(2.0, colors(ui).accent);
+                    ui.painter().rect_stroke(ring, radius::CONTROL, stroke, egui::StrokeKind::Middle);
                 }
-            });
-            if let Some(name) = states(w, medium).get(usize::from(current).wrapping_sub(1)) {
-                truncated(ui, name, Type::Small, c.ink_2);
-            }
-        } else {
-            for (state, name) in (1..).zip(states(w, medium)) {
-                chosen = ink_row(ui, &name, Some(ink(w, medium, state)), state == current)
-                    .then_some(state)
-                    .or(chosen);
+                response.on_hover_text(&name)
+            } else {
+                let icon = if state == 1 { Icon::Check } else { Icon::Minus };
+                ink_chip(ui, &name, Some(color), is_short.then_some(icon), is_on)
+            };
+            if response.clicked() {
+                chosen = Some(state);
             }
         }
-        chosen = ink_row(ui, "Eraser", None, current == 0).then_some(0).or(chosen);
+        if ink_chip(ui, "Eraser", None, is_short.then_some(Icon::X), current == 0).clicked() {
+            chosen = Some(0);
+        }
         if let Some(state) = chosen {
             w.easel.brush.load(medium, state);
         }
-    }
-
-    /// Painted supports are not printed while supports are off.
-    fn supports_off(&mut self, ui: &mut Ui) {
-        if self.workspace.number(Scope::Print, 0, keys::SUPPORT_ENABLED) != 0.0 {
-            return;
-        }
-        let c = colors(ui);
-        ui.horizontal(|ui| {
-            label_color(ui, "Supports are off", Type::Body, c.changed);
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.add(Button::new("Turn on").compact()).clicked() {
-                    self.workspace.set_setting(&Target::Print, "support.enabled", Some("1"), None);
-                }
-            });
-        });
     }
 }
 
 /// What can be painted with, from state 1 on.
 fn states(w: &Workspace, medium: Medium) -> Vec<String> {
     match medium {
-        Medium::Supports => vec!["Support here".into(), "No support here".into()],
-        Medium::Seam => vec!["Seam here".into(), "No seam here".into()],
-        Medium::Fuzzy => vec!["Fuzzy here".into()],
         Medium::Color => w.filament_names(),
+        other => paint_names(other).iter().map(|name| (*name).to_owned()).collect(),
     }
 }
 
@@ -447,36 +432,36 @@ fn resize(brush: &mut Brush, factor: f64) {
     }
 }
 
-/// A row to choose what to paint with. Returns whether it was chosen.
-fn ink_row(ui: &mut Ui, name: &str, color: Option<[u8; 3]>, on: bool) -> bool {
+/// One of the things to paint with, by its color and its name or an `icon`.
+fn ink_chip(
+    ui: &mut Ui,
+    name: &str,
+    color: Option<egui::Color32>,
+    icon: Option<Icon>,
+    is_on: bool,
+) -> egui::Response {
     let c = colors(ui);
-    let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 28.0), Sense::click());
-    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, on, name));
-    if on || response.hovered() {
-        ui.painter().rect_filled(rect, 4.0, if on { c.accent_soft } else { c.hover });
+    let galley = ui.painter().layout_no_wrap(name.to_owned(), Type::Body.font(), c.ink);
+    let width = if icon.is_some() { 28.0 } else { galley.size().x + 34.0 };
+    let (rect, response) = ui.allocate_exact_size(vec2(width, 28.0), Sense::click());
+    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, is_on, name));
+    if is_on || response.hovered() {
+        ui.painter().rect_filled(rect, radius::CONTROL, if is_on { c.accent_soft } else { c.hover });
     }
     let mark = rect.left_center() + vec2(14.0, 0.0);
     match color {
-        Some(color) => {
-            ui.painter().circle_filled(mark, 6.5, rgb(color));
-        }
-        None => Icon::X.paint(ui.painter(), mark, 15.0, c.ink_2),
+        Some(color) => _ = ui.painter().circle_filled(mark, 5.5, color),
+        None => Icon::X.paint(ui.painter(), mark, size::ICON_SMALL, c.ink_2),
     }
-    let at = rect.left_center() + vec2(28.0, 0.0);
-    ui.painter().text(at, egui::Align2::LEFT_CENTER, name, Type::Body.font(), c.ink);
     rslicer_ui::theme::focus_ring(ui, &response, rect);
-    response.clicked()
-}
-
-/// A named number that fills a row.
-pub(super) fn number(ui: &mut Ui, name: &str, value: &mut f64, unit: &str, range: (f64, f64)) -> bool {
-    ui.horizontal(|ui| {
-        label(ui, name, Type::Body);
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let field = NumberField::new(name, value).unit(unit).decimals(2).step(0.5).width(96.0);
-            field.range(range.0, range.1).show(ui, Id::unique(("tool number", name))).changed()
-        })
-        .inner
-    })
-    .inner
+    if let Some(icon) = icon {
+        if let Some(color) = color {
+            ui.painter().circle_filled(mark, 9.0, color);
+            icon.paint(ui.painter(), mark, size::ICON_SMALL, rslicer_ui::theme::readable_on(color));
+        }
+        return response.on_hover_text(name);
+    }
+    let at = rect.left_center() + vec2(26.0, -galley.size().y / 2.0);
+    ui.painter().galley(at, galley, c.ink);
+    response
 }

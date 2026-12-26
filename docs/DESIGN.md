@@ -307,7 +307,8 @@ Choosing it again, or Esc, puts it away. Slow parts run on workers; each finishe
 | Between layers | Right-click on the layer rule: pause, change filament, insert G-code. Marks stay on the rule. Objects printed in turn have their layers stacked on the rule, one object above the other; nothing can be inserted there, as in the reference |
 | Brim ears | A click next to a corner adds one, dragging moves it, a right-click removes it; or all sharp corners at once |
 | Text and drawings | Parts that remember their text or SVG, so double-click edits them later. Raised, cut in, or standing alone; dragging slides them along the surface. Styles can be kept |
-| Colors of a model | A model with several colors arrives with a panel that gives each one a filament, or adds filaments |
+| Arrange, orient | Options in the strip: spacing, whether objects may be turned, filling the plate. What is selected is concerned, or else the whole plate |
+| Colors of a model | A model with several colors arrives with a strip that gives each one a filament, or adds filaments |
 | Repair, simplify, join, subtract | Report what changed; undo brings the old mesh back |
 | Fill plate | As many copies as fit around what is there |
 

@@ -1,6 +1,6 @@
 //! The frame of the window: the scene under everything, and the [`Layout`] that says where each region goes.
 
-use egui::{Align2, Id, InnerResponse, Pos2, Rect, Response, Sense, Ui, UiBuilder, Vec2, pos2, vec2};
+use egui::{Align2, Id, InnerResponse, Pos2, Rangef, Rect, Response, Sense, Ui, UiBuilder, Vec2, pos2, vec2};
 use rslicer_ui::theme::{motion, size, space};
 use rslicer_ui::{Backdrop, EdgeHandle, Surface};
 
@@ -23,7 +23,7 @@ const FOOT: f32 = size::DOCK_TOOL.y + 2.0 * space::XS;
 /// The view controls: four buttons in a row, or on top of each other.
 const CONTROLS: Vec2 = vec2(4.0 * size::PRIMARY + 2.0 * space::S, size::CAPSULE);
 const NAVIGATOR: f32 = 28.0;
-const LAYER_RULE: f32 = 56.0;
+const LAYER_RULE: f32 = 64.0;
 const SCRUBBER: Vec2 = vec2(560.0, 52.0);
 const SHEET: Vec2 = vec2(880.0, 640.0);
 
@@ -76,6 +76,8 @@ pub(super) struct Layout {
     lift: f32,
     /// Middle and width of what is directly above the dock.
     above: [f32; 2],
+    /// What a wide strip can use beside the axes.
+    beside_axes: Rangef,
 }
 
 /// A place for something that is as large as what is in it.
@@ -156,6 +158,8 @@ impl Layout {
         } else {
             [center, 2.0 * (center - stage.left()).min(stage.right() - rule - center)]
         };
+        let from = if has_upright_controls { beside } else { 3.0 * NAVIGATOR + GAP };
+        let beside_axes = Rangef::new(stage.left() + from, stage.right() - rule);
         let corner = pos2(center - scrubber / 2.0, stage.bottom() - SCRUBBER.y);
         Self {
             window,
@@ -173,6 +177,7 @@ impl Layout {
             scrubber: Rect::from_min_size(corner, vec2(scrubber, SCRUBBER.y)).translate(down),
             foot,
             above,
+            beside_axes,
             lift: if parts.has_rule { SCRUBBER.y } else { lift },
         }
     }
@@ -193,11 +198,13 @@ impl Layout {
         self.slot(Align2::CENTER_BOTTOM, at, vec2(width.max(0.0), self.stage.height() / 2.0))
     }
 
-    /// Beside the left panel, for something high.
-    pub fn aside(&self) -> Slot {
-        let below = self.controls_height() + 2.0 * GAP + self.navigator().map_or(0.0, |_| 3.0 * NAVIGATOR);
-        let most = vec2(self.stage.width(), (self.stage.height() - below).max(120.0));
-        self.slot(Align2::LEFT_TOP, self.stage.min, most)
+    /// The same for a strip that was `width` wide: it moves out of the middle rather than over the axes.
+    pub fn tool_strip(&self, width: f32) -> Slot {
+        let Rangef { min, max } = self.beside_axes;
+        let slot = self.strip();
+        let first = min + width / 2.0;
+        let x = slot.at.x.min(max - width / 2.0).max(first);
+        Slot { at: pos2(x, slot.at.y), most: vec2((max - min).max(0.0), slot.most.y), ..slot }
     }
 
     fn controls_height(&self) -> f32 {

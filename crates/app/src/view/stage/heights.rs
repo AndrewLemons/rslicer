@@ -1,17 +1,21 @@
 //! Drawing layer heights along an object, and its height ranges.
 
-use egui::{Align2, Color32, CursorIcon, Id, Rect, Sense, Shape, Stroke, StrokeKind, Ui, pos2, vec2};
-use rslicer_model::ObjectId;
-use rslicer_ui::theme::{Type, colors};
-use rslicer_ui::{Button, Icon, NumberField, hairline, icon_button, label, label_color, segmented, slider};
+use egui::{
+    Align2, Color32, CursorIcon, Id, Popup, PopupCloseBehavior, Rect, RectAlign, Sense, Shape, Stroke,
+    StrokeKind, Ui, pos2, vec2,
+};
+use rslicer_model::{Object, ObjectId};
+use rslicer_ui::theme::{Type, colors, space};
+use rslicer_ui::{Button, Icon, NumberField, icon_button, icon_toggle, label_color, slider};
 
-use super::paint::number;
+use super::strip::{Item, Number, Strip, Where};
+use super::tools::plain;
+use crate::state::hints::Hint;
 use crate::state::stage::{InspectorPage, Surface};
 use crate::state::workspace::{Pull, Tool, counted};
 use crate::view::shell::cover;
-use crate::view::{Layout, Shell, Slot, fitted};
+use crate::view::{Layout, Shell};
 
-pub(super) const WIDTH: f32 = 252.0;
 /// Of the curve, with room for the numbers beside it.
 pub(super) const CURVE: f32 = 140.0;
 const NUMBERS: f32 = 34.0;
@@ -55,119 +59,106 @@ impl Shell {
         Some((ladder.object, [(z - half) as f32, (z + half) as f32]))
     }
 
-    pub(super) fn heights_panel(&mut self, ui: &mut Ui, slot: Slot) {
-        let object = self.workspace.ladder.as_ref().map(|l| l.object);
-        let object = object.and_then(|id| self.workspace.document().object(id)).cloned();
-        let has_curve = self.workspace.has_curve();
-        let chosen = self.workspace.selected_range();
-        fitted(ui, Id::unique("heights"), slot, WIDTH, |ui| {
-            let c = colors(ui);
-            label(ui, "Layer heights", Type::Strong);
-            let (Some(object), Some(ladder)) = (&object, &self.workspace.ladder) else {
-                let text = if self.workspace.selection.is_empty() {
-                    "Select an object first."
-                } else {
-                    "Its settings have to be fixed first."
-                };
-                label_color(ui, text, Type::Body, c.ink_2);
-                return;
-            };
-            let [low, high] = ladder.extremes();
-            let layers = counted(ladder.layers, "layer");
-            let text = if high - low < 0.005 {
-                format!("{layers}, {high:.2} mm each")
-            } else {
-                format!("{layers}, {low:.2} to {high:.2} mm")
-            };
-            label_color(ui, &text, Type::Small, c.ink_2);
-            let view = &mut self.viewport.heights;
-            let pens = [(Pen::Draw, "Draw"), (Pen::Smooth, "Smooth"), (Pen::Erase, "Reset")];
-            segmented(ui, &mut view.pen, &pens, true);
-            number(ui, "Width of the brush", &mut view.band, "mm", (0.5, 100.0));
-            hairline(ui);
-            label(ui, "Follow the shape", Type::Body);
-            let mut speed = None;
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 6.0;
-                label_color(ui, "Fine", Type::Small, c.ink_3);
-                let width = ui.available_width() - 40.0;
-                let response = slider(ui, "From fine to fast", &mut view.speed, 0.0..=100.0, width);
-                label_color(ui, "Fast", Type::Small, c.ink_3);
-                if response.changed() {
-                    speed = Some((view.speed, response.dragged().then(|| response.id.value())));
-                }
-            });
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 6.0;
-                let adapt = ui.add(Button::new("Adapt").compact());
-                if adapt.on_hover_text("Thin layers on shallow slopes, thick ones on steep walls").clicked() {
-                    speed = Some((view.speed, None));
-                }
-                if ui.add_enabled(has_curve, Button::new("Smooth all").compact()).clicked() {
-                    self.workspace.smooth_curve();
-                }
-                if ui.add_enabled(has_curve, Button::quiet("Reset all").compact()).clicked() {
-                    self.workspace.drop_curve();
-                }
-            });
-            if let Some((speed, tag)) = speed {
-                self.workspace.adapt_curve(speed / 100.0, tag);
-            }
-            hairline(ui);
-            ui.horizontal(|ui| {
-                label(ui, "Height ranges", Type::Body);
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if icon_button(ui, Icon::Plus, "Add a height range").clicked() {
-                        self.workspace.add_range(object.id);
-                    }
-                });
-            });
-            if object.height_ranges.is_empty() {
-                label_color(
-                    ui,
-                    "Settings for a part of the height, such as more walls.",
-                    Type::Small,
-                    c.ink_3,
-                );
-            }
-            for (index, range) in object.height_ranges.iter().enumerate() {
-                let is_on = chosen == Some((object.id, index));
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 4.0;
-                    let (mut from, mut to) = (range.from, range.to);
-                    let mut changed = false;
-                    let mut tag = None;
-                    for (value, name) in [(&mut from, "From"), (&mut to, "To")] {
-                        let id = Id::unique(("range", object.id, index, name));
-                        let field =
-                            NumberField::new(name, value).unit("mm").step(0.2).decimals(2).width(82.0);
-                        let response = field.range(0.0, 1e4).show(ui, id);
-                        changed |= response.changed();
-                        tag = tag.or(response.dragged().then(|| id.value()));
-                        if response.drag_stopped() {
-                            self.workspace.seal();
-                        }
-                    }
-                    if changed {
-                        self.workspace.move_range(object.id, index, from, to, tag);
-                    }
-                    let look = rslicer_ui::icon_toggle(
-                        ui,
-                        Icon::SlidersHorizontal,
-                        "Settings of this range",
-                        is_on,
-                        24.0,
-                    );
-                    if look.clicked() {
-                        self.workspace.select_range(object.id, index);
-                        self.workspace.show(Surface::Page(InspectorPage::Settings));
-                    }
-                    if icon_button(ui, Icon::Trash2, "Remove this range").clicked() {
-                        self.workspace.remove_range(object.id, index);
-                    }
-                });
+    pub(super) fn heights_strip(&self, hint: Hint) -> Strip {
+        const PENS: [Pen; 3] = [Pen::Draw, Pen::Smooth, Pen::Erase];
+        let w = &self.workspace;
+        let Some(ladder) = &w.ladder else { return plain("heights", hint) };
+        let Some(object) = w.document().object(ladder.object).cloned() else { return plain("heights", hint) };
+        let view = &self.viewport.heights;
+        let speed = view.speed;
+        let adapt = Item::new("adapt", move |shell, ui, _| {
+            let button = ui.add(Button::new("Adapt to shape"));
+            if button.on_hover_text("Thin layers on shallow slopes, thick ones on steep walls").clicked() {
+                shell.workspace.adapt_curve(speed / 100.0, None);
             }
         });
+        let quality = Item::new("quality", move |shell, ui, _| {
+            let ink = colors(ui).ink_2;
+            label_color(ui, "Fine", Type::Small, ink);
+            let mut speed = speed;
+            let response = slider(ui, "From fine to fast", &mut speed, 0.0..=100.0, 96.0);
+            label_color(ui, "Fast", Type::Small, ink);
+            if response.changed() {
+                shell.viewport.heights.speed = speed;
+                let tag = response.dragged().then(|| response.id.value());
+                shell.workspace.adapt_curve(speed / 100.0, tag);
+            }
+            if response.drag_stopped() {
+                shell.workspace.seal();
+            }
+        });
+        let pen = Item::choice(
+            "pen",
+            "What drawing on the curve does",
+            &["Draw", "Smooth", "Reset"],
+            PENS.iter().position(|pen| *pen == view.pen),
+            |shell, index| shell.viewport.heights.pen = PENS[index],
+        );
+        let mut options = vec![adapt, quality, pen];
+        if w.has_curve() {
+            options.push(Item::button("smooth", "Smooth all", Icon::Waves, "", |shell| {
+                shell.workspace.smooth_curve();
+            }));
+            options.push(Item::button("reset", "Reset all", Icon::RotateCcw, "", |shell| {
+                shell.workspace.drop_curve();
+            }));
+        }
+        let count = object.height_ranges.len();
+        options.push(Item::new("ranges", move |shell, ui, place| {
+            if place == Where::More {
+                ui.vertical(|ui| shell.height_ranges(ui, &object));
+                return;
+            }
+            let text = if count == 0 { "Ranges".to_owned() } else { counted(count, "range") };
+            let button = ui.add(Button::quiet(&text).trailing(Icon::ChevronDown));
+            let button = button.on_hover_text("Settings for a part of the height, such as more walls");
+            let popup = Popup::menu(&button).align(RectAlign::TOP).gap(space::L);
+            popup.close_behavior(PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
+                ui.set_width(276.0);
+                shell.height_ranges(ui, &object);
+            });
+        }));
+        let band = Number::new("band", "Width of the brush", view.band, "mm").range(0.5, 100.0).step(0.5);
+        let more = vec![band.show(|shell, band, _| shell.viewport.heights.band = band)];
+        Strip { id: "heights", hint, options, more, actions: vec![Item::done()] }
+    }
+
+    /// The parts of the height that have settings of their own.
+    fn height_ranges(&mut self, ui: &mut Ui, object: &Object) {
+        let chosen = self.workspace.selected_range();
+        for (index, range) in object.height_ranges.iter().enumerate() {
+            let is_on = chosen == Some((object.id, index));
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = space::XS;
+                let (mut from, mut to) = (range.from, range.to);
+                let mut changed = false;
+                let mut tag = None;
+                for (value, name) in [(&mut from, "From"), (&mut to, "To")] {
+                    let id = Id::unique(("range", object.id, index, name));
+                    let field = NumberField::new(name, value).unit("mm").step(0.2).decimals(2).width(96.0);
+                    let response = field.range(0.0, 1e4).show(ui, id);
+                    changed |= response.changed();
+                    tag = tag.or(response.dragged().then(|| id.value()));
+                    if response.drag_stopped() {
+                        self.workspace.seal();
+                    }
+                }
+                if changed {
+                    self.workspace.move_range(object.id, index, from, to, tag);
+                }
+                let name = "Settings of this range";
+                if icon_toggle(ui, Icon::SlidersHorizontal, name, is_on, 28.0).clicked() {
+                    self.workspace.select_range(object.id, index);
+                    self.workspace.show(Surface::Page(InspectorPage::Settings));
+                }
+                if icon_button(ui, Icon::Trash2, "Remove this range").clicked() {
+                    self.workspace.remove_range(object.id, index);
+                }
+            });
+        }
+        if ui.add(Button::quiet("Add a height range").icon(Icon::Plus)).clicked() {
+            self.workspace.add_range(object.id);
+        }
     }
 
     /// The curve beside the model, to be drawn on.
@@ -185,8 +176,9 @@ impl Shell {
             .object(ladder.object)
             .map(|object| object.height_ranges.iter().map(|r| [r.from, r.to]).collect())
             .unwrap_or_default();
-        // Down to the dock, which may be as wide as the stage.
-        let area = layout.stage.with_min_x(layout.stage.right() - CURVE).with_max_y(layout.strip().at.y);
+        // Down to the options, which may be as wide as the stage.
+        let foot = self.strip.map_or(layout.strip().at.y, |strip| strip.top() - space::GAP);
+        let area = layout.stage.with_min_x(layout.stage.right() - CURVE).with_max_y(foot);
         if area.height() < 120.0 || top <= 0.0 {
             return;
         }

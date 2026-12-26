@@ -107,7 +107,9 @@ impl Shell {
     }
 
     fn more_tools(&mut self, ui: &mut Ui, rest: &[DockItem], is_compact: bool) {
-        let is_on = rest.iter().any(|item| self.workspace.dock_state(*item).is_on);
+        // The section view is not a tool, and shows that it is on beside the dock.
+        let is_tool = |item: &&DockItem| **item != DockItem::Tool(Command::Section);
+        let is_on = rest.iter().filter(is_tool).any(|item| self.workspace.dock_state(*item).is_on);
         let button = DockButton::new(Icon::Ellipsis, MORE).chosen(is_on).menu(true).compact(is_compact);
         let response = button.show(ui);
         above(&response, |ui| {
