@@ -182,8 +182,23 @@ pub enum Status {
     Never,
 }
 
+/// Draws the sign of a state, as before the name on a [`StatusChip`].
+pub fn paint_status(ui: &Ui, center: egui::Pos2, status: Status) {
+    let (c, painter) = (colors(ui), ui.painter());
+    match status {
+        Status::Good => _ = painter.circle_filled(center, 4.0, c.success),
+        Status::Unknown => _ = painter.circle_stroke(center, 3.5, Stroke::new(1.5, c.outline)),
+        Status::Never => paint_dashes(ui, center, 4.0),
+        Status::Attention => Icon::TriangleAlert.paint(painter, center, size::ICON_SMALL, c.warning),
+        Status::Failed => Icon::OctagonX.paint(painter, center, size::ICON_SMALL, c.danger),
+        Status::Busy(fraction) => paint_ring(ui, center, 5.5, fraction, c.ink),
+    }
+}
+
 /// The room for the sign on a [`StatusChip`].
 const SIGN: f32 = 22.0;
+/// The room for its arrow.
+const CHIP_ARROW: f32 = 28.0;
 
 /// Something with a name and a state, such as the printer in use.
 #[must_use]
@@ -209,7 +224,7 @@ impl<'a> StatusChip<'a> {
     /// How wide it is without any state, with no more than `most` of its name. It has a menu.
     pub fn width_of_name(&self, ui: &Ui, most: f32) -> f32 {
         let name = paint::text(ui, self.name, Type::Strong).size().x;
-        (SIGN + name.min(most) + size::TARGET + 16.0).ceil()
+        (SIGN + name.min(most) + CHIP_ARROW + 16.0).ceil()
     }
 
     /// How wide it is with all of its name and the shortest of its [`StatusChip::brief`] words.
@@ -222,7 +237,7 @@ impl<'a> StatusChip<'a> {
     /// fit alone. `menu` adds an arrow with [`MenuItem`]s.
     pub fn show<R>(self, ui: &mut Ui, menu: Option<impl FnOnce(&mut Ui) -> R>) -> Response {
         let c = colors(ui);
-        let arrow = if menu.is_some() { size::TARGET } else { 0.0 };
+        let arrow = if menu.is_some() { CHIP_ARROW } else { 0.0 };
         let room = ui.available_width() - SIGN - arrow - 16.0;
         // One letter and dots say less than nothing.
         let name = if room < size::TARGET { "" } else { self.name };
@@ -243,15 +258,8 @@ impl<'a> StatusChip<'a> {
         let fill = paint::fill(ui, &response, Color32::TRANSPARENT, c.hover, c.press);
         ui.painter().rect_filled(main, radius::CARD, fill);
         let sign = pos2(rect.left() + 14.0, rect.center().y);
+        paint_status(ui, sign, self.status);
         let painter = ui.painter();
-        match self.status {
-            Status::Good => _ = painter.circle_filled(sign, 4.0, c.success),
-            Status::Unknown => _ = painter.circle_stroke(sign, 3.5, Stroke::new(1.5, c.outline)),
-            Status::Never => paint_dashes(ui, sign, 4.0),
-            Status::Attention => Icon::TriangleAlert.paint(painter, sign, size::ICON_SMALL, c.warning),
-            Status::Failed => Icon::OctagonX.paint(painter, sign, size::ICON_SMALL, c.danger),
-            Status::Busy(fraction) => paint_ring(ui, sign, 5.5, fraction, c.ink),
-        }
         let at = pos2(rect.left() + SIGN + 4.0, rect.center().y);
         let end = paint::put(painter, name, at, c.ink);
         if let Some(state) = state {

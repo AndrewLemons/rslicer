@@ -43,10 +43,11 @@ pub struct PaletteResponse {
     pub is_query_changed: bool,
 }
 
-const WIDTH: f32 = 600.0;
 const HEADING: f32 = 28.0;
 
 impl CommandPalette {
+    pub const WIDTH: f32 = 600.0;
+
     pub fn is_open(&self) -> bool {
         self.is_open
     }
@@ -106,7 +107,7 @@ impl CommandPalette {
         if enter && !rows.is_empty() {
             result.picked = Some(self.highlighted);
         }
-        let width = WIDTH.min(room.width() - 2.0 * space::XL);
+        let width = Self::WIDTH.min(room.width() - 2.0 * space::XL);
         let left = (top.x - width / 2.0).clamp(room.left() + space::XL, room.right() - space::XL - width);
         let area = Area::new(Id::unique("command-palette"))
             .order(Order::Foreground)
