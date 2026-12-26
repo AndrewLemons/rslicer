@@ -55,6 +55,8 @@ pub struct Colors {
     pub success_soft: Color32,
     /// Behind the plate, top and bottom.
     pub scene: [Color32; 2],
+    /// X, Y and Z, for handles and the axes.
+    pub axes: [Color32; 3],
     /// Over the scene while a sheet is open.
     pub scrim: Color32,
     /// Under panels that rest on the scene.
@@ -193,6 +195,12 @@ impl Colors {
             success,
             success_soft,
             scene,
+            axes: [
+                (lch(0.53, 0.19, 27.0), lch(0.72, 0.17, 25.0)),
+                (lch(0.54, 0.15, 148.0), lch(0.78, 0.16, 150.0)),
+                (lch(0.52, 0.19, 262.0), lch(0.71, 0.14, 262.0)),
+            ]
+            .map(|(light, dark)| legible(light, dark, marks, &grounds)),
             scrim: if is_light { gray(0.35, 0.02).gamma_multiply(0.36) } else { black(0.55) },
             resting: Shadow {
                 offset: [0, 2],
