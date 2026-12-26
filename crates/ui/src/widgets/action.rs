@@ -7,7 +7,7 @@ use egui::{
 };
 
 use super::paint::{self, elided, elided_middle};
-use super::status::paint_ring;
+use super::status::{paint_dashes, paint_ring};
 use super::text::{shortcut_text, truncated};
 use super::{Surface, icon_button};
 use crate::Icon;
@@ -81,6 +81,12 @@ impl<'a> PrimaryButton<'a> {
     pub fn natural_width(&self, ui: &Ui, has_menu: bool) -> f32 {
         let (lead, end) = self.ends(has_menu);
         (paint::text(ui, self.text, Type::Strong).size().x + lead + 28.0 + end).max(148.0)
+    }
+
+    /// The least width that still shows all of its text.
+    pub fn least_width(&self, ui: &Ui, has_menu: bool) -> f32 {
+        let (lead, end) = self.ends(has_menu);
+        (paint::text(ui, self.text, Type::Strong).size().x + lead + 17.0 + end).ceil()
     }
 
     /// `menu` adds [`MenuItem`]s. Without one, there is no arrow.
@@ -173,8 +179,10 @@ pub enum Status {
     Busy(f32),
     Attention,
     Failed,
-    /// Not connected, or nothing is known.
+    /// Not there now, or nothing is known.
     Unknown,
+    /// It was never there.
+    Never,
 }
 
 /// The room for the sign on a [`StatusChip`].
@@ -242,6 +250,7 @@ impl<'a> StatusChip<'a> {
         match self.status {
             Status::Good => _ = painter.circle_filled(sign, 4.0, c.success),
             Status::Unknown => _ = painter.circle_stroke(sign, 3.5, Stroke::new(1.5, c.outline)),
+            Status::Never => paint_dashes(ui, sign, 4.0),
             Status::Attention => Icon::TriangleAlert.paint(painter, sign, size::ICON_SMALL, c.warning),
             Status::Failed => Icon::OctagonX.paint(painter, sign, size::ICON_SMALL, c.danger),
             Status::Busy(fraction) => paint_ring(ui, sign, 5.5, fraction, c.ink),

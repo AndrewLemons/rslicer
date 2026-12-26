@@ -22,6 +22,7 @@ pub struct NumberField<'a> {
     width: f32,
     look: Look,
     ink: Option<egui::Color32>,
+    zero: &'a str,
 }
 
 #[derive(Clone)]
@@ -44,6 +45,7 @@ impl<'a> NumberField<'a> {
             width: 92.0,
             look: Look::Well,
             ink: None,
+            zero: "",
         }
     }
 
@@ -90,12 +92,23 @@ impl<'a> NumberField<'a> {
         self
     }
 
+    /// A word for 0, such as "Off".
+    pub fn zero(mut self, zero: &'a str) -> Self {
+        self.zero = zero;
+        self
+    }
+
     pub fn show(self, ui: &mut Ui, id: Id) -> Response {
         let c = colors(ui);
-        let unit = if self.percent.as_ref().is_some_and(|p| **p) { "%" } else { self.unit };
+        let is_word = !self.zero.is_empty() && *self.value == 0.0;
+        let unit = match &self.percent {
+            Some(percent) if **percent => "%",
+            _ if is_word && !ui.memory(|m| m.has_focus(id)) => "",
+            _ => self.unit,
+        };
         let unit_galley = paint::text(ui, unit, Type::Caption);
         let unit_width = if unit.is_empty() { 0.0 } else { unit_galley.size().x + 4.0 };
-        let shown = expr::format(*self.value, self.decimals);
+        let shown = if is_word { self.zero.to_owned() } else { expr::format(*self.value, self.decimals) };
 
         let editing: Option<Edit> = ui.data(|d| d.get_temp(id));
         let had_focus = ui.memory(|m| m.has_focus(id));

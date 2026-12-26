@@ -35,7 +35,7 @@ pub use row::{DialResponse, DialRow, SettingRow, SettingRowResponse};
 pub use rule::{Mark, RuleResponse, bottom_of, layer_rule, move_scrubber};
 pub use select::{Pick, PickList, Select, SelectItem};
 pub use slider::slider;
-pub use status::{badge, empty_state, progress_bar};
+pub use status::{badge, empty_state, paint_dashes, paint_ring, progress_bar};
 pub use structure::{EdgeHandle, Section, TreeRow, TreeRowResponse, disclosed, hairline, tabs};
 pub use surface::{Backdrop, SheetResponse, Surface, drop_target, page_header, section_header, sheet};
 pub use text::{

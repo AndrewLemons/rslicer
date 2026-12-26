@@ -33,8 +33,8 @@ pub fn progress_bar(ui: &mut Ui, fraction: Option<f32>, width: f32, name: &str) 
     response
 }
 
-/// Progress as a small ring, for a chip.
-pub(super) fn paint_ring(ui: &Ui, center: egui::Pos2, radius: f32, fraction: f32, ink: Color32) {
+/// Progress as a small ring, for a chip or a row.
+pub fn paint_ring(ui: &Ui, center: egui::Pos2, radius: f32, fraction: f32, ink: Color32) {
     use egui::{Shape, Stroke, epaint::PathShape};
     let painter = ui.painter();
     painter.circle_stroke(center, radius, Stroke::new(2.0, colors(ui).press));
@@ -48,6 +48,21 @@ pub(super) fn paint_ring(ui: &Ui, center: egui::Pos2, radius: f32, fraction: f32
         center + vec2(angle.sin(), -angle.cos()) * radius
     });
     painter.add(Shape::Path(PathShape::line(points.collect(), Stroke::new(2.0, ink))));
+}
+
+/// The sign of something that was never there.
+pub fn paint_dashes(ui: &Ui, center: egui::Pos2, radius: f32) {
+    use egui::{Shape, Stroke, epaint::PathShape};
+    const DASHES: usize = 6;
+    let step = std::f32::consts::TAU / DASHES as f32;
+    for dash in 0..DASHES {
+        let points = (0..=4).map(|i| {
+            let angle = step * (dash as f32 + 0.6 * i as f32 / 4.0);
+            center + vec2(angle.sin(), -angle.cos()) * radius
+        });
+        let line = PathShape::line(points.collect(), Stroke::new(1.5, colors(ui).outline));
+        ui.painter().add(Shape::Path(line));
+    }
 }
 
 /// A small count or word on a tinted ground.
