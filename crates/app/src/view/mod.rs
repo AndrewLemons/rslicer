@@ -6,7 +6,7 @@ mod images;
 mod inspector;
 mod keys;
 mod left;
-pub mod menus;
+mod menus;
 mod palette;
 mod pickers;
 mod printers;

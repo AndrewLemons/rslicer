@@ -362,6 +362,13 @@ impl Workspace {
         match surface {
             Surface::Place(place) => {
                 self.stage.sheet = None;
+                if place == Place::Preview
+                    && self.result(self.plate()).is_none()
+                    && self.is_blocked(self.plate())
+                {
+                    // There would be nothing to see. This says why.
+                    return self.show(Surface::Page(InspectorPage::Problems));
+                }
                 if place == Place::Prepare {
                     self.close_view();
                 }
@@ -496,6 +503,16 @@ mod tests {
         assert_eq!((w.stage().place(), w.stage().page()), (Place::Preview, &InspectorPage::Send));
         w.run(Command::Move);
         assert_eq!((w.stage().place(), w.tool), (Place::Prepare, Tool::Move));
+    }
+
+    #[test]
+    fn a_plate_that_cannot_be_sliced_shows_why_instead_of_an_empty_preview() {
+        let mut w = workspace();
+        w.run(Command::AddCube);
+        w.set_setting(&Target::Print, "layer.height", Some("0"), None);
+        settle(&mut w);
+        w.run(Command::Preview);
+        assert_eq!((w.stage().place(), w.stage().page()), (Place::Prepare, &InspectorPage::Problems));
     }
 
     #[test]

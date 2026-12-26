@@ -1,9 +1,11 @@
 //! What people make their own: colors, density, the tools at hand, and the settings that they keep in view.
 
+use rslicer_ui::Icon;
 use serde::{Deserialize, Serialize};
 
 use super::catalogue::{Scope, Setting, catalogue};
 use super::command::Command;
+use super::workspace::Workspace;
 
 /// The one color of the interface that means "this one".
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default, Serialize, Deserialize)]
@@ -205,6 +207,17 @@ impl DockItem {
         KINDS.into_iter().flatten().copied()
     }
 
+    pub fn icon(self) -> Icon {
+        match self {
+            Self::Tool(Command::Select) => Icon::MousePointer,
+            Self::Tool(Command::PlaceOnFace) => Icon::LayFlat,
+            Self::Tool(Command::Orient) => Icon::Orient,
+            Self::Tool(command) => command.icon(),
+            Self::Paint => Icon::Paintbrush,
+            Self::Add => Icon::Plus,
+        }
+    }
+
     fn from_id(id: &str) -> Option<Self> {
         Self::all().find(|item| item.id() == id)
     }
@@ -217,6 +230,25 @@ impl DockItem {
     pub fn is_apart(self, next: Self) -> bool {
         self.kind() != next.kind()
     }
+}
+
+impl Workspace {
+    /// Whether an item of the dock can be used, and whether it is the tool in use.
+    pub fn dock_state(&self, item: DockItem) -> DockState {
+        let commands: &[Command] = match &item {
+            DockItem::Tool(command) => std::slice::from_ref(command),
+            menu => menu.menu(),
+        };
+        let is_on = commands.iter().any(|command| self.is_on(*command));
+        let can = commands.iter().any(|command| self.can(*command));
+        DockState { is_on, can: is_on || can }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct DockState {
+    pub is_on: bool,
+    pub can: bool,
 }
 
 /// The tools at the bottom of the plate, in the user's order. The rest is under *More*.
@@ -337,6 +369,22 @@ mod tests {
         assert!(arrange.is_apart(mover) && !cut.is_apart(DockItem::Paint));
         dock.put(cut, 99);
         assert_eq!(dock.items().last(), Some(cut));
+    }
+
+    #[test]
+    fn the_dock_tells_what_can_be_done_and_what_is() {
+        let mut w = crate::state::workspace::tests::workspace();
+        let state = |w: &Workspace, item| {
+            let DockState { is_on, can } = w.dock_state(item);
+            (is_on, can)
+        };
+        assert_eq!(state(&w, DockItem::Paint), (false, false), "there is nothing to paint on");
+        assert_eq!(state(&w, DockItem::Add), (false, true));
+        w.run(Command::AddCube);
+        assert_eq!(state(&w, DockItem::Tool(Command::Move)), (false, true));
+        w.run(Command::PaintSeam);
+        assert_eq!(state(&w, DockItem::Paint), (true, true));
+        assert_eq!(state(&w, DockItem::Tool(Command::Select)), (false, true));
     }
 
     #[test]

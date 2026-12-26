@@ -1627,3 +1627,38 @@ fn too_little_memory_is_told_and_everything_goes_on() {
     settle(&mut w);
     assert!(saved.exists() && w.notes.iter().all(|note| note.kind != NoteKind::Error), "{:?}", w.notes);
 }
+
+#[test]
+fn renaming_a_project_renames_its_file() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut w = workspace();
+    w.rename_project(" Lamp: v2 ");
+    assert_eq!(w.name(), "Lamp- v2", "a name that a file can have");
+    w.save(&folder.path().join("Lamp.3mf"));
+    settle(&mut w);
+    assert_eq!(w.name(), "Lamp");
+    w.rename_project("Desk lamp 2.0");
+    let path = folder.path().join("Desk lamp 2.0.3mf");
+    assert_eq!((w.name().as_str(), w.file.as_ref()), ("Desk lamp 2.0", Some(&path)));
+    assert!(path.exists() && w.recent_files(9) == [path.clone()]);
+
+    std::fs::write(folder.path().join("Taken.3mf"), "").unwrap();
+    w.rename_project("Taken");
+    assert_eq!(w.file, Some(path), "nothing is written over");
+    assert_eq!(w.notes.last().map(|note| note.kind), Some(NoteKind::Error));
+    w.rename_project("  ");
+    assert_eq!(w.name(), "Desk lamp 2.0");
+}
+
+#[test]
+fn slicing_the_plate_on_show_is_told_by_the_button_and_other_jobs_by_the_pill() {
+    let mut w = workspace();
+    w.run(Command::AddCube);
+    w.run(Command::Slice);
+    assert_eq!(w.job_on_show(), None);
+    w.run(Command::NewPlate);
+    let job = w.job_on_show().expect("another plate is on show");
+    w.stop_job(job.id);
+    settle(&mut w);
+    assert_eq!(w.job_on_show(), None);
+}

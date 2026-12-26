@@ -12,7 +12,8 @@ use objc2_app_kit::{NSApplication, NSColor, NSColorSpace, NSWindowButton, NSWind
 
 use crate::state::command::{Command, Group, Shortcuts};
 use crate::state::customizing::SystemTaste;
-use crate::view::{Shell, menus};
+use crate::state::menus;
+use crate::view::Shell;
 
 pub use delegate::{accept_files, take_files, wants_quit};
 
@@ -95,7 +96,7 @@ impl MenuBar {
                 menu.append(&window)?;
             }
             let submenu = Submenu::new(group.title(), true);
-            for entry in menus::items(group) {
+            for entry in menus::of(group) {
                 match entry {
                     Some(Command::Preferences) => {}
                     Some(command) => {

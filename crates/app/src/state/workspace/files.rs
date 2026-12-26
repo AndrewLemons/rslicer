@@ -356,6 +356,47 @@ impl Workspace {
         }
     }
 
+    /// Gives the project another name, and with it the file that it is in.
+    pub fn rename_project(&mut self, name: &str) {
+        // Neither can be part of the name of a file.
+        let name = name.trim().replace(['/', '\\', ':'], "-");
+        if name.is_empty() || name == self.project_name() || self.is_viewing() {
+            return;
+        }
+        let Some(old) = self.file.clone() else {
+            self.title = Some(name);
+            return;
+        };
+        if self.is_writing() {
+            return self.fail("The project is still being saved. Rename it when that is done.");
+        }
+        let mut new = old.with_file_name(&name).into_os_string();
+        if let Some(ending) = old.extension() {
+            new.push(".");
+            new.push(ending);
+        }
+        let new = PathBuf::from(new);
+        // Where case makes no difference, a name in other letters is the same file.
+        let is_same = new.canonicalize().is_ok_and(|to| old.canonicalize().is_ok_and(|from| from == to));
+        if new.exists() && !is_same {
+            return self.fail(format!("There is a {} already. Choose another name.", file_name(&new)));
+        }
+        if let Err(error) = std::fs::rename(&old, &new) {
+            return self.fail(format!("{} could not be renamed: {error}", file_name(&old)));
+        }
+        if self.partly_read.as_ref() == Some(&old) {
+            self.partly_read = Some(new.clone());
+        }
+        self.prefs.recent.retain(|path| *path != old);
+        self.prefs.add_recent(&new);
+        self.file = Some(new);
+    }
+
+    /// Recently used files that are still there.
+    pub fn recent_files(&self, most: usize) -> Vec<PathBuf> {
+        self.prefs.recent.iter().filter(|path| path.exists()).take(most).cloned().collect()
+    }
+
     /// Saves under a name that the user typed. `moment` is when they were asked for it.
     pub fn save_as(&mut self, path: &Path, moment: Moment) {
         let full = with_ending(path, engine::PROJECT);
@@ -567,7 +608,7 @@ impl Workspace {
         self.bounds.clear();
         self.fingerprints.0 = u64::MAX;
         self.selection = Selection::default();
-        self.file = file;
+        (self.file, self.title) = (file, None);
         self.partly_read = None;
         self.stage.forget_project();
         self.settings.forget_project();

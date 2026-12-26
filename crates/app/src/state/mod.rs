@@ -8,6 +8,7 @@ pub mod datadir;
 pub mod disk;
 pub mod guide;
 pub mod layers;
+pub mod menus;
 pub mod models;
 pub mod navigation;
 pub mod nozzles;

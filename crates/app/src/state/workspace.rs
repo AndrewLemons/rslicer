@@ -300,6 +300,8 @@ pub struct Workspace {
     /// Which place is on show, and what is open there.
     pub(super) stage: Stage,
     pub file: Option<PathBuf>,
+    /// What the project is called for as long as there is no file.
+    title: Option<String>,
     /// A project file that has more in it than was understood.
     partly_read: Option<PathBuf>,
     pub notes: Vec<Note>,
@@ -404,6 +406,7 @@ impl Workspace {
             stage: Stage::default(),
             file: None,
             partly_read: None,
+            title: None,
             notes: Vec::new(),
             requests: Vec::new(),
             nozzle: 0,
@@ -500,7 +503,7 @@ impl Workspace {
     pub fn project_name(&self) -> String {
         match &self.file {
             Some(path) => path.file_stem().unwrap_or_default().to_string_lossy().into_owned(),
-            None => "Untitled".into(),
+            None => self.title.clone().unwrap_or_else(|| "Untitled".into()),
         }
     }
 
@@ -743,6 +746,19 @@ impl Workspace {
             JobKey::Libraries => !is_look,
             _ => true,
         })
+    }
+
+    /// The latest job that has no other place to be seen, for the pill at the top. Slicing the plate on show is in the primary
+    /// button.
+    pub fn job_on_show(&self) -> Option<JobOnShow> {
+        let is_in_button = |key: JobKey| !self.is_viewing() && key == JobKey::Slice(self.plate.0);
+        let mut jobs: Vec<_> = self.activity().filter(|job| !is_in_button(job.key)).collect();
+        let latest = jobs.pop()?;
+        let text = match jobs.len() {
+            0 => latest.label.clone(),
+            more => format!("{} (and {more} more)", latest.label),
+        };
+        Some(JobOnShow { id: latest.id(), text, fraction: latest.progress().fraction })
     }
 
     pub fn stop_job(&mut self, id: u64) {
@@ -1556,6 +1572,15 @@ impl Workspace {
         self.set_plate(id);
         self.requests.push(Request::Frame(self.plate_bounds(id)));
     }
+}
+
+/// A job, as the pill at the top tells of it.
+#[derive(Clone, PartialEq, Debug)]
+pub struct JobOnShow {
+    /// For [`Workspace::stop_job`].
+    pub id: u64,
+    pub text: String,
+    pub fraction: Option<f32>,
 }
 
 /// Whether a command changes or shows what is on the plate, which must be in view for that.
