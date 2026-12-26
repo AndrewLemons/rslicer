@@ -11,9 +11,11 @@ workspace = true
 
 [dependencies]
 rslicer-presets.workspace = true
+brotli-decompressor = { version = "6.2", default-features = false, features = ["std"] }
 
 [build-dependencies]
 rslicer-presets = { workspace = true, features = ["pack"] }
+brotli = { version = "9", default-features = false, features = ["std"] }
 
 [dev-dependencies]
 rslicer-presets.workspace = true

@@ -1,6 +1,7 @@
 //! The official library of presets, as it was when the program was built. It is `library/` in this repository, packed by
 //! the build script of this crate. That is a crate of its own because only here `rslicer-presets` is needed to build.
 
+use std::io::Read;
 use std::sync::{Arc, OnceLock};
 
 use rslicer_presets::Library;
@@ -26,4 +27,14 @@ pub fn official_with_assets() -> Arc<Library> {
         Arc::new(library.expect("it was packed by the version that reads it"))
     };
     LIBRARY.get_or_init(open).clone()
+}
+
+/// The text of `interop/orca.toml`: what OrcaSlicer calls these presets. It is unpacked each time, because it is large and
+/// only needed to open and save files of that program.
+pub fn orca_names() -> String {
+    let packed = include_bytes!(concat!(env!("OUT_DIR"), "/orca.toml.br"));
+    let mut text = String::new();
+    let mut reader = brotli_decompressor::Decompressor::new(&packed[..], 1 << 16);
+    reader.read_to_string(&mut text).expect("it was packed when the program was built");
+    text
 }

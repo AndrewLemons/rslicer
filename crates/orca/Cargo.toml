@@ -13,11 +13,12 @@ workspace = true
 # Writing the preset library from vendor profiles; only `cargo xtask` needs it.
 pack = ["dep:brotli", "dep:color_quant", "dep:png"]
 # The conversion of the vendor profiles into the new preset library; only `cargo xtask` needs it.
-convert = ["dep:rayon", "dep:toml_edit"]
+convert = ["dep:rayon"]
 
 [dependencies]
 rslicer-compat.workspace = true
 rslicer-config.workspace = true
+rslicer-library.workspace = true
 rslicer-presets.workspace = true
 brotli = { version = "9", default-features = false, features = ["std"], optional = true }
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
@@ -28,11 +29,10 @@ png = { version = "0.18", optional = true }
 rayon = { workspace = true, optional = true }
 serde.workspace = true
 serde_json.workspace = true
+tempfile = "3"
 thiserror.workspace = true
 tracing.workspace = true
-toml_edit = { version = "0.25", optional = true }
+toml_edit = "0.25"
 zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 uuid = { version = "1", features = ["v5"] }
 
-[dev-dependencies]
-tempfile = "3"

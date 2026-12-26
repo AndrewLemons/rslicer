@@ -4668,6 +4668,8 @@ dependencies = [
 name = "rslicer-library"
 version = "0.1.0"
 dependencies = [
+ "brotli",
+ "brotli-decompressor",
  "rslicer-presets",
 ]
 
@@ -4710,6 +4712,7 @@ dependencies = [
  "rayon",
  "rslicer-compat",
  "rslicer-config",
+ "rslicer-library",
  "rslicer-presets",
  "serde",
  "serde_json",
