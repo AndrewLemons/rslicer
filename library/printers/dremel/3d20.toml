@@ -13,6 +13,7 @@ image = "assets/dremel/3d20.png"
 bed = { model = "assets/dremel/3d20-bed.stl" }
 default = { process = "dremel/standard-0.20", filaments = ["dremel/generic-pla"] }
 starter_filaments = ["dremel/generic-pla"]
+host_type = "octoprint"
 
 [settings.bed]
 printable_area = [[0, 0], [230, 0], [230, 150], [0, 150]]

@@ -14,6 +14,7 @@ bed = { model = "assets/lulzbot/taz-4-or-5-bed.stl", texture = "assets/lulzbot/m
 default = { process = "lulzbot/standard-0.25", filaments = ["lulzbot/generic-pla"] }
 starter_filaments = ["lulzbot/generic-abs", "lulzbot/generic-petg", "lulzbot/generic-pla"]
 codes = { lulzbot = "Lulzbot-Taz-4-5" }
+host_type = "octoprint"
 
 [settings.gcode]
 end = '''

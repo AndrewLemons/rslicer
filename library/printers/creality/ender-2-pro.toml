@@ -8,14 +8,13 @@ extends = "creality/marlin-base"
 maker = "Creality"
 nozzles = [0.4]
 default_nozzle = 0.4
+default_nozzle_material = "brass"
 nozzle_flows = ["standard"]
 image = "assets/creality/ender-2-pro.png"
 bed = { model = "assets/creality/ender-2-pro-bed.stl", texture = "assets/creality/ender-2-pro-bed.svg" }
 default = { process = "creality/standard-0.20", filaments = ["creality/cr-pla"] }
 starter_filaments = ["creality/cr-abs", "creality/cr-petg", "creality/cr-pla", "creality/generic-tpu"]
-
-[installed]
-nozzle_material = "brass"
+host_type = "octoprint"
 
 [settings.bed]
 default_type = "cool"

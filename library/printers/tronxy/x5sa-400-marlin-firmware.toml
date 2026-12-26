@@ -13,6 +13,7 @@ image = "assets/tronxy/x5sa-400-marlin-firmware.png"
 bed = { texture = "assets/tronxy/x5sa-400-marlin-firmware-bed.svg" }
 default = { process = "tronxy/standard-0.20", filaments = ["generic/pla"] }
 starter_filaments = ["generic/abs", "generic/asa", "generic/pa", "generic/pa-cf", "generic/pc", "generic/petg", "generic/pla", "generic/pla-cf", "generic/pva", "generic/tpu"]
+host_type = "octoprint"
 
 [settings.bed]
 printable_area = [[0, 0], [400, 0], [400, 400], [0, 400]]

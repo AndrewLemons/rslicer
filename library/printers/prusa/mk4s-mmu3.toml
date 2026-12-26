@@ -14,6 +14,7 @@ bed = { model = "assets/prusa/mk4-bed.stl", texture = "assets/prusa/mk4s-bed.svg
 default = { process = "prusa/speed-0.20-mk4-mmu3", filaments = ["prusa/generic-pla"] }
 starter_filaments = ["prusa/generic-asa", "prusa/generic-petg", "prusa/generic-pla"]
 codes = { prusa = "MK4SMMU3" }
+host_type = "octoprint"
 
 [settings.gcode]
 start = '''

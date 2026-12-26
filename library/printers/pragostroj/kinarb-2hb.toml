@@ -15,6 +15,7 @@ image = "assets/pragostroj/kinarb-1hb.png"
 default = { process = "pragostroj/draft-0.20", filaments = ["pragostroj/fillamentum-pla-concret-grey", "pragostroj/hips"] }
 starter_filaments = ["pragostroj/petg", "pragostroj/plap", "pragostroj/hips"]
 codes = { pragostroj = "V1" }
+host_type = "duet"
 
 [settings.bed]
 printable_area = [[0, 0], [540, 0], [540, 450], [0, 450]]

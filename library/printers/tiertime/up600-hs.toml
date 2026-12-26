@@ -13,6 +13,7 @@ image = "assets/tiertime/up600-hs.png"
 default = { process = "tiertime/standard-0.20", filaments = ["generic/pla-matte"] }
 starter_filaments = ["tiertime/abs", "tiertime/pla"]
 codes = { tiertime = "my_tiertime_up600_01" }
+host_type = "octoprint"
 
 [settings.bed]
 printable_area = [[0, 0], [500, 0], [500, 400], [0, 400]]

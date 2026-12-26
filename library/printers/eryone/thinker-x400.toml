@@ -9,14 +9,13 @@ maker = "Eryone"
 model = "Thinker X400"
 nozzles = [0.2, 0.4]
 default_nozzle = 0.4
+default_nozzle_material = "hardened_steel"
 nozzle_flows = ["standard"]
 image = "assets/eryone/thinker-x400.png"
 bed = { model = "assets/eryone/thinker-x400-bed.stl", texture = "assets/eryone/thinker-x400-bed.svg" }
 default = { process = "eryone/standard-0.20", filaments = ["eryone/pla"] }
 starter_filaments = ["eryone/abs", "eryone/abs-cf", "eryone/asa", "eryone/asa-cf", "eryone/pa", "eryone/pa-cf", "eryone/pa-gf", "eryone/petg", "eryone/petg-cf", "eryone/pla", "eryone/pla-cf", "eryone/pp", "eryone/pp-cf", "eryone/silk-pla", "eryone/tpu"]
-
-[installed]
-nozzle_material = "hardened_steel"
+host_type = "octoprint"
 
 [settings.bed]
 printable_area = [[0, 0], [400, 0], [400, 400], [0, 400]]

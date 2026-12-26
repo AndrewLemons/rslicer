@@ -9,14 +9,14 @@ maker = "Wanhao France"
 model = "D12 230 PRO M2 DIRECT"
 nozzles = [0.4]
 default_nozzle = 0.4
+default_nozzle_material = "brass"
 nozzle_flows = ["standard"]
 image = "assets/wanhao-france/d12-230-pro-m2-direct.png"
 bed = { model = "assets/wanhao-france/d12-230-pro-m2-direct-bed.stl", texture = "assets/wanhao-france/d12-230-pro-m2-direct-bed.png" }
+hotend_model = "assets/wanhao-france/d12-230-pro-m2-direct-hotend.stl"
 default = { process = "wanhao-france/standard-0.20", filaments = ["wanhao-france/yumi-pla-direct-drive"] }
 starter_filaments = ["wanhao-france/yumi-petg", "wanhao-france/yumi-pla-direct-drive"]
-
-[installed]
-nozzle_material = "brass"
+host_type = "octoprint"
 
 [settings.bed]
 printable_area = [[0, 0], [230, 0], [230, 230], [0, 230]]

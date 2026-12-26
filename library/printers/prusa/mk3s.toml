@@ -8,15 +8,14 @@ extends = "base/marlin"
 maker = "Prusa"
 nozzles = [0.25, 0.4, 0.6, 0.8]
 default_nozzle = 0.4
+default_nozzle_material = "hardened_steel"
 nozzle_flows = ["standard"]
 image = "assets/prusa/mk3s.png"
 bed = { model = "assets/prusa/mk3.5-bed.stl", texture = "assets/prusa/mk3s-bed.svg" }
 default = { process = "prusa/speed-0.20", filaments = ["prusa/generic-pla"] }
 starter_filaments = ["prusa/generic-abs", "prusa/generic-asa", "prusa/generic-pa", "prusa/generic-pa-cf", "prusa/generic-pc", "prusa/generic-petg", "prusa/generic-pla", "prusa/generic-pla-cf", "prusa/generic-pva", "prusa/generic-tpu", "prusa/prusament-asa", "prusa/prusament-pa11-carbon-fiber", "prusa/prusament-pc-blend", "prusa/prusament-pc-blend-carbon-fiber", "prusa/prusament-petg", "prusa/prusament-pla", "prusa/prusament-pvb", "prusa/prusament-rpla"]
 codes = { prusa = "MK3S" }
-
-[installed]
-nozzle_material = "hardened_steel"
+host_type = "prusalink"
 
 [settings.bed]
 printable_area = [[0, 0], [250, 0], [250, 210], [0, 210]]

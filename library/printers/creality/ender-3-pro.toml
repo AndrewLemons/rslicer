@@ -14,6 +14,7 @@ bed = { model = "assets/creality/ender-3-bed.stl", texture = "assets/creality/en
 default = { process = "creality/standard-0.20", filaments = ["creality/generic-pla"] }
 starter_filaments = ["creality/generic-abs", "creality/generic-petg", "creality/generic-pla"]
 codes = { creality = "Creality-Ender3-Pro" }
+host_type = "octoprint"
 
 [settings.bed]
 printable_height = 250

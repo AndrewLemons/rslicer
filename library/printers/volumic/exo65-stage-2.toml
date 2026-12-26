@@ -15,6 +15,7 @@ bed = { model = "assets/volumic/exo65-bed.stl" }
 default = { process = "volumic/normal-speed-stage-2-0.20", filaments = ["volumic/universal-ultra"] }
 starter_filaments = ["volumic/universal-ultra"]
 codes = { volumic = "V650S2" }
+host_type = "octoprint"
 
 [settings.bed]
 printable_area = [[0, 0], [650, 0], [650, 650], [0, 650]]

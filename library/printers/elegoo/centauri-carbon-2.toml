@@ -8,15 +8,14 @@ extends = "elegoo/klipper-base"
 maker = "Elegoo"
 nozzles = [0.2, 0.4, 0.6, 0.8]
 default_nozzle = 0.4
+default_nozzle_material = "hardened_steel"
 nozzle_flows = ["standard"]
 image = "assets/elegoo/centauri-carbon-2.png"
 bed = { model = "assets/elegoo/centauri-bed.stl", texture = "assets/elegoo/centauri-bed.svg" }
 default = { process = "elegoo/standard-0.20", filaments = ["elegoo/pla"] }
 starter_filaments = ["elegoo/abs", "elegoo/asa", "elegoo/asa-cf", "elegoo/paht-cf", "elegoo/pc", "elegoo/pc-fr", "elegoo/pet-cf", "elegoo/petg", "elegoo/petg-hf", "elegoo/petg-pro", "elegoo/petg-translucent", "elegoo/petg-cf", "elegoo/petg-gf", "elegoo/pla", "elegoo/pla-basic", "elegoo/pla-galaxy", "elegoo/pla-glow", "elegoo/pla-marble", "elegoo/pla-matte", "elegoo/pla-pro", "elegoo/pla-silk", "elegoo/pla-sparkle", "elegoo/pla-translucent2", "elegoo/pla-wood", "elegoo/pla-plus", "elegoo/pla-cf", "elegoo/rapid-petg", "elegoo/rapid-pla-plus", "elegoo/rapid-tpu-95a", "elegoo/tpu-95a"]
 codes = { elegoo = "Elegoo-CC2" }
-
-[installed]
-nozzle_material = "hardened_steel"
+host_type = "elegoolink"
 
 [settings.bed]
 default_type = "textured_pei"

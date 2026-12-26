@@ -14,6 +14,7 @@ image = "assets/ginger-additive/ginger-g1.png"
 bed = { model = "assets/ginger-additive/ginger-g1-bed.stl", texture = "assets/ginger-additive/ginger-g1-bed.svg" }
 default = { process = "ginger-additive/standard-0.60", filaments = ["ginger-additive/generic-pla"] }
 starter_filaments = ["ginger-additive/generic-petg", "ginger-additive/generic-pla"]
+host_type = "octoprint"
 
 [settings.bed]
 printable_area = [[0, 0], [1000, 0], [1000, 1000], [0, 1000]]

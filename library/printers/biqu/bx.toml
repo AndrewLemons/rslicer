@@ -14,6 +14,7 @@ bed = { model = "assets/biqu/bx-bed.stl", texture = "assets/biqu/bx-bed.svg" }
 default = { process = "biqu/standard-0.20", filaments = ["generic/pla"] }
 starter_filaments = ["generic/abs", "generic/petg", "generic/pla"]
 codes = { biqu = "BX" }
+host_type = "octoprint"
 
 [settings.bed]
 printable_area = [[0, 0], [250, 0], [250, 250], [0, 250]]

@@ -8,15 +8,15 @@ extends = "qidi/x-base"
 maker = "Qidi"
 nozzles = [0.2, 0.4, 0.6, 0.8]
 default_nozzle = 0.4
+default_nozzle_material = "hardened_steel"
 nozzle_flows = ["standard"]
 image = "assets/qidi/x-max-4.png"
 bed = { model = "assets/qidi/x-max-4-bed.stl", texture = "assets/qidi/x-max-4-bed.svg" }
+hotend_model = "assets/qidi/q1-pro-hotend.stl"
 default = { process = "qidi/standard-0.20", filaments = ["qidi/pla-rapido"] }
 starter_filaments = ["qidi/generic-abs", "qidi/generic-petg", "qidi/generic-pla", "qidi/generic-pla-silk", "qidi/abs-odorless", "qidi/abs-rapido", "qidi/asa", "qidi/petg-basic", "qidi/petg-rapido", "qidi/petg-tough", "qidi/petg-translucent", "qidi/pla-basic", "qidi/pla-matte-basic", "qidi/pla-rapido", "qidi/pla-rapido-matte", "qidi/pla-rapido-silk", "qidi/pla-cf"]
 codes = { qidi = "Qidi-XMax-4" }
-
-[installed]
-nozzle_material = "hardened_steel"
+host_type = "qidi"
 
 [settings.bed]
 excluded_area = [[0, 0], [16, 0], [16, 13], [0, 13], [0, 0], [0, 0], [0, 0], [0, 0], [0, 13], [6, 13], [6, 23], [0, 23], [0, 13], [0, 13], [0, 13], [0, 13], [0, 387], [53, 387], [53, 390], [0, 390], [0, 387], [0, 387], [0, 397], [0, 390], [338, 390], [338, 384], [390, 384], [390, 390], [0, 390]]

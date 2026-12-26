@@ -15,6 +15,7 @@ bed = { texture = "assets/vivedino/troodon-2.0-klipper-bed.png" }
 default = { process = "vivedino/standard-0.20", filaments = ["generic/abs"] }
 starter_filaments = ["generic/abs", "generic/asa", "generic/pa", "generic/pa-cf", "generic/pc", "generic/petg", "generic/pla", "generic/pla-cf", "generic/pva", "generic/tpu"]
 codes = { vivedino = "Troodon2RRF" }
+host_type = "octoprint"
 
 [settings.bed]
 printable_area = [[0, 0], [350, 0], [350, 350], [0, 350]]

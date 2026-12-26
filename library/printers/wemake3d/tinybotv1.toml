@@ -8,15 +8,14 @@ extends = "wemake3d/base"
 maker = "WEMAKE3D"
 nozzles = [0.2, 0.3, 0.4, 0.6]
 default_nozzle = 0.4
+default_nozzle_material = "brass"
 nozzle_flows = ["standard"]
 image = "assets/wemake3d/tinybotv1.png"
 bed = { model = "assets/wemake3d/tinybotv1-bed.stl", texture = "assets/wemake3d/tinybotv1-bed.svg" }
 default = { process = "wemake3d/standard-0.20", filaments = ["generic/pla"] }
 starter_filaments = ["generic/petg", "generic/pla"]
 codes = { wemake3d = "v1" }
-
-[installed]
-nozzle_material = "brass"
+host_type = "octoprint"
 
 [settings.bed]
 printable_area = [[0, 0], [210, 0], [210, 210], [0, 210]]

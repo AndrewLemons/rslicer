@@ -13,6 +13,7 @@ image = "assets/creality/cr-m4.png"
 bed = { model = "assets/creality/cr-m4-bed.stl", texture = "assets/creality/cr-m4-bed.svg" }
 default = { process = "creality/standard-0.20", filaments = ["creality/generic-pla"] }
 starter_filaments = ["creality/generic-abs", "creality/generic-petg", "creality/generic-pla"]
+host_type = "octoprint"
 
 [settings.bed]
 printable_area = [[0, 0], [450, 0], [450, 450], [0, 450]]

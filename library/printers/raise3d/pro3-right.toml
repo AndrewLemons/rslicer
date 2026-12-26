@@ -9,15 +9,14 @@ maker = "Raise3D"
 model = "Raise3D Pro3"
 nozzles = [0.4]
 default_nozzle = 0.4
+default_nozzle_material = "hardened_steel"
 nozzle_flows = ["standard"]
 tools = 2
 image = "assets/raise3d/pro3.png"
 bed = { model = "assets/raise3d/pro3-bed.stl", texture = "assets/raise3d/pro3-bed.svg" }
 default = { process = "raise3d/standard-0.20", filaments = ["generic/pla"] }
 starter_filaments = ["generic/asa", "generic/petg", "generic/pla", "generic/pva", "generic/tpu"]
-
-[installed]
-nozzle_material = "hardened_steel"
+host_type = "octoprint"
 
 [settings.gcode]
 before_layer_change = '''

@@ -9,14 +9,13 @@ maker = "CONSTRUCT3D"
 model = "Construct 1"
 nozzles = [0.4]
 default_nozzle = 0.4
+default_nozzle_material = "hardened_steel"
 nozzle_flows = ["standard"]
 image = "assets/construct3d/construct-1.png"
 bed = { model = "assets/construct3d/construct-1-bed.stl" }
 default = { process = "construct3d/standard-0.22", filaments = ["generic/pla-high-speed"] }
 starter_filaments = ["construct3d/generic-high-flow-petg", "construct3d/generic-petg", "construct3d/generic-pla"]
-
-[installed]
-nozzle_material = "hardened_steel"
+host_type = "duet"
 
 [settings.bed]
 printable_area = [[0, 0], [225, 0], [225, 260], [0, 260]]

@@ -8,10 +8,9 @@ extends = "colido/marlin2-base"
 maker = "CoLiDo"
 nozzles = [0.4]
 default_nozzle = 0.4
+default_nozzle_material = "brass"
 nozzle_flows = ["standard"]
 image = "assets/colido/160-v2.png"
 default = { process = "colido/standard-0.20", filaments = ["colido/generic-pla"] }
 starter_filaments = ["colido/generic-abs", "colido/generic-petg", "colido/generic-pla", "colido/generic-tpu"]
-
-[installed]
-nozzle_material = "brass"
+host_type = "mks"

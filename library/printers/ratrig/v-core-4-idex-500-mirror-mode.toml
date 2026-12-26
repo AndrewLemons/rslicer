@@ -15,6 +15,7 @@ bed = { model = "assets/ratrig/v-core-4-idex-500-copy-mode-bed.stl", texture = "
 default = { process = "ratrig/quality-0.20", filaments = ["generic/abs"] }
 starter_filaments = ["generic/abs", "generic/asa", "generic/pa", "generic/pa-cf", "generic/pc", "generic/pctg", "generic/petg", "generic/pla", "generic/pla-cf", "generic/pva", "generic/tpu"]
 codes = { ratrig = "V-Core_4_IDEX_500_MIRROR_MODE" }
+host_type = "octoprint"
 
 [settings.bed]
 printable_area = [[125, 0], [345, 0], [345, 500], [125, 500]]

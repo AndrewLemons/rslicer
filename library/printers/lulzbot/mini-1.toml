@@ -13,6 +13,7 @@ image = "assets/lulzbot/mini-1.png"
 bed = { texture = "assets/lulzbot/mini-1-bed.svg" }
 default = { process = "lulzbot/standard-0.25", filaments = ["lulzbot/generic-pla"] }
 starter_filaments = ["lulzbot/generic-abs", "lulzbot/generic-petg", "lulzbot/generic-pla"]
+host_type = "octoprint"
 
 [settings.bed]
 printable_area = [[0, 0], [154, 0], [154, 154], [0, 154]]

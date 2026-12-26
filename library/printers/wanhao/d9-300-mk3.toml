@@ -11,3 +11,4 @@ default_nozzle = 0.4
 nozzle_flows = ["standard"]
 default = { process = "wanhao/standard-0.20", filaments = ["generic/pla"] }
 starter_filaments = ["generic/abs", "generic/petg", "generic/pla"]
+host_type = "octoprint"

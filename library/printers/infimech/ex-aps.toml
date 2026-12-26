@@ -8,14 +8,13 @@ extends = "infimech/base"
 maker = "InfiMech"
 nozzles = [0.4]
 default_nozzle = 0.4
+default_nozzle_material = "brass"
 nozzle_flows = ["standard"]
 image = "assets/infimech/ex-aps.png"
 bed = { model = "assets/infimech/ex-bed.stl", texture = "assets/infimech/ex-bed.svg" }
 default = { process = "infimech/standard-0.20", filaments = ["infimech/pla-basic"] }
 starter_filaments = ["infimech/abs", "infimech/pa-cf", "infimech/pc", "infimech/petg", "infimech/pla-basic", "infimech/pla-hyper", "infimech/tpu-basic"]
-
-[installed]
-nozzle_material = "brass"
+host_type = "octoprint"
 
 [settings.bed]
 excluded_area = [[242, 0], [250, 0], [250, 30], [242, 30]]

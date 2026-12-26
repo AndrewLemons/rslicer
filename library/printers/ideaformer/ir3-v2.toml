@@ -12,6 +12,7 @@ nozzle_flows = ["standard"]
 image = "assets/ideaformer/ir3-v2.png"
 default = { process = "ideaformer/standard-0.20", filaments = ["ideaformer/generic-pla"] }
 starter_filaments = ["ideaformer/generic-petg", "ideaformer/generic-pla"]
+host_type = "octoprint"
 
 [settings.bed]
 printable_area = [[0, 0], [250, 0], [250, 2000], [0, 2000]]

@@ -44,14 +44,11 @@ pub use write::{Files, WriteError, files, store};
 mod tests {
     use std::path::Path;
 
-    use rslicer_presets::check::{FindingKind, check_library};
+    use rslicer_presets::check::check_library;
     use rslicer_presets::{Kind, Libraries};
 
     use super::*;
     use crate::{Assets, Library};
-
-    /// Warnings of the library check that are wrong.
-    const NO_PRINTER: usize = 7;
 
     /// The proof that nothing was lost: every preset of Orca, on every printer that it is offered for.
     #[test]
@@ -98,19 +95,14 @@ mod tests {
             (Deviation::PlateOfModel, 53),
             (Deviation::UnreachableSlot, 2),
             (Deviation::Misprint, 39),
-            (Deviation::NozzleMaterial, 22),
+            (Deviation::NozzleMaterial, 2),
             (Deviation::Ambiguous, 0),
             (Deviation::Unset, 0),
         ];
         assert_eq!(found, expected);
 
-        // The check does not know yet that some nozzles only fit certain tools, which `[when.printer]` says.
         let findings = check_library(folder, &Libraries::new()).unwrap();
-        assert!(
-            findings.iter().all(|finding| matches!(finding.kind, FindingKind::NoPrinter)),
-            "{findings:#?}"
-        );
-        assert_eq!(findings.len(), NO_PRINTER);
+        assert!(findings.is_empty(), "{findings:#?}");
 
         // What lists show is in the files, even where it is the default of the program.
         let libraries = &new.libraries;

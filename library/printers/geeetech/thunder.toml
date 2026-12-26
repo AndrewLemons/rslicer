@@ -8,14 +8,13 @@ extends = "geeetech/base"
 maker = "Geeetech"
 nozzles = [0.2, 0.4, 0.6, 0.8]
 default_nozzle = 0.4
+default_nozzle_material = "brass"
 nozzle_flows = ["standard"]
 image = "assets/geeetech/thunder.png"
 bed = { model = "assets/geeetech/a20-bed.stl", texture = "assets/geeetech/a10-m-bed.svg" }
 default = { process = "geeetech/standard-0.20", filaments = ["generic/pla"] }
 starter_filaments = ["generic/abs", "generic/petg", "generic/pla", "generic/pla-cf", "generic/tpu"]
-
-[installed]
-nozzle_material = "brass"
+host_type = "octoprint"
 
 [settings.bed]
 printable_area = [[0, 0], [250, 0], [250, 250], [0, 250]]

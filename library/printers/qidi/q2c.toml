@@ -8,14 +8,14 @@ extends = "qidi/q-base"
 maker = "Qidi"
 nozzles = [0.2, 0.4, 0.6, 0.8]
 default_nozzle = 0.4
+default_nozzle_material = "stainless_steel"
 nozzle_flows = ["standard"]
 image = "assets/qidi/q2c.png"
 bed = { model = "assets/qidi/q2c-bed.stl", texture = "assets/qidi/q2c-bed.svg" }
+hotend_model = "assets/qidi/q1-pro-hotend.stl"
 default = { process = "qidi/standard-0.20", filaments = ["qidi/pla-rapido"] }
 starter_filaments = ["qidi/abs-rapido", "qidi/asa", "qidi/pet-cf", "qidi/petg-tough", "qidi/pla-rapido", "qidi/pla-rapido-matte"]
-
-[installed]
-nozzle_material = "stainless_steel"
+host_type = "qidi"
 
 [settings.capabilities]
 chamber_temperature_control = false

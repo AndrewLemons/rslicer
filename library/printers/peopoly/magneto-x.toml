@@ -13,6 +13,7 @@ image = "assets/peopoly/magneto-x.png"
 bed = { model = "assets/peopoly/magneto-x-bed.stl", texture = "assets/peopoly/magneto-x-bed.svg" }
 default = { process = "peopoly/standard-0.20", filaments = ["peopoly/generic-pla"] }
 starter_filaments = ["peopoly/generic-pla"]
+host_type = "octoprint"
 
 [settings.bed]
 printable_area = [[0, 0], [300, 0], [300, 400], [0, 400]]

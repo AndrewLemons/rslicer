@@ -9,7 +9,8 @@ use rslicer_config::enums::{ExtruderType, NozzleType, NozzleVolumeType};
 use rslicer_config::file_value::{Holds, decode_value, encode};
 use rslicer_config::validate::correct_misprints;
 use rslicer_config::variants::{Columns, Table, nozzle_type_of, variant_name};
-use rslicer_config::{DynamicConfig, List, Lookup, OptionId, Per, PresetKind, Value, keys};
+use rslicer_config::{ConfigEnum, DynamicConfig, List, Lookup, OptionId, Per, PresetKind, Value, keys};
+use rslicer_presets::HOST_TYPES;
 
 use super::model::{Extruder, Flow, Mode};
 use super::report::{Deviation, Report};
@@ -41,6 +42,8 @@ pub struct Machine {
     pub flows: Vec<Vec<Flow>>,
     /// What the nozzle in each tool is made of.
     pub materials: Vec<NozzleType>,
+    /// How such a printer is reached, as far as presets have a word for it.
+    pub host: Option<&'static str>,
     extruders: Vec<ExtruderType>,
     columns: Columns,
     /// Whether the slicer picks list elements at all: printers without a choice always read the first one.
@@ -104,6 +107,16 @@ pub fn nozzle_of(flow: Flow) -> NozzleVolumeType {
     }
 }
 
+/// Printers of Bambu Lab have a protocol of their own, which Orca knows by the maker. The agent of others tells more than
+/// the type of their host if there is one.
+fn host(preset: SystemPreset<'static>, config: &DynamicConfig) -> Option<&'static str> {
+    let agent = config.get(keys::PRINTER_AGENT).unwrap_or_default().to_lowercase();
+    let host = config.get(keys::HOST_TYPE).map(|host| host.canonical());
+    let own = (preset.vendor().id() == "BBL").then_some("bambu");
+    let known = |name: &str| HOST_TYPES.iter().copied().find(|known| *known == name);
+    own.or_else(|| known(&agent)).or_else(|| known(host?))
+}
+
 impl Machine {
     fn new(preset: SystemPreset<'static>, config: &DynamicConfig) -> Self {
         let diameters = config.get_or_default(keys::NOZZLE_DIAMETER);
@@ -127,6 +140,7 @@ impl Machine {
             preset,
             nozzles: (0..count).map(|tool| micrometres(diameters.at(tool))).collect(),
             materials: (0..count).map(|tool| materials.at(tool)).collect(),
+            host: host(preset, config),
             extruders: (0..count).map(|tool| types.at(tool)).collect(),
             columns: Columns::of(config, Table::Printer),
             has_choice: count > 1 || flows.iter().any(|flows| flows.len() > 1),

@@ -8,6 +8,7 @@ extends = "prusa/coreone-indx-base"
 maker = "Prusa"
 nozzles = [0.4]
 default_nozzle = 0.4
+default_nozzle_material = "hardened_steel"
 nozzle_flows = ["high"]
 tools = 4
 image = "assets/prusa/core-one-indx-4t.png"
@@ -15,6 +16,4 @@ bed = { model = "assets/prusa/core-one-indx-4t-bed.stl", texture = "assets/prusa
 default = { process = "prusa/balanced-0.20", filaments = ["prusa/generic-pla"] }
 starter_filaments = ["prusa/generic-abs", "prusa/generic-petg", "prusa/generic-pla", "prusa/generic-pla-silk", "prusa/prusament-petg", "prusa/prusament-pla"]
 codes = { prusa = "prusa_coreone_indx_4t" }
-
-[installed]
-nozzle_material = "hardened_steel"
+host_type = "prusalink"

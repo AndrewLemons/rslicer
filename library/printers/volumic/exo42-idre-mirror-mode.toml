@@ -16,6 +16,7 @@ bed = { model = "assets/volumic/exo42-bed.stl" }
 default = { process = "volumic/compatible-speed-0.15", filaments = ["volumic/universal-ultra-performance"] }
 starter_filaments = ["volumic/pla-ultra-performance"]
 codes = { volumic = "V420I" }
+host_type = "octoprint"
 
 [settings.bed]
 printable_area = [[11, 0], [200, 0], [200, 420], [11, 420]]

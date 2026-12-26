@@ -13,6 +13,7 @@ image = "assets/meltingplot/mbl-480.png"
 bed = { model = "assets/meltingplot/mbl-136-bed.stl", texture = "assets/meltingplot/mbl-480-bed.svg" }
 default = { process = "meltingplot/fine-0.18", filaments = ["meltingplot/pla"] }
 starter_filaments = ["meltingplot/abs", "meltingplot/asa", "meltingplot/petg", "meltingplot/pla"]
+host_type = "duet"
 
 [settings.bed]
 printable_height = 1396

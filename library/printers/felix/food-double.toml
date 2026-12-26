@@ -12,9 +12,11 @@ nozzle_flows = ["standard"]
 tools = 2
 image = "assets/felix/food-double.png"
 bed = { model = "assets/felix/food-double-bed.stl", texture = "assets/felix/food-double-bed.svg" }
+hotend_model = "assets/felix/food-double-hotend.stl"
 default = { process = "felix/food-normal", filaments = ["felix/food-medium-plastic-syringe"] }
 starter_filaments = ["felix/food-medium-plastic-syringe"]
 codes = { felix = "felix_food_series" }
+host_type = "octoprint"
 
 [settings.gcode]
 end = '''

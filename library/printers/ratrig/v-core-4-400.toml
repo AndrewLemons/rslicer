@@ -14,6 +14,7 @@ bed = { model = "assets/ratrig/v-core-3-400-bed.stl", texture = "assets/ratrig/v
 default = { process = "ratrig/quality-0.20", filaments = ["ratrig/generic-abs"] }
 starter_filaments = ["ratrig/generic-abs", "ratrig/generic-asa", "ratrig/generic-pa", "ratrig/generic-pa-cf", "ratrig/generic-pc", "ratrig/generic-petg", "ratrig/generic-pla", "ratrig/generic-pla-cf", "ratrig/generic-pva", "ratrig/generic-tpu"]
 codes = { ratrig = "V-Core_4_400" }
+host_type = "octoprint"
 
 [settings.bed]
 printable_area = [[0, 0], [400, 0], [400, 400], [0, 400]]

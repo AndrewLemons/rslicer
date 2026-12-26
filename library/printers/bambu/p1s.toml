@@ -15,6 +15,7 @@ default = { process = "bambu/standard-0.20", filaments = ["bambu/pla-basic"] }
 starter_filaments = ["bambu/abs", "bambu/paht-cf", "bambu/petg-hf", "bambu/petg-cf", "bambu/pla-basic", "bambu/pla-matte", "bambu/pla-pure", "bambu/pla-silk", "bambu/pla-cf", "bambu/support-for-pa-pet", "bambu/support-for-pla", "bambu/generic-petg", "bambu/generic-pla", "bambu/generic-pla-high-speed"]
 runs_gcode_of = ["bambu/a1", "bambu/a2l", "bambu/h2c", "bambu/h2d", "bambu/h2d-pro", "bambu/h2s", "bambu/p1p", "bambu/p2s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e", "bambu/x2d"]
 codes = { bambu = "C12" }
+host_type = "bambu"
 
 [settings.bed]
 default_type = "textured_pei"

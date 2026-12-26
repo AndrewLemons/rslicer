@@ -14,6 +14,7 @@ bed = { model = "assets/generic/belt-printer-bed.stl", texture = "assets/generic
 default = { process = "generic/standard-0.20", filaments = ["generic/pla"] }
 starter_filaments = ["generic/pa", "generic/pa-cf", "generic/pc", "generic/petg", "generic/pla", "generic/pla-cf", "generic/pva", "generic/tpu"]
 codes = { generic = "my_belt_01" }
+host_type = "octoprint"
 
 [settings.bed]
 printable_area = [[0, 0], [350, 0], [350, 350], [0, 350]]

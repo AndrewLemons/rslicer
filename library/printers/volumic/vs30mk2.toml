@@ -15,6 +15,7 @@ bed = { model = "assets/volumic/vs30mk2-bed.stl" }
 default = { process = "volumic/compatible-speed-0.15", filaments = ["volumic/universal-ultra"] }
 starter_filaments = ["volumic/universal-ultra"]
 codes = { volumic = "V30" }
+host_type = "octoprint"
 
 [settings.gcode]
 end = '''

@@ -8,14 +8,14 @@ extends = "flashforge/marlin-base"
 maker = "Flashforge"
 nozzles = [0.3, 0.4, 0.6]
 default_nozzle = 0.4
+default_nozzle_material = "stainless_steel"
 nozzle_flows = ["standard", "high"]
 image = "assets/flashforge/adventurer-4-series.png"
 bed = { model = "assets/flashforge/ad5x-bed.stl", texture = "assets/flashforge/adventurer-4-series-bed.svg" }
+hotend_model = "assets/flashforge/ad5x-hotend.stl"
 default = { process = "flashforge/standard-0.20", filaments = ["flashforge/generic-pla"] }
 starter_filaments = ["generic/pla", "flashforge/generic-pla-high-speed"]
-
-[installed]
-nozzle_material = "stainless_steel"
+host_type = "flashforge"
 
 [settings.bed]
 printable_area = [[-110, -100], [110, -100], [110, 100], [-110, 100]]

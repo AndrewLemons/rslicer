@@ -8,6 +8,7 @@ extends = "flashforge/marlin-base"
 maker = "Flashforge"
 nozzles = [0.4, 0.6]
 default_nozzle = 0.4
+default_nozzle_material = "stainless_steel"
 nozzle_flows = ["standard"]
 tools = 2
 image = "assets/flashforge/adventurer-3-series.png"
@@ -15,9 +16,7 @@ bed = { model = "assets/flashforge/adventurer-3-series-bed.stl", texture = "asse
 default = { process = "flashforge/standard-0.20", filaments = ["flashforge/pla"] }
 starter_filaments = ["flashforge/abs", "flashforge/petg", "flashforge/pla"]
 codes = { flashforge = "Flashforge-Adventurer-3Series" }
-
-[installed]
-nozzle_material = "stainless_steel"
+host_type = "octoprint"
 
 [settings.bed]
 default_type = "textured_pei"

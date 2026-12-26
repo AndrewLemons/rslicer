@@ -13,6 +13,7 @@ image = "assets/sovol/sv06.png"
 bed = { model = "assets/sovol/sv05-bed.stl", texture = "assets/sovol/sv05-bed.svg" }
 default = { process = "sovol/standard-0.20", filaments = ["generic/pla"] }
 starter_filaments = ["generic/abs", "generic/asa", "generic/petg", "generic/pla", "generic/tpu"]
+host_type = "octoprint"
 
 [settings.bed]
 printable_height = 250

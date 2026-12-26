@@ -8,15 +8,15 @@ extends = "wondermaker/base"
 maker = "WonderMaker"
 nozzles = [0.2, 0.4, 0.6, 0.8]
 default_nozzle = 0.4
+default_nozzle_material = "hardened_steel"
 nozzle_flows = ["standard"]
 tools = 4
 image = "assets/wondermaker/zr-ultra.png"
 bed = { model = "assets/wondermaker/zr-bed.stl" }
+hotend_model = "assets/wondermaker/zr-hotend.stl"
 default = { process = "wondermaker/standard-0.20", filaments = ["wondermaker/pla-basic"] }
 starter_filaments = ["wondermaker/abs", "wondermaker/petg-basic", "wondermaker/pla-basic"]
-
-[installed]
-nozzle_material = "hardened_steel"
+host_type = "octoprint"
 
 [settings.bed]
 printable_area = [[0, 0], [300, 0], [300, 270], [0, 270]]

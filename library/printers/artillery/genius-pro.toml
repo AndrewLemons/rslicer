@@ -8,14 +8,13 @@ extends = "artillery/marlin-base"
 maker = "Artillery"
 nozzles = [0.4]
 default_nozzle = 0.4
+default_nozzle_material = "brass"
 nozzle_flows = ["standard"]
 image = "assets/artillery/genius.png"
 bed = { model = "assets/artillery/genius-bed.stl", texture = "assets/artillery/genius-bed.svg" }
 default = { process = "artillery/standard-0.20", filaments = ["artillery/generic-pla"] }
 starter_filaments = ["artillery/generic-abs", "artillery/generic-asa", "artillery/generic-petg", "artillery/generic-pla", "artillery/generic-pla-cf", "artillery/generic-tpu"]
-
-[installed]
-nozzle_material = "brass"
+host_type = "octoprint"
 
 [settings.gcode]
 end = '''

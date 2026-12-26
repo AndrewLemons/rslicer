@@ -17,6 +17,7 @@ starter_filaments = ["bambu/abs", "bambu/pa-cf", "bambu/pc", "bambu/petg-basic",
 runs_gcode_of = ["bambu/a2l", "bambu/h2d", "bambu/h2d-pro", "bambu/h2s"]
 unsupported_plates = ["cool"]
 codes = { bambu = "O1C2" }
+host_type = "bambu"
 
 [settings.bed]
 default_type = "textured_pei"

@@ -11,8 +11,10 @@ default_nozzle = 0.4
 nozzle_flows = ["standard"]
 image = "assets/vzbot/235-awd.png"
 bed = { model = "assets/vzbot/235-awd-bed.stl", texture = "assets/vzbot/235-awd-bed.svg" }
+hotend_model = "assets/vzbot/235-awd-hotend.stl"
 default = { process = "vzbot/standard-0.20", filaments = ["vzbot/generic-abs"] }
 starter_filaments = ["vzbot/generic-abs", "vzbot/generic-asa", "vzbot/generic-pa", "vzbot/generic-pa-cf", "vzbot/generic-pc", "vzbot/generic-petg", "vzbot/generic-pla", "vzbot/generic-pla-cf", "vzbot/generic-pva", "vzbot/generic-tpu"]
+host_type = "octoprint"
 
 [settings.bed]
 printable_area = [[0, 0], [235, 0], [235, 235], [0, 235]]

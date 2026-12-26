@@ -15,6 +15,7 @@ default = { process = "bambu/standard-0.20", filaments = ["bambu/pla-basic"] }
 starter_filaments = ["bambu/abs", "bambu/petg-hf", "bambu/pla-basic", "bambu/pla-matte", "bambu/pla-pure", "bambu/pla-silk", "bambu/pla-tough", "bambu/support-for-pa-pet", "bambu/tpu-95a", "bambu/generic-petg", "bambu/generic-pla", "bambu/generic-pla-high-speed", "bambu/generic-pva"]
 runs_gcode_of = ["bambu/a2l", "bambu/h2c", "bambu/h2d", "bambu/h2d-pro", "bambu/h2s", "bambu/p2s", "bambu/x2d"]
 codes = { bambu = "N2S" }
+host_type = "bambu"
 
 [settings.auxiliary_fan]
 side = "undefined"

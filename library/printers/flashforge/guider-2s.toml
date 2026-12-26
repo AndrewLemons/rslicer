@@ -13,6 +13,7 @@ image = "assets/flashforge/guider-2s.png"
 bed = { model = "assets/flashforge/guider-2s-bed.stl", texture = "assets/flashforge/guider-2s-bed.svg" }
 default = { process = "flashforge/standard-0.20", filaments = ["flashforge/generic-pla"] }
 starter_filaments = ["flashforge/fusrock-nexpa-cf25", "flashforge/fusrock-paht-cf", "flashforge/fusrock-pet-cf", "flashforge/fusrock-s-multi", "flashforge/fusrock-s-paht", "flashforge/generic-abs", "flashforge/generic-asa", "flashforge/generic-hips", "flashforge/generic-petg", "flashforge/generic-petg-cf", "flashforge/generic-pla", "flashforge/generic-pla-cf", "flashforge/generic-pva", "flashforge/polymaker-copa", "flashforge/polymaker-s1"]
+host_type = "octoprint"
 
 [settings.bed]
 printable_area = [[-140, -125], [140, -125], [140, 125], [-140, 125]]

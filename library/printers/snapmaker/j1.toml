@@ -8,6 +8,7 @@ extends = "snapmaker/marlin2-base"
 maker = "Snapmaker"
 nozzles = [0.2, 0.4, 0.6, 0.8]
 default_nozzle = 0.4
+default_nozzle_material = "hardened_steel"
 nozzle_flows = ["standard"]
 tools = 2
 image = "assets/snapmaker/j1.png"
@@ -15,9 +16,7 @@ bed = { model = "assets/snapmaker/j1-bed.stl", texture = "assets/snapmaker/j1-be
 default = { process = "snapmaker/optimal-0.16", filaments = ["snapmaker/pla", "snapmaker/petg"] }
 starter_filaments = ["snapmaker/polyterra-pla"]
 codes = { snapmaker = "199828459" }
-
-[installed]
-nozzle_material = "hardened_steel"
+host_type = "octoprint"
 
 [settings.bed]
 excluded_area = [[312, 0], [324, 0], [324, 200], [312, 200]]

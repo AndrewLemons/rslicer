@@ -14,6 +14,7 @@ bed = { model = "assets/biqu/hurakan-bed.stl", texture = "assets/biqu/hurakan-be
 default = { process = "biqu/standard-0.20", filaments = ["generic/pla"] }
 starter_filaments = ["generic/abs", "generic/petg", "generic/pla"]
 codes = { biqu = "Hurakan" }
+host_type = "octoprint"
 
 [settings.bed]
 printable_area = [[0, 0], [220, 0], [220, 220], [0, 220]]

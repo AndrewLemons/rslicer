@@ -9,14 +9,14 @@ maker = "MagicMaker"
 model = "MM hqs SF"
 nozzles = [0.4]
 default_nozzle = 0.4
+default_nozzle_material = "brass"
 nozzle_flows = ["standard"]
 image = "assets/magicmaker/hqs-sf.png"
 bed = { model = "assets/magicmaker/hj-sk-bed.stl", texture = "assets/magicmaker/boneking-bed.svg" }
+hotend_model = "assets/magicmaker/boneking-hotend.stl"
 default = { process = "magicmaker/fine-0.10", filaments = ["generic/pla"] }
 starter_filaments = ["generic/abs", "generic/petg", "generic/pla", "generic/tpu"]
-
-[installed]
-nozzle_material = "brass"
+host_type = "octoprint"
 
 [settings.bed]
 printable_area = [[0, 0], [220, 0], [220, 210], [0, 210]]

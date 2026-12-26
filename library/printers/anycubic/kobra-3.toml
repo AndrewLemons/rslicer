@@ -8,14 +8,13 @@ extends = "anycubic/klipper-base"
 maker = "Anycubic"
 nozzles = [0.2, 0.4, 0.6, 0.8]
 default_nozzle = 0.4
+default_nozzle_material = "brass"
 nozzle_flows = ["standard"]
 image = "assets/anycubic/kobra-3.png"
 bed = { model = "assets/anycubic/kobra-3-bed.stl", texture = "assets/anycubic/kobra-3-bed.svg" }
 default = { process = "anycubic/optimal-0.16", filaments = ["anycubic/pla"] }
 starter_filaments = ["anycubic/asa", "anycubic/petg", "anycubic/pla", "anycubic/pla-glow", "anycubic/pla-high-speed", "anycubic/pla-matte", "anycubic/pla-se", "anycubic/pla-slik", "anycubic/pla-plus", "anycubic/generic-abs", "anycubic/generic-tpu"]
-
-[installed]
-nozzle_material = "brass"
+host_type = "octoprint"
 
 [settings.bed]
 excluded_area = [[0, 0], [255, 0], [255, 255], [0, 255], [0, 0], [2, 2], [2, 253], [253, 253], [253, 2], [2, 2]]

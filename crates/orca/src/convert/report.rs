@@ -42,8 +42,7 @@ pub enum Deviation {
     UnreachableSlot,
     /// A number that no printer can use, in place of the one that was meant.
     Misprint,
-    /// Nozzles of some sizes are made of something else than the one that the printer comes with. `[installed]` has no
-    /// word for that.
+    /// Orca does not say what nozzles of some sizes are made of. They are taken for the same as the others.
     NozzleMaterial,
     /// Facts cannot tell two presets apart.
     Ambiguous,

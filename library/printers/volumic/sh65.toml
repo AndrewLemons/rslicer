@@ -15,6 +15,7 @@ bed = { model = "assets/volumic/sh65-bed.stl" }
 default = { process = "volumic/normal-speed-0.15", filaments = ["volumic/universal-ultra"] }
 starter_filaments = ["volumic/universal-ultra"]
 codes = { volumic = "V650300" }
+host_type = "esp3d"
 
 [settings.bed]
 printable_area = [[0, 0], [650, 0], [650, 300], [0, 300]]

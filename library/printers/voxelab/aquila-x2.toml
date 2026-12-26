@@ -13,6 +13,7 @@ image = "assets/voxelab/aquila-x2.png"
 bed = { model = "assets/voxelab/aquila-x2-bed.stl", texture = "assets/voxelab/aquila-x2-bed.svg" }
 default = { process = "voxelab/standard-0.20", filaments = ["generic/pla"] }
 starter_filaments = ["generic/abs", "generic/petg", "generic/pla"]
+host_type = "octoprint"
 
 [settings.bed]
 printable_height = 250

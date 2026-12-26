@@ -15,6 +15,7 @@ bed = { model = "assets/volumic/vs30mk3-bed.stl" }
 default = { process = "volumic/normal-speed-0.15", filaments = ["volumic/universal-ultra"] }
 starter_filaments = ["volumic/universal-ultra"]
 codes = { volumic = "V300" }
+host_type = "esp3d"
 
 [settings.bed]
 printable_height = 310

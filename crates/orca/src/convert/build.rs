@@ -637,6 +637,10 @@ impl Converter<'_> {
         for (scope, name) in exceptions {
             table(when, facility.facts(&scope)).model = Some(name.to_owned());
         }
+        let (nozzle_materials, exceptions) = self.nozzle_materials(facility, printer, default_nozzle);
+        for (scope, materials) in exceptions {
+            table(when, facility.facts(&scope)).nozzle_materials = Some(materials);
+        }
         let maker = &printer.brand.name;
         let is_plain = !printer.name.starts_with(maker) && name == format!("{maker} {}", printer.name);
 
@@ -689,7 +693,9 @@ impl Converter<'_> {
                 texture: model.bed_texture(),
                 unsupported_plates: plates.map(|plate| plate.canonical().to_owned()).collect(),
             },
-            nozzle_materials: self.nozzle_materials(printer, default_nozzle.unwrap_or(nozzles[0])),
+            nozzle_materials,
+            hotend: model.hotend_model(),
+            host: first.host,
             default,
             starter_filaments,
             runs_gcode_of: runs_gcode_of.into_iter().collect(),
@@ -697,29 +703,43 @@ impl Converter<'_> {
         })
     }
 
-    /// What the nozzles are made of that a printer comes with.
-    fn nozzle_materials(&mut self, printer: &Printer, default_nozzle: u32) -> Vec<&'static str> {
+    /// What the nozzles are made of that a printer comes with, and which are made of something else.
+    fn nozzle_materials(
+        &mut self,
+        facility: &Facility,
+        printer: &Printer,
+        default_nozzle: Option<u32>,
+    ) -> (Vec<&'static str>, Vec<(Scope, Vec<&'static str>)>) {
         let machines = &self.corpus.machines;
-        let usual = printer.members.iter().filter(|member| member.material.is_none());
-        let usual: Vec<_> = usual.map(|member| &machines[member.machine]).collect();
-        let first = usual.iter().find(|machine| machine.nozzles[0] == default_nozzle).unwrap_or(&usual[0]);
-        let at =
-            |machine: &Machine, tool: usize| *machine.materials.get(tool).unwrap_or(&machine.materials[0]);
-        for machine in &usual {
-            if (0..machine.materials.len()).any(|tool| at(machine, tool) != at(first, tool)) {
-                let other = word(machine.materials[0]);
-                self.report.note(Deviation::NozzleMaterial, format!("{}: {other}", machine.preset.name()));
+        let mut found: BTreeMap<Place, Vec<&'static str>> = BTreeMap::new();
+        // The facts of the others say it.
+        for member in printer.members.iter().filter(|member| member.material.is_none()) {
+            let machine = &machines[member.machine];
+            let mut materials: Vec<_> = machine.materials.iter().map(|material| word(*material)).collect();
+            if machine.materials.iter().all(|material| *material == NozzleType::Undefined) {
+                materials.clear();
+            } else if materials.iter().all(|material| *material == materials[0]) {
+                materials.truncate(1);
+            }
+            for flow in facility.flows(member.machine, machine, 0) {
+                let mut place = [0; DIMS];
+                place[NOZZLE] = facility.size(machine.nozzles[0]);
+                place[FLOW] = flow as u16;
+                found.insert(place, materials.clone());
             }
         }
-        if first.materials.iter().all(|material| *material == NozzleType::Undefined) {
-            return Vec::new();
+        let (usual, mut exceptions) = choose(&found, default_nozzle.map(|nozzle| facility.size(nozzle)));
+        // A table cannot take back what the printer says of all its nozzles.
+        if !usual.is_empty() && exceptions.iter().any(|(_, materials)| materials.is_empty()) {
+            for member in &printer.members {
+                let machine = &machines[member.machine];
+                if machine.materials.iter().all(|material| *material == NozzleType::Undefined) {
+                    self.report.note(Deviation::NozzleMaterial, machine.preset.name());
+                }
+            }
+            exceptions.retain(|(_, materials)| !materials.is_empty());
         }
-        let materials: Vec<_> = first.materials.iter().map(|material| word(*material)).collect();
-        if materials.iter().all(|material| *material == materials[0]) {
-            materials[..1].to_vec()
-        } else {
-            materials
-        }
+        (usual, exceptions)
     }
 
     /// The process and filaments that a printer starts with, or what comes closest if the profile is wrong.

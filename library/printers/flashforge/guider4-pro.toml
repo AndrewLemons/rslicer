@@ -8,14 +8,13 @@ extends = "flashforge/klipper-base"
 maker = "Flashforge"
 nozzles = [0.25, 0.4, 0.6, 0.8]
 default_nozzle = 0.4
+default_nozzle_material = "hardened_steel"
 nozzle_flows = ["standard", "high"]
 image = "assets/flashforge/guider4-pro.png"
 bed = { model = "assets/flashforge/guider4-bed.stl", texture = "assets/flashforge/guider4-bed.svg" }
 default = { process = "flashforge/standard-0.20", filaments = ["flashforge/pla-basic"] }
 starter_filaments = ["flashforge/pla-basic", "flashforge/fusrock-paht-cf", "flashforge/fusrock-pet-cf", "generic/abs", "generic/asa", "generic/hips", "generic/petg", "generic/petg-cf", "generic/pla", "generic/pla-cf", "generic/pva", "flashforge/polymaker-copa"]
-
-[installed]
-nozzle_material = "hardened_steel"
+host_type = "octoprint"
 
 [settings.bed]
 printable_height = 300
@@ -113,6 +112,11 @@ default = { process = "flashforge/standard-0.40" }
 nozzle = 0.6
 [when.printer]
 default = { process = "flashforge/standard-0.30" }
+
+[[when]]
+nozzle_flow = "high"
+[when.printer]
+default_nozzle_material = "stainless_steel"
 
 [[when]]
 nozzle = 0.4

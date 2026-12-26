@@ -8,6 +8,7 @@ extends = "elegoo/marlin-base"
 maker = "Elegoo"
 nozzles = [0.4, 0.6, 0.8]
 default_nozzle = 0.4
+default_nozzle_material = "brass"
 nozzle_flows = ["standard"]
 tools = 2
 image = "assets/elegoo/neptune-2d.png"
@@ -15,9 +16,7 @@ bed = { model = "assets/elegoo/neptune-bed.stl", texture = "assets/elegoo/neptun
 default = { process = "elegoo/standard-0.20", filaments = ["elegoo/pla"] }
 starter_filaments = ["elegoo/asa", "elegoo/petg", "elegoo/petg-pro", "elegoo/petg-translucent", "elegoo/petg-cf", "elegoo/petg-gf", "elegoo/pla", "elegoo/pla-basic", "elegoo/pla-galaxy", "elegoo/pla-marble", "elegoo/pla-matte", "elegoo/pla-pro", "elegoo/pla-silk", "elegoo/pla-sparkle", "elegoo/pla-wood", "elegoo/pla-plus", "elegoo/pla-cf", "elegoo/rapid-petg", "elegoo/rapid-pla-plus", "elegoo/rapid-tpu-95a"]
 codes = { elegoo = "Elegoo-N2D" }
-
-[installed]
-nozzle_material = "brass"
+host_type = "elegoolink"
 
 [settings.extruder]
 color = "#FCE94F"

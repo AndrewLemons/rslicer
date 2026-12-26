@@ -16,6 +16,7 @@ starter_filaments = ["bambu/abs", "bambu/pc", "bambu/pla-basic", "bambu/pla-marb
 runs_gcode_of = ["bambu/a1", "bambu/a2l", "bambu/h2c", "bambu/h2d", "bambu/h2d-pro", "bambu/h2s", "bambu/x2d"]
 unsupported_plates = ["cool"]
 codes = { bambu = "N7" }
+host_type = "bambu"
 
 [settings.auxiliary_fan]
 side = "right"

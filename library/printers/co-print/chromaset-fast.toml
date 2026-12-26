@@ -14,6 +14,7 @@ image = "assets/co-print/chromaset.png"
 bed = { texture = "assets/co-print/chromaset-bed.svg" }
 default = { process = "co-print/fast-0.20", filaments = ["co-print/generic-pla"] }
 starter_filaments = ["co-print/generic-pla"]
+host_type = "octoprint"
 
 [settings.limits.max_acceleration]
 e = 5000

@@ -12,6 +12,7 @@ nozzle_flows = ["standard"]
 image = "assets/colido/sr1.png"
 default = { process = "colido/standard-0.20", filaments = ["colido/pla"] }
 starter_filaments = ["colido/abs", "colido/petg", "colido/pla", "colido/pla-silk"]
+host_type = "octoprint"
 
 [settings.bed]
 printable_area = [[0, 0], [220, 0], [220, 220], [0, 220]]

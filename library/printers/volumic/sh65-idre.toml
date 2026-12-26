@@ -16,6 +16,7 @@ bed = { model = "assets/volumic/sh65-bed.stl" }
 default = { process = "volumic/compatible-speed-0.15", filaments = ["volumic/universal-ultra-performance"] }
 starter_filaments = ["volumic/pla-ultra-performance"]
 codes = { volumic = "V650300I" }
+host_type = "octoprint"
 
 [settings.bed]
 printable_area = [[11, 0], [613, 0], [613, 300], [11, 300]]

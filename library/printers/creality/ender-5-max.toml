@@ -8,15 +8,14 @@ extends = "creality/klipper-base"
 maker = "Creality"
 nozzles = [0.4, 0.6, 0.8]
 default_nozzle = 0.4
+default_nozzle_material = "brass"
 nozzle_flows = ["standard"]
 image = "assets/creality/ender-5-max.png"
 bed = { model = "assets/creality/ender-5-max-bed.stl", texture = "assets/creality/ender-5-max-bed.svg" }
 default = { process = "creality/standard-0.20", filaments = ["creality/hyper-pla"] }
 starter_filaments = ["creality/hyper-abs", "creality/hyper-pla", "creality/hyper-pla-cf", "creality/silk-pla", "creality/generic-abs", "creality/generic-asa", "creality/generic-pa", "creality/generic-petg", "creality/generic-pla", "creality/generic-tpu"]
 codes = { creality = "Creality-Ender5-Max" }
-
-[installed]
-nozzle_material = "brass"
+host_type = "octoprint"
 
 [settings.bed]
 default_type = "textured_pei"

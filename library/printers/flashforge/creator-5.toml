@@ -8,15 +8,14 @@ extends = "flashforge/klipper-base"
 maker = "Flashforge"
 nozzles = [0.25, 0.4, 0.6, 0.8]
 default_nozzle = 0.4
+default_nozzle_material = "hardened_steel"
 nozzle_flows = ["standard"]
 tools = 4
 image = "assets/flashforge/creator-5.png"
 bed = { model = "assets/flashforge/creator-5-bed.stl", texture = "assets/flashforge/creator-5-bed.svg" }
 default = { process = "flashforge/standard-0.20", filaments = ["flashforge/generic-pla"] }
 starter_filaments = ["flashforge/generic-pla"]
-
-[installed]
-nozzle_material = "hardened_steel"
+host_type = "octoprint"
 
 [settings.bed]
 printable_area = [[0, 0], [256, 0], [256, 256], [0, 256]]

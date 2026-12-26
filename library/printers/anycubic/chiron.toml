@@ -13,6 +13,7 @@ image = "assets/anycubic/chiron.png"
 bed = { model = "assets/anycubic/chiron-bed.stl", texture = "assets/anycubic/chiron-bed.svg" }
 default = { process = "anycubic/standard-0.20", filaments = ["anycubic/generic-pla"] }
 starter_filaments = ["anycubic/generic-abs", "anycubic/generic-asa", "anycubic/generic-pa", "anycubic/generic-pa-cf", "anycubic/generic-pc", "anycubic/generic-petg", "anycubic/generic-pla", "anycubic/generic-pla-cf", "anycubic/generic-pva", "anycubic/generic-tpu"]
+host_type = "octoprint"
 
 [settings.bed]
 printable_area = [[0, 0], [400, 0], [400, 400], [0, 400]]

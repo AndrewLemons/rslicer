@@ -8,15 +8,14 @@ extends = "lh/base"
 maker = "LH"
 nozzles = [0.4]
 default_nozzle = 0.4
+default_nozzle_material = "brass"
 nozzle_flows = ["standard"]
 image = "assets/lh/stinger.png"
 bed = { model = "assets/lh/stinger-bed.stl", texture = "assets/lh/stinger-bed.svg" }
 default = { process = "lh/daily-0.20", filaments = ["lh/pla"] }
 starter_filaments = ["lh/abs", "lh/asa", "lh/pc-cf", "lh/pctg", "lh/petg", "lh/pla", "lh/tpu", "lh/tpu-foamy-78a"]
 codes = { lh = "LHS_M_base" }
-
-[installed]
-nozzle_material = "brass"
+host_type = "octoprint"
 
 [settings.filament_change]
 manual = true

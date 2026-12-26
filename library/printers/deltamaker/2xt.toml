@@ -13,6 +13,7 @@ image = "assets/deltamaker/2xt.png"
 bed = { model = "assets/deltamaker/2-bed.stl", texture = "assets/deltamaker/2-bed.svg" }
 default = { process = "deltamaker/draft-0.25", filaments = ["deltamaker/brand-pla"] }
 starter_filaments = ["deltamaker/brand-pla", "deltamaker/generic-pla"]
+host_type = "octoprint"
 
 [settings.bed]
 printable_height = 565

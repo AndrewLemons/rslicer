@@ -8,14 +8,13 @@ extends = "base/klipper"
 maker = "Phrozen"
 nozzles = [0.4]
 default_nozzle = 0.4
+default_nozzle_material = "brass"
 nozzle_flows = ["standard"]
 image = "assets/phrozen/arco.png"
 bed = { model = "assets/phrozen/arco-bed.stl", texture = "assets/phrozen/arco-bed.svg" }
 default = { process = "phrozen/standard-0.20", filaments = ["phrozen/generic-pla"] }
 starter_filaments = ["phrozen/generic-pla"]
-
-[installed]
-nozzle_material = "brass"
+host_type = "octoprint"
 
 [settings.bed]
 excluded_area = []

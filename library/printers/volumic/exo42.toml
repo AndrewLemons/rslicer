@@ -15,6 +15,7 @@ bed = { model = "assets/volumic/exo42-bed.stl" }
 default = { process = "volumic/normal-speed-0.15", filaments = ["volumic/universal-ultra"] }
 starter_filaments = ["volumic/universal-ultra"]
 codes = { volumic = "V420" }
+host_type = "esp3d"
 
 [settings.bed]
 printable_area = [[0, 0], [420, 0], [420, 420], [0, 420]]

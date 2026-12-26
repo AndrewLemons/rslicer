@@ -8,15 +8,14 @@ extends = "base/klipper"
 maker = "OpenEYE"
 nozzles = [0.2, 0.4, 0.6, 0.8]
 default_nozzle = 0.4
+default_nozzle_material = "brass"
 nozzle_flows = ["standard"]
 image = "assets/openeye/peacock-v2.png"
 bed = { model = "assets/openeye/peacock-v2-bed.stl" }
 default = { process = "openeye/standard-0.20", filaments = ["generic/pla"] }
 starter_filaments = ["generic/abs", "generic/asa", "generic/pa", "generic/pa-cf", "generic/pc", "generic/petg", "generic/pla", "generic/pla-cf", "generic/pva", "generic/tpu"]
 codes = { openeye = "openeye_01" }
-
-[installed]
-nozzle_material = "brass"
+host_type = "moonraker"
 
 [settings.bed]
 default_type = "textured_pei"

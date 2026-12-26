@@ -12,8 +12,10 @@ nozzle_flows = ["standard"]
 tools = 2
 image = "assets/re3d/gigabot-4-xlt.png"
 bed = { texture = "assets/re3d/gigabot-4-xlt-bed.svg" }
+hotend_model = "assets/re3d/gigabot-4-hotend.stl"
 default = { process = "re3d/standard-0.26", filaments = ["re3d/pla", "re3d/petg"] }
 starter_filaments = ["re3d/pc", "re3d/petg", "re3d/pla"]
+host_type = "octoprint"
 
 [settings.bed]
 printable_area = [[0, 0], [590, 0], [590, 760], [0, 760]]

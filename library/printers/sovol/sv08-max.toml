@@ -13,6 +13,7 @@ image = "assets/sovol/sv08-max.png"
 bed = { model = "assets/sovol/sv08-max-bed.stl", texture = "assets/sovol/sv08-max-bed.svg" }
 default = { process = "sovol/standard-0.20", filaments = ["sovol/generic-pla"] }
 starter_filaments = ["sovol/generic-abs", "sovol/generic-pc", "sovol/generic-petg", "sovol/generic-pla", "sovol/generic-pla-silk", "sovol/generic-tpu", "sovol/polymaker-petg", "sovol/sunlu-petg"]
+host_type = "octoprint"
 
 [settings.bed]
 printable_area = [[0, 0], [500, 0], [500, 500], [0, 500]]

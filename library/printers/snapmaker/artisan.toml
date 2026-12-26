@@ -8,6 +8,7 @@ extends = "snapmaker/linear2-dual-base"
 maker = "Snapmaker"
 nozzles = [0.2, 0.4, 0.6, 0.8]
 default_nozzle = 0.4
+default_nozzle_material = "hardened_steel"
 nozzle_flows = ["standard"]
 tools = 2
 image = "assets/snapmaker/artisan.png"
@@ -15,9 +16,7 @@ bed = { model = "assets/snapmaker/artisan-bed.stl", texture = "assets/snapmaker/
 default = { process = "snapmaker/optimal-0.16", filaments = ["snapmaker/pla", "snapmaker/petg"] }
 starter_filaments = ["polymaker/polyterra-dual-pla", "snapmaker/pla"]
 codes = { snapmaker = "797581801" }
-
-[installed]
-nozzle_material = "hardened_steel"
+host_type = "octoprint"
 
 [settings.bed]
 printable_area = [[0, 0], [400, 0], [400, 400], [0, 400]]

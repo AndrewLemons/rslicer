@@ -8,15 +8,14 @@ extends = "prusa/marlin2-base"
 maker = "Prusa"
 nozzles = [0.25, 0.4, 0.6, 0.8]
 default_nozzle = 0.4
+default_nozzle_material = "hardened_steel"
 nozzle_flows = ["standard"]
 image = "assets/prusa/mini.png"
 bed = { model = "assets/prusa/mini-bed.stl", texture = "assets/prusa/mini-bed.svg" }
 default = { process = "prusa/standard-0.20", filaments = ["prusa/generic-pla"] }
 starter_filaments = ["prusa/generic-abs", "prusa/generic-asa", "prusa/generic-pa", "prusa/generic-pa-cf", "prusa/generic-pc", "prusa/generic-petg", "prusa/generic-pla", "prusa/generic-pla-cf", "prusa/generic-pva", "prusa/generic-tpu"]
 codes = { prusa = "MINI" }
-
-[installed]
-nozzle_material = "hardened_steel"
+host_type = "octoprint"
 
 [settings.bed]
 printable_area = [[0, 0], [180, 0], [180, 180], [0, 180]]

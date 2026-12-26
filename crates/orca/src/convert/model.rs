@@ -132,6 +132,7 @@ pub struct When {
     pub nozzle_flows: Option<Vec<Flow>>,
     pub default: Option<DefaultPresets>,
     pub model: Option<String>,
+    pub nozzle_materials: Option<Vec<&'static str>>,
 }
 
 /// A preset of the new library.
@@ -182,6 +183,9 @@ pub struct PrinterSection {
     pub bed: Bed,
     /// What the nozzle that it comes with is made of: one for all tools, or one for each. Empty if Orca does not say.
     pub nozzle_materials: Vec<&'static str>,
+    pub hotend: Option<AssetId>,
+    /// How such a printer is usually reached.
+    pub host: Option<&'static str>,
     pub default: DefaultPresets,
     /// Filaments to put on the list of a new printer.
     pub starter_filaments: Vec<Id>,

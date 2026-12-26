@@ -8,14 +8,13 @@ extends = "longer/base"
 maker = "LONGER"
 nozzles = [0.2, 0.4, 0.6, 0.8]
 default_nozzle = 0.4
+default_nozzle_material = "brass"
 nozzle_flows = ["standard"]
 image = "assets/longer/lk10.png"
 bed = { model = "assets/longer/lk10-bed.stl", texture = "assets/longer/lk10-bed.svg" }
 default = { process = "longer/standard-0.20", filaments = ["longer/generic-pla"] }
 starter_filaments = ["longer/generic-petg", "longer/generic-pla"]
-
-[installed]
-nozzle_material = "brass"
+host_type = "octoprint"
 
 [settings.bed]
 printable_area = [[0, 0], [225, 0], [225, 225], [0, 225]]

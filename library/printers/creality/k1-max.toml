@@ -8,14 +8,13 @@ extends = "creality/klipper-base"
 maker = "Creality"
 nozzles = [0.4, 0.6, 0.8]
 default_nozzle = 0.4
+default_nozzle_material = "brass"
 nozzle_flows = ["standard"]
 image = "assets/creality/k1-max.png"
 bed = { model = "assets/creality/k1-max-bed.stl", texture = "assets/creality/k1-max-bed.svg" }
 default = { process = "creality/standard-0.20", filaments = ["creality/generic-pla-hf"] }
 starter_filaments = ["creality/generic-abs", "creality/generic-asa", "creality/generic-pa-cf", "creality/generic-pc", "creality/generic-petg", "creality/generic-pla", "creality/generic-pla-hf", "creality/generic-pla-high-speed", "creality/generic-pla-matte", "creality/generic-pla-silk", "creality/generic-pla-cf", "creality/generic-speed-pla", "creality/generic-tpu"]
-
-[installed]
-nozzle_material = "brass"
+host_type = "crealityprint"
 
 [settings.bed]
 default_type = "textured_pei"

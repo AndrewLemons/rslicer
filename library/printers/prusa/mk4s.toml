@@ -14,6 +14,7 @@ bed = { model = "assets/prusa/mk4-bed.stl", texture = "assets/prusa/mk4s-bed.svg
 default = { process = "prusa/speed-0.20", filaments = ["prusa/generic-pla"] }
 starter_filaments = ["prusa/generic-abs", "prusa/generic-asa", "prusa/generic-petg", "prusa/generic-pla", "prusa/generic-pla-silk", "prusa/generic-tpu", "prusa/prusament-asa", "prusa/prusament-pa11-carbon-fiber", "prusa/prusament-pc-blend", "prusa/prusament-pc-blend-carbon-fiber", "prusa/prusament-petg", "prusa/prusament-pla", "prusa/prusament-pvb", "prusa/prusament-rpla"]
 codes = { prusa = "MK4S" }
+host_type = "prusalink"
 
 [settings.bed]
 printable_height = 220

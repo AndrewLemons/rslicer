@@ -14,6 +14,7 @@ image = "assets/co-print/chromaset.png"
 bed = { texture = "assets/co-print/chromaset-bed.svg" }
 default = { process = "co-print/standard-0.20", filaments = ["co-print/generic-pla"] }
 starter_filaments = ["co-print/generic-pla"]
+host_type = "octoprint"
 
 [settings.bed]
 printable_area = [[0, 0], [180, 0], [180, 173], [0, 173]]

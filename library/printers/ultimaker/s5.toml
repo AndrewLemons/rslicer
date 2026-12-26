@@ -8,15 +8,15 @@ extends = "ultimaker/s5-base"
 maker = "UltiMaker"
 nozzles = [0.4]
 default_nozzle = 0.4
+default_nozzle_material = "brass"
 nozzle_flows = ["standard"]
 tools = 2
 image = "assets/ultimaker/s5.png"
 bed = { model = "assets/ultimaker/s5-bed.stl", texture = "assets/ultimaker/s5-bed.svg" }
+hotend_model = "assets/ultimaker/2-hotend.stl"
 default = { process = "ultimaker/standard-0.18", filaments = ["generic/pla"] }
 starter_filaments = ["generic/abs", "generic/petg", "generic/pla"]
-
-[installed]
-nozzle_material = "brass"
+host_type = "octoprint"
 
 [settings.gcode]
 start = '''

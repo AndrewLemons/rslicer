@@ -8,14 +8,13 @@ extends = "kingroon/klipper-base"
 maker = "Kingroon"
 nozzles = [0.4]
 default_nozzle = 0.4
+default_nozzle_material = "brass"
 nozzle_flows = ["standard"]
 image = "assets/kingroon/kp3s-v1.png"
 bed = { model = "assets/kingroon/kp3s-3.0-bed.stl", texture = "assets/kingroon/klp1-bed.svg" }
 default = { process = "kingroon/standard-0.20", filaments = ["generic/pla"] }
 starter_filaments = ["generic/abs", "generic/asa", "generic/pa", "generic/pa-cf", "generic/pc", "generic/petg", "generic/pla", "generic/pla-cf", "generic/pva", "generic/tpu"]
-
-[installed]
-nozzle_material = "brass"
+host_type = "octoprint"
 
 [settings.bed]
 printable_area = [[0, 0], [180, 0], [180, 180], [0, 180]]

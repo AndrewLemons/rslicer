@@ -12,8 +12,10 @@ default_nozzle = 0.4
 nozzle_flows = ["standard"]
 image = "assets/blocks/rd50-v2.png"
 bed = { model = "assets/blocks/rd50-v2-bed.stl", texture = "assets/blocks/rd50-v2-bed.svg" }
+hotend_model = "assets/blocks/pro-s100-hotend.stl"
 default = { process = "blocks/standard-0.20", filaments = ["blocks/pla"] }
 starter_filaments = ["blocks/petg", "blocks/pla", "blocks/tpu"]
+host_type = "octoprint"
 
 [settings.limits.max_acceleration]
 x = 5000

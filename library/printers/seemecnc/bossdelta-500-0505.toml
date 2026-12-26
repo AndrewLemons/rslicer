@@ -8,14 +8,13 @@ extends = "seemecnc/base"
 maker = "SeeMeCNC"
 nozzles = [0.4, 0.5, 0.7, 1.0]
 default_nozzle = 0.4
+default_nozzle_material = "brass"
 nozzle_flows = ["standard"]
 image = "assets/seemecnc/bossdelta-500-0505.png"
 bed = { model = "assets/seemecnc/bossdelta-500-0505-bed.stl", texture = "assets/seemecnc/artemis-300-bed.png" }
 default = { process = "seemecnc/standard-0.20", filaments = ["seemecnc/pla"] }
 starter_filaments = ["seemecnc/abs", "seemecnc/pa-cf", "seemecnc/petg", "seemecnc/petg-cf", "seemecnc/pla", "seemecnc/tpu"]
-
-[installed]
-nozzle_material = "brass"
+host_type = "duet"
 
 [settings.extruder]
 printable_height = 580

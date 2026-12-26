@@ -16,6 +16,7 @@ starter_filaments = ["bambu/petg-hf", "bambu/pla-basic", "bambu/pla-matte", "bam
 runs_gcode_of = ["bambu/h2s"]
 unsupported_plates = ["cool"]
 codes = { bambu = "N9" }
+host_type = "bambu"
 
 [settings.auxiliary_fan]
 side = "undefined"

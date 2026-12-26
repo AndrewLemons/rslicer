@@ -15,6 +15,7 @@ bed = { model = "assets/volumic/vs20mk2-bed.stl" }
 default = { process = "volumic/compatible-speed-0.15", filaments = ["volumic/universal-ultra"] }
 starter_filaments = ["volumic/universal-ultra"]
 codes = { volumic = "V20" }
+host_type = "octoprint"
 
 [settings.bed]
 printable_area = [[0, 0], [200, 0], [200, 200], [0, 200]]

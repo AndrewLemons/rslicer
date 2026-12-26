@@ -8,14 +8,13 @@ extends = "anycubic/klipper-base"
 maker = "Anycubic"
 nozzles = [0.25, 0.4, 0.6, 0.8]
 default_nozzle = 0.4
+default_nozzle_material = "hardened_steel"
 nozzle_flows = ["standard"]
 image = "assets/anycubic/kobra-3-max-v2.png"
 bed = { model = "assets/anycubic/kobra-2-max-bed.stl", texture = "assets/anycubic/kobra-3-max-bed.svg" }
 default = { process = "anycubic/standard-0.20", filaments = ["anycubic/pla"] }
 starter_filaments = ["anycubic/abs", "anycubic/asa", "anycubic/peba-95a", "anycubic/petg", "anycubic/pla", "anycubic/pla-glow", "anycubic/pla-high-speed", "anycubic/pla-matte", "anycubic/pla-silk", "anycubic/pla-plus", "anycubic/tpu", "anycubic/generic-abs", "anycubic/generic-petg", "anycubic/generic-pla", "anycubic/generic-pla-silk", "anycubic/generic-tpu"]
-
-[installed]
-nozzle_material = "hardened_steel"
+host_type = "octoprint"
 
 [settings.bed]
 default_type = "textured_pei"

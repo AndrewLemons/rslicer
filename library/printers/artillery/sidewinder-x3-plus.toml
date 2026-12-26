@@ -8,14 +8,13 @@ extends = "artillery/marlin-base"
 maker = "Artillery"
 nozzles = [0.4]
 default_nozzle = 0.4
+default_nozzle_material = "brass"
 nozzle_flows = ["standard"]
 image = "assets/artillery/sidewinder-x3-plus.png"
 bed = { model = "assets/artillery/sidewinder-x3-plus-bed.stl" }
 default = { process = "artillery/standard-0.20", filaments = ["artillery/pla-basic"] }
 starter_filaments = ["artillery/abs", "artillery/petg", "artillery/pla-basic", "artillery/pla-matte", "artillery/pla-silk", "artillery/pla-tough", "artillery/tpu"]
-
-[installed]
-nozzle_material = "brass"
+host_type = "octoprint"
 
 [settings.bed]
 printable_area = [[0, 0], [300, 0], [300, 305], [0, 305]]

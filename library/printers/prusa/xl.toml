@@ -8,14 +8,13 @@ extends = "prusa/xl-base"
 maker = "Prusa"
 nozzles = [0.25, 0.3, 0.4, 0.5, 0.6, 0.8]
 default_nozzle = 0.4
+default_nozzle_material = "hardened_steel"
 nozzle_flows = ["standard"]
 image = "assets/prusa/xl.png"
 bed = { model = "assets/prusa/xl-bed.stl", texture = "assets/prusa/xl-bed.svg" }
 default = { process = "prusa/speed-0.20", filaments = ["prusa/generic-pla"] }
 starter_filaments = ["prusa/generic-abs", "prusa/generic-flex", "prusa/generic-petg", "prusa/generic-pla", "prusa/prusament-asa", "prusa/prusament-pa11-carbon-fiber", "prusa/prusament-pc-blend", "prusa/prusament-pc-blend-carbon-fiber", "prusa/prusament-petg", "prusa/prusament-pla", "prusa/prusament-pvb", "prusa/prusament-rpla"]
-
-[installed]
-nozzle_material = "hardened_steel"
+host_type = "prusalink"
 
 [settings.gcode]
 before_layer_change = '''

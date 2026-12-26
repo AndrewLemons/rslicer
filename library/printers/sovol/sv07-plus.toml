@@ -14,6 +14,7 @@ bed = { model = "assets/sovol/sv07-plus-bed.stl", texture = "assets/sovol/sv07-p
 default = { process = "sovol/standard-0.20", filaments = ["generic/pla"] }
 starter_filaments = ["generic/abs", "generic/petg", "generic/pla"]
 codes = { sovol = "Sovol-SV07Plus" }
+host_type = "octoprint"
 
 [settings.fan]
 kick_start_time = 0.2

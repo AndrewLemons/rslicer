@@ -11,9 +11,11 @@ default_nozzle = 0.4
 nozzle_flows = ["standard"]
 image = "assets/folgertech/ft-5.png"
 bed = { model = "assets/folgertech/ft-5-bed.stl", texture = "assets/folgertech/ft-5-bed.png" }
+hotend_model = "assets/folgertech/ft-5-hotend.stl"
 default = { process = "folgertech/standard-0.20", filaments = ["generic/pla"] }
 starter_filaments = ["generic/abs", "generic/petg", "generic/pla"]
 codes = { folgertech = "FT-5" }
+host_type = "octoprint"
 
 [settings.bed]
 printable_area = [[0, 0], [300, 0], [300, 300], [0, 300]]

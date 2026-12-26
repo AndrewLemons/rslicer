@@ -13,6 +13,7 @@ image = "assets/prusa/core-one.png"
 bed = { model = "assets/prusa/core-one-bed.stl", texture = "assets/prusa/core-one-bed.svg" }
 default = { process = "prusa/speed-0.20", filaments = ["prusa/prusament-pla"] }
 starter_filaments = ["prusa/generic-abs", "prusa/generic-asa", "prusa/generic-petg", "prusa/generic-pla", "prusa/generic-pla-silk", "prusa/generic-tpu"]
+host_type = "prusalink"
 
 [settings.bed]
 printable_area = [[0, 0], [250, 0], [250, 220], [0, 220]]

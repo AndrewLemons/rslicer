@@ -8,14 +8,13 @@ extends = "base/marlin2"
 maker = "FlyingBear"
 nozzles = [0.4]
 default_nozzle = 0.4
+default_nozzle_material = "brass"
 nozzle_flows = ["standard"]
 image = "assets/flyingbear/ghost-6.png"
 bed = { model = "assets/flyingbear/ghost-6-bed.stl", texture = "assets/flyingbear/ghost-6-bed.png" }
 default = { process = "flyingbear/standard-0.20", filaments = ["flyingbear/generic-pla"] }
 starter_filaments = ["flyingbear/generic-abs", "flyingbear/generic-pa-cf", "flyingbear/generic-pc", "flyingbear/generic-petg", "flyingbear/generic-pla", "flyingbear/generic-tpu"]
-
-[installed]
-nozzle_material = "brass"
+host_type = "octoprint"
 
 [settings.bed]
 printable_area = [[0, 0], [255, 0], [255, 210], [0, 210]]

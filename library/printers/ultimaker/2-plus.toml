@@ -11,8 +11,10 @@ default_nozzle = 0.4
 nozzle_flows = ["standard"]
 image = "assets/ultimaker/2-plus.png"
 bed = { model = "assets/ultimaker/2-bed.stl", texture = "assets/ultimaker/2-bed.svg" }
+hotend_model = "assets/ultimaker/2-hotend.stl"
 default = { process = "ultimaker/standard-0.15", filaments = ["ultimaker/generic-pla"] }
 starter_filaments = ["ultimaker/generic-abs", "ultimaker/generic-petg", "ultimaker/generic-pla"]
+host_type = "octoprint"
 
 [settings.bed]
 printable_height = 205

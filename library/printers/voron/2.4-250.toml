@@ -14,6 +14,7 @@ bed = { model = "assets/voron/2.4-250-bed.stl", texture = "assets/voron/0.1-bed.
 default = { process = "voron/standard-0.20", filaments = ["generic/pla"] }
 starter_filaments = ["generic/abs", "generic/asa", "generic/pa", "generic/pa-cf", "generic/pc", "generic/petg", "generic/pla", "generic/pla-cf", "generic/pva", "generic/tpu"]
 codes = { voron = "Voron2_250" }
+host_type = "octoprint"
 
 [settings.bed]
 printable_area = [[0, 0], [250, 0], [250, 250], [0, 250]]

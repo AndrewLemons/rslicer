@@ -8,15 +8,15 @@ extends = "qidi/x3-base"
 maker = "Qidi"
 nozzles = [0.2, 0.4, 0.6, 0.8]
 default_nozzle = 0.4
+default_nozzle_material = "hardened_steel"
 nozzle_flows = ["standard"]
 image = "assets/qidi/x-smart-3.png"
 bed = { model = "assets/qidi/x-smart-3-bed.stl", texture = "assets/qidi/x-smart-3-bed.svg" }
+hotend_model = "assets/qidi/q1-pro-hotend.stl"
 default = { process = "qidi/standard-0.20", filaments = ["qidi/generic-pla"] }
 starter_filaments = ["qidi/generic-abs", "qidi/generic-asa", "qidi/generic-petg", "qidi/generic-pla", "qidi/generic-pla-silk", "qidi/abs-rapido", "qidi/asa", "qidi/petg-tough", "qidi/pla-rapido", "qidi/pla-rapido-matte"]
 codes = { qidi = "Qidi-XSmart-3" }
-
-[installed]
-nozzle_material = "hardened_steel"
+host_type = "octoprint"
 
 [settings.bed]
 printable_area = [[0, 0], [175, 0], [175, 180], [0, 180]]

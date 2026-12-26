@@ -8,14 +8,13 @@ extends = "flyingbear/klipper-base"
 maker = "FlyingBear"
 nozzles = [0.4]
 default_nozzle = 0.4
+default_nozzle_material = "brass"
 nozzle_flows = ["standard"]
 image = "assets/flyingbear/s1.png"
 bed = { model = "assets/flyingbear/s1-bed.stl", texture = "assets/flyingbear/reborn3-bed.png" }
 default = { process = "flyingbear/standard-0.20", filaments = ["flyingbear/pla"] }
 starter_filaments = ["flyingbear/pla", "generic/abs", "generic/pa-cf", "generic/pc", "generic/petg", "generic/pla", "generic/tpu"]
-
-[installed]
-nozzle_material = "brass"
+host_type = "octoprint"
 
 [settings.bed]
 printable_area = [[0, 0], [220, 0], [220, 220], [0, 220]]

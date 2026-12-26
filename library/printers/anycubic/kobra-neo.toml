@@ -8,14 +8,13 @@ extends = "anycubic/marlin2-base"
 maker = "Anycubic"
 nozzles = [0.4]
 default_nozzle = 0.4
+default_nozzle_material = "brass"
 nozzle_flows = ["standard"]
 image = "assets/anycubic/kobra-neo.png"
 bed = { model = "assets/anycubic/kobra-bed.stl", texture = "assets/anycubic/kobra-bed.svg" }
 default = { process = "anycubic/standard-0.20", filaments = ["generic/pla"] }
 starter_filaments = ["anycubic/pla", "generic/pla"]
-
-[installed]
-nozzle_material = "brass"
+host_type = "octoprint"
 
 [settings.gcode]
 end = '''

@@ -8,14 +8,14 @@ extends = "flashforge/klipper-base"
 maker = "Flashforge"
 nozzles = [0.25, 0.4, 0.6, 0.8]
 default_nozzle = 0.4
+default_nozzle_material = "stainless_steel"
 nozzle_flows = ["standard"]
 image = "assets/flashforge/adventurer-5m-pro.png"
 bed = { model = "assets/flashforge/ad5x-bed.stl", texture = "assets/flashforge/adventurer-5m-bed.svg" }
+hotend_model = "assets/flashforge/ad5x-hotend.stl"
 default = { process = "flashforge/standard-0.20", filaments = ["flashforge/generic-pla"] }
 starter_filaments = ["flashforge/generic-abs", "flashforge/generic-petg", "flashforge/generic-pla"]
-
-[installed]
-nozzle_material = "stainless_steel"
+host_type = "octoprint"
 
 [settings.bed]
 default_type = "textured_pei"
@@ -51,3 +51,8 @@ default = { process = "flashforge/standard-0.30" }
 nozzle = 0.8
 [when.printer]
 default = { process = "flashforge/standard-0.40" }
+
+[[when]]
+nozzle = [0.6, 0.8]
+[when.printer]
+default_nozzle_material = "hardened_steel"

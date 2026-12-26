@@ -11,9 +11,11 @@ default_nozzle = 0.4
 nozzle_flows = ["standard"]
 image = "assets/wanhao/d12-300.png"
 bed = { model = "assets/wanhao/d12-300-bed.stl", texture = "assets/wanhao/d12-300-bed.svg" }
+hotend_model = "assets/wanhao/d12-300-hotend.stl"
 default = { process = "wanhao/optimal-0.15", filaments = ["generic/pla"] }
 starter_filaments = ["generic/petg", "generic/pla", "generic/tpu"]
 codes = { wanhao = "D12" }
+host_type = "octoprint"
 
 [settings.bed]
 printable_area = [[0, 0], [300, 0], [300, 300], [0, 300]]

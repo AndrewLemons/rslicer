@@ -8,15 +8,14 @@ extends = "prusa/marlin2-base"
 maker = "Prusa"
 nozzles = [0.25, 0.4, 0.6, 0.8]
 default_nozzle = 0.4
+default_nozzle_material = "brass"
 nozzle_flows = ["standard"]
 image = "assets/prusa/mk3.5.png"
 bed = { model = "assets/prusa/mk3.5-bed.stl", texture = "assets/prusa/mk3.5-bed.svg" }
 default = { process = "prusa/standard-0.20", filaments = ["prusa/generic-pla"] }
 starter_filaments = ["prusa/generic-abs", "prusa/generic-asa", "prusa/generic-pa", "prusa/generic-pa-cf", "prusa/generic-pc", "prusa/generic-petg", "prusa/generic-pla", "prusa/generic-pla-cf", "prusa/generic-pva", "prusa/generic-tpu"]
 codes = { prusa = "MK3.5" }
-
-[installed]
-nozzle_material = "brass"
+host_type = "prusalink"
 
 [settings.bed]
 printable_height = 210

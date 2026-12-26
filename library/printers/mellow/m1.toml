@@ -15,6 +15,7 @@ bed = { model = "assets/mellow/m1-bed.stl", texture = "assets/mellow/m1-bed.svg"
 default = { process = "mellow/standard-0.20", filaments = ["generic/pla"] }
 starter_filaments = ["generic/abs", "generic/asa", "generic/pa", "generic/pa-cf", "generic/pc", "generic/petg", "generic/pla", "generic/pla-cf", "generic/pva", "generic/tpu"]
 codes = { mellow = "m1_1" }
+host_type = "octoprint"
 
 [settings.bed]
 printable_area = [[0, 0], [106, 0], [106, 106], [0, 106]]

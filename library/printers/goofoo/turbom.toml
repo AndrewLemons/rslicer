@@ -8,15 +8,14 @@ extends = "goofoo/base"
 maker = "Goofoo"
 nozzles = [0.4]
 default_nozzle = 0.4
+default_nozzle_material = "brass"
 nozzle_flows = ["standard"]
 image = "assets/goofoo/turbom.png"
 bed = { model = "assets/goofoo/turbom-bed.stl", texture = "assets/goofoo/turbom-bed.svg" }
 default = { process = "goofoo/standard-0.20", filaments = ["goofoo/abs"] }
 starter_filaments = ["goofoo/abs"]
 codes = { goofoo = "V002" }
-
-[installed]
-nozzle_material = "brass"
+host_type = "octoprint"
 
 [settings.bed]
 printable_area = [[0, 0], [230, 0], [230, 200], [0, 200]]

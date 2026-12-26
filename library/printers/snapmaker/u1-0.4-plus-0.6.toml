@@ -9,6 +9,7 @@ maker = "Snapmaker"
 model = "Snapmaker U1"
 nozzles = [0.4]
 default_nozzle = 0.4
+default_nozzle_material = "stainless_steel"
 nozzle_flows = ["standard", "high"]
 tools = 4
 image = "assets/snapmaker/u1.png"
@@ -16,10 +17,10 @@ bed = { model = "assets/snapmaker/u1-bed.stl", texture = "assets/snapmaker/u1-be
 default = { process = "snapmaker/standard-0.20", filaments = ["generic/pla"] }
 starter_filaments = ["generic/pla", "polymaker/panchroma-pla"]
 codes = { snapmaker = "797581801" }
+host_type = "snapmaker"
 
 [installed]
 nozzle = [0.4, 0.4, 0.6, 0.6]
-nozzle_material = "stainless_steel"
 
 [settings.gcode]
 end = '''

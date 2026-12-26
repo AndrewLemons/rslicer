@@ -8,6 +8,7 @@ extends = "snapmaker/klipper-base"
 maker = "Snapmaker"
 nozzles = [0.2, 0.4, 0.6, 0.8]
 default_nozzle = 0.4
+default_nozzle_material = "hardened_steel"
 nozzle_flows = ["standard", "high"]
 tools = 4
 image = "assets/snapmaker/u1.png"
@@ -15,9 +16,7 @@ bed = { model = "assets/snapmaker/u1-bed.stl", texture = "assets/snapmaker/u1-be
 default = { process = "snapmaker/standard-0.20", filaments = ["snapmaker/pla"] }
 starter_filaments = ["snapmaker/generic-pla", "snapmaker/panchroma-pla", "snapmaker/pla-snapspeed"]
 codes = { snapmaker = "797581801" }
-
-[installed]
-nozzle_material = "hardened_steel"
+host_type = "snapmaker"
 
 [settings.capabilities]
 auxiliary_fan = true
@@ -309,6 +308,7 @@ min_speed = 40
 [[when]]
 nozzle = 0.6
 [when.printer]
+default_nozzle_material = "stainless_steel"
 default = { process = "snapmaker/standard-0.30", filaments = ["generic/pla-matte"] }
 [when.settings.retraction]
 length = 1.4

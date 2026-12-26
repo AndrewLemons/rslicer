@@ -12,6 +12,7 @@ nozzle_flows = ["standard"]
 default = { process = "wanhao/standard-0.20", filaments = ["generic/pla"] }
 starter_filaments = ["generic/abs", "generic/petg", "generic/pla"]
 codes = { wanhao = "Wanhao-D9-400-MK1u2" }
+host_type = "octoprint"
 
 [settings.bed]
 printable_area = [[0, 0], [400, 0], [400, 400], [0, 400]]

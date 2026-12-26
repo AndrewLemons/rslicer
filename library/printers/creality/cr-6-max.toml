@@ -13,6 +13,7 @@ image = "assets/creality/cr-6-max.png"
 bed = { model = "assets/creality/cr-6-max-bed.stl", texture = "assets/creality/cr-6-max-bed.svg" }
 default = { process = "creality/standard-0.20", filaments = ["creality/generic-pla"] }
 starter_filaments = ["creality/generic-abs", "creality/generic-petg", "creality/generic-pla"]
+host_type = "octoprint"
 
 [settings.bed]
 printable_area = [[5, 5], [395, 5], [395, 395], [5, 395]]

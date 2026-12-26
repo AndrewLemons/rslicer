@@ -8,14 +8,13 @@ extends = "colido/klipper-base"
 maker = "CoLiDo"
 nozzles = [0.4]
 default_nozzle = 0.4
+default_nozzle_material = "brass"
 nozzle_flows = ["standard"]
 image = "assets/colido/diy-4.0.png"
 default = { process = "colido/standard-0.20", filaments = ["colido/generic-pla"] }
 starter_filaments = ["colido/generic-abs", "colido/generic-petg", "colido/generic-pla", "colido/generic-tpu"]
 codes = { colido = "CoLiDo_DIY_4_0" }
-
-[installed]
-nozzle_material = "brass"
+host_type = "octoprint"
 
 [settings.bed]
 printable_area = [[0, 0], [225, 0], [225, 220], [0, 220]]

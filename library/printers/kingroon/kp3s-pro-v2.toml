@@ -13,6 +13,7 @@ image = "assets/kingroon/kp3s-pro-v2.png"
 bed = { model = "assets/kingroon/kp3s-pro-s1-bed.stl", texture = "assets/kingroon/klp1-bed.svg" }
 default = { process = "kingroon/standard-0.20", filaments = ["generic/pla"] }
 starter_filaments = ["generic/abs", "generic/asa", "generic/pa", "generic/pa-cf", "generic/pc", "generic/petg", "generic/pla", "generic/pla-cf", "generic/pva", "generic/tpu"]
+host_type = "octoprint"
 
 [settings.bed]
 printable_area = [[0, 0], [205, 0], [205, 205], [0, 205]]

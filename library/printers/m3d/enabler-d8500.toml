@@ -8,6 +8,7 @@ extends = "m3d/base"
 maker = "M3D"
 nozzles = [0.4]
 default_nozzle = 0.4
+default_nozzle_material = "brass"
 nozzle_flows = ["standard"]
 tools = 2
 image = "assets/m3d/enabler-d8500.png"
@@ -15,9 +16,7 @@ bed = { model = "assets/m3d/enabler-d8500-bed.stl", texture = "assets/m3d/enable
 default = { process = "m3d/standard-0.20", filaments = ["m3d/enabler-pla"] }
 starter_filaments = ["generic/pla"]
 codes = { m3d = "M3D_D8500" }
-
-[installed]
-nozzle_material = "brass"
+host_type = "esp3d"
 
 [settings.bed]
 printable_area = [[0, 0], [210, 0], [210, 150], [0, 150]]

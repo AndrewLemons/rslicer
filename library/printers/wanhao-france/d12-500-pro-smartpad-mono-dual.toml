@@ -9,14 +9,14 @@ maker = "Wanhao France"
 model = "D12 500 PRO SMARTPAD MONO DUAL"
 nozzles = [0.4]
 default_nozzle = 0.4
+default_nozzle_material = "brass"
 nozzle_flows = ["standard"]
 image = "assets/wanhao-france/d12-500-pro-smartpad-mono-dual.png"
 bed = { model = "assets/wanhao-france/d12-500-pro-m2-direct-bed.stl", texture = "assets/wanhao-france/d12-230-pro-m2-direct-bed.png" }
+hotend_model = "assets/wanhao-france/d12-230-pro-m2-direct-hotend.stl"
 default = { process = "wanhao-france/standard-0.20", filaments = ["wanhao-france/yumi-pla-bowden"] }
 starter_filaments = ["wanhao-france/yumi-petg", "wanhao-france/yumi-pla-bowden"]
-
-[installed]
-nozzle_material = "brass"
+host_type = "octoprint"
 
 [settings.bed]
 printable_area = [[0, 0], [500, 0], [500, 500], [0, 500]]

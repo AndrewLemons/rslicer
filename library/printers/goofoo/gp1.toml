@@ -14,6 +14,7 @@ bed = { model = "assets/goofoo/gp1-bed.stl", texture = "assets/goofoo/gp1-bed.sv
 default = { process = "goofoo/standard-0.20", filaments = ["goofoo/abs"] }
 starter_filaments = ["goofoo/abs"]
 codes = { goofoo = "V003" }
+host_type = "octoprint"
 
 [settings.bed]
 printable_area = [[0, 0], [250, 0], [250, 250], [0, 250]]

@@ -8,14 +8,13 @@ extends = "base/klipper"
 maker = "Comgrow"
 nozzles = [0.4, 0.6, 0.8]
 default_nozzle = 0.4
+default_nozzle_material = "hardened_steel"
 nozzle_flows = ["standard"]
 image = "assets/comgrow/t500.png"
 bed = { model = "assets/comgrow/t500-bed.stl", texture = "assets/comgrow/t500-bed.svg" }
 default = { process = "comgrow/standard-0.20", filaments = ["comgrow/generic-petg"] }
 starter_filaments = ["comgrow/generic-abs", "comgrow/generic-petg", "comgrow/generic-pla"]
-
-[installed]
-nozzle_material = "hardened_steel"
+host_type = "octoprint"
 
 [settings.bed]
 printable_area = [[0, 0], [500, 0], [500, 500], [0, 500]]

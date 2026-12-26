@@ -9,6 +9,7 @@ maker = "Vivedino"
 model = "Xplorer IDEX"
 nozzles = [0.4, 0.6, 0.8]
 default_nozzle = 0.4
+default_nozzle_material = "hardened_steel"
 nozzle_flows = ["high"]
 tools = 2
 image = "assets/vivedino/xplorer-idex.png"
@@ -16,9 +17,7 @@ bed = { model = "assets/vivedino/xplorer-dual-gantry-bed.stl", texture = "assets
 default = { process = "vivedino/standard-0.40", filaments = ["generic/pla"] }
 starter_filaments = ["generic/abs", "generic/asa", "generic/pa", "generic/pa-cf", "generic/pc", "generic/petg", "generic/pla", "generic/pla-cf", "generic/pva", "generic/tpu"]
 codes = { vivedino = "XplorerIDEX" }
-
-[installed]
-nozzle_material = "hardened_steel"
+host_type = "octoprint"
 
 [settings.bed]
 printable_area = [[10, 0], [410, 0], [410, 400], [10, 400]]

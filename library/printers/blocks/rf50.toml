@@ -12,9 +12,11 @@ default_nozzle = 0.4
 nozzle_flows = ["standard"]
 image = "assets/blocks/rf50.png"
 bed = { model = "assets/blocks/rf50-bed.stl", texture = "assets/blocks/rf50-bed.svg" }
+hotend_model = "assets/blocks/pro-s100-hotend.stl"
 default = { process = "blocks/standard-0.20", filaments = ["blocks/pla"] }
 starter_filaments = ["blocks/petg", "blocks/pla", "blocks/tpu"]
 unsupported_plates = ["engineering", "textured_cool"]
+host_type = "octoprint"
 
 [settings.bed]
 default_type = "textured_pei"

@@ -13,6 +13,7 @@ image = "assets/sovol/zero.png"
 bed = { model = "assets/sovol/zero-bed.stl", texture = "assets/sovol/zero-bed.svg" }
 default = { process = "sovol/standard-0.20", filaments = ["sovol/generic-pla"] }
 starter_filaments = ["sovol/generic-abs", "sovol/generic-pc", "sovol/generic-petg", "sovol/generic-pla", "sovol/generic-pla-speedbenchy", "sovol/generic-pla-silk", "sovol/generic-tpu"]
+host_type = "octoprint"
 
 [settings.bed]
 printable_area = [[0, 0], [152.4, 0], [152.4, 152.4], [0, 152.4]]

@@ -15,6 +15,7 @@ default = { process = "bambu/standard-0.20", filaments = ["bambu/pla-basic"] }
 starter_filaments = ["bambu/petg-basic", "bambu/pla-basic", "bambu/pla-marble", "bambu/pla-matte", "bambu/pla-metal", "bambu/pla-pure", "bambu/pla-silk", "bambu/pla-tough", "bambu/tpu-95a-hf"]
 unsupported_plates = ["cool"]
 codes = { bambu = "O1S" }
+host_type = "bambu"
 
 [settings.bed]
 default_type = "textured_pei"

@@ -13,6 +13,7 @@ image = "assets/flashforge/artemis.png"
 bed = { model = "assets/flashforge/artemis-bed.stl", texture = "assets/flashforge/artemis-bed.svg" }
 default = { process = "flashforge/standard-0.20", filaments = ["generic/pla"] }
 starter_filaments = ["flashforge/generic-petg"]
+host_type = "flashforge"
 
 [settings.bed]
 printable_area = [[-95, -97.5], [95, -97.5], [95, 97.5], [-95, 97.5]]

@@ -14,6 +14,7 @@ bed = { model = "assets/creality/cr-10-bed.stl", texture = "assets/creality/cr-1
 default = { process = "creality/standard-0.20", filaments = ["generic/pla-high-speed"] }
 starter_filaments = ["creality/generic-abs", "creality/generic-petg", "creality/generic-pla"]
 codes = { creality = "Creality-CR10-V3" }
+host_type = "octoprint"
 
 [settings.bed]
 printable_area = [[5, 5], [305, 5], [305, 305], [5, 305]]

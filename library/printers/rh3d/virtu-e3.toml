@@ -15,6 +15,7 @@ bed = { model = "assets/rh3d/virtu-e3-bed.stl", texture = "assets/rh3d/virtu-e3-
 default = { process = "rh3d/standard-0.20", filaments = ["rh3d/generic-pla"] }
 starter_filaments = ["rh3d/generic-abs", "rh3d/generic-asa", "rh3d/generic-pccf", "rh3d/generic-petg", "rh3d/generic-pla", "rh3d/generic-tpu"]
 codes = { rh3d = "VIRTUE3" }
+host_type = "octoprint"
 
 [settings.bed]
 printable_area = [[0, 0], [230, 0], [230, 232], [0, 232]]

@@ -63,7 +63,12 @@ pub fn files(library: &NewLibrary, assets: Assets) -> Result<Files, WriteError> 
         _ => None,
     });
     for (id, section) in used {
-        let parts = [("", section.image), ("-bed", section.bed.model), ("-bed", section.bed.texture)];
+        let parts = [
+            ("", section.image),
+            ("-bed", section.bed.model),
+            ("-bed", section.bed.texture),
+            ("-hotend", section.hotend),
+        ];
         for (suffix, asset) in parts {
             // Many printers of a maker share a file. It has the name of the first.
             let Some(asset) = asset else { continue };
@@ -219,6 +224,9 @@ fn preset(old: &NewPreset, assets: &HashMap<(&str, AssetId), String>) -> Result<
             section.nozzle_flows = texts(flows, |flow| flow.name());
         }
         section.model.clone_from(&when.model);
+        if let Some(materials) = &when.nozzle_materials {
+            section.default_nozzle_material = texts(materials, |material| material);
+        }
         if let Some(default) = &when.default {
             is_process_stated |= default.process != usual.process;
             are_filaments_stated |= default.filaments != usual.filaments;
@@ -267,11 +275,9 @@ fn printer(
         runs_gcode_of: some(references(&old.runs_gcode_of)?),
         unsupported_plates: some(old.bed.unsupported_plates.clone()),
         codes: old.codes.clone(),
-        installed: presets::Installed {
-            nozzle: nozzle(&old.tool_nozzles),
-            nozzle_flow: Vec::new(),
-            nozzle_material: texts(&old.nozzle_materials, |material| material),
-        },
-        ..presets::PrinterSection::default()
+        default_nozzle_material: texts(&old.nozzle_materials, |material| material),
+        hotend_model: path(old.hotend),
+        host_type: old.host.map(str::to_owned),
+        installed: presets::Installed { nozzle: nozzle(&old.tool_nozzles), ..presets::Installed::default() },
     })
 }

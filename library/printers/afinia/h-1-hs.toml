@@ -13,6 +13,7 @@ image = "assets/afinia/h-1-hs.png"
 default = { process = "afinia/standard-0.20", filaments = ["generic/pla"] }
 starter_filaments = ["afinia/abs", "afinia/pla"]
 codes = { afinia = "my_afinia_h_1_hs_01" }
+host_type = "octoprint"
 
 [settings.bed]
 printable_area = [[0, 0], [207, 0], [207, 255], [0, 255]]

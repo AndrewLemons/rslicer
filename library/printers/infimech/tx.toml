@@ -8,14 +8,13 @@ extends = "infimech/base"
 maker = "InfiMech"
 nozzles = [0.4]
 default_nozzle = 0.4
+default_nozzle_material = "hardened_steel"
 nozzle_flows = ["standard"]
 image = "assets/infimech/tx.png"
 bed = { model = "assets/infimech/tx-bed.stl", texture = "assets/infimech/tx-bed.svg" }
 default = { process = "infimech/standard-0.20", filaments = ["infimech/generic-pla"] }
 starter_filaments = ["infimech/generic-abs", "infimech/generic-pa-cf", "infimech/generic-pc", "infimech/generic-petg", "infimech/generic-pla", "infimech/generic-tpu"]
-
-[installed]
-nozzle_material = "hardened_steel"
+host_type = "octoprint"
 
 [settings.clearance]
 radius = 49

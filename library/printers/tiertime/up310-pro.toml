@@ -13,3 +13,4 @@ image = "assets/tiertime/up310-pro.png"
 default = { process = "tiertime/standard-0.20", filaments = ["generic/pla-matte"] }
 starter_filaments = ["tiertime/abs", "tiertime/pla"]
 codes = { tiertime = "my_tiertime310_01" }
+host_type = "octoprint"

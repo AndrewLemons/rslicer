@@ -13,6 +13,7 @@ image = "assets/creality/ender-5-pro-2019.png"
 bed = { model = "assets/creality/ender-5-bed.stl", texture = "assets/creality/ender-3-bed.svg" }
 default = { process = "creality/standard-0.20", filaments = ["creality/generic-pla"] }
 starter_filaments = ["creality/generic-abs", "creality/generic-petg", "creality/generic-pla"]
+host_type = "octoprint"
 
 [settings.bed]
 printable_height = 300

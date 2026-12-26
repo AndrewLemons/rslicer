@@ -14,6 +14,7 @@ bed = { model = "assets/creality/ender-6-bed.stl", texture = "assets/creality/en
 default = { process = "creality/standard-0.20", filaments = ["creality/generic-pla"] }
 starter_filaments = ["creality/generic-abs", "creality/generic-petg", "creality/generic-pla"]
 codes = { creality = "Creality-Ender6" }
+host_type = "octoprint"
 
 [settings.bed]
 printable_area = [[0, 0], [250, 0], [250, 250], [0, 250]]

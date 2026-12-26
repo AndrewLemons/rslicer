@@ -15,6 +15,7 @@ bed = { model = "assets/positron3d/positron-bed.stl", texture = "assets/positron
 default = { process = "positron3d/standard-0.20", filaments = ["generic/pla"] }
 starter_filaments = ["generic/asa", "generic/pa", "generic/pa-cf", "generic/pc", "generic/petg", "generic/pla", "generic/pla-cf", "generic/pva", "generic/tpu"]
 codes = { positron3d = "thepositron_1" }
+host_type = "octoprint"
 
 [settings.bed]
 printable_area = [[0, 0], [180, 0], [180, 180], [0, 180]]

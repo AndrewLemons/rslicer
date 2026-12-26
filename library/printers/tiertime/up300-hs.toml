@@ -13,6 +13,7 @@ image = "assets/tiertime/up300-hs.png"
 default = { process = "tiertime/standard-0.20", filaments = ["generic/pla-matte"] }
 starter_filaments = ["tiertime/abs", "tiertime/pla"]
 codes = { tiertime = "my_tiertime_up300_01" }
+host_type = "octoprint"
 
 [settings.bed]
 printable_area = [[0, 0], [207, 0], [207, 255], [0, 255]]

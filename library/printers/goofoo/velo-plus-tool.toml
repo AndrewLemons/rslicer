@@ -8,15 +8,14 @@ extends = "goofoo/base"
 maker = "Goofoo"
 nozzles = [0.4]
 default_nozzle = 0.4
+default_nozzle_material = ["undefined", "hardened_steel"]
 nozzle_flows = ["standard"]
 tools = 2
 bed = { model = "assets/goofoo/velo-plus-bed.stl", texture = "assets/goofoo/velo-plus-bed.svg" }
 default = { process = "goofoo/standard-0.20", filaments = ["goofoo/abs"] }
 starter_filaments = ["goofoo/abs"]
 codes = { goofoo = "V006" }
-
-[installed]
-nozzle_material = ["undefined", "hardened_steel"]
+host_type = "octoprint"
 
 [settings.gcode]
 end = '''

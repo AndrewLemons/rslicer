@@ -12,9 +12,11 @@ nozzle_flows = ["standard"]
 tools = 2
 image = "assets/felix/tec-4.png"
 bed = { model = "assets/felix/tec-4-bed.stl", texture = "assets/felix/tec-4-bed.svg" }
+hotend_model = "assets/felix/pro-3-hotend.stl"
 default = { process = "felix/plastic-normal", filaments = ["felix/premium-pla-hardened-steel"] }
 starter_filaments = ["felix/premium-pla-hardened-steel"]
 codes = { felix = "felix_tec_series" }
+host_type = "octoprint"
 
 [settings.bed]
 printable_area = [[0, 0], [205, 0], [205, 255], [0, 255]]

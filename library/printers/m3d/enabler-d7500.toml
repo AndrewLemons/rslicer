@@ -8,15 +8,14 @@ extends = "m3d/base"
 maker = "M3D"
 nozzles = [0.4]
 default_nozzle = 0.4
+default_nozzle_material = "brass"
 nozzle_flows = ["standard"]
 image = "assets/m3d/enabler-d7500.png"
 bed = { texture = "assets/m3d/enabler-d7500-bed.svg" }
 default = { process = "m3d/standard-0.20", filaments = ["m3d/enabler-pla"] }
 starter_filaments = ["generic/pla"]
 codes = { m3d = "M3D_D7500" }
-
-[installed]
-nozzle_material = "brass"
+host_type = "esp3d"
 
 [settings.bed]
 printable_area = [[0, 0], [150, 0], [150, 150], [0, 150]]

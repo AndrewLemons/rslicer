@@ -13,6 +13,7 @@ image = "assets/lulzbot/taz-6.png"
 bed = { model = "assets/lulzbot/taz-6-bed.stl", texture = "assets/lulzbot/mini-1-bed.svg" }
 default = { process = "lulzbot/standard-0.25", filaments = ["lulzbot/generic-pla"] }
 starter_filaments = ["lulzbot/generic-abs", "lulzbot/generic-petg", "lulzbot/generic-pla"]
+host_type = "octoprint"
 
 [settings.gcode]
 end = '''
