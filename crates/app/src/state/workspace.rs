@@ -1353,8 +1353,7 @@ impl Workspace {
             C::Minimize => self.requests.push(Request::Minimize),
             C::FullScreen => self.requests.push(Request::FullScreen),
             C::About => {
-                self.preferences.page = PreferencesPage::About;
-                self.show(Surface::Sheet(Sheet::Preferences));
+                self.show_preferences(PreferencesPage::About);
             }
             C::DefaultLines => self.show_usual_lines(),
             C::Rename => {
@@ -1558,7 +1557,15 @@ impl Workspace {
             C::Calibrate => self.toggle_sheet(Sheet::Calibrate),
             C::Library => self.toggle_sheet(Sheet::Library(LibraryTab::Printers)),
             C::Libraries => self.toggle_sheet(Sheet::Library(LibraryTab::Libraries)),
-            C::Shortcuts => self.toggle_sheet(Sheet::Shortcuts),
+            C::Shortcuts => {
+                let is_on = self.preferences.page == PreferencesPage::Shortcuts
+                    && self.stage.sheet() == Some(Sheet::Preferences);
+                if is_on {
+                    self.close_sheet();
+                } else {
+                    self.show_preferences(PreferencesPage::Shortcuts);
+                }
+            }
         }
     }
 

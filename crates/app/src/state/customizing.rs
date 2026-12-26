@@ -43,7 +43,7 @@ impl Accent {
             Self::Orange => "Orange",
             Self::Green => "Green",
             Self::Graphite => "Graphite",
-            Self::System => "Like the system",
+            Self::System => "System",
         }
     }
 }

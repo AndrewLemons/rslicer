@@ -2,7 +2,7 @@
 
 use egui::PointerButton;
 use egui_kittest::kittest::NodeT;
-use rslicer_app::state::preferences::PreferencesPage;
+use rslicer_app::state::preferences::{PREFERENCES, PreferencesPage};
 use rslicer_app::state::tree::Node;
 
 use super::*;
@@ -154,7 +154,7 @@ fn a_shortcut_is_given_in_the_palette_and_in_the_list() {
     // Esc ends this and not the sheet.
     press(&mut harness, Modifiers::NONE, Key::Escape);
     assert!(workspace(&mut harness).recording().is_none());
-    harness.get_by_role_and_label(Role::Dialog, "Keyboard shortcuts");
+    harness.get_by_role_and_label(Role::Dialog, "Preferences");
     press(&mut harness, Modifiers::NONE, Key::Enter);
     press(&mut harness, Modifiers::COMMAND, Key::J);
     harness.get_by_role_and_label(Role::Button, "Reassign").click();
@@ -174,7 +174,7 @@ fn the_pages_of_the_preferences_are_reached_with_the_keyboard() {
         assert_eq!(workspace(&mut harness).preferences.page, *page);
         assert_eq!(unnamed(&harness), Vec::<String>::new(), "{}", page.label());
     }
-    harness.get_by_role_and_label(Role::TreeItem, "Slicing").click();
+    harness.get_by_role_and_label(Role::TreeItem, "Slicing and cost").click();
     harness.run_steps(3);
     focus(&mut harness, Role::Switch, "Slice automatically");
     press(&mut harness, Modifiers::NONE, Key::Space);
@@ -182,6 +182,39 @@ fn the_pages_of_the_preferences_are_reached_with_the_keyboard() {
     harness.get_by_label("Reset to defaults").click();
     harness.run_steps(3);
     assert!(!workspace(&mut harness).prefs.auto_slice);
+}
+
+#[test]
+fn what_the_search_of_the_preferences_finds_is_on_its_page() {
+    let mut harness = window(1200.0, 800.0);
+    for one in PREFERENCES {
+        workspace(&mut harness).show_preferences(one.page);
+        harness.run_steps(3);
+        assert!(late::says(&harness, one.name), "{} on {}", one.name, one.page.label());
+    }
+    focus(&mut harness, Role::SearchInput, "Search preferences");
+    write(&mut harness, "invert");
+    assert_eq!(workspace(&mut harness).preferences.page, PreferencesPage::Mouse);
+    harness.get_by_role_and_label(Role::TreeItem, "Reverse zoom");
+}
+
+#[test]
+fn tools_change_places_with_the_keyboard() {
+    let mut harness = window(1200.0, 800.0);
+    workspace(&mut harness).show_preferences(PreferencesPage::Dock);
+    harness.run_steps(3);
+    let first = |harness: &mut Harness<'static, App>| {
+        let items = workspace(harness).prefs.dock.items();
+        items.map(|item| item.label()).take(3).collect::<Vec<_>>()
+    };
+    let before = first(&mut harness);
+    focus(&mut harness, Role::TreeItem, before[0]);
+    press(&mut harness, Modifiers::ALT, Key::ArrowDown);
+    press(&mut harness, Modifiers::ALT, Key::ArrowDown);
+    assert_eq!(first(&mut harness), [before[1], before[2], before[0]], "the row keeps the focus");
+    harness.get_by_role_and_label(Role::Switch, &format!("{} is in the dock", before[0])).click();
+    harness.run_steps(3);
+    assert!(!first(&mut harness).contains(&before[0]));
 }
 
 #[test]

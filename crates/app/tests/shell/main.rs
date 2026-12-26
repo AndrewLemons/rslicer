@@ -121,7 +121,6 @@ fn every_control_has_a_name() {
         Surface::Sheet(Sheet::Library(LibraryTab::Printers)),
         Surface::Sheet(Sheet::Library(LibraryTab::Libraries)),
         Surface::Sheet(Sheet::Preferences),
-        Surface::Sheet(Sheet::Shortcuts),
     ] {
         let name = format!("{surface:?}");
         harness.state_mut().shell.workspace.show(surface);

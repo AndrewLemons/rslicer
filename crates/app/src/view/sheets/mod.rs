@@ -8,17 +8,23 @@ mod pages;
 mod preferences;
 mod shortcuts;
 
-use egui::{EventFilter, Id, Key, Modifiers, Rect, Sense, Stroke, Ui, UiBuilder, Vec2, vec2};
-use rslicer_ui::theme::{colors, space};
-use rslicer_ui::{Icon, TreeRow};
+use egui::{
+    EventFilter, Id, Key, Margin, Modifiers, Rect, ScrollArea, Sense, Stroke, Ui, UiBuilder, Vec2, vec2,
+};
+use rslicer_ui::theme::{Type, colors, size, space};
+use rslicer_ui::{Icon, TreeRow, icon_toggle, label_color, truncated};
 
 use crate::state::adding::Adding;
+use crate::state::navigation::Gesture;
 use crate::state::stage::{Place, PrinterPage, Sheet};
 use crate::view::printers::PrinterSheet;
 use crate::view::{Layout, Shell};
 
 /// Width of the list of pages.
 const PAGES: f32 = 184.0;
+/// The same with icons only, where the sheet is narrower than this.
+const RAIL: f32 = size::PRIMARY;
+const NARROW: f32 = 600.0;
 
 #[derive(Default)]
 pub struct Sheets {
@@ -42,6 +48,9 @@ impl Shell {
         if before.0 != now.0 {
             self.workspace.stop_recording();
             self.sheets.shortcut.clear();
+            if before.0 == Some(Sheet::Preferences) {
+                (self.workspace.preferences.query, self.workspace.preferences.sought) = (String::new(), None);
+            }
             if matches!(before.0, Some(Sheet::FirstRun | Sheet::AddPrinter)) {
                 self.workspace.adding = Adding::default();
             }
@@ -73,11 +82,10 @@ impl Shell {
         let ctx = ui.ctx().clone();
         let focused = ctx.memory(|m| m.focused());
         let id = Id::unique("sheet");
-        let place = layout.sheet(room(sheet));
+        let place = layout.sheet(ROOM);
         let shown = rslicer_ui::sheet(&ctx, id, sheet.title(), place, |ui| match sheet {
             Sheet::FirstRun | Sheet::AddPrinter => self.adding_sheet(ui),
             Sheet::Library(tab) => self.library_sheet(ui, tab),
-            Sheet::Shortcuts => self.shortcuts_sheet(ui),
             Sheet::Preferences => self.preferences_sheet(ui),
             Sheet::Calibrate => self.calibration_sheet(ui),
         });
@@ -90,22 +98,59 @@ impl Shell {
 }
 
 /// How large a sheet is at most.
-fn room(sheet: Sheet) -> Vec2 {
-    match sheet {
-        Sheet::Shortcuts => vec2(720.0, 640.0),
-        _ => vec2(880.0, 640.0),
-    }
-}
+const ROOM: Vec2 = vec2(880.0, 640.0);
 
 /// Puts a list of pages at the left and what is on them at the right.
 fn beside_pages(ui: &mut Ui) -> (Ui, Ui) {
     let all = ui.available_rect_before_wrap();
-    let left = all.with_max_x(all.left() + PAGES);
+    let pages = if all.width() < NARROW { RAIL } else { PAGES };
+    let left = all.with_max_x(all.left() + pages);
     let right = all.with_min_x(left.right() + space::XXL);
     ui.painter().vline(left.right() + space::L, all.y_range(), Stroke::new(1.0, colors(ui).line));
     ui.allocate_rect(all, Sense::hover());
     let mut child = |rect: Rect| ui.new_child(UiBuilder::new().max_rect(rect));
     (child(left), child(right))
+}
+
+/// What the hand does at the left, and what follows at the right.
+fn gesture(ui: &mut Ui, gesture: &Gesture) {
+    if !gesture.held.keys().is_empty() {
+        rslicer_ui::keys(ui, gesture.held.keys());
+    }
+    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        label_color(ui, gesture.does, Type::Body, colors(ui).ink_2);
+        ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+            truncated(ui, gesture.hand, Type::Body, colors(ui).ink);
+        });
+    });
+}
+
+fn is_rail(ui: &Ui) -> bool {
+    ui.max_rect().width() <= RAIL
+}
+
+/// The part of a page that scrolls. What is in it lines up with the title above it, and leaves room at both sides for the
+/// fill of rows, which reaches out by [`space::M`].
+fn page_scroll<R>(ui: &mut Ui, salt: impl egui::AsIdSalt, content: impl FnOnce(&mut Ui) -> R) -> R {
+    let all = ui.available_rect_before_wrap();
+    let place = all.with_min_x(all.left() - space::M);
+    let mut outer = ui.new_child(UiBuilder::new().max_rect(place));
+    let margin = Margin { left: space::M as i8, right: size::ICON_SMALL as i8, ..Margin::ZERO };
+    let shown = ScrollArea::vertical()
+        .id_salt(salt)
+        .auto_shrink([false, false])
+        .show(&mut outer, |ui| egui::Frame::new().inner_margin(margin).show(ui, content).inner);
+    ui.allocate_rect(all, Sense::hover());
+    shown.inner
+}
+
+/// Rows whose content lines up with what is above them, while their fill reaches out at both sides.
+fn reaching_out<R>(ui: &mut Ui, rows: impl FnOnce(&mut Ui) -> R) -> R {
+    let place = ui.available_rect_before_wrap().expand2(vec2(space::M, 0.0));
+    let mut child = ui.new_child(UiBuilder::new().max_rect(place));
+    let result = rows(&mut child);
+    ui.allocate_rect(child.min_rect().shrink2(vec2(space::M, 0.0)), Sense::hover());
+    result
 }
 
 /// The list of pages. Tab stops at the one on show, and the arrows lead to the others. Returns the one that was chosen.
@@ -128,6 +173,11 @@ fn page_list(ui: &mut Ui, name: &str, pages: &[(Icon, &str)], mut now: usize) ->
     }
     for (index, (icon, text)) in pages.iter().enumerate() {
         let is_on = now == index;
+        if is_rail(ui) {
+            let button = ui.push_id(id(index), |ui| icon_toggle(ui, *icon, text, is_on, RAIL));
+            chosen = button.inner.clicked().then_some(index).or(chosen);
+            continue;
+        }
         let row = TreeRow::new(id(index), text).flat().selected(is_on).tab_stop(is_on);
         if row.icon(*icon, colors(ui).ink_2).show(ui).row.clicked() {
             chosen = Some(index);

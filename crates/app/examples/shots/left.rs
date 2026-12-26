@@ -91,7 +91,12 @@ pub const SCREENS: &[Screen] = &[
         }
         preferences(app, PreferencesPage::Pins);
     }),
-    ("prefs-costs", NORMAL, false, |app| preferences(app, PreferencesPage::Costs)),
+    ("prefs-narrow", [600.0, 600.0], false, |app| preferences(app, PreferencesPage::Mouse)),
+    ("prefs-found", NORMAL, false, |app| {
+        preferences(app, PreferencesPage::Appearance);
+        app.shell.workspace.preferences.query = "zoom".into();
+        app.shell.workspace.show_found_preference(0);
+    }),
     ("prefs-files", NORMAL, false, |app| preferences(app, PreferencesPage::Files)),
     ("prefs-about-dark", NORMAL, true, |app| preferences(app, PreferencesPage::About)),
     ("prefs-small", SMALL, false, |app| preferences(app, PreferencesPage::Mouse)),
@@ -179,13 +184,11 @@ fn colored_by(app: &mut App, mode: ColorMode) {
 
 fn preferences(app: &mut App, page: PreferencesPage) {
     model(app);
-    app.shell.workspace.preferences.page = page;
-    app.shell.workspace.show(Surface::Sheet(Sheet::Preferences));
+    app.shell.workspace.show_preferences(page);
 }
 
 fn keys(app: &mut App) {
-    model(app);
-    app.shell.workspace.show(Surface::Sheet(Sheet::Shortcuts));
+    preferences(app, PreferencesPage::Shortcuts);
 }
 
 pub fn has(name: &str) -> bool {

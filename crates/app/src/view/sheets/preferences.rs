@@ -1,20 +1,20 @@
 //! Preferences: pages at the left, and what is on them at the right. Everything applies at once.
 
 use egui::{
-    Align, Color32, DragAndDrop, Id, Layout, Rect, Role, ScrollArea, Sense, Stroke, Ui, WidgetInfo, pos2,
-    vec2,
+    Align, DragAndDrop, Id, Key, Layout, Modifiers, Rect, Role, ScrollArea, Sense, Stroke, Ui, WidgetInfo,
+    pos2, vec2,
 };
 use rslicer_render::{Feature, FeaturePalette, Ramp};
 use rslicer_ui::theme::{Theme, Type, colors, focus_ring, radius, row_height, size, space};
 use rslicer_ui::{
-    Button, DockButton, Icon, NumberField, Segment, Segments, Select, SelectItem, TreeRow, divider, hairline,
-    icon_button, label, label_color, section_header, switch, text_field,
+    Button, DockButton, Icon, MenuItem, NumberField, Segment, Segments, Select, SelectItem, TreeRow, divider,
+    hairline, icon_button, label, label_color, search_field, section_header, switch, text_field, text_width,
 };
 
-use super::{beside_pages, page_list};
+use super::{beside_pages, is_rail, page_list, page_scroll, reaching_out};
 use crate::state::catalogue::Setting;
 use crate::state::command::Command;
-use crate::state::customizing::{Accent, Contrast, Density, Dock, DockItem, SystemTaste, money};
+use crate::state::customizing::{Accent, Contrast, Density, DockItem, SystemTaste, money};
 use crate::state::navigation::{Mouse, Scheme};
 use crate::state::preferences::{PreferencesPage, license_files};
 use crate::state::prefs::{Motion, Prefs, RampChoice, StepDetail, ThemeChoice};
@@ -25,53 +25,57 @@ use crate::view::{Shell, rgb};
 const CONTROL: f32 = 240.0;
 /// Between the words and what they are about.
 const GAP: f32 = space::XL;
-/// What the size of everything can be, in percent.
+/// Of the field for a sign or a few letters.
+const CURRENCY: f32 = 96.0;
+/// At the end of the rows of a list: a switch, and what they are held at.
+const SWITCH: f32 = size::PRIMARY;
+const GRIP: f32 = size::TARGET;
+/// What the interface scale can be, in percent.
 const SIZES: [u32; 9] = [80, 90, 100, 110, 125, 150, 165, 180, 200];
 
 impl Shell {
     pub(super) fn preferences_sheet(&mut self, ui: &mut Ui) {
         let (mut left, mut right) = beside_pages(ui);
-        let now = PreferencesPage::ALL.iter().position(|page| *page == self.workspace.preferences.page);
-        let pages = PreferencesPage::ALL.map(|page| (page.icon(), page.label()));
-        if let Some(chosen) = page_list(&mut left, "preferences", &pages, now.unwrap_or(0)) {
-            self.workspace.preferences.page = PreferencesPage::ALL[chosen];
-        }
-
+        self.preference_pages(&mut left);
         let ui = &mut right;
         let page = self.workspace.preferences.page;
         ui.spacing_mut().item_spacing.y = space::S;
         ui.allocate_ui_with_layout(
-            vec2(ui.available_width(), row_height(ui)),
+            vec2(ui.available_width() - size::ICON_SMALL, row_height(ui)),
             Layout::left_to_right(Align::Center),
             |ui| {
                 ui.set_min_height(row_height(ui));
                 label(ui, page.label(), Type::Title);
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if page.is_changed(&self.workspace.prefs)
-                        && ui.add(Button::quiet("Reset to defaults").icon(Icon::RotateCcw)).clicked()
-                    {
-                        let mut prefs = self.workspace.prefs.clone();
-                        page.reset(&mut prefs);
-                        self.workspace.set_prefs(prefs);
+                    let reset = Button::new("Reset to defaults").icon(Icon::RotateCcw).compact();
+                    if page.is_changed(&self.workspace.prefs) && ui.add(reset).clicked() {
+                        self.workspace.reset_preferences(page);
                     }
                 });
             },
         );
         ui.add_space(space::XS);
-        ScrollArea::vertical().id_salt(page).auto_shrink([false, false]).show(ui, |ui| {
-            // Clear of the bar.
-            ui.set_max_width(ui.available_width() - size::ICON_SMALL);
-            ui.spacing_mut().item_spacing.y = space::S;
+        if page == PreferencesPage::Shortcuts {
+            return self.shortcuts_page(ui);
+        }
+        ui.data_mut(|d| d.insert_temp(sought_id(), self.workspace.preferences.sought));
+        page_scroll(ui, page, |ui| {
+            ui.spacing_mut().item_spacing.y = space::L;
             let mut prefs = self.workspace.prefs.clone();
             match page {
                 PreferencesPage::Appearance => appearance(ui, &mut prefs, &self.taste),
                 PreferencesPage::Scene => scene(ui, &mut prefs),
                 PreferencesPage::Mouse => mouse(ui, &mut prefs.mouse),
                 PreferencesPage::Slicing => slicing(ui, &mut prefs),
+                PreferencesPage::Files => {
+                    self.known_files(ui);
+                    // What the buttons there did.
+                    prefs.clone_from(&self.workspace.prefs);
+                    step_files(ui, &mut prefs);
+                }
                 PreferencesPage::Dock => return self.dock_page(ui),
                 PreferencesPage::Pins => return self.pins_page(ui),
-                PreferencesPage::Costs => costs(ui, &mut prefs),
-                PreferencesPage::Files => return self.files_page(ui),
+                PreferencesPage::Shortcuts => {}
                 PreferencesPage::About => return self.about_page(ui),
             }
             if prefs != self.workspace.prefs {
@@ -80,14 +84,52 @@ impl Shell {
         });
     }
 
+    /// The list of pages, or of what was found on them.
+    fn preference_pages(&mut self, ui: &mut Ui) {
+        let w = &mut self.workspace;
+        if !is_rail(ui) {
+            let (hint, width) = ("Search preferences", ui.available_width());
+            let id = Id::unique("preference search");
+            if search_field(ui, id, hint, &mut w.preferences.query, "Search", width).changed() {
+                w.show_found_preference(0);
+            }
+            ui.add_space(space::M);
+        }
+        if !w.preferences.is_searching() || is_rail(ui) {
+            let now = PreferencesPage::ALL.iter().position(|page| *page == w.preferences.page);
+            let pages = PreferencesPage::ALL.map(|page| (page.icon(), page.label()));
+            if let Some(chosen) = page_list(ui, "preferences", &pages, now.unwrap_or(0)) {
+                w.show_preferences(PreferencesPage::ALL[chosen]);
+            }
+            return;
+        }
+        let found = w.preferences.found();
+        if found.is_empty() {
+            label_color(ui, "Nothing found. Try another word.", Type::Body, colors(ui).ink_2);
+            return;
+        }
+        let rows: Vec<_> = found.iter().map(|one| (one.page.icon(), one.name)).collect();
+        let now = found.iter().position(|one| Some(one.name) == w.preferences.sought);
+        ScrollArea::vertical().show(ui, |ui| {
+            if let Some(chosen) = page_list(ui, "found preferences", &rows, now.unwrap_or(0)) {
+                w.show_found_preference(chosen);
+            }
+        });
+    }
+
     fn dock_page(&mut self, ui: &mut Ui) {
+        ui.spacing_mut().item_spacing.y = space::S;
         let items: Vec<DockItem> = self.workspace.prefs.dock.items().collect();
-        about(ui, "The tools below the scene. Drag them to put them in order.");
+        about(ui, "The tools below the scene. Drag a row to move it.");
         dock_picture(ui, &items);
         ui.add_space(space::S);
         section_header(ui, "In the dock", None, |_| {});
         let rows: Vec<_> = items.iter().map(|item| (item.id(), item.icon(), item.label(), "")).collect();
-        match sorted_rows(ui, "dock", &rows, "Take out of the dock") {
+        let done = sorted_rows(ui, "dock", &rows, SWITCH, |ui, at| {
+            let mut is_in = true;
+            switch(ui, &mut is_in, &format!("{} is in the dock", items[at].label())).clicked()
+        });
+        match done {
             Some(Sorted::Step(at, by)) => self.workspace.step_dock_item(items[at], by),
             Some(Sorted::Put(at, to)) => self.workspace.prefs.dock.put(items[at], to),
             Some(Sorted::Remove(at)) => self.workspace.prefs.dock.toggle(items[at]),
@@ -95,29 +137,36 @@ impl Shell {
         }
         ui.add_space(space::M);
         section_header(ui, "Under More", None, |_| {});
-        let is_in = |dock: &Dock, item| dock.contains(item);
-        for item in
-            DockItem::all().filter(|item| !is_in(&self.workspace.prefs.dock, *item)).collect::<Vec<_>>()
-        {
-            let row = TreeRow::new(Id::unique(("dock more", item)), item.label())
-                .flat()
-                .icon(item.icon(), colors(ui).ink_2)
-                .trailing(size::TARGET + space::XS)
-                .show(ui);
-            let name = format!("Put {} in the dock", item.label());
-            let is_added = row.buttons(ui, |ui| icon_button(ui, Icon::Plus, &name).clicked());
-            if is_added || row.row.double_clicked() {
-                self.workspace.prefs.dock.toggle(item);
+        let dock = &self.workspace.prefs.dock;
+        let others: Vec<_> = DockItem::all().filter(|item| !dock.contains(*item)).collect();
+        reaching_out(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            for item in others {
+                let row = TreeRow::new(Id::unique(("dock more", item)), item.label())
+                    .flat()
+                    .icon(item.icon(), colors(ui).ink_2)
+                    .trailing(SWITCH + GRIP)
+                    .show(ui);
+                let is_added = row.buttons(ui, |ui| {
+                    ui.allocate_exact_size(vec2(GRIP, size::TARGET), Sense::hover());
+                    switch(ui, &mut false, &format!("{} is in the dock", item.label())).clicked()
+                });
+                if is_added || row.row.double_clicked() {
+                    self.workspace.prefs.dock.toggle(item);
+                }
             }
-        }
+        });
     }
 
     fn pins_page(&mut self, ui: &mut Ui) {
+        ui.spacing_mut().item_spacing.y = space::S;
         let pins: Vec<&'static Setting> = self.workspace.prefs.pins.settings().collect();
-        about(
-            ui,
-            "Pinned settings stand at the top of the inspector. Pin one with the pin at the end of its row.",
-        );
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = vec2(space::XS, space::HAIR);
+            about(ui, "Pinned settings are at the top of Essentials. To pin one, point at its row and click");
+            let (rect, _) = ui.allocate_exact_size(egui::Vec2::splat(size::ICON_SMALL), Sense::hover());
+            Icon::Pin.paint(ui.painter(), rect.center(), size::ICON_SMALL, colors(ui).ink);
+        });
         if pins.is_empty() {
             ui.add_space(space::S);
             label_color(ui, "Nothing is pinned yet.", Type::Body, colors(ui).ink_2);
@@ -129,7 +178,10 @@ impl Shell {
         }
         let rows: Vec<_> =
             pins.iter().map(|one| (one.name, Icon::Pin, one.title.as_str(), one.scope.label())).collect();
-        match sorted_rows(ui, "pins", &rows, "Unpin") {
+        let done = sorted_rows(ui, "pins", &rows, size::TARGET, |ui, at| {
+            icon_button(ui, Icon::PinOff, &format!("Unpin {}", pins[at].title)).clicked()
+        });
+        match done {
             Some(Sorted::Step(at, by)) => self.workspace.step_pin(pins[at], by),
             Some(Sorted::Put(at, to)) => {
                 let next = if to > at { to + 1 } else { to };
@@ -140,7 +192,7 @@ impl Shell {
         }
     }
 
-    fn files_page(&mut self, ui: &mut Ui) {
+    fn known_files(&mut self, ui: &mut Ui) {
         let count = self.workspace.prefs.recent.len();
         let text = if count == 0 { "None".into() } else { counted(count, "file") };
         row(ui, "Recent files", "Listed in the File menu and in the search", |ui| {
@@ -151,15 +203,15 @@ impl Shell {
         });
         let known = self.workspace.prefs.known_files.len();
         let text = if known == 0 { "None".into() } else { counted(known, "file") };
-        let why = "Files with G-code of their own that you looked at and allowed. Without this, rslicer asks again.";
+        let why = "Files whose own G-code you have allowed. If you forget them, you are asked again";
         row(ui, "Trusted files", why, |ui| {
             if ui.add_enabled(known > 0, Button::new("Forget")).clicked() {
                 self.workspace.forget_known_files();
             }
             label_color(ui, &text, Type::Small, colors(ui).ink_2);
         });
-        row(ui, "Presets of an earlier version", "Taken over only if you say so", |ui| {
-            if ui.add(Button::new("Look for them")).clicked() {
+        row(ui, "Presets from an earlier version", "Asks before importing", |ui| {
+            if ui.add(Button::new("Check for them")).clicked() {
                 self.workspace.look_for_old_presets();
             }
         });
@@ -213,21 +265,21 @@ fn appearance(ui: &mut Ui, p: &mut Prefs, taste: &SystemTaste) {
         let items = [(Contrast::Standard, "Standard"), (Contrast::Increased, "Increased")];
         choices(ui, "Contrast", &mut p.contrast, &items);
     });
-    row(ui, "Reduce transparency", "Panels let nothing of the scene through", |ui| {
+    row(ui, "Reduce transparency", "Solid panels", |ui| {
         switch(ui, &mut p.reduce_transparency, "Reduce transparency");
     });
     hairline(ui);
-    row(ui, "Rows", "", |ui| {
+    row(ui, "Row height", "", |ui| {
         let items = [(Density::Comfortable, "Comfortable"), (Density::Compact, "Compact")];
-        choices(ui, "Rows", &mut p.density, &items);
+        choices(ui, "Row height", &mut p.density, &items);
     });
-    row(ui, "Size of everything", "", |ui| {
+    row(ui, "Interface scale", "", |ui| {
         let texts = SIZES.map(|percent| format!("{percent}%"));
         let items: Vec<_> = texts.iter().map(|text| SelectItem::new(text)).collect();
         let now = (p.scale * 100.0).round() as u32;
         let own = format!("{now}%");
         let current = SIZES.iter().position(|percent| *percent == now);
-        let select = Select::new("Size of everything", Id::unique("scale")).width(CONTROL).placeholder(&own);
+        let select = Select::new("Interface scale", Id::unique("scale")).width(CONTROL).placeholder(&own);
         if let (_, Some(picked)) = select.show(ui, &items, current) {
             p.scale = SIZES[picked] as f32 / 100.0;
         }
@@ -239,7 +291,7 @@ fn appearance(ui: &mut Ui, p: &mut Prefs, taste: &SystemTaste) {
 }
 
 fn scene(ui: &mut Ui, p: &mut Prefs) {
-    row(ui, "Projection", "Parallel shows equal lengths equally long, near and far", |ui| {
+    row(ui, "Projection", "Parallel shows equal lengths the same near and far", |ui| {
         choices(ui, "Projection", &mut p.orthographic, &[(false, "Perspective"), (true, "Parallel")]);
     });
     hairline(ui);
@@ -263,17 +315,17 @@ fn scene(ui: &mut Ui, p: &mut Prefs) {
             }
         }
     };
-    row(ui, "Colors of features", "Distinct stays readable with a color vision deficiency", |_| {});
+    row(ui, "Toolpath colors", "Distinct stays readable with a color vision deficiency", |_| {});
     pictures(
         ui,
-        "Colors of features",
+        "Toolpath colors",
         &mut p.classic_features,
         [
             (false, "Distinct", Box::new(features(FeaturePalette::ColorBlindSafe)) as Picture),
             (true, "Like OrcaSlicer", Box::new(features(FeaturePalette::Classic))),
         ],
     );
-    row(ui, "Colors of scales", "For speed, flow, temperature and the like", |_| {});
+    row(ui, "Scale colors", "For speed, flow, temperature and the like", |_| {});
     let scale = |ramp: Ramp| {
         move |ui: &Ui, rect: Rect| {
             const STEPS: usize = 48;
@@ -288,7 +340,7 @@ fn scene(ui: &mut Ui, p: &mut Prefs) {
     };
     pictures(
         ui,
-        "Colors of scales",
+        "Scale colors",
         &mut p.ramp,
         [
             (RampChoice::Viridis, "Viridis", Box::new(scale(Ramp::Viridis)) as Picture),
@@ -312,10 +364,10 @@ fn mouse(ui: &mut Ui, mouse: &mut Mouse) {
     row(ui, "Zoom to the pointer", "Otherwise to the middle of the view", |ui| {
         switch(ui, &mut mouse.zooms_to_pointer, "Zoom to the pointer");
     });
-    row(ui, "Turn the wheel the other way", "", |ui| {
-        switch(ui, &mut mouse.is_wheel_reversed, "Turn the wheel the other way");
+    row(ui, "Reverse zoom", "", |ui| {
+        switch(ui, &mut mouse.is_wheel_reversed, "Reverse zoom");
     });
-    row(ui, "Zoom with two fingers", "On a trackpad, whatever they do otherwise", |ui| {
+    row(ui, "Zoom with two fingers", "On a trackpad, instead of moving or rotating the view", |ui| {
         switch(ui, &mut mouse.swipe_zooms, "Zoom with two fingers");
     });
 }
@@ -324,7 +376,7 @@ fn mouse(ui: &mut Ui, mouse: &mut Mouse) {
 fn gestures(ui: &mut Ui, mouse: &Mouse) {
     let c = colors(ui);
     let frame = egui::Frame::new().fill(c.sunken).corner_radius(radius::CARD);
-    frame.inner_margin(egui::Margin::symmetric(12, 6)).show(ui, |ui| {
+    frame.inner_margin(egui::Margin::symmetric(space::L as i8, space::S as i8)).show(ui, |ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
         for (index, gesture) in mouse.gestures().iter().enumerate() {
             if index > 0 {
@@ -333,13 +385,7 @@ fn gestures(ui: &mut Ui, mouse: &Mouse) {
             ui.horizontal(|ui| {
                 ui.set_min_height(row_height(ui));
                 ui.spacing_mut().item_spacing.x = space::S;
-                if !gesture.held.keys().is_empty() {
-                    rslicer_ui::keys(ui, gesture.held.keys());
-                }
-                label(ui, gesture.hand, Type::Body);
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    label_color(ui, gesture.does, Type::Body, colors(ui).ink_2);
-                });
+                super::gesture(ui, gesture);
             });
         }
     });
@@ -349,12 +395,23 @@ fn slicing(ui: &mut Ui, p: &mut Prefs) {
     row(ui, "Slice automatically", "Updates the toolpaths shortly after every change", |ui| {
         switch(ui, &mut p.auto_slice, "Slice automatically");
     });
+    let example =
+        format!("Example: {}. What a spool costs is a setting of its filament", money(1.2, &p.currency));
+    row(ui, "Currency", &example, |ui| {
+        text_field(ui, Id::unique("currency"), "Currency", &mut p.currency, "$", CURRENCY);
+    });
+}
+
+fn step_files(ui: &mut Ui, p: &mut Prefs) {
     hairline(ui);
-    section_header(ui, "STEP files", None, |_| {});
-    about(ui, "For files that are opened from now on.");
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = 0.0;
+        section_header(ui, "STEP files", None, |_| {});
+        about(ui, "For files that are opened from now on.");
+    });
     for (name, why, value, unit, step, decimals, (min, max)) in [
         (
-            "Largest deviation",
+            "Maximum deviation",
             "How far a flat triangle may be from the curve",
             &mut p.step.deviation,
             "mm",
@@ -363,7 +420,7 @@ fn slicing(ui: &mut Ui, p: &mut Prefs) {
             StepDetail::DEVIATIONS,
         ),
         (
-            "Largest angle",
+            "Maximum angle",
             "Between two triangles beside each other",
             &mut p.step.angle,
             "°",
@@ -377,26 +434,24 @@ fn slicing(ui: &mut Ui, p: &mut Prefs) {
             field.decimals(decimals).show(ui, Id::unique(name));
         });
     }
-    row(ui, "Make a part of every solid", "Otherwise solids of one product stay together", |ui| {
-        switch(ui, &mut p.step.split, "Make a part of every solid");
+    row(ui, "Split solids into parts", "Otherwise the solids of one product stay together", |ui| {
+        switch(ui, &mut p.step.split, "Split solids into parts");
     });
-}
-
-fn costs(ui: &mut Ui, p: &mut Prefs) {
-    let example = format!("An amount looks like {}", money(1.2, &p.currency));
-    row(ui, "Currency", &example, |ui| {
-        text_field(ui, Id::unique("currency"), "Currency", &mut p.currency, "$", 96.0);
-    });
-    about(ui, "What a spool costs is a setting of its filament. Lengths are in millimeters everywhere.");
 }
 
 // ---- What pages are made of ----
 
+/// Where a page finds the name of the preference that was searched for.
+fn sought_id() -> Id {
+    Id::unique("sought preference")
+}
+
 /// A preference: what it is, what that means, and its control at the end.
 fn row(ui: &mut Ui, name: &str, about: &str, control: impl FnOnce(&mut Ui)) {
     let c = colors(ui);
-    ui.horizontal(|ui| {
-        ui.set_min_height(row_height(ui) + space::XS);
+    let ground = ui.painter().add(egui::Shape::Noop);
+    let shown = ui.horizontal(|ui| {
+        ui.set_min_height(row_height(ui));
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = space::M;
             control(ui);
@@ -406,12 +461,16 @@ fn row(ui: &mut Ui, name: &str, about: &str, control: impl FnOnce(&mut Ui)) {
                 return;
             }
             ui.with_layout(Layout::top_down(Align::Min), |ui| {
-                ui.spacing_mut().item_spacing.y = 1.0;
+                ui.spacing_mut().item_spacing.y = space::HAIR;
                 label(ui, name, Type::Body);
                 label_color(ui, about, Type::Small, c.ink_2);
             });
         });
     });
+    if ui.data(|d| d.get_temp::<Option<&'static str>>(sought_id())).flatten() == Some(name) {
+        let rect = shown.response.rect.expand2(vec2(space::M, space::XS));
+        ui.painter().set(ground, egui::Shape::rect_filled(rect, radius::CONTROL, c.accent_soft));
+    }
 }
 
 fn about(ui: &mut Ui, text: &str) {
@@ -427,7 +486,7 @@ fn choices<T: PartialEq + Copy>(ui: &mut Ui, name: &str, value: &mut T, items: &
     }
 }
 
-/// The accents, each in its own color.
+/// The accents, each in its own color. That of the system is half in ink, and says what it is.
 fn accents(ui: &mut Ui, value: &mut Accent, taste: &SystemTaste) {
     let theme = rslicer_ui::theme::current(ui.ctx());
     ui.spacing_mut().item_spacing.x = space::XS;
@@ -435,18 +494,25 @@ fn accents(ui: &mut Ui, value: &mut Accent, taste: &SystemTaste) {
     for accent in Accent::ALL.into_iter().rev() {
         let c = colors(ui);
         let color = Theme { accent: crate::app::accent(accent, taste), ..theme }.colors().accent;
-        let (_, rect) = ui.allocate_space(vec2(size::TARGET, size::TARGET));
+        let is_system = accent == Accent::System;
+        let word = if is_system { text_width(ui, accent.label(), Type::Body) + space::XS } else { 0.0 };
+        let (_, rect) = ui.allocate_space(vec2(size::TARGET + word, size::TARGET));
         let response = ui.interact(rect, Id::unique(("accent", accent)), Sense::click());
         let is_on = *value == accent;
         response.widget_info(|| WidgetInfo::selected(Role::RadioButton, true, is_on, accent.label()));
-        ui.painter().circle_filled(rect.center(), 8.0, color);
-        if accent == Accent::System {
-            Icon::Monitor.paint(ui.painter(), rect.center(), 10.0, rslicer_ui::theme::readable_on(color));
+        let center = rect.left_center() + vec2(size::TARGET / 2.0, 0.0);
+        let radius = size::ICON / 2.0;
+        ui.painter().circle_filled(center, radius, color);
+        if is_system {
+            let half = Rect::from_min_max(center - egui::Vec2::splat(radius), center + vec2(0.0, radius));
+            ui.painter().with_clip_rect(half.intersect(ui.clip_rect())).circle_filled(center, radius, c.ink);
+            let at = egui::Align2::RIGHT_CENTER;
+            ui.painter().text(rect.right_center(), at, accent.label(), Type::Body.font(), c.ink);
         }
         if is_on {
-            ui.painter().circle_stroke(rect.center(), 11.0, Stroke::new(2.0, color));
+            ui.painter().circle_stroke(center, radius + 3.0, Stroke::new(2.0, color));
         } else if response.hovered() {
-            ui.painter().circle_stroke(rect.center(), 11.0, Stroke::new(1.0, c.outline));
+            ui.painter().circle_stroke(center, radius + 3.0, Stroke::new(1.0, c.outline));
         }
         focus_ring(ui, &response, rect.expand(1.0));
         if response.on_hover_text(accent.label()).clicked() {
@@ -464,7 +530,7 @@ fn pictures<T: PartialEq + Copy, const N: usize>(
     value: &mut T,
     items: [(T, &str, Picture); N],
 ) {
-    const BAR: f32 = 14.0;
+    const BAR: f32 = size::ICON_SMALL;
     let c = colors(ui);
     let width = (ui.available_width() - (N - 1) as f32 * space::M) / N as f32;
     ui.horizontal(|ui| {
@@ -475,8 +541,8 @@ fn pictures<T: PartialEq + Copy, const N: usize>(
             let is_on = *value == one;
             let spoken = format!("{name}: {text}");
             response.widget_info(|| WidgetInfo::selected(Role::RadioButton, true, is_on, &spoken));
-            let fill = if response.hovered() { c.hover } else { Color32::TRANSPARENT };
-            let stroke = if is_on { Stroke::new(2.0, c.accent) } else { Stroke::new(1.0, c.outline) };
+            let fill = if response.hovered() { c.hover } else { c.sunken };
+            let stroke = if is_on { Stroke::new(2.0, c.accent) } else { Stroke::NONE };
             ui.painter().rect(rect, radius::CARD, fill, stroke, egui::StrokeKind::Inside);
             let inner = rect.shrink(space::M);
             paint(ui, inner.with_max_y(inner.top() + BAR));
@@ -493,7 +559,6 @@ fn pictures<T: PartialEq + Copy, const N: usize>(
             }
         }
     });
-    ui.add_space(space::S);
 }
 
 /// The dock as it will be, in small.
@@ -542,37 +607,55 @@ enum Sorted {
 /// The row of a list that is dragged.
 struct Dragged(&'static str, usize);
 
-/// Rows of an id, an icon, a name and a word beside it, to be dragged into order.
+/// Rows of an id, an icon, a name and a word beside it, to be dragged into order, or moved with ⌥ and the arrows or from
+/// a menu. The control at their end, `width` wide, takes one off the list when it returns `true`.
 fn sorted_rows(
     ui: &mut Ui,
     list: &'static str,
     rows: &[(&str, Icon, &str, &str)],
-    remove: &str,
+    width: f32,
+    mut control: impl FnMut(&mut Ui, usize) -> bool,
 ) -> Option<Sorted> {
     let mut done = None;
-    ui.spacing_mut().item_spacing.y = 0.0;
-    for (at, (id, icon, name, detail)) in rows.iter().enumerate() {
-        let row = TreeRow::new(Id::unique((list, id, detail)), name)
+    let mut show = |ui: &mut Ui, at: usize| {
+        let (id, icon, name, detail) = rows[at];
+        let id = Id::unique((list, id, detail));
+        let row = TreeRow::new(id, name)
             .flat()
-            .icon(*icon, colors(ui).ink_2)
+            .icon(icon, colors(ui).ink_2)
             .detail(detail)
-            .trailing(3.0 * (size::TARGET + space::HAIR))
+            .trailing(width + GRIP)
             .show(ui);
         row.buttons(ui, |ui| {
-            if icon_button(ui, Icon::X, &format!("{remove}: {name}")).clicked() {
+            let (grip, _) = ui.allocate_exact_size(vec2(GRIP, size::TARGET), Sense::hover());
+            let ink = if row.row.contains_pointer() { colors(ui).ink_2 } else { colors(ui).ink_3 };
+            Icon::GripVertical.paint(ui.painter(), grip.center(), size::ICON_SMALL, ink);
+            if control(ui, at) {
                 done = Some(Sorted::Remove(at));
-            }
-            for (icon, way, by, can) in
-                [(Icon::ChevronDown, "down", 1, at + 1 < rows.len()), (Icon::ChevronUp, "up", -1, at > 0)]
-            {
-                let button =
-                    ui.add_enabled_ui(can, |ui| icon_button(ui, icon, &format!("Move {name} {way}")));
-                if button.inner.clicked() {
-                    done = Some(Sorted::Step(at, by));
-                }
             }
         });
         let row = row.row;
+        let can = [at > 0, at + 1 < rows.len()];
+        let mut step = 0;
+        if row.has_focus() {
+            for (key, by) in [(Key::ArrowUp, -1), (Key::ArrowDown, 1)] {
+                step += by * ui.input_mut(|i| i.count_and_consume_key(Modifiers::ALT, key)) as isize;
+            }
+        }
+        rslicer_ui::context_menu(&row).show(|ui| {
+            for (text, keys, by, can) in
+                [("Move up", "alt+up", -1, can[0]), ("Move down", "alt+down", 1, can[1])]
+            {
+                if ui.add_enabled_ui(can, |ui| MenuItem::new(text).shortcut(keys).show(ui)).inner.clicked() {
+                    step = by;
+                    ui.close();
+                }
+            }
+        });
+        if step != 0 {
+            done = Some(Sorted::Step(at, step));
+            ui.memory_mut(|m| m.request_focus(id));
+        }
         if row.drag_started() {
             row.dnd_set_drag_payload(Dragged(list, at));
         }
@@ -580,7 +663,7 @@ fn sorted_rows(
             ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
         }
         let from = DragAndDrop::payload::<Dragged>(ui.ctx()).filter(|held| held.0 == list).map(|held| held.1);
-        let Some(from) = from.filter(|from| *from != at) else { continue };
+        let Some(from) = from.filter(|from| *from != at) else { return };
         if row.contains_pointer() {
             let y = if from < at { row.rect.bottom() } else { row.rect.top() };
             ui.painter().hline(row.rect.x_range(), y, Stroke::new(2.0, colors(ui).accent));
@@ -588,6 +671,10 @@ fn sorted_rows(
         if row.dnd_release_payload::<Dragged>().is_some() {
             done = Some(Sorted::Put(from, at));
         }
-    }
+    };
+    reaching_out(ui, |ui| {
+        ui.spacing_mut().item_spacing.y = 0.0;
+        (0..rows.len()).for_each(|at| show(ui, at));
+    });
     done
 }

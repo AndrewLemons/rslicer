@@ -198,15 +198,15 @@ impl Mouse {
     /// Everything that moves the camera, by button, the simplest first.
     pub fn gestures(&self) -> Vec<Gesture> {
         let word = |does: Does| match does {
-            Does::Orbit => "Turn the view",
+            Does::Orbit => "Rotate the view",
             Does::Pan => "Move the view",
             Does::Zoom => "Zoom",
         };
         let mut all = Vec::new();
         for (button, hand) in [
             // Elsewhere it selects and moves objects.
-            (Button::Left, "Drag beside the objects"),
-            (Button::Middle, "Drag with the wheel pressed"),
+            (Button::Left, "Drag on empty space"),
+            (Button::Middle, "Drag with the middle button"),
             (Button::Right, "Drag with the right button"),
         ] {
             let mut drags: Vec<_> = self.scheme.drags(button).collect();
@@ -216,8 +216,8 @@ impl Mouse {
             }
             all.extend(drags.into_iter().map(|(held, does)| Gesture { held, hand, does: word(does) }));
         }
-        let far = if self.is_wheel_reversed { "Zoom, away is farther" } else { "Zoom, away is closer" };
-        all.push(Gesture { held: FREE, hand: "Turn the wheel", does: far });
+        let does = if self.is_wheel_reversed { "Zoom out" } else { "Zoom in" };
+        all.push(Gesture { held: FREE, hand: "Scroll up", does });
         let swipes = self.scheme.table().swipes;
         let mut swipes: Vec<_> = swipes.iter().filter(|_| !self.swipe_zooms).copied().collect();
         if self.swipe_zooms {
@@ -335,11 +335,11 @@ mod tests {
             all.map(|gesture| (gesture.held.keys(), gesture.does)).collect()
         };
         let rslicer = Mouse::like(Scheme::Rslicer);
-        assert_eq!(told(rslicer, "right"), [("", "Turn the view"), ("shift", "Move the view")]);
-        assert_eq!(told(Mouse::like(Scheme::Blender), "beside"), [("", "Select with a box")]);
+        assert_eq!(told(rslicer, "right"), [("", "Rotate the view"), ("shift", "Move the view")]);
+        assert_eq!(told(Mouse::like(Scheme::Blender), "empty"), [("", "Select with a box")]);
         assert_eq!(told(rslicer, "fingers").len(), 2);
         assert_eq!(told(Mouse { swipe_zooms: true, ..rslicer }, "fingers"), [("", "Zoom")]);
-        assert_eq!(told(Mouse::like(Scheme::Solidworks), "Turn"), [("", "Zoom, away is farther")]);
+        assert_eq!(told(Mouse::like(Scheme::Solidworks), "Scroll"), [("", "Zoom out")]);
     }
 
     #[test]

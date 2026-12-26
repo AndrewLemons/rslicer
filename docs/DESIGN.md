@@ -120,7 +120,7 @@ Reference size 1440 × 900 pt. All numbers are points at 100% scale.
   them, or wider where the names in them need it. *Places* gives up the search field for an icon,
   then its words; on very small screens at a large scale undo and redo stay in the menus. The printer's state gets shorter,
   then is left to its sign; names lose their middle last, keep six letters at least, and are told in full on hover.
-- **Pages that need room** (Library, Preferences, Shortcuts, Calibrate, first run) open as a *sheet*: a panel centered
+- **Pages that need room** (Library, Preferences, Calibrate, first run) open as a *sheet*: a panel centered
   on the stage (on the window below 1180 pt, so that no side panel is covered by half), at most 880 × 640, with the scene dimmed behind it. Esc closes it. They are not modal for jobs: slicing
   goes on.
 - There is no home screen. An empty project shows the plate and, centered on it, a drop target: *Drop a model here*,
@@ -278,7 +278,8 @@ Kept small on purpose: the things people ask for, not a layout engine.
 - **Tool dock**: which tools are in it and in which order; the rest stay under *More*.
 - **Mouse**: navigation like rslicer (default), OrcaSlicer/Bambu Studio, PrusaSlicer, Blender, Fusion, SolidWorks,
   Tinkercad; zoom direction; zoom to pointer.
-- **Shortcuts**: every command can be rebound, in Shortcuts or from the command palette.
+- **Shortcuts**: every command can be rebound, on their page of the preferences or from the command palette.
+- **Preferences** have a search field above their pages, which shows the preference that was found in its place.
 - **Toolpath colors**: color-blind-safe (default) or Orca's classic; viridis or cividis for scales.
 - **Slice automatically**, motion, scroll behavior, projection, units of cost.
 

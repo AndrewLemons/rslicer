@@ -1,10 +1,10 @@
 //! Which keys do what, and changing that.
 
-use egui::{Align, Id, Layout, Role, ScrollArea, Sense, Ui, WidgetInfo, vec2};
+use egui::{Align, Id, Layout, Role, Sense, Ui, WidgetInfo, vec2};
 use rslicer_ui::theme::{Type, colors, focus_ring, radius, row_height, size, space};
 use rslicer_ui::{
-    Button, Icon, icon_button, key_hint, keys, label, label_color, search_field, section_header,
-    shortcut_text, truncated,
+    Button, Icon, icon_button, key_hint, keys, label_color, search_field, section_header, shortcut_text,
+    truncated,
 };
 
 use crate::state::command::{Command, Group, matching};
@@ -22,24 +22,13 @@ const FIXED: [(&str, &str); 6] = [
 ];
 
 impl Shell {
-    pub(super) fn shortcuts_sheet(&mut self, ui: &mut Ui) {
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = space::M;
-            let reset = "Reset all";
-            let is_changed = !self.workspace.shortcuts.custom().is_empty();
-            let room = if is_changed { 104.0 } else { 0.0 };
-            let hint = "Search shortcuts";
-            let width = ui.available_width() - room;
-            search_field(ui, Id::unique("shortcut-search"), hint, &mut self.sheets.shortcut, hint, width);
-            if is_changed && ui.add(Button::quiet(reset).icon(Icon::RotateCcw)).clicked() {
-                self.workspace.stop_recording();
-                self.workspace.restore_shortcuts();
-            }
-        });
+    pub(super) fn shortcuts_page(&mut self, ui: &mut Ui) {
+        let hint = "Search shortcuts";
+        let width = ui.available_width() - size::ICON_SMALL;
+        search_field(ui, Id::unique("shortcut-search"), hint, &mut self.sheets.shortcut, hint, width);
         ui.add_space(space::S);
         let query = self.sheets.shortcut.clone();
-        ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-            ui.set_max_width(ui.available_width() - size::ICON_SMALL);
+        super::page_scroll(ui, "shortcuts", |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
             let mut is_empty = true;
             for group in Group::ALL {
@@ -85,6 +74,8 @@ impl Shell {
             let filter = egui::EventFilter { escape: true, ..Default::default() };
             ui.memory_mut(|m| m.set_focus_lock_filter(response.id, filter));
         }
+        // Their words line up with the headings.
+        let rect = rect.expand2(vec2(space::M, 0.0));
         let fill = match (&recording, response.hovered()) {
             (Some(_), _) => c.accent_soft,
             (None, true) => c.hover,
@@ -125,7 +116,9 @@ impl Shell {
                 } else if command == Command::Deselect {
                     keys(ui, "esc");
                 } else {
-                    label_color(ui, if response.hovered() { "Set keys" } else { "–" }, Type::Small, c.ink_3);
+                    if response.hovered() || response.has_focus() {
+                        label_color(ui, "Add", Type::Small, c.ink_2);
+                    }
                 }
                 if self.workspace.shortcuts.is_custom(command) {
                     let name = format!("Reset the shortcut for {}", command.title());
@@ -155,7 +148,6 @@ impl Shell {
         for (keys, meaning) in FIXED {
             ui.horizontal(|ui| {
                 ui.set_min_height(row_height(ui));
-                ui.add_space(space::M);
                 key_hint(ui, keys, meaning);
             });
         }
@@ -163,23 +155,14 @@ impl Shell {
         let mouse = self.workspace.prefs.mouse;
         section_header(ui, "Mouse", None, |ui| {
             if ui.add(Button::quiet("Change…").compact()).clicked() {
-                self.workspace.preferences.page = PreferencesPage::Mouse;
-                self.workspace.run(Command::Preferences);
+                self.workspace.show_preferences(PreferencesPage::Mouse);
             }
         });
         for gesture in mouse.gestures() {
             ui.horizontal(|ui| {
                 ui.set_min_height(row_height(ui));
                 ui.spacing_mut().item_spacing.x = space::S;
-                ui.add_space(space::S);
-                if !gesture.held.keys().is_empty() {
-                    keys(ui, gesture.held.keys());
-                }
-                label(ui, gesture.hand, Type::Body);
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    ui.add_space(space::M);
-                    label_color(ui, gesture.does, Type::Body, colors(ui).ink_2);
-                });
+                super::gesture(ui, &gesture);
             });
         }
         ui.add_space(space::M);

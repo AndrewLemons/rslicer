@@ -80,7 +80,6 @@ impl LibraryTab {
 pub enum Sheet {
     Library(LibraryTab),
     Preferences,
-    Shortcuts,
     Calibrate,
     /// Nothing works before there is a printer.
     FirstRun,
@@ -93,7 +92,6 @@ impl Sheet {
         match self {
             Self::Library(_) => "Library",
             Self::Preferences => "Preferences",
-            Self::Shortcuts => "Keyboard shortcuts",
             Self::Calibrate => "Calibrate",
             Self::FirstRun => "Choose your printer",
             Self::AddPrinter => "Add a printer",
