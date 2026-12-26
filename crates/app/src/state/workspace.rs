@@ -19,6 +19,7 @@ mod scripts;
 mod sending;
 mod session;
 mod shaping;
+mod spreading;
 
 use std::collections::{BTreeSet, HashMap, VecDeque};
 use std::path::{Path, PathBuf};
@@ -44,6 +45,8 @@ use super::catalogue::{self, Catalogue, Scope};
 use super::command::{Command, Group, Shortcuts};
 use super::connecting::ConnectionForm;
 use super::layers::Layers;
+use super::measuring::Ruler;
+use super::placing::Typing;
 use super::prefs::Prefs;
 use super::project;
 use super::questions::Questions;
@@ -85,7 +88,8 @@ pub use risks::{Risk, RiskQuestion, Safe, is_risky};
 pub use scripts::{ScriptAnswer, ScriptQuestion};
 pub use sending::{Finished, Order, Parcel};
 pub use session::Found;
-pub use shaping::{Draft, Thinning};
+pub use shaping::{Draft, Fusion, Thinning};
+pub use spreading::Spread;
 
 /// Plates stand in rows of this many, so adding one never moves the others.
 const COLUMNS: usize = 3;
@@ -119,6 +123,10 @@ pub enum Tool {
     PlaceOnFace,
     Measure,
     Layers,
+    /// Places everything on the plate, with a say in how.
+    Arrange,
+    /// Turns objects to their best side.
+    Orient,
     Ears,
     Emboss,
     Cut,
@@ -397,6 +405,12 @@ pub struct Workspace {
 }
 
 impl Workspace {
+    pub(super) typing: Option<Typing>,
+    pub(super) ruler: Ruler,
+    /// How plates are arranged and objects turned.
+    spread: Spread,
+    /// What to do with the selected objects, and which of them comes first.
+    pub(super) fusion: Fusion,
     /// `wake` asks for a redraw and may be called from any thread.
     pub fn new(shelf: Shelf, prefs: Prefs, wake: impl Fn() + Send + Sync + 'static) -> Self {
         let document = presets::fresh(&shelf.libraries, &prefs);
@@ -479,6 +493,10 @@ impl Workspace {
     // ---- Reading ----
 
     pub fn document(&self) -> &Arc<Document> {
+            typing: None,
+            ruler: Ruler::default(),
+            spread: Spread::default(),
+            fusion: Fusion::default(),
         self.history.present()
     }
 
@@ -831,6 +849,8 @@ impl Workspace {
             self.jobs.start(JobKey::Check, "Checking", move |_| {
                 Done::Checked(plate, fingerprint, engine.check(&job))
             });
+        self.sync_ruler();
+        self.sync_typing();
         }
         let wanted = self.prefs.auto_slice
             && checked
@@ -955,46 +975,9 @@ impl Workspace {
                 let text = "The plate changed in the meantime, so everything stayed where it is. Try again.";
                 self.note(NoteKind::Info, text, None);
             }
-            Done::Arranged(job, Ok(places)) => {
-                let total = self.document().on_plate(job.plate).count();
-                let left = total.saturating_sub(places.len());
-                self.edit("Arrange", None, |d| {
-                    for (id, transform) in &places {
-                        if let Some(copy) = d.instance_mut(*id) {
-                            copy.transform = *transform;
-                        }
-                    }
-                });
-                if left > 0 {
-                    let text =
-                        format!("{left} of {total} do not fit on this plate. Move them to another one.");
-                    self.note(NoteKind::Error, text, None);
-                }
-            }
+            Done::Arranged(job, Ok(places)) => self.arranged(job.plate, &places),
             Done::Filled(_, like, Ok(places)) => self.put_copies(like, places),
-            Done::Oriented(job, Ok(mut turns)) => {
-                let (count, before) = (turns.len(), &job.document);
-                turns.retain(|(id, _)| {
-                    let same = |old, new| is_unmoved(old, new);
-                    before.instance(*id).zip(self.document().instance(*id)).is_some_and(|(a, b)| same(a, b))
-                });
-                if turns.len() < count {
-                    let text = "What changed in the meantime was not turned";
-                    self.note(NoteKind::Info, text, None);
-                }
-                if turns.is_empty() {
-                    return;
-                }
-                self.edit("Orient", None, |d| {
-                    for (id, rotation) in turns {
-                        d.edit_instances(&[id], |object, copy| {
-                            let center = object.bounds(&copy.transform).center();
-                            copy.transform = edit::about(center, DMat3::from_quat(rotation)) * copy.transform;
-                            object.rest(&mut copy.transform);
-                        });
-                    }
-                });
-            }
+            Done::Oriented(job, Ok(turns)) => self.oriented(&job.document, turns),
             Done::Inspected(of, result) => self.inspected(of, result),
             Done::Packed(Ok(parcel)) => self.parcels.push(parcel),
             Done::Libraries(changes, result, reading) => {
@@ -1124,65 +1107,6 @@ impl Workspace {
         let label = format!("Slicing {}", self.document().plate_name(plate));
         self.jobs.start(JobKey::Slice(plate.0), label, move |ctx| {
             Done::Sliced(plate, fingerprint, engine.slice(&job, ctx))
-        });
-    }
-
-    fn arrange(&mut self) {
-        let plate = self.plate;
-        if self.document().plate(plate).is_some_and(|p| p.locked) {
-            return self.fail("This plate is locked.");
-        }
-        let (engine, job) = (self.engine.clone(), self.job(plate));
-        self.jobs.start(JobKey::Arrange, "Arranging", move |ctx| {
-            let places = engine.guarded(ctx, |ctx| engine::place::arrange(&job, ctx));
-            Done::Arranged(job, places)
-        });
-    }
-
-    fn fill_plate(&mut self) {
-        let Some(like) = self.selected().next() else { return };
-        let plate = self.plate;
-        if self.document().plate(plate).is_some_and(|p| p.locked) {
-            return self.fail("This plate is locked.");
-        }
-        let (engine, job) = (self.engine.clone(), self.job(plate));
-        self.jobs.start(JobKey::Arrange, "Filling the plate", move |ctx| {
-            let places = engine.guarded(ctx, |ctx| engine::place::fill(&job, like, files::MANY_COPIES, ctx));
-            Done::Filled(job, like, places)
-        });
-    }
-
-    fn put_copies(&mut self, like: InstanceId, places: Vec<DAffine3>) {
-        let Some((object, copy)) = self.document().instance(like) else { return };
-        let (object, copy, count) = (object.id, Instance::clone(copy), places.len());
-        if count == 0 {
-            return self.note(NoteKind::Info, "There is no room for another copy", None);
-        }
-        let copies = places.into_iter().map(|transform| Instance { transform, ..copy.clone() });
-        let copies: Vec<_> = copies.collect();
-        self.edit("Fill plate", None, |d| d.add_instances(object, copies));
-        let text = if count == 1 { "Added a copy".into() } else { format!("Added {count} copies") };
-        self.note(NoteKind::Info, text, Some(NoteAction::Undo));
-    }
-
-    /// Copies of the same object may stand differently, so each is judged by itself.
-    fn orient(&mut self) {
-        let mut ids: Vec<_> = self.selected().collect();
-        if ids.is_empty() {
-            ids = self.document().on_plate(self.plate).map(|(_, copy)| copy.id).collect();
-        }
-        let (engine, job) = (self.engine.clone(), self.job(self.plate));
-        self.jobs.start(JobKey::Orient, "Orienting", move |ctx| {
-            let copies = ids.iter().filter_map(|id| job.document.instance(*id));
-            let cooling = engine::place::cooling(&job.config);
-            let turns = engine.guarded(ctx, |ctx| {
-                let turn = |(object, copy): (&Arc<Object>, &Arc<Instance>)| {
-                    let angle = job.number(Some(object), keys::SUPPORT_THRESHOLD_ANGLE);
-                    Ok((copy.id, engine::place::orient(object, copy, angle, cooling, ctx)?))
-                };
-                copies.map(turn).collect()
-            });
-            Done::Oriented(job, turns)
         });
     }
 
@@ -1390,6 +1314,8 @@ impl Workspace {
             C::Redo => self.redo(),
             C::Copy => self.copy(),
             C::Paste => self.paste(),
+            C::Arrange => self.tool == Tool::Arrange,
+            C::Orient => self.tool == Tool::Orient,
             C::Duplicate => self.duplicate(),
             C::Delete => match self.selected_range() {
                 Some((object, index)) => self.remove_range(object, index),
@@ -1459,16 +1385,19 @@ impl Workspace {
                     self.pick_tool(Tool::Simplify);
                 }
             }
-            C::Combine => self.pick_tool(Tool::Combine),
+            C::Combine => {
+                self.fusion = Fusion::default();
+                self.pick_tool(Tool::Combine);
+            }
             C::Carve => self.carve(),
             C::Repair => self.repair(),
             C::PaintSupports => self.pick_tool(Tool::Paint(Medium::Supports)),
             C::PaintSeam => self.pick_tool(Tool::Paint(Medium::Seam)),
             C::PaintColor => self.pick_tool(Tool::Paint(Medium::Color)),
             C::PaintFuzzy => self.pick_tool(Tool::Paint(Medium::Fuzzy)),
-            C::Arrange => self.arrange(),
+            C::Arrange => self.open_spread(Tool::Arrange),
             C::FillPlate => self.fill_plate(),
-            C::Orient => self.orient(),
+            C::Orient => self.open_spread(Tool::Orient),
             C::DropToPlate => {
                 self.transform_selection("Drop to plate", None, true, |placed| placed.transform)
             }
@@ -1564,7 +1493,8 @@ impl Workspace {
 
     /// Closes or cancels the most local thing.
     pub fn escape(&mut self) {
-        let is_done = self.close_sheet() || self.back() || self.matching.take().is_some();
+        let is_done =
+            self.close_sheet() || self.forget_numbers() || self.back() || self.matching.take().is_some();
         if is_done {
         } else if self.stage.is_focused() {
             self.toggle_focus();

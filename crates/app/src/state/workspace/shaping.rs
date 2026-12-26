@@ -41,6 +41,20 @@ pub struct Thinning {
     pub percent: f64,
 }
 
+/// What to do with the solids or objects that are selected.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Fusion {
+    pub op: BooleanOp,
+    /// The one that the others are taken from, by position.
+    pub base: usize,
+}
+
+impl Default for Fusion {
+    fn default() -> Self {
+        Self { op: BooleanOp::Union, base: 0 }
+    }
+}
+
 /// An object being simplified. The document follows the settings, and the object as it was is kept until the tool closes.
 pub struct Draft {
     pub object: ObjectId,
@@ -55,6 +69,11 @@ impl Draft {
     /// Triangles before and now.
     pub fn triangles(&self) -> [usize; 2] {
         [&self.original, &self.current].map(|object| triangles(object))
+    }
+
+    /// What was painted on the object belongs to triangles that are gone.
+    pub fn loses_paint(&self) -> bool {
+        self.original.solids().any(|part| part.paint.all().iter().any(|paint| !paint.is_empty()))
     }
 }
 
@@ -210,6 +229,22 @@ impl Workspace {
             }
             ref ids => ids.iter().filter_map(|id| Some(self.document().object(*id)?.name.clone())).collect(),
         }
+    }
+
+    pub fn fusion(&self) -> Fusion {
+        let base = self.fusion.base.min(self.combinable().len().saturating_sub(1));
+        Fusion { base, ..self.fusion }
+    }
+
+    pub fn set_fusion(&mut self, fusion: Fusion) {
+        self.fusion = fusion;
+    }
+
+    /// Does what was chosen, and puts the tool away.
+    pub fn fuse(&mut self) {
+        let Fusion { op, base } = self.fusion();
+        self.combine(op, base);
+        self.put_tool_away();
     }
 
     /// Makes one body of several. For a difference, the others are taken away from `base`.

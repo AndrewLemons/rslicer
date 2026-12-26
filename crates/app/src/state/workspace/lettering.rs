@@ -39,8 +39,22 @@ pub struct Sketch {
 }
 
 impl Sketch {
-    pub fn ignored(&self) -> &[Ignored] {
-        self.svg.ignored()
+    /// What of the drawing is not in the shape.
+    fn left_out(&self) -> Option<String> {
+        let words: Vec<_> = self.svg.ignored().iter().map(|what| in_words(*what).to_owned()).collect();
+        (!words.is_empty()).then(|| format!("The shape is without {}", listed(&words)))
+    }
+}
+
+fn in_words(what: Ignored) -> &'static str {
+    match what {
+        Ignored::Text => "text (convert it to paths first)",
+        Ignored::Image => "pictures",
+        Ignored::Gradient => "gradients",
+        Ignored::Pattern => "patterns",
+        Ignored::Transparency => "transparency",
+        Ignored::Mask => "masks",
+        Ignored::Filter => "effects",
     }
 }
 
@@ -67,16 +81,6 @@ impl Recipe {
     /// Whether the shape depends on where it is.
     fn bends(&self) -> bool {
         self.how.per_glyph || self.how.on_surface
-    }
-
-    /// Whether the shape has to be made anew to get from one to the other.
-    pub fn is_unlike(&self, other: &Self) -> bool {
-        let is_same = match (&self.motif, &other.motif) {
-            (Motif::Text(a), Motif::Text(b)) => a == b,
-            (Motif::Drawing(a), Motif::Drawing(b)) => Arc::ptr_eq(a, b),
-            _ => false,
-        };
-        !is_same || self.how != other.how || self.kind != other.kind || self.placement != other.placement
     }
 
     fn name(&self) -> String {
@@ -542,7 +546,7 @@ impl Workspace {
         }
     }
 
-    pub fn save_text_style(&mut self, style: rslicer_emboss::Preset) {
+    fn save_text_style(&mut self, style: rslicer_emboss::Preset) {
         let styles = &mut self.prefs.text_styles;
         match styles.iter_mut().find(|known| known.name == style.name) {
             Some(known) => *known = style,
@@ -550,17 +554,36 @@ impl Workspace {
         }
     }
 
+    /// Keeps the look of the text on show under a name.
+    pub fn keep_text_style(&mut self, name: &str) {
+        let Some(lettering) = &mut self.lettering else { return };
+        let how = lettering.recipe.how;
+        let Motif::Text(source) = &mut lettering.recipe.motif else { return };
+        source.preset = name.to_owned();
+        let style = rslicer_emboss::Preset {
+            name: name.to_owned(),
+            font: source.font.clone(),
+            style: source.style.clone(),
+            emboss: Emboss { distance: 0.0, ..how },
+            angle: 0.0,
+        };
+        self.save_text_style(style);
+    }
+
+    /// Gives the text on show the look of a style.
+    pub fn take_text_style(&mut self, style: &rslicer_emboss::Preset) {
+        let Some(mut recipe) = self.lettering.as_ref().map(|work| work.recipe.clone()) else { return };
+        let Motif::Text(source) = &mut recipe.motif else { return };
+        self.use_text_style(style, source, &mut recipe.how);
+        self.change_lettering(|old| *old = recipe);
+    }
+
     pub fn delete_text_style(&mut self, name: &str) {
         self.prefs.text_styles.retain(|style| style.name != name);
     }
 
     /// Gives the text the look of a style. Its font is found by a worker.
-    pub fn use_text_style(
-        &mut self,
-        style: &rslicer_emboss::Preset,
-        source: &mut TextSource,
-        how: &mut Emboss,
-    ) {
+    fn use_text_style(&mut self, style: &rslicer_emboss::Preset, source: &mut TextSource, how: &mut Emboss) {
         source.preset.clone_from(&style.name);
         source.style.clone_from(&style.style);
         let stands_alone = self.lettering.as_ref().is_none_or(|work| !work.has_surface());
@@ -662,6 +685,17 @@ impl Lettering {
     /// Whether nothing of it is in the project yet.
     pub fn is_new(&self) -> bool {
         self.part.is_none()
+    }
+
+    /// What the user should know about the shape: why there is none, or what it is without.
+    pub fn concern(&self) -> Option<String> {
+        let stand_in =
+            |name: &String| format!("The font of this text is not on this computer. Changes use {name}.");
+        let left_out = match &self.recipe.motif {
+            Motif::Drawing(sketch) => sketch.left_out(),
+            Motif::Text(_) => None,
+        };
+        self.trouble.clone().or(self.stand_in.as_ref().map(stand_in)).or(left_out)
     }
 
     /// Units of the font for its size.

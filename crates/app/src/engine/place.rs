@@ -13,14 +13,19 @@ use rslicer_mesh::{Mesh, project};
 use rslicer_model::{BuildVolume, Instance, InstanceId, Object, ObjectId, Reach, SequentialClearance};
 
 use super::{Cancelled, EngineError, JobCtx, SliceRequest, with_monitor};
+use crate::state::workspace::Spread;
 
 /// New transforms for the copies on a plate; those that do not fit are left out.
-pub fn arrange(job: &SliceRequest, ctx: &JobCtx) -> Result<Vec<(InstanceId, DAffine3)>, EngineError> {
+pub fn arrange(
+    job: &SliceRequest,
+    spread: &Spread,
+    ctx: &JobCtx,
+) -> Result<Vec<(InstanceId, DAffine3)>, EngineError> {
     ctx.progress(0.0, "Arranging");
     let copies: Vec<_> = job.document.on_plate(job.plate).collect();
     let items = items(job, &copies, ctx)?;
     let plate = plate(&job.volume);
-    let options = options(job);
+    let options = options(job, spread);
     let result = with_monitor(ctx, |monitor| arrange::arrange(&[plate], None, 1, &items, &options, monitor));
     let result = result.map_err(|_| Cancelled)?;
     ctx.check()?;
@@ -36,6 +41,7 @@ pub fn fill(
     job: &SliceRequest,
     like: InstanceId,
     most: usize,
+    spread: &Spread,
     ctx: &JobCtx,
 ) -> Result<Vec<DAffine3>, EngineError> {
     ctx.progress(0.0, "Filling the plate");
@@ -52,7 +58,7 @@ pub fn fill(
             offset: Point::from_mm(copy.transform.translation.truncate()) - Point::ZERO,
         })
         .collect();
-    let options = options(job);
+    let options = options(job, spread);
     let poses =
         with_monitor(ctx, |monitor| arrange::fill_plate(&plate, &items[index], &options, most, monitor));
     let poses = poses.map_err(|_| Cancelled)?;
@@ -129,7 +135,7 @@ fn plate(volume: &BuildVolume) -> arrange::Plate {
     }
 }
 
-fn options(job: &SliceRequest) -> arrange::Options {
+fn options(job: &SliceRequest, spread: &Spread) -> arrange::Options {
     let config = &*job.config;
     let skirt = queries::skirt_reach(config);
     let by_object = (config.get_or_default(keys::SEQUENCE_MODE) == PrintSequence::ByObject).then(|| {
@@ -144,6 +150,9 @@ fn options(job: &SliceRequest) -> arrange::Options {
         }
     });
     arrange::Options {
+        spacing: spread.spacing,
+        rotate: spread.turns,
+        align_to_y: spread.along_y,
         skirt,
         by_object,
         center: config.get_or_default(keys::BED_BEST_OBJECT_POSITION),
@@ -171,6 +180,7 @@ pub fn orient(
     copy: &Instance,
     angle: f64,
     cooling: Option<DVec2>,
+    prefer: orient::Prefer,
     ctx: &JobCtx,
 ) -> Result<DQuat, EngineError> {
     ctx.progress(0.0, "Orienting");
@@ -179,11 +189,8 @@ pub fn orient(
     let unusable = |e: rslicer_mesh::MeshError| EngineError::Other(format!("“{}”: {e}", object.name));
     let solids = solids.collect::<Result<Vec<_>, _>>().map_err(unusable)?;
     let mesh = Mesh::merged(&solids).map_err(unusable)?;
-    let options = orient::OrientOptions {
-        support_angle: if angle > 0.0 { angle } else { 30.0 },
-        cooling,
-        ..orient::OrientOptions::default()
-    };
+    let options =
+        orient::OrientOptions { support_angle: if angle > 0.0 { angle } else { 30.0 }, cooling, prefer };
     let best = with_monitor(ctx, |monitor| orient::orient(&mesh, None, &options, monitor));
     Ok(best.map_err(|_| Cancelled)?.rotation)
 }

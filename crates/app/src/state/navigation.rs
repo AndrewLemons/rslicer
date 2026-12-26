@@ -142,6 +142,8 @@ pub enum Input {
     Swipe([f32; 2]),
     /// By which factor the fingers went apart.
     Pinch(f32),
+    /// Two fingers turned around each other, in radians, clockwise.
+    Twist(f32),
 }
 
 /// What the camera does.
@@ -156,8 +158,31 @@ pub enum CameraAction {
     },
 }
 
+/// Something the hand can do, and what comes of it, for a table.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Gesture {
+    pub held: Held,
+    pub hand: &'static str,
+    pub does: &'static str,
+}
+
+impl Held {
+    /// In the notation of shortcuts: "shift". Empty if none is held.
+    pub fn keys(self) -> &'static str {
+        match self {
+            Self { shift: true, .. } => "shift",
+            Self { command: true, .. } => "cmd",
+            Self { alt: true, .. } => "alt",
+            _ => "",
+        }
+    }
+}
+
 /// How much closer one point of scrolling goes, as a power of e.
 const PER_POINT: f32 = 0.004;
+
+/// Points of a drag that turn the view by one radian. See `Camera::orbit`.
+const PER_RADIAN: f32 = 125.0;
 
 impl Mouse {
     pub fn like(scheme: Scheme) -> Self {
@@ -168,6 +193,41 @@ impl Mouse {
     /// Whether dragging on nothing with the left button is left for selecting with a box.
     pub fn leaves_left(&self) -> bool {
         self.scheme.drags(Button::Left).next().is_none()
+    }
+
+    /// Everything that moves the camera, by button, the simplest first.
+    pub fn gestures(&self) -> Vec<Gesture> {
+        let word = |does: Does| match does {
+            Does::Orbit => "Turn the view",
+            Does::Pan => "Move the view",
+            Does::Zoom => "Zoom",
+        };
+        let mut all = Vec::new();
+        for (button, hand) in [
+            // Elsewhere it selects and moves objects.
+            (Button::Left, "Drag beside the objects"),
+            (Button::Middle, "Drag with the wheel pressed"),
+            (Button::Right, "Drag with the right button"),
+        ] {
+            let mut drags: Vec<_> = self.scheme.drags(button).collect();
+            drags.sort_by_key(|(held, _)| *held != FREE);
+            if button == Button::Left && drags.is_empty() {
+                all.push(Gesture { held: FREE, hand, does: "Select with a box" });
+            }
+            all.extend(drags.into_iter().map(|(held, does)| Gesture { held, hand, does: word(does) }));
+        }
+        let far = if self.is_wheel_reversed { "Zoom, away is farther" } else { "Zoom, away is closer" };
+        all.push(Gesture { held: FREE, hand: "Turn the wheel", does: far });
+        let swipes = self.scheme.table().swipes;
+        let mut swipes: Vec<_> = swipes.iter().filter(|_| !self.swipe_zooms).copied().collect();
+        if self.swipe_zooms {
+            swipes.push((FREE, Does::Zoom));
+        }
+        swipes.sort_by_key(|(held, _)| *held != FREE);
+        let hand = "Two fingers on a trackpad";
+        all.extend(swipes.into_iter().map(|(held, does)| Gesture { held, hand, does: word(does) }));
+        all.push(Gesture { held: FREE, hand: "Pinch", does: "Zoom" });
+        all
     }
 
     pub fn camera(&self, input: Input, held: Held) -> Option<CameraAction> {
@@ -187,6 +247,10 @@ impl Mouse {
             Input::Drag { button, by, .. } => {
                 let entry = table.drags.iter().find(|(of, keys, _)| *of == button && fits(*keys, held))?;
                 Some(act(entry.2, by))
+            }
+            // The plate follows the fingers, whatever drags and swipes do.
+            Input::Twist(by) => {
+                (by != 0.0 && by.is_finite()).then(|| CameraAction::Orbit([-by * PER_RADIAN, 0.0]))
             }
             Input::Wheel(0.0) => None,
             Input::Wheel(by) => Some(zoom(if self.is_wheel_reversed { -by } else { by })),
@@ -225,6 +289,17 @@ mod tests {
     }
 
     #[test]
+    fn two_fingers_turn_the_plate_whatever_the_scheme() {
+        for scheme in [Scheme::Rslicer, Scheme::Blender, Scheme::Prusa] {
+            let mouse = Mouse::like(scheme);
+            let turned = mouse.camera(Input::Twist(0.5), FREE).unwrap();
+            assert_eq!(turned, CameraAction::Orbit([-0.5 * PER_RADIAN, 0.0]));
+            assert_eq!(mouse.camera(Input::Twist(0.0), FREE), None);
+            assert_eq!(mouse.camera(Input::Twist(f32::NAN), FREE), None);
+        }
+    }
+
+    #[test]
     fn drags_do_what_they_do_in_the_program_of_that_name() {
         use Button::{Left, Middle, Right};
         use Does::{Orbit, Pan, Zoom};
@@ -251,6 +326,20 @@ mod tests {
         ] {
             assert_eq!(drag(scheme, button, held), does, "{scheme:?} {button:?} {held:?}");
         }
+    }
+
+    #[test]
+    fn the_table_says_what_happens() {
+        let told = |mouse: Mouse, hand: &str| -> Vec<(&'static str, &'static str)> {
+            let all = mouse.gestures().into_iter().filter(|gesture| gesture.hand.contains(hand));
+            all.map(|gesture| (gesture.held.keys(), gesture.does)).collect()
+        };
+        let rslicer = Mouse::like(Scheme::Rslicer);
+        assert_eq!(told(rslicer, "right"), [("", "Turn the view"), ("shift", "Move the view")]);
+        assert_eq!(told(Mouse::like(Scheme::Blender), "beside"), [("", "Select with a box")]);
+        assert_eq!(told(rslicer, "fingers").len(), 2);
+        assert_eq!(told(Mouse { swipe_zooms: true, ..rslicer }, "fingers"), [("", "Zoom")]);
+        assert_eq!(told(Mouse::like(Scheme::Solidworks), "Turn"), [("", "Zoom, away is farther")]);
     }
 
     #[test]

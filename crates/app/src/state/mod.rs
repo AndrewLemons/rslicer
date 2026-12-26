@@ -1,13 +1,17 @@
 //! What the application knows, independent of how it is shown.
 
+pub mod at_hand;
 pub mod catalogue;
 pub mod command;
 pub mod connecting;
 pub mod customizing;
 pub mod datadir;
 pub mod disk;
+pub mod graphics;
 pub mod guide;
+pub mod hints;
 pub mod layers;
+pub mod measuring;
 pub mod menus;
 pub mod models;
 pub mod navigation;
@@ -16,6 +20,7 @@ pub mod origins;
 pub mod picking;
 pub mod placing;
 pub mod prefs;
+pub mod pointing;
 pub mod primary;
 pub mod printer;
 pub mod project;

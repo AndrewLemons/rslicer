@@ -3,9 +3,9 @@
 use std::ops::Range;
 use std::sync::Arc;
 
-use glam::Vec3;
+use glam::{Vec2, Vec3};
 use rslicer_config::{CustomGcodeItem, CustomGcodeKind, Lookup, keys};
-use rslicer_render::{ColorMode, Feature, Kind, Visibility};
+use rslicer_render::{ColorMode, Feature, Kind, Ray, Visibility};
 use rslicer_ui::{Icon, bottom_of};
 
 use super::result::{Subject, duration};
@@ -15,6 +15,12 @@ use crate::engine::Sliced;
 
 /// Every layer plays in about so many seconds, whatever its number of moves.
 const PLAYING: f32 = 8.0;
+/// How much faster or slower than that it can play.
+pub const SPEEDS: [f32; 4] = [0.5, 1.0, 2.0, 4.0];
+/// Into so many pieces a layer is divided to show what is printed when.
+const PIECES: usize = 240;
+/// The search for the line under the pointer gives up after so many moves, which keeps it within a frame.
+const MOST_SEARCHED: usize = 1_500_000;
 
 #[derive(Default)]
 pub struct Layers {
@@ -24,6 +30,10 @@ pub struct Layers {
     /// Moves of the top layer; all of them if `None`.
     moves: Option<usize>,
     is_playing: bool,
+    /// Which of [`SPEEDS`]. `None` is the usual one.
+    speed: Option<usize>,
+    /// What is printed when, of a layer of a toolpath.
+    ribbon: ((usize, usize), Arc<[Option<Feature>]>),
     /// Layers below the top one are dimmed.
     pub(super) dims_below: bool,
     pub(super) color_mode: ColorMode,
@@ -55,6 +65,14 @@ pub struct LayersOnShow {
     /// Where it ends on the plate, if it is not the last one of the layer.
     pub nozzle: Option<Vec3>,
     pub events: Vec<LayerEvent>,
+}
+
+/// The line under the pointer, in words.
+#[derive(Clone, PartialEq, Debug)]
+pub struct LineFacts {
+    pub title: &'static str,
+    /// Names and values.
+    pub rows: Vec<(&'static str, String)>,
 }
 
 /// Something that happens before a layer.
@@ -129,6 +147,13 @@ impl LayerQuestion {
     pub fn is_complete(&self) -> bool {
         !matches!(self, Self::Code { text, .. } if text.trim().is_empty())
     }
+}
+
+/// From a point to a line between two others.
+fn distance(p: Vec2, a: Vec2, b: Vec2) -> f32 {
+    let along = b - a;
+    let t = ((p - a).dot(along) / along.length_squared().max(1e-9)).clamp(0.0, 1.0);
+    p.distance(a + along * t)
 }
 
 fn look(kind: CustomGcodeKind) -> (Icon, &'static str) {
@@ -296,11 +321,84 @@ impl Workspace {
             return false;
         }
         let count = self.moves_on_top().unwrap_or(0);
-        let step = (count as f32 * seconds / PLAYING).ceil() as usize;
+        let step = (count as f32 * seconds * self.playing_speed() / PLAYING).ceil() as usize;
         let at = self.layers.moves.unwrap_or(count).saturating_add(step.max(1)).min(count);
         self.set_moves(at, count);
         self.layers.is_playing = at < count;
         self.layers.is_playing
+    }
+
+    /// How many times faster than usual it plays.
+    pub fn playing_speed(&self) -> f32 {
+        self.layers.speed.map_or(1.0, |index| SPEEDS[index])
+    }
+
+    pub fn play_at(&mut self, speed: f32) {
+        self.layers.speed = SPEEDS.iter().position(|known| *known == speed);
+    }
+
+    /// What is printed in the course of the top layer, in equal steps. `None` where nothing is.
+    pub fn ribbon(&mut self) -> Arc<[Option<Feature>]> {
+        let Some(sliced) = self.follow_layers() else { return Arc::default() };
+        let key = (self.layers.of, self.layers.range[1]);
+        if self.layers.ribbon.0 != key || self.layers.ribbon.1.is_empty() {
+            let moves = sliced.toolpath.layer_moves(key.1);
+            let pieces = PIECES.min(moves.len());
+            let of = |piece: usize| {
+                let (step, _) = sliced.toolpath.get(moves.start + piece * moves.len() / pieces)?;
+                (step.kind == Kind::Extrude).then_some(step.feature)
+            };
+            self.layers.ribbon = (key, (0..pieces).map(of).collect());
+        }
+        self.layers.ribbon.1.clone()
+    }
+
+    /// The first line on show that a ray in the coordinates of the plate meets.
+    pub fn line_under(&mut self, ray: &Ray) -> Option<LineFacts> {
+        let shown = self.layers_on_show()?;
+        let path = &shown.sliced.toolpath;
+        let [first, top] = shown.range;
+        let from_above = ray.direction.z < 0.0;
+        let mut searched = 0;
+        for step in 0..=top - first {
+            let layer = if from_above { top - step } else { first + step };
+            let (z, seconds) = (path.layers()[layer].z, path.layers()[layer].seconds);
+            let Some(at) = ray.plane(Vec3::Z * z, Vec3::Z).map(|at| at.truncate()) else { continue };
+            let moves = if layer == top {
+                shown.moves.start..shown.moves.start + shown.at
+            } else {
+                path.layer_moves(layer)
+            };
+            searched += moves.len();
+            if searched > MOST_SEARCHED {
+                return None;
+            }
+            let mut from = moves.start.checked_sub(1).and_then(|before| path.position(before));
+            for index in moves {
+                let to = path.position(index)?;
+                // The thickest line there is, before anything else is looked up.
+                if from.is_some_and(|from| distance(at, from.truncate(), to.truncate()) < 1.0)
+                    && let Some((step, _)) = path.get(index)
+                    && step.kind == Kind::Extrude
+                    && self.layers.visibility.feature(step.feature)
+                    && from
+                        .is_some_and(|from| distance(at, from.truncate(), to.truncate()) <= step.width / 2.0)
+                {
+                    let flow = step.speed * step.width * step.height;
+                    let rows = vec![
+                        ("Speed", format!("{:.0} mm/s", step.speed)),
+                        ("Flow", format!("{flow:.1} mm³/s")),
+                        ("Width", format!("{:.2} mm", step.width)),
+                        ("Height", format!("{:.2} mm", step.height)),
+                        ("Layer", format!("{} · {z:.2} mm", layer + 1)),
+                        ("Layer time", duration(seconds)),
+                    ];
+                    return Some(LineFacts { title: step.feature.label(), rows });
+                }
+                from = Some(to);
+            }
+        }
+        None
     }
 
     pub fn toggle_dimming(&mut self) {
@@ -525,6 +623,40 @@ mod tests {
         w.show_moves(3);
         let shown = w.layers_on_show().unwrap();
         assert!(!shown.is_playing && shown.at == 3, "the hand of the user stops it");
+    }
+
+    #[test]
+    fn faster_playing_takes_less_time() {
+        let mut w = sliced();
+        w.show_layers([0, 5]);
+        w.play_at(4.0);
+        w.toggle_playing();
+        assert!(w.playing_speed() == 4.0 && w.play(1.0) && !w.play(1.5));
+    }
+
+    #[test]
+    fn the_line_under_the_pointer_tells_about_itself() {
+        let mut w = sliced();
+        let shown = w.layers_on_show().unwrap();
+        let path = shown.sliced.toolpath.clone();
+        let ribbon = w.ribbon();
+        assert!(ribbon.len() > 10 && ribbon.iter().any(Option::is_some));
+        // In the middle of a wall of the top layer.
+        let (index, step) = shown
+            .moves
+            .clone()
+            .filter_map(|index| Some((index, path.get(index)?.0)))
+            .find(|(index, step)| {
+                let before = path.position(index - 1).unwrap();
+                step.kind == Kind::Extrude && before.distance(step.to) > 5.0
+            })
+            .unwrap();
+        let at = (path.position(index - 1).unwrap() + step.to) / 2.0;
+        let down = Ray { origin: at + Vec3::Z * 100.0, direction: Vec3::NEG_Z };
+        let facts = w.line_under(&down).unwrap();
+        assert!(!facts.title.is_empty() && facts.rows[4].1.starts_with(&format!("{} ·", shown.tops.len())));
+        let beside = Ray { origin: Vec3::new(-50.0, -50.0, 100.0), ..down };
+        assert_eq!(w.line_under(&beside), None);
     }
 
     #[test]

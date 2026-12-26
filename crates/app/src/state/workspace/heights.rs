@@ -40,6 +40,17 @@ impl Ladder {
         heights.fold([f64::INFINITY, 0.0], |[low, high], h| [low.min(h), high.max(h)])
     }
 
+    /// "100 layers, 0.12 to 0.28 mm".
+    pub fn summary(&self) -> String {
+        let [low, high] = self.extremes();
+        let layers = counted(self.layers, "layer");
+        if high - low < 0.005 {
+            format!("{layers}, {high:.2} mm each")
+        } else {
+            format!("{layers}, {low:.2} to {high:.2} mm")
+        }
+    }
+
     fn count(&mut self) {
         let plan = LayerPlan::new(&self.params, &self.profile, PlanOptions::default());
         self.layers = plan.map_or(0, |plan| plan.len());
