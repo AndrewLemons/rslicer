@@ -125,9 +125,10 @@ pub const SCREENS: &[Screen] = &[
     }),
     ("toast-long-dark", NORMAL, true, |app| {
         model(app);
-        let text = "/Volumes/Shared/Projects/2026/A very long name of a folder/Bracket for the shelf in the kitchen, \
-                    version 12 (final).step could not be read: the file ends too early, after 2,048 of 81,920 bytes.";
-        app.shell.workspace.fail(text);
+        let path = "/Volumes/Shared/Projects/2026/A very long name of a folder/Bracket for the shelf in the kitchen, \
+                    version 12 (final).step";
+        let reason = "the file ends too early, after 2,048 of 81,920 bytes";
+        app.shell.workspace.fail_with("open", std::path::Path::new(path), reason);
     }),
 ];
 

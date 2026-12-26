@@ -296,7 +296,7 @@ impl Workspace {
     pub fn begin_drawing(&mut self, path: &Path, ray: Option<(DVec3, DVec3)>) {
         let data = match std::fs::read(path) {
             Ok(data) => data,
-            Err(error) => return self.fail(format!("Cannot read {}: {error}", file_name(path))),
+            Err(error) => return self.fail_with("open", path, error.to_string()),
         };
         let svg = match Svg::parse(&data) {
             Ok(svg) => svg,

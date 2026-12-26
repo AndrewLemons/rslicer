@@ -54,6 +54,18 @@ pub enum EngineError {
     Other(String),
 }
 
+impl EngineError {
+    /// What could not be done with which file, and why.
+    pub fn of_file(&self) -> Option<(&'static str, &Path, String)> {
+        Some(match self {
+            Self::Read { path, source } => ("open", path, source.to_string()),
+            Self::Write { path, source } => ("save", path, source.to_string()),
+            Self::Format { path, reason } => ("open", path, reason.clone()),
+            _ => return None,
+        })
+    }
+}
+
 fn name(path: &Path) -> String {
     path.file_name().unwrap_or(path.as_os_str()).to_string_lossy().into_owned()
 }

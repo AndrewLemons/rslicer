@@ -195,7 +195,7 @@ impl NoteAction {
             Self::Rescale(_, Unit::Inch) => "Use inches",
             Self::Rescale(_, Unit::Meter) => "Use meters",
             Self::Rescale(..) => "Use millimeters",
-            Self::Explain(_) => "Show which",
+            Self::Explain(_) => "Details",
             Self::UsePrinter(_) => "Use its presets",
             Self::Watch(_) => "Watch",
             Self::SendAgain(..) => "Try again",
@@ -1050,8 +1050,10 @@ impl Workspace {
             | Done::Viewed(_, Err(e))
             | Done::Recolored(Err(e))
             | Done::Oriented(_, Err(e)) => {
-                if !matches!(e, EngineError::Cancelled(_)) {
-                    self.fail(e.to_string());
+                match e.of_file() {
+                    _ if matches!(e, EngineError::Cancelled(_)) => {}
+                    Some((what, path, reason)) => self.fail_with(what, path, reason),
+                    None => self.fail(e.to_string()),
                 }
             }
         }
@@ -1080,6 +1082,18 @@ impl Workspace {
     }
 
     /// Ends a run of edits with the same tag.
+    /// That something could not be done with a file: "Could not open “Bracket.3mf”". Where the file is and what went wrong
+    /// takes more words than a message has, so that is behind *Details*.
+    pub fn fail_with(&mut self, what: &str, file: &Path, reason: impl Into<String>) {
+        let sections = vec![
+            ("What went wrong".to_owned(), vec![sentence(reason)]),
+            ("File".into(), vec![file.display().to_string()]),
+        ];
+        let title = format!("Could not {what} the file");
+        let text = format!("Could not {what} “{}”", in_short(&file_name(file), LONG_NAME));
+        self.note(NoteKind::Error, text, Some(NoteAction::Explain(Details { title, sections })));
+    }
+
     pub fn seal(&mut self) {
         self.history.seal();
     }
@@ -1791,3 +1805,18 @@ mod hostile;
 mod late;
 #[cfg(test)]
 pub(crate) mod tests;
+/// Letters of the name of a file in a message of two lines.
+const LONG_NAME: usize = 40;
+
+/// A name without its middle if it has more letters than `most`: its end tells versions and kinds of files apart.
+fn in_short(name: &str, most: usize) -> String {
+    let letters: Vec<char> = name.chars().collect();
+    if letters.len() <= most {
+        return name.to_owned();
+    }
+    let end = most / 3;
+    let part = |letters: &[char]| letters.iter().collect::<String>();
+    let (start, end) = (part(&letters[..most - end - 1]), part(&letters[letters.len() - end..]));
+    format!("{}…{}", start.trim_end(), end.trim_start())
+}
+

@@ -268,7 +268,7 @@ const SCREENS: &[Screen] = &[
         model(app);
         let w = &mut app.shell.workspace;
         for name in ["Lid", "Hinge", "Bracket"] {
-            w.fail(format!("{name}.step could not be read: the file ends too early."));
+            w.fail_with("open", Path::new(&format!("{name}.step")), "the file ends too early");
         }
         w.note(NoteKind::Success, "Exported Lamp shade - Plate 2.gcode.3mf", None);
         w.note(NoteKind::Info, "Deleted 3 objects", Some(NoteAction::Undo));

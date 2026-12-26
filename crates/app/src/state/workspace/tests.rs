@@ -1303,6 +1303,18 @@ fn a_new_p1s_starts_with_its_usual_filaments() {
     w.add_printer(&key(P1S), None, &Installed::default());
     assert_eq!(w.preset_name(Scope::Printer, 0), "P1S");
     let named = w.named(Scope::Filament, 0);
+#[test]
+fn a_message_about_a_file_begins_with_what_happened() {
+    let mut w = workspace();
+    let long = Path::new("/somewhere/Bracket for the shelf in the kitchen, version 12 (final).step");
+    w.fail_with("open", long, "the file ends too early");
+    let note = w.notes.last().unwrap();
+    assert_eq!(note.text, "Could not open “Bracket for the shelf in t…(final).step”");
+    let Some(NoteAction::Explain(details)) = &note.action else { panic!("{:?}", note.action) };
+    let lines: Vec<_> = details.sections.iter().flat_map(|(_, lines)| lines).collect();
+    assert_eq!(lines, ["The file ends too early", &long.display().to_string()]);
+}
+
     assert_eq!(
         (named.name.as_str(), named.brand.as_str(), named.material.as_str()),
         ("PLA Basic", "Bambu Lab", "PLA")

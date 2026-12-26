@@ -1,6 +1,10 @@
 use egui::text::LayoutJob;
-use egui::{Align, Align2, Area, Context, Id, Layout, Margin, Modal, Order, Response, Role, Sense, Ui, vec2};
+use egui::{
+    Align, Align2, Area, Context, Id, Layout, Margin, Modal, Order, Rect, Response, Role, Sense, Ui, pos2,
+    vec2,
+};
 
+use super::structure::right_strip;
 use super::text::{keys, label, label_color};
 use super::{Button, ButtonKind, Surface, icon_button};
 use crate::Icon;
@@ -70,8 +74,6 @@ const MOST: usize = 20;
 
 struct Shown<A> {
     toast: Toast<A>,
-    /// As drawn last, to center it above narrower and wider ones.
-    width: f32,
     id: u64,
     remaining: f32,
 }
@@ -79,13 +81,11 @@ struct Shown<A> {
 pub struct Toasts<A> {
     shown: Vec<Shown<A>>,
     next: u64,
-    /// How wide the line about messages without room was.
-    rest: f32,
 }
 
 impl<A> Default for Toasts<A> {
     fn default() -> Self {
-        Self { shown: Vec::new(), next: 0, rest: 0.0 }
+        Self { shown: Vec::new(), next: 0 }
     }
 }
 
@@ -94,7 +94,7 @@ impl<A: Clone> Toasts<A> {
         // Long enough to read and reach the button; hovering pauses the clock.
         let remaining = if toast.kind == ToastKind::Error { f32::INFINITY } else { 7.0 };
         self.shown.retain(|s| s.toast.text != toast.text);
-        self.shown.push(Shown { toast, width: 0.0, id: self.next, remaining });
+        self.shown.push(Shown { toast, id: self.next, remaining });
         self.next += 1;
         if self.shown.len() > ROOM {
             // Errors stay. Those that have no room come back when others are dismissed.
@@ -135,30 +135,23 @@ impl<A: Clone> Toasts<A> {
             .accessible_name("Notifications")
             .show(ctx, |ui| {
                 ui.spacing_mut().item_spacing.y = 6.0;
-                ui.with_layout(Layout::top_down(Align::Center), |ui| {
-                    let hidden = self.shown.len().saturating_sub(ROOM);
-                    let widest = self.shown[hidden..].iter().map(|s| s.width).fold(0.0, f32::max);
-                    if hidden > 0 {
-                        let margin = Margin { left: 12, right: 6, top: 6, bottom: 6 };
-                        let inner = centered(ui, widest, &mut self.rest, |ui| {
-                            let surface = Surface::popover().margin(margin);
-                            surface.show(ui, |ui| ui.horizontal(|ui| rest_ui(ui, hidden)).inner)
-                        });
-                        hovered |= inner.response.contains_pointer();
-                        is_cleared = inner.inner;
+                let hidden = self.shown.len().saturating_sub(ROOM);
+                // One alone is as wide as what it says. Several stand in one column.
+                let column = (self.shown.len() > 1).then(|| COLUMN.min(most));
+                if hidden > 0 {
+                    let shown = rest_ui(ui, hidden, column.unwrap_or(most));
+                    hovered |= shown.response.contains_pointer();
+                    is_cleared = shown.inner;
+                }
+                for shown in &self.shown[hidden..] {
+                    let inner = toast_ui(ui, shown.id, &shown.toast, column, most);
+                    hovered |= inner.response.contains_pointer();
+                    match inner.inner {
+                        Some(Pressed::Action) => chosen = Some(shown.id),
+                        Some(Pressed::Dismiss) => dismissed = Some(shown.id),
+                        None => {}
                     }
-                    for shown in &mut self.shown[hidden..] {
-                        let (id, toast) = (shown.id, &shown.toast);
-                        let inner =
-                            centered(ui, widest, &mut shown.width, |ui| toast_ui(ui, id, toast, most));
-                        hovered |= inner.response.contains_pointer();
-                        match inner.inner {
-                            Some(Pressed::Action) => chosen = Some(shown.id),
-                            Some(Pressed::Dismiss) => dismissed = Some(shown.id),
-                            None => {}
-                        }
-                    }
-                });
+                }
             });
         let dt = ctx.input(|i| i.stable_dt).min(0.1);
         if !hovered {
@@ -183,31 +176,22 @@ impl<A: Clone> Toasts<A> {
     }
 }
 
-/// One message in the middle of the `widest`. Its own width is known once it was shown.
-fn centered<R>(
-    ui: &mut Ui,
-    widest: f32,
-    width: &mut f32,
-    add: impl FnOnce(&mut Ui) -> egui::InnerResponse<R>,
-) -> egui::InnerResponse<R> {
-    let shown = ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 0.0;
-        ui.add_space(((widest - *width) / 2.0).max(0.0));
-        add(ui)
-    });
-    let now = shown.inner.response.rect.width();
-    if (now - *width).abs() > 0.5 {
-        *width = now;
-        ui.ctx().request_discard("width of a message");
-    }
-    shown.inner
-}
-
 /// Says how many messages have no room. Returns whether the user wants to see none of them.
-fn rest_ui(ui: &mut Ui, hidden: usize) -> bool {
-    let what = if hidden == 1 { "message" } else { "messages" };
-    label(ui, &format!("{hidden} more {what}"), Type::Small);
-    ui.add(Button::quiet("Dismiss all").compact()).clicked()
+fn rest_ui(ui: &mut Ui, hidden: usize, width: f32) -> egui::InnerResponse<bool> {
+    let margin = Margin { left: 12, right: 8, top: 6, bottom: 6 };
+    Surface::popover().margin(margin).show(ui, |ui| {
+        let line = vec2(width - f32::from(margin.left + margin.right), size::TARGET);
+        let row = Layout::right_to_left(Align::Center);
+        ui.allocate_ui_with_layout(line, row, |ui| {
+            let is_cleared = ui.add(Button::quiet("Dismiss all").compact()).clicked();
+            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                let what = if hidden == 1 { "message" } else { "messages" };
+                label(ui, &format!("{hidden} more {what}"), Type::Body);
+            });
+            is_cleared
+        })
+        .inner
+    })
 }
 
 enum Pressed {
@@ -215,56 +199,65 @@ enum Pressed {
     Dismiss,
 }
 
-fn toast_ui<A>(ui: &mut Ui, id: u64, toast: &Toast<A>, most: f32) -> egui::InnerResponse<Option<Pressed>> {
-    /// For the sign, the buttons and what is between them.
-    const BESIDE: f32 = 176.0;
+/// Several messages are all this wide.
+const COLUMN: f32 = 360.0;
+
+/// As wide as `width`, or as its text needs with `most` at most.
+fn toast_ui<A>(
+    ui: &mut Ui,
+    id: u64,
+    toast: &Toast<A>,
+    width: Option<f32>,
+    most: f32,
+) -> egui::InnerResponse<Option<Pressed>> {
     /// Wider lines are hard to read.
     const WIDTH: f32 = 420.0;
     /// All of a longer text is a hover away.
     const LINES: usize = 2;
+    const MARGIN: Margin = Margin { left: 12, right: 8, top: 8, bottom: 8 };
     let c = colors(ui);
+    let action = toast.action.as_ref().map(|(text, _)| Button::new(text).compact());
+    let buttons = action.as_ref().map_or(0.0, |action| action.natural_width(ui) + space::S) + size::TARGET;
+    let sign = size::ICON + space::S;
+    let beside = MARGIN.sum().x + sign + space::M + buttons;
+    let room = (width.unwrap_or(most) - beside).clamp(80.0, if width.is_some() { COLUMN } else { WIDTH });
+    let text = super::text::line(&toast.text);
+    let mut job = LayoutJob::simple(text.into_owned(), Type::Body.font(), c.ink, room);
+    job.wrap.max_rows = LINES;
+    job.sections.iter_mut().for_each(|part| part.format.line_height = Some(Type::Body.line_height()));
+    let galley = ui.painter().layout_job(job);
+    let wanted = if width.is_some() { room } else { galley.size().x.ceil() };
+    let inside = vec2(sign + wanted + space::M + buttons, galley.size().y.max(size::TARGET));
     ui.push_id(id, |ui| {
-        ui.spacing_mut().item_spacing.x = space::S;
-        let frame = Surface::popover().margin(Margin { left: 12, right: 8, top: 8, bottom: 8 });
-        frame
+        Surface::popover()
+            .margin(MARGIN)
             .show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    let mut pressed = None;
-                    let (icon, ink) = match toast.kind {
-                        ToastKind::Info => (Icon::Info, c.ink_2),
-                        ToastKind::Success => (Icon::CircleCheck, c.success),
-                        ToastKind::Error => (Icon::OctagonX, c.danger),
-                    };
-                    let (rect, _) = ui.allocate_exact_size(vec2(size::ICON, size::TARGET), Sense::hover());
-                    icon.paint(ui.painter(), rect.center(), size::ICON, ink);
-                    ui.vertical(|ui| {
-                        let width = (most - BESIDE).clamp(BESIDE, WIDTH);
-                        ui.add_space((size::TARGET - Type::Body.line_height()) / 2.0);
-                        let text = super::text::line(&toast.text);
-                        let mut job = LayoutJob::simple(text.into_owned(), Type::Body.font(), c.ink, width);
-                        job.wrap.max_rows = LINES;
-                        let height = Type::Body.line_height();
-                        job.sections.iter_mut().for_each(|part| part.format.line_height = Some(height));
-                        let galley = ui.painter().layout_job(job);
-                        let is_cut = galley.elided;
-                        let shown = ui.add(egui::Label::new(galley));
-                        ui.ctx().accesskit_node_builder(shown.id, |node| node.set_value(&*toast.text));
-                        if is_cut {
-                            shown.on_hover_text(&toast.text);
-                        }
-                    });
-                    ui.add_space(space::M);
-                    if let Some((text, _)) = &toast.action
-                        && ui.add(Button::new(text).compact()).clicked()
-                    {
-                        pressed = Some(Pressed::Action);
-                    }
+                let (rect, _) = ui.allocate_exact_size(inside, Sense::hover());
+                let mut pressed = None;
+                let (icon, ink) = match toast.kind {
+                    ToastKind::Info => (Icon::Info, c.ink_2),
+                    ToastKind::Success => (Icon::CircleCheck, c.success),
+                    ToastKind::Error => (Icon::OctagonX, c.danger),
+                };
+                icon.paint(ui.painter(), rect.left_center() + vec2(size::ICON / 2.0, 0.0), size::ICON, ink);
+                let at = pos2(rect.left() + sign, rect.center().y - galley.size().y / 2.0);
+                let place = Rect::from_min_size(at, galley.size());
+                let is_cut = galley.elided;
+                let shown = ui.put(place, egui::Label::new(galley));
+                ui.ctx().accesskit_node_builder(shown.id, |node| node.set_value(&*toast.text));
+                if is_cut {
+                    shown.on_hover_text(&toast.text);
+                }
+                right_strip(ui, rect.with_min_x(rect.right() - buttons), |ui| {
+                    ui.spacing_mut().item_spacing.x = space::S;
                     if icon_button(ui, Icon::X, "Dismiss").clicked() {
                         pressed = Some(Pressed::Dismiss);
                     }
-                    pressed
-                })
-                .inner
+                    if action.is_some_and(|action| ui.add(action).clicked()) {
+                        pressed = Some(Pressed::Action);
+                    }
+                });
+                pressed
             })
             .inner
     })

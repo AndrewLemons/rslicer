@@ -391,7 +391,7 @@ impl Workspace {
             return self.fail(format!("There is a {} already. Choose another name.", file_name(&new)));
         }
         if let Err(error) = std::fs::rename(&old, &new) {
-            return self.fail(format!("{} could not be renamed: {error}", file_name(&old)));
+            return self.fail_with("rename", &old, error.to_string());
         }
         if self.partly_read.as_ref() == Some(&old) {
             self.partly_read = Some(new.clone());
