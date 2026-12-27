@@ -11,6 +11,7 @@ use super::catalogue::catalogue;
 use super::menus::part_icon;
 use super::settings_list::Target;
 use super::stage::{InspectorPage, Side, Surface};
+use super::units;
 use super::workspace::{Moment, Workspace, kind_label};
 use crate::engine::Severity;
 
@@ -18,7 +19,7 @@ use crate::engine::Severity;
 const FEW: [usize; 2] = [5, 12];
 /// From so many objects on there is a field to find one.
 const MANY: usize = 12;
-/// So many objects with a problem are counted above the list, and marked with no more than a dot each.
+/// So many objects with a problem are marked with no more than a dot each.
 pub const MANY_TROUBLES: usize = 8;
 
 /// What a row stands for.
@@ -384,7 +385,7 @@ impl Workspace {
             Node::Range(id, index) => {
                 let range = object.height_ranges.get(index)?;
                 Facts {
-                    name: format!("{:.1} to {:.1} mm", range.from, range.to),
+                    name: units::height_range(range.from, range.to),
                     icon: Icon::HeightRange,
                     // Its icon says what it is, and its tooltip.
                     detail: String::new(),

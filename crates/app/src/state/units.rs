@@ -51,6 +51,11 @@ pub fn millimeters(length: f64) -> String {
     format!("{length:.2} mm").replace('-', "−")
 }
 
+/// "6.70 to 13.40 mm": what a range of heights is called, wherever it is named.
+pub fn height_range(from: f64, to: f64) -> String {
+    format!("{from:.2} to {to:.2} mm")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

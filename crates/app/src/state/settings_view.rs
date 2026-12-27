@@ -17,7 +17,7 @@ use super::resolved::Resolved;
 use super::settings_list::{Editor, Row, Target};
 use super::stage::{InspectorPage, Surface};
 use super::workspace::{Moment, NoteAction, NoteKind, Offered, Selection, Workspace, counted, lower_first};
-use crate::state::units::layer_height;
+use crate::state::units::{height_range, layer_height};
 
 /// Texts can be edited up to so many bytes.
 pub const LONGEST_TEXT: usize = 200_000;
@@ -920,7 +920,7 @@ fn subject(document: &Document, target: &Target) -> Option<String> {
         Target::Part(id) => Some(document.part(*id)?.1.name.clone()),
         Target::Range(id, index) => {
             let range = document.object(*id)?.height_ranges.get(*index)?;
-            Some(format!("{:.2} to {:.2} mm", range.from, range.to))
+            Some(height_range(range.from, range.to))
         }
         _ => None,
     }
