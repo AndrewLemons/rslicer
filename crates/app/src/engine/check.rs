@@ -11,7 +11,7 @@ use rslicer_model::{Object, ObjectId, Placement, SequentialClearance, overlaps, 
 use super::slice::{snapshot, snapshot_objects};
 use super::{Fix, Problem, ProblemKind as Kind, Severity, SliceRequest};
 use crate::state::catalogue::catalogue;
-use crate::state::workspace::plainly;
+use crate::state::workspace::unusable;
 
 /// Unsupported area worth a warning, mm².
 const OVERHANG_AREA: f64 = 25.0;
@@ -71,9 +71,11 @@ pub fn check(job: &SliceRequest) -> Vec<Problem> {
         .map(|p| problem(job, &objects, &p))
         .collect();
     for found in found.iter().filter(|p| !is_ours(&p.reason)) {
-        let is_known = found.setting.is_some_and(|id| problems.iter().any(|p| p.setting == Some(id)));
-        if !is_known {
-            problems.push(problem(job, &objects, found));
+        let found = problem(job, &objects, found);
+        let is_same =
+            |p: &Problem| p.setting == found.setting && (p.object.is_none() || p.object == found.object);
+        if found.setting.is_none() || !problems.iter().any(is_same) {
+            problems.push(found);
         }
     }
     if triangles > MANY_TRIANGLES {
@@ -244,8 +246,10 @@ pub(super) fn problem(
         Reason::LayerOverNozzle | Reason::ThinLines | Reason::RoundLines => {
             (Kind::ThickLayers, millimeters(keys::LAYER_HEIGHT.into()))
         }
+        Reason::CarriageOutsideBed => (Kind::NearEdge, 0.0),
         _ => (Kind::Other, 0.0),
     };
+    let whose = name.map_or("The".to_owned(), |name| format!("“{name}”’s"));
     let text = match (&problem.reason, problem.setting) {
         (Reason::LayerOverNozzle, _) => {
             let nozzles = job.config.get_or_default(keys::NOZZLE_DIAMETER);
@@ -255,15 +259,17 @@ pub(super) fn problem(
         }
         (Reason::ThinLines, _) => {
             format!(
-                "Layers of {thickness} mm are too thick for these lines. Lines have to be wider than the layer is high."
+                "{whose} lines are too narrow for this layer height. Lines have to be wider than the layer is high, and the layers have {thickness} mm."
             )
         }
         (Reason::RoundLines, _) => {
-            "The lines are only as wide as the layer is high. They may not stick well to each other.".into()
+            format!(
+                "{whose} lines are only as wide as the layer is high. They may not stick well to each other."
+            )
         }
         (Reason::Setting(reason), Some(id)) => {
             let title = catalogue().find(id).map_or(id.name(), |s| s.title.as_str());
-            format!("{title}: {}", plainly(reason))
+            unusable(title, reason)
         }
         (reason, _) => about(name, &reason.to_string()),
     };
@@ -273,7 +279,8 @@ pub(super) fn problem(
         (Some(rslicer_print::Severity::Notice), _) => Severity::Note,
         (Some(rslicer_print::Severity::Critical), _) => Severity::Warning,
     };
-    Problem { kind, severity, text, object, setting: problem.setting, fix: None, is_passable: false }
+    let fix = (kind == Kind::NearEdge).then_some(Fix::Arrange);
+    Problem { kind, severity, text, object, setting: problem.setting, fix, is_passable: false }
 }
 
 /// Puts the name of an object into a sentence about "the object".

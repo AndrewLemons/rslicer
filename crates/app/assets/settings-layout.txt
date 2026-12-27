@@ -4,8 +4,8 @@
 
 = Print
 
-# Quality
-## Layer height
+# Layers and lines
+## Layers
 layer.height layer.first_layer_height layer.mixed_color_sublayers
 ## Line width
 line_width.default line_width.first_layer line_width.outer_wall line_width.inner_wall line_width.top_surface
@@ -169,7 +169,6 @@ notes.process
 ## General
 material.type material.vendor material.color material.price material.density material.diameter
 material.shrinkage_xy material.shrinkage_z material.soluble material.for_support material.min_nozzle_hardness
-material.adhesiveness
 ## Flow
 flow.ratio flow.max_volumetric_speed flow.adaptive_volumetric_speed flow.volumetric_speed_coefficients
 flow.pellet_coefficient
@@ -216,6 +215,7 @@ ironing.flow ironing.line_spacing ironing.inset ironing.speed
 ## Prime tower
 prime_tower.min_purge prime_tower.interface.pre_extrusion_distance prime_tower.interface.pre_extrusion_length
 prime_tower.ironing_area prime_tower.interface.purge_length prime_tower.interface.temperature
+material.adhesiveness
 ## Prime volume
 prime_volume.filament_change prime_volume.hotend_change
 ## Several nozzles

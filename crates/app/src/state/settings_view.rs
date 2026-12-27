@@ -54,8 +54,8 @@ impl Section {
     fn name(self) -> String {
         let page = &catalogue().pages[self.page];
         match self.group.and_then(|group| page.groups.get(group)) {
-            Some(group) => format!("{}/{}/{}", page.scope.label(), page.title, group.title),
-            None => format!("{}/{}", page.scope.label(), page.title),
+            Some(group) => format!("{}/{}/{}", page.scope.key(), page.title, group.title),
+            None => format!("{}/{}", page.scope.key(), page.title),
         }
     }
 }
@@ -119,7 +119,7 @@ pub struct Subject {
 pub struct Unsaved {
     pub scope: Scope,
     pub slot: usize,
-    /// *Process · Standard*.
+    /// *Quality · Standard*.
     pub title: String,
     /// The preset is the user's own, so it can take them itself: its name.
     pub own: Option<String>,
@@ -248,6 +248,15 @@ impl Workspace {
     /// The filament that was last looked at, for all that is about one of them.
     pub fn shown_filament(&self) -> usize {
         self.settings.slot.min(self.document().filament_count().saturating_sub(1))
+    }
+
+    /// The filament whose settings are listed, where there are several to choose from.
+    pub fn listed_filament(&self) -> Option<usize> {
+        let is_all = !self.settings.changed_only && self.settings.query.trim().is_empty();
+        match self.settings_target() {
+            Target::Filament(slot) if is_all && self.document().filament_count() > 1 => Some(slot),
+            _ => None,
+        }
     }
 
     /// Whose value of a setting is meant, wherever it is listed.
@@ -552,7 +561,7 @@ impl Workspace {
         lines
     }
 
-    /// *Process · Standard*.
+    /// *Quality · Standard*.
     fn preset_title(&self, target: &Target) -> String {
         let (scope, slot) = (target.scope(), target.slot());
         let what = match target {
@@ -679,14 +688,21 @@ impl Workspace {
             if is_folded {
                 continue;
             }
-            for (group, title, settings) in groups {
+            // A heading that only repeats that of the page, or the only setting below it, says nothing. What has none
+            // stands first, or it would seem to belong to the heading before it.
+            let is_named = |(_, title, settings): &(usize, &str, Vec<usize>)| {
+                *title != of_page.title && settings.len() > 1
+            };
+            let (named, plain): (Vec<_>, Vec<_>) = groups.into_iter().partition(is_named);
+            for (_, title, settings) in plain {
+                let is_alone = title != of_page.title;
+                let row = |index| Line::Setting { index, target: target.clone(), is_alone };
+                lines.extend(settings.into_iter().map(row));
+            }
+            for (group, title, settings) in named {
                 let section = Section { page, group: Some(group) };
-                // A heading that only repeats that of the page says nothing.
-                let is_named = title != of_page.title;
-                let (changed, is_folded) = (count(&settings), is_named && folded(section));
-                if is_named {
-                    lines.push(Line::Section { section, title, changed, is_folded });
-                }
+                let (changed, is_folded) = (count(&settings), folded(section));
+                lines.push(Line::Section { section, title, changed, is_folded });
                 if !is_folded {
                     let row = |index| Line::Setting { index, target: target.clone(), is_alone: false };
                     lines.extend(settings.into_iter().map(row));
@@ -1009,7 +1025,7 @@ mod tests {
         assert_eq!(
             titles,
             [
-                "Quality",
+                "Layers and lines",
                 "Strength",
                 "Speed",
                 "Supports",
@@ -1177,7 +1193,7 @@ mod tests {
             .iter()
             .filter_map(|line| if let Line::Preset { title, .. } = line { Some(title.clone()) } else { None })
             .collect();
-        assert!(titles[0].starts_with("Process · ") && titles[1].starts_with("Filament 2 · "), "{titles:?}");
+        assert!(titles[0].starts_with("Quality · ") && titles[1].starts_with("Filament 2 · "), "{titles:?}");
         // The search looks through them only.
         w.settings.query = "wall".into();
         assert_eq!(names(&w), ["wall.loops"]);

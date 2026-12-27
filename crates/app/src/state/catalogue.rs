@@ -36,6 +36,15 @@ impl Scope {
 
     pub fn label(self) -> &'static str {
         match self {
+            Self::Print => "Quality",
+            Self::Filament => "Filament",
+            Self::Printer => "Printer",
+        }
+    }
+
+    /// What it is in files. Labels may change.
+    pub fn key(self) -> &'static str {
+        match self {
             Self::Print => "Process",
             Self::Filament => "Filament",
             Self::Printer => "Printer",
@@ -128,7 +137,7 @@ impl Setting {
         matches!(self.def().kind, Kind::Point) && whole_list(self.def())
     }
 
-    /// Where it is listed: *Process · Strength · Infill*.
+    /// Where it is listed: *Quality · Strength · Infill*.
     pub fn place_text(&self) -> String {
         let page = &catalogue().pages[self.place.0];
         let group = page.groups[self.place.1].title;
@@ -172,9 +181,16 @@ impl Setting {
         }
     }
 
+    /// Several numbers of which none says anything, such as a fit that nobody measured.
+    pub fn is_unset(&self, value: &str) -> bool {
+        let is_zero = |text: &str| number(text) == Some(0.0);
+        self.kind == ValueKind::Text && value.contains(' ') && value.split_whitespace().all(is_zero)
+    }
+
     /// The value as a person reads it: with its unit, or the choice's label.
     pub fn display(&self, value: &str) -> String {
         match self.kind {
+            _ if self.is_unset(value) => "Not set".to_owned(),
             _ if value == text::NIL => "As the printer".to_owned(),
             ValueKind::Bool => (if is_on(value) { "On" } else { "Off" }).to_owned(),
             ValueKind::Choice => self
@@ -189,7 +205,10 @@ impl Setting {
                 n => format!("{n} lines"),
             },
             _ if self.is_outline() => super::workspace::counted(value.split(',').count(), "point"),
-            _ if self.is_point() => value.replace('x', " × "),
+            _ if self.is_point() => match value.split_once('x') {
+                Some((x, y)) => format!("X {x} · Y {y}"),
+                None => value.to_owned(),
+            },
             ValueKind::Text => value.to_owned(),
             _ if let Some(meaning) = self.meaning(value) => meaning.to_owned(),
             _ => match number(value) {
@@ -544,7 +563,7 @@ mod tests {
     fn places_and_outlines_are_told_in_words() {
         let point = catalogue().get("extruder.offset").unwrap();
         assert!(point.is_point() && !point.is_outline());
-        assert_eq!(point.display("0x2"), "0 × 2");
+        assert_eq!(point.display("0x2"), "X 0 · Y 2");
         let outline = catalogue().get("bed.printable_area").unwrap();
         assert!(outline.is_outline() && !outline.is_point());
         assert_eq!(outline.display("0x0, 10x0, 10x20"), "3 points");

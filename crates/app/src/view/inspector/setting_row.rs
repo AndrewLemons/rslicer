@@ -150,7 +150,7 @@ fn plan(ui: &Ui, setting: &Setting, value: &str, is_alone: bool, width: f32) -> 
     let pictures = has_pictures(setting, value).then(|| {
         let choices = setting.choices();
         let labels = || choices.iter().map(|choice| choice.label);
-        let inside = width - 2.0 * space::M;
+        let inside = SettingRow::room(width);
         let fitting = thumbnail_columns(ui, labels(), inside).min(choices.len());
         // Rather 3 and 2 than 4 and 1.
         let is_lonely = choices.len() <= FEW && fitting > 2 && choices.len() % fitting == 1;
@@ -182,12 +182,21 @@ fn value_width(ui: &Ui, setting: &Setting, value: &str, has_pictures: bool) -> f
         ValueKind::Bool => 42.0,
         ValueKind::Choice if value != text::NIL => text() + 32.0,
         _ if setting.is_color() => 48.0,
-        _ if setting.is_point() => 154.0,
+        _ if setting.is_point() => {
+            let place = points(value).first().copied().unwrap_or_default();
+            let width = |at: f64| coordinate(text_width(ui, &expr::shown(at, 3), Type::Strong));
+            place.map(width).iter().sum::<f32>() + space::HAIR
+        }
         ValueKind::Block => text() + 34.0,
         ValueKind::Text => text() + 24.0,
         _ if setting.suggestions().is_empty() => (text() + 20.0).max(48.0),
         _ => (text() + 20.0).max(48.0) + size::TARGET,
     }
+}
+
+/// The width of the field for a number of this width, with its axis before it.
+fn coordinate(number: f32) -> f32 {
+    (number + size::ICON + 2.0 * space::M).max(40.0)
 }
 
 /// How high a setting is in a list, without drawing it.
@@ -430,7 +439,9 @@ impl ShownSetting<'_> {
             }
             _ if s.is_color() => self.color(ui, value),
             _ if s.is_point() => self.point(ui, id, value, ink),
-            ValueKind::Text if !s.def().multiline && !s.is_outline() && self.fits(ui, id, most) => {
+            ValueKind::Text
+                if !s.def().multiline && !s.is_outline() && !s.is_unset(value) && self.fits(ui, id, most) =>
+            {
                 self.text(ui, id, most, value)
             }
             ValueKind::Text | ValueKind::Block => {
@@ -517,9 +528,17 @@ impl ShownSetting<'_> {
         ui.spacing_mut().item_spacing.x = space::HAIR;
         let mut action = None;
         let mut field = |ui: &mut Ui, axis: usize, name: &str, id: Id| {
-            let name = format!("{}: {name}", self.setting.title);
-            let field = NumberField::new(&name, &mut point[axis]).quiet().width(76.0).ink(ink);
-            let response = field.unit(if axis == 0 { "x" } else { "y" }).show(ui, id);
+            let spoken = format!("{}: {name}", self.setting.title);
+            let number = text_width(ui, &expr::shown(point[axis], 3), Type::Strong);
+            let field =
+                NumberField::new(&spoken, &mut point[axis]).quiet().width(coordinate(number)).ink(ink);
+            let response = field.show(ui, id);
+            if !response.has_focus() {
+                // Right before the number, wherever that begins.
+                let at = response.rect.right_center() - vec2(space::M + number + space::S, 0.0);
+                let ink = colors(ui).ink_2;
+                ui.painter().text(at, egui::Align2::RIGHT_CENTER, name, Type::Small.font(), ink);
+            }
             if response.changed() {
                 let text = points_text(&[point]);
                 action = Some(if response.dragged() { RowAction::Drag(text) } else { RowAction::Set(text) });
@@ -622,7 +641,7 @@ impl ShownSetting<'_> {
         let chosen = self.chosen();
         let inside = Rect::from_min_size(ui.cursor().min, vec2(ui.available_width(), pictures.height));
         ui.allocate_rect(inside, Sense::hover());
-        let inside = inside.shrink2(vec2(space::M, 0.0));
+        let inside = SettingRow::inside(inside);
         let some: Vec<_> = pictures.shown.iter().map(|i| choices[*i]).collect();
         let here = chosen.and_then(|chosen| pictures.shown.iter().position(|i| *i == chosen));
         let mut child = ui.new_child(egui::UiBuilder::new().max_rect(inside).id_salt(id));
@@ -677,7 +696,7 @@ fn visible(name: &str, choices: &[rslicer_config::Choice], chosen: Option<usize>
 /// A small line below a row.
 fn caption(ui: &mut Ui, text: &str, ink: Color32) {
     let (_, place) = ui.allocate_space(vec2(ui.available_width(), LINE));
-    let place = place.shrink2(vec2(space::M, 0.0));
+    let place = SettingRow::inside(place);
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(place));
     truncated(&mut child, text, Type::Caption, ink);
 }

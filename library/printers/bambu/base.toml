@@ -14,6 +14,7 @@ printable_area = [[0, 0], [256, 0], [256, 256], [0, 256]]
 printable_height = 250
 
 [settings.capabilities]
+air_filtration = true
 auxiliary_fan = true
 chamber_temperature_control = false
 long_retraction_when_cut = 2

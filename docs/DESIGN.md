@@ -64,7 +64,7 @@ One word for one thing, everywhere: menus, buttons, messages, docs.
 | **Filament** | a material preset; a **spool** is filament loaded in a printer | |
 | **Quality** | the process preset: Draft, Standard, Fine… | "process" in buttons and labels |
 | **Slice**, **Print**, **Export** | the three steps of the primary button | "Print" as a name for settings |
-| **Process / Filament / Printer settings** | the three scopes of *All settings* | "Print settings" |
+| **Quality / Filament / Printer** | the three scopes of *All* | "Process", "Print settings" |
 | **Whole print** / the object's name | what the inspector is editing | "Global" |
 | **Changed** | differs from the preset in use | "modified", "dirty" |
 | **Pinned** | a setting that the user keeps in view | "favorite" for settings |
@@ -85,8 +85,9 @@ text, number, bar or button. Whoever adds a sign looks here first.
 | What a printer needs from a person | Printers: the strip at its print, with the remedy | the sign in the list and in the chip |
 | *Pause*, *Resume*, *Print* | the primary button | *Stop* and *Skip objects* stand at the print; on *All printers*, each card or row has its own |
 | How far an upload is | the chip; on *Send*, the primary button | |
-| Changed settings | the dot at the row, and *Changed n* | a dot on what holds the row while it is closed |
+| Changed settings | the dot at the row, and *Changed n* | a dot on what holds the row while it is not on show: a dial, a tile, a chip, a segment |
 | Which filament is where | the filament's own chip or row: ✓ and the slot | |
+| Which settings are listed | the segments above the list; which filament's: its chip in the setup card | |
 | The name of the plate on show | its thumbnail | *Send* names it once, because the printer notices no other |
 
 ## Structure
@@ -127,7 +128,7 @@ Reference size 1440 × 900 pt. All numbers are points at 100% scale.
     search field *Search anything ⌘K*. Prepare and Preview are two views of the project. Printers is a place of its own.
   - *Next* (as wide as the inspector): the printer chip (state sign, name, state; click opens Printers on that printer;
     its menu lists the user's printers) and the primary button with its menu. In Printers both are about the printer on
-    show, and the project's name steps back.
+    show.
 - **Left panel**, 248 pt (200–360), foldable (⌘⌥1): *Plates* (thumbnails in a row, a check mark when sliced and up to
   date, `+`), *Objects* (tree), and in Preview *Toolpaths* (legend). A footer row holds what is not part of the loop:
   *Calibrate*, *Library* (printers, filaments, quality presets, libraries of others), and the gear (Preferences).
@@ -153,6 +154,9 @@ Reference size 1440 × 900 pt. All numbers are points at 100% scale.
 - **Pages that need room** (Library, Preferences, Calibrate, first run) open as a *sheet*: a panel centered
   on the stage (on the window below 1180 pt, so that no side panel is covered by half), at most 880 × 640, with the scene dimmed behind it. Esc closes it. They are not modal for jobs: slicing
   goes on. What is on a page lines up with its title at both sides; the fill of rows and the scroll bar are in the margin.
+  A sheet is as high as its page, from 420 pt on; its top stays, so that going from page to page moves nothing.
+- **What finishes something is at the lower right** of its sheet, dialog or card, with the way out at its left, in a footer
+  that stays while the rest scrolls.
 - There is no home screen. An empty project shows the plate and, centered on it, a drop target: *Drop a model here*,
   *Open…*, recent files, *or start with* Cube, Cylinder, Text or More. The dock and the inspector's settings stay quiet until there is something to
   act on. While a file is held over the window, only the plate lights up and says what happens: *Add bracket.stl to
@@ -191,7 +195,9 @@ Reference size 1440 × 900 pt. All numbers are points at 100% scale.
 - **Inspector** starts with the **result**: in a quiet line what it was made with, which leads back to Prepare
   (*P1S · filaments · Standard · 0.20 mm*); time, filament, cost; what takes most of the time in one sentence;
   at most two suggestions with a button (*Printing one object at a time saves about 58 min · Apply*); problems with
-  their fixes; which spool each filament will come from when a printer is connected. Then *Changed* settings with
+  their fixes, in the same *Problems* row as in Prepare; which spool each filament will come from when a printer is
+  connected. Whether it is being sliced or out of date is said by the primary button alone; until the first result the
+  place says what will be there. Then *Changed* settings with
   *Reset all* and *Save as preset…*, then the ordinary settings, so that tweak → slice → look is one place.
 - **Legend** (left panel): *Color by* (feature, speed, flow, layer time, …), and the one list of where the time goes:
   *Filament changes* first if there are any, then *Printing*, then *In between*, each with its total. The rows make up
@@ -258,7 +264,9 @@ its way the chip shows how far it is; one toast then says what became of it, wit
 
 ## Setup card
 
-The top of the inspector, always visible in Prepare, three lines:
+The top of the inspector, always visible in Prepare, three lines. While the settings below are those of one object, a caption
+above them says that they are *For the whole print*.
+
 
 1. **Printer**: name · nozzle · build surface, on two lines when one is too short. A click opens a popover with the user's printers, the nozzle and the
    build surface. One printer is one row; another nozzle is not another printer.
@@ -268,6 +276,8 @@ The top of the inspector, always visible in Prepare, three lines:
    opens the filament picker: a row of materials to narrow it (*PLA, PETG, TPU, ABS/ASA, Other*), then favorites and last
    used, the filaments of the printer's maker, and the others by maker. Only what fits the printer is there. A search
    without a match offers to make a filament of that name. Connected, a filament that is not there says *not loaded*.
+   While *All · Filament* is on show, the chips choose whose settings are listed: the first click selects, the next one opens
+   the picker.
 3. **Quality**: the three presets nearest to the one in use as tiles with name and layer height (*Optimal 0.16 ·
    Standard 0.20 · Draft 0.24*) and *More* for the full list. A dot on a tile says that the project changes it.
 
@@ -280,7 +290,7 @@ The inspector below the setup card.
 1. **Scope switch**, shown while something is selected: `Whole print │ Bracket`. The inspector follows a *deliberate*
    click on an object, never a new or imported one. In an object's scope, values that are inherited are drawn in the
    secondary ink; own values are drawn in full ink with the accent dot and `print: 2` beside them, and a revert arrow.
-   A count on the segment says how many overrides the object has. Overrides can be copied to other objects from `⋯`.
+   While the whole print is on show, a dot on the segment says that the object has settings of its own. Overrides can be copied to other objects from `⋯`.
 2. **Search**: *Find a setting, or describe a problem*. Looks through all 661 settings in all three scopes, by label,
    key, explanation, everyday words ("stringing" finds retraction) and the names that other slicers use. Results are
    ranked across scopes and say their scope. For a symptom, the first result is a short diagnosis card.
@@ -297,18 +307,21 @@ The inspector below the setup card.
 
    A dial is a row: disclosure arrow, name, a three-way segmented control. *Normal* and *Plain* are the preset's
    own values; the choices of *Supports* and *Adhesion* say what is printed, whichever of them the preset has. Choosing another writes a small, fixed recipe of real settings in one undo step. The dial shows the
-   choice whose recipe matches the values now. When none does, no segment is raised, and *Custom* stands beside the name with
-   an arrow that takes it back: Custom is a state, not a fourth choice. The segments of all dials share one set of equal
-   tracks. Resting on a segment tells the numbers that it would set.
+   choice whose recipe matches the values now. When none does, no segment is raised, and *Custom* stands at the name, below it
+   where name and choices share a line, with an arrow that takes it back: Custom is a state, not a fourth choice. The segments of all dials share one set of equal
+   tracks. From 312 pt on, a dial is one line; in a narrower inspector the choices go below the name. Resting on a segment tells the numbers that it would set.
    Open, it lists its five or six real settings as ordinary rows, and a link *All 66 strength settings* that shows the
    group in *All*. Recipes live in `state/guide/dials.rs`, are relative to the preset where that is right (a *Fast* that is a
    factor, a *Strong* that adds), respect the printer's limits, and are tested. Layer height is not a dial: it is the
    Quality tiles.
-5. **All** shows `Process │ Filament │ Printer`, each a list of sections that fold. Sections remember being folded.
+5. **All** shows `Quality │ Filament │ Printer`, each a list of sections that fold. Sections remember being folded.
    Each section's header carries the count of changed settings in it, which is also the button that takes them back (one
    undo step). A pin on a hovered row pins it. Settings for hardware that the printer does not have fold into one line at the
    end of their page, *12 settings for other hardware*; the search still finds them and says so.
-6. **Rows** are 28 pt: label left, value right-aligned with its unit. No outline at rest; the outline appears on hover
+   A section with one setting has no heading for it.
+6. **Rows** are 28 pt: label left, value right-aligned with its unit. Everything in the inspector shares three edges: signs
+   (the dot, the arrow that folds) in one column at the left, names in the next, values at the right. Search, segments,
+   tiles and chips span from the first to the last. No outline at rest; the outline appears on hover
    and the accent ring on focus. A changed row has an accent dot before the label, `was 15%` in small secondary ink
    after it, and a revert arrow on hover. Choices with a picture show the picture: infill patterns, seam positions,
    support styles, brim types are thumbnails, the most common ones in view and the rest behind *All 26*.
@@ -345,7 +358,9 @@ Kept small on purpose: the things people ask for, not a layout engine.
 `PRESETS.md` describes the presets themselves.
 
 - **Printers are the user's own**, by the name that they gave them. Model and nozzle are in the list; size, flow and material of
-  the nozzle are behind one button. Adding one is: maker, picture, nozzle, name. The first run is the same.
+  the nozzle are behind one button. Adding one is: maker, picture, nozzle, name. The first run is the same. Its first and most
+  prominent choice is *Find my printer on the network*: a printer says itself which one it is. Nothing is looked for before
+  that is pressed. Closing the first run decides later.
 - **One menu to choose a filament of the project**: its color with its number, its name, and where the connected printer has
   it. The tree, the selection, the layer rule and the library open the same one; lists in forms (*Calibrate*, *Send*) draw
   the same rows. Only the brush lays its filaments out side by side: they change with every few strokes.
@@ -361,7 +376,8 @@ Kept small on purpose: the things people ask for, not a layout engine.
   and what it builds on are never typed. A changed preset of the user's own is saved with one click.
 - **The Library sheet** lists the user's own first, with all that can be done with them, and says in plain words what is wrong with
   a file that was edited by hand. Files changed by other programs are read when the window gets the focus. Filaments are
-  narrowed by the same row of materials as in the picker.
+  narrowed by the same row of materials as in the picker. A row has the icon of its kind, what it is, and at its right
+  end the mark of what is tuned for the printer in use, the star and the menu, each in its column.
 - **Libraries** of others are used only after a look at what in them could do harm, and so is each new version. Being offline is
   no error: only who asks for an update hears that there was no network.
 
@@ -382,6 +398,8 @@ Kept small on purpose: the things people ask for, not a layout engine.
 - **Typing counts.** A command first takes over the value that is still being typed, so ⌘S or ⌘R never uses the old one.
 - **Toolpaths stay visible when they go stale,** dimmed and labeled "out of date", so you can compare before re-slicing.
   *Slice automatically* is an option in the Slice menu.
+- **Defaults never warn.** With the presets as they come, no printer shows a problem or a warning; a test goes through them.
+  What is only something to do at the printer (*Leave the door open for PLA*) is said on *Send*.
 - **Problems** come from live validation (off plate, collisions, unsupported overhangs, incompatible filament). *Show me* frames
   the object, or opens and flashes the setting.
 - **Command palette** (⌘K): actions, settings (with current value), objects, presets, plates in one list. It

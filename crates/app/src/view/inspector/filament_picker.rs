@@ -16,13 +16,20 @@ use crate::view::{Shell, bytes, rgb};
 const COLOR: u64 = 0xC0_10_2E;
 
 impl Shell {
-    pub(super) fn filament_picker(&mut self, chip: &Response, id: Id, slot: usize, line: Rangef) {
+    pub(super) fn filament_picker(
+        &mut self,
+        chip: &Response,
+        opens: bool,
+        id: Id,
+        slot: usize,
+        line: Rangef,
+    ) {
         // As wide as the card, whichever chip it is, so that it stays on the inspector.
         let below = Rect::from_x_y_ranges(line, chip.rect.y_range());
         let popup = rslicer_ui::menu(chip)
             .id(id)
             .anchor(below)
-            .open_memory(chip.clicked().then_some(egui::SetOpenCommand::Toggle))
+            .open_memory(opens.then_some(egui::SetOpenCommand::Toggle))
             .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
             .gap(space::XS)
             .accessible_name(format!("Filament {}", slot + 1));
@@ -31,7 +38,7 @@ impl Shell {
             ui.spacing_mut().item_spacing.y = space::S;
             self.filament_colors(ui, slot);
             let rows = self.rows();
-            let family = families(ui, id.with("family"), &rows.families(), chip.clicked());
+            let family = families(ui, id.with("family"), &rows.families(), opens);
             let current = position(&rows.filaments, self.workspace.key(Scope::Filament, slot));
             let (places, items) = rows.filaments_of(family);
             let current = places.iter().position(|at| Some(*at) == current);

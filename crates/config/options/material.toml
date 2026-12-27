@@ -38,8 +38,7 @@ warning, 4-7: reserved."""
 orca = "default_filament_colour"
 type = "[string]"
 default = [""]
-label = "Color"
-full_label = "Filament color"
+label = "Default color"
 mode = "advanced"
 per = "filament"
 steps = ["gcode"]
@@ -47,9 +46,7 @@ editor = "color"
 is_name = true
 unread = "workspace"
 harm = "none"
-tooltip = """
-Default filament color.
-Right click to reset value to system default."""
+tooltip = "The color that this filament has in a new project. The project can give it another one."
 
 [material.min_nozzle_hardness]
 orca = "required_nozzle_HRC"
@@ -58,6 +55,7 @@ default = [0]
 min = 0
 max = 500
 label = "Minimum nozzle hardness"
+unit = "HRC"
 mode = "develop"
 per = "filament"
 steps = ["gcode"]
@@ -119,13 +117,14 @@ orca = "filament_adhesiveness_category"
 type = "[int]"
 default = [0]
 min = 0
-label = "Adhesiveness category"
+label = "Adhesion group"
 mode = "develop"
 per = "filament"
 steps = ["tools"]
 limits = [0, 100000]
 harm = "none"
-tooltip = "Filament category."
+tooltip = """
+Filaments with the same number stick to each other. The prime tower keeps those of different groups apart."""
 
 [material.density]
 orca = "filament_density"

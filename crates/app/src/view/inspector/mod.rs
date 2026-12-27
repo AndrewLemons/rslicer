@@ -39,7 +39,7 @@ pub struct SettingsPanel {
     naming: Naming,
     /// What the list was last about.
     shown: Option<Target>,
-    images: Images,
+    pub(in crate::view) images: Images,
 }
 
 /// A new preset that is being saved.
@@ -139,6 +139,7 @@ impl Shell {
                 return;
             }
             hairline(ui);
+            self.problems_line(ui);
             listed(ui, |ui| self.changes_below(ui));
         } else {
             padded(ui, |ui| self.setup(ui));

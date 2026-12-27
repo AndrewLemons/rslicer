@@ -52,9 +52,9 @@ fn what_to_print_with_is_found_by_its_name() {
     let mut harness = workshop();
     pick(&mut harness, "Filament 1: ", "bambu petg hf");
     assert_eq!(in_use(&mut harness, Scope::Filament), "rslicer:bambu/petg-hf");
-    pick(&mut harness, "More: Quality", "strength");
+    pick(&mut harness, "More: Quality", "strong");
     let w = workspace(&mut harness);
-    assert_eq!(w.preset_name(Scope::Print, 0), "Strength");
+    assert_eq!(w.preset_name(Scope::Print, 0), "Strong");
     open_like(&mut harness, "Printer: Workshop, 0.4 mm");
     click(&mut harness, "Add a printer…");
     harness.get_by_label("Find a printer");
@@ -149,7 +149,7 @@ fn own_presets_are_copied_renamed_and_deleted() {
     let mut harness = workshop();
     harness.state_mut().shell.workspace.show(Surface::Sheet(Sheet::Library(LibraryTab::Quality)));
     harness.run_steps(4);
-    click(&mut harness, "Actions for Strength");
+    click(&mut harness, "Actions for Strong");
     click(&mut harness, "Make a copy of my own");
     press(&mut harness, Modifiers::COMMAND, Key::A);
     harness.event(egui::Event::Text("For hooks".into()));

@@ -11,10 +11,9 @@ use super::search_id;
 use crate::state::catalogue::Scope;
 use crate::state::command::Command;
 use crate::state::project::color;
-use crate::state::settings_list::Target;
 use crate::state::settings_view::Tier;
 use crate::state::stage::{InspectorPage, Surface};
-use crate::state::workspace::is_risky;
+use crate::state::workspace::{OwnSettings, counted, is_risky};
 use crate::view::{Shell, menu_item, rgb};
 
 /// More objects than this are not named one by one.
@@ -39,6 +38,12 @@ impl Shell {
         super::padded(ui, |ui| {
             let c = colors(ui);
             ui.spacing_mut().item_spacing.y = 0.0;
+            // A test comes with many, and nobody who prints it wants to read them.
+            if self.workspace.trial().is_some() {
+                let text =
+                    format!("{} for this test", counted(of_plate.len() + others + own.left_out, "setting"));
+                return self.own_line(ui, &text, &own);
+            }
             if !of_plate.is_empty() {
                 label(ui, "Only on this plate", Type::Heading);
             }
@@ -65,36 +70,45 @@ impl Shell {
             if rest + others + own.left_out == 0 {
                 return;
             }
-            ui.horizontal(|ui| {
-                let show = Button::link("Show").compact();
-                let layout = egui::Layout::right_to_left(egui::Align::Center);
-                ui.with_layout(layout, |ui| {
-                    if ui.add(show).clicked() {
-                        self.workspace.explain(own.details());
-                    }
-                    ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                        let of_objects =
-                            if others + own.left_out > 0 { own.of_objects() } else { String::new() };
-                        let text = match (rest, of_objects) {
-                            (0, text) => text,
-                            (n, text) if text.is_empty() => format!("And {n} more"),
-                            (n, text) => format!("And {n} more. {text}"),
-                        };
-                        truncated(ui, &text, Type::Small, c.ink_2);
-                    });
-                });
-            });
+            let of_objects = if others + own.left_out > 0 { own.of_objects() } else { String::new() };
+            let text = match (rest, of_objects) {
+                (0, text) => text,
+                (n, text) if text.is_empty() => format!("And {n} more"),
+                (n, text) => format!("And {n} more. {text}"),
+            };
+            self.own_line(ui, &text, &own);
         });
         hairline(ui);
+    }
+
+    /// How many there are, in as many lines as that takes, and a way to all of them.
+    fn own_line(&mut self, ui: &mut Ui, text: &str, own: &OwnSettings) {
+        let c = colors(ui);
+        ui.horizontal(|ui| {
+            let show = Button::link("Show").compact();
+            let room = ui.available_width() - show.natural_width(ui) - space::S;
+            ui.allocate_ui(vec2(room, size::TARGET), |ui| {
+                ui.set_width(room);
+                label_color(ui, text, Type::Small, c.ink_2);
+            });
+            // Its text ends where values do. It has a place of its own: what is below would grow with one beyond the edge.
+            let mut place = ui.available_rect_before_wrap();
+            place.max.x += space::M;
+            let layout = egui::Layout::right_to_left(egui::Align::Center);
+            let mut end = ui.new_child(egui::UiBuilder::new().max_rect(place).layout(layout));
+            if end.add(show).clicked() {
+                self.workspace.explain(own.details());
+            }
+        });
     }
 
     pub(super) fn settings_head(&mut self, ui: &mut Ui) {
         ui.spacing_mut().item_spacing = vec2(space::M, space::M);
         let width = ui.available_width();
         if let Some(subjects) = self.workspace.subjects() {
-            let overrides = format!("{} changed", subjects[1].overrides);
-            let own = Segment::new(&subjects[1].label);
-            let own = if subjects[1].overrides > 0 { own.detail(&overrides) } else { own };
+            // While it is on show, its rows and *Changed* say it.
+            let has_hidden = subjects[1].overrides > 0 && !subjects[1].is_current;
+            let own = Segment::new(&subjects[1].label).dot(has_hidden);
             let items = [Segment::new(&subjects[0].label), own];
             let segments = Segments::new(Id::unique("subject"), "What the settings are for", &items);
             let chosen = subjects.iter().position(|subject| subject.is_current);
@@ -166,12 +180,16 @@ impl Shell {
         });
     }
 
-    /// Whose settings *All* lists: the preset, the filament and the nozzle.
+    /// Whose settings *All* lists: of the quality, a filament, which is chosen in the setup above, or the printer; and for
+    /// which nozzle.
     fn scopes(&mut self, ui: &mut Ui) {
         let width = ui.available_width();
         if !self.workspace.print_target().is_override() {
             let now = self.workspace.settings_scope();
-            let item = |scope: Scope| Segment::new(scope.label()).dot(self.workspace.changes_in(scope) > 0);
+            let item = |scope: Scope| {
+                // What is on show has the dots at its rows.
+                Segment::new(scope.label()).dot(scope != now && self.workspace.changes_in(scope) > 0)
+            };
             let items = Scope::ALL.map(item);
             let segments = Segments::new(Id::unique("scope"), "Settings of", &items);
             let chosen = Scope::ALL.iter().position(|scope| *scope == now);
@@ -180,37 +198,8 @@ impl Shell {
             }
         }
         let target = self.workspace.settings_target();
-        let count = self.workspace.document().filament_count();
-        if let Target::Filament(slot) = target
-            && count > 1
-        {
-            let names: Vec<String> =
-                (0..count).map(|i| self.workspace.named(Scope::Filament, i).name).collect();
-            let mut picked = None;
-            ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().item_spacing = vec2(space::XS, space::XS);
-                for (i, name) in names.iter().enumerate() {
-                    let id = Id::unique(("filament-shown", i));
-                    let shown = rgb(color(self.workspace.document(), i));
-                    // The one in question with its name, the others by their colors.
-                    let chip = FilamentChip::new(id, shown, i + 1, name).swatch_only(i != slot);
-                    let chip = chip.chosen(i == slot);
-                    if i == slot && chip.width(ui) > ui.available_size_before_wrap().x {
-                        ui.end_row();
-                    }
-                    let response = chip.show(ui);
-                    let spoken = format!("Settings of filament {}", i + 1);
-                    response.widget_info(|| {
-                        egui::WidgetInfo::selected(egui::Role::RadioButton, true, i == slot, &spoken)
-                    });
-                    if response.clicked() {
-                        picked = Some(i);
-                    }
-                }
-            });
-            if let Some(picked) = picked {
-                self.workspace.show_scope(Scope::Filament, picked);
-            }
+        if let Some(slot) = self.workspace.listed_filament().filter(|_| self.workspace.shows_result()) {
+            self.filaments_listed(ui, slot);
         }
         // Which nozzle the values are for, if any of them depend on it.
         let editor = self.workspace.editor();
@@ -227,6 +216,36 @@ impl Shell {
                     self.workspace.choose_nozzle(i);
                 }
             });
+        }
+    }
+
+    /// Which filament the list is about. In Prepare the setup above has them already.
+    fn filaments_listed(&mut self, ui: &mut Ui, slot: usize) {
+        let mut picked = None;
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = vec2(space::XS, space::XS);
+            let w = &self.workspace;
+            for i in 0..w.document().filament_count() {
+                let (id, name) = (Id::unique(("filament-shown", i)), w.named(Scope::Filament, i).name);
+                let shown = rgb(color(w.document(), i));
+                // The one in question with its name, the others by their colors.
+                let chip = FilamentChip::new(id, shown, i + 1, &name).swatch_only(i != slot);
+                let chip = chip.chosen(i == slot).changed(w.change_count(Scope::Filament, i) > 0);
+                if i == slot && chip.width(ui) > ui.available_size_before_wrap().x {
+                    ui.end_row();
+                }
+                let response = chip.show(ui);
+                let spoken = format!("Settings of filament {}", i + 1);
+                response.widget_info(|| {
+                    egui::WidgetInfo::selected(egui::Role::RadioButton, true, i == slot, &spoken)
+                });
+                if response.clicked() {
+                    picked = Some(i);
+                }
+            }
+        });
+        if let Some(picked) = picked {
+            self.workspace.show_scope(Scope::Filament, picked);
         }
     }
 

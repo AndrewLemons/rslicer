@@ -94,7 +94,7 @@ impl Dial {
         match self {
             Self::Strength => ["Light", "Normal", "Strong"],
             Self::Supports => ["Off", "Auto", "Painted"],
-            Self::Surface => ["Plain", "Hide seam", "Ironed"],
+            Self::Surface => ["Plain", "No seam", "Ironed"],
             Self::Speed => ["Quiet", "Normal", "Fast"],
             Self::Adhesion => ["Off", "Auto", "Brim"],
         }
@@ -191,7 +191,7 @@ impl Dial {
             Self::Supports => {
                 &[("Supports", &["General", "Gaps and pattern", "Tree supports", "Filament", "Ironing"])]
             }
-            Self::Surface => &[("Quality", &["Seam", "Ironing", "Fuzzy skin"])],
+            Self::Surface => &[("Layers and lines", &["Seam", "Ironing", "Fuzzy skin"])],
             Self::Speed => &[(
                 "Speed",
                 &[

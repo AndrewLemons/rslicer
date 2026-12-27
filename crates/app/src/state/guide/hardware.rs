@@ -3,11 +3,14 @@
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
-use rslicer_config::OptionId;
 use rslicer_config::keys::*;
+use rslicer_config::{Lookup, OptionId};
 
-use crate::state::catalogue::{self, Setting};
+use rslicer_model::PlateId;
+
+use crate::state::catalogue::{self, Scope, Setting};
 use crate::state::resolved::Resolved;
+use crate::state::workspace::{Workspace, listed};
 
 struct Rule {
     /// Names of settings. With `*` at the end, all that begin like that.
@@ -64,7 +67,6 @@ const RULES: &[Rule] = &[
 ];
 
 fn text(presets: &Resolved, id: impl Into<OptionId>) -> String {
-    use rslicer_config::Lookup;
     let id = id.into();
     presets.text(id, presets.config.value(id))
 }
@@ -96,6 +98,33 @@ impl Missing {
     /// Whether a setting is for other hardware.
     pub fn has(&self, setting: &Setting) -> bool {
         RULE_OF.get(&setting.id).is_some_and(|rule| self.0[*rule])
+    }
+}
+
+impl Resolved {
+    /// Whether the printer surely has a door and a lid. Presets only hint at it: with what makes sense in an enclosure.
+    fn is_enclosed(&self) -> bool {
+        let states = |id| self.saved(Scope::Printer, 0).and_then(|saved| saved.get(id)) == Some(true);
+        states(CAPABILITIES_AIR_FILTRATION) || states(CAPABILITIES_CHAMBER_TEMPERATURE_CONTROL)
+    }
+}
+
+impl Workspace {
+    /// What to do at the printer when a plate is printed with filaments that get soft in a closed one: "Leave the door open
+    /// for PLA". Only for printers that have a door.
+    pub fn door_advice(&self, plate: PlateId) -> Option<String> {
+        let sliced = &self.result(plate).filter(|_| !self.is_stale(plate))?.sliced;
+        if self.is_viewing() || !self.presets().is_enclosed() {
+            return None;
+        }
+        let mut materials = Vec::new();
+        for slot in &sliced.softened {
+            let material = self.presets().filament_text(*slot, MATERIAL_TYPE.id)?;
+            if !materials.contains(&material) {
+                materials.push(material);
+            }
+        }
+        (!materials.is_empty()).then(|| format!("Leave the door open for {}", listed(&materials)))
     }
 }
 

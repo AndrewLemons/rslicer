@@ -84,7 +84,7 @@ fn using_the_chrome_does_not_draw_the_scene_again() {
     for (role, name) in [
         (Role::RadioButton, "All"),
         (Role::RadioButton, "Filament"),
-        (Role::RadioButton, "Process"),
+        (Role::RadioButton, "Quality"),
         (Role::RadioButton, "Essentials"),
         (Role::Button, "Strength"),
         (Role::Button, "Strength"),

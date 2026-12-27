@@ -1117,7 +1117,7 @@ mod tests {
             (PLA, "fan.max_speed", "0", "0% instead of 100%"),
             (Target::Printer, "clearance.radius", "1", "1 mm instead of"),
             (Target::Printer, "nozzle.height", "1000", "Nozzle height: 1000"),
-            (Target::Printer, "extruder.offset", "120x120", "120 × 120 instead of 0 × 2"),
+            (Target::Printer, "extruder.offset", "120x120", "X 120 · Y 120 instead of X 0 · Y 2"),
             (Target::Printer, "retraction.length", "900", "900 mm"),
         ];
         for (target, name, value, text) in cases {

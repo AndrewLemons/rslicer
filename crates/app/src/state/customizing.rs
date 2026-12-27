@@ -81,14 +81,14 @@ pub struct Pins(Vec<String>);
 impl Pins {
     /// A filament has settings with the names of what they replace of the printer.
     fn name(setting: &Setting) -> String {
-        format!("{}/{}", setting.scope.label(), setting.name)
+        format!("{}/{}", setting.scope.key(), setting.name)
     }
 
     pub fn settings(&self) -> impl Iterator<Item = &'static Setting> + '_ {
         let c = catalogue();
         self.0.iter().filter_map(move |pin| {
             let (scope, name) = pin.split_once('/')?;
-            let scope = Scope::ALL.into_iter().find(|one| one.label() == scope)?;
+            let scope = Scope::ALL.into_iter().find(|one| one.key() == scope)?;
             c.settings.get(c.index_in(scope, name)?)
         })
     }

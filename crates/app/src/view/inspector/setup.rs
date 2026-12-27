@@ -44,6 +44,10 @@ impl Shell {
 
     pub(super) fn setup(&mut self, ui: &mut Ui) {
         ui.spacing_mut().item_spacing.y = space::M;
+        // The settings below are for something else then.
+        if self.workspace.print_target().is_override() {
+            label_color(ui, "For the whole print", Type::Heading, colors(ui).ink_2);
+        }
         self.printer_line(ui);
         if self.workspace.needs_printer() {
             return;
@@ -135,7 +139,9 @@ impl Shell {
                     let place = match (places[slot], is_brief) {
                         (Some(_), true) => 16.0,
                         (Some(place), false) => measure(place, Type::Caption) + 20.0,
-                        (None, false) if is_connected => measure("not loaded", Type::Caption) + space::S,
+                        (None, _) if is_connected => {
+                            measure(FilamentChip::NOT_LOADED, Type::Caption) + space::S
+                        }
                         (None, _) => 0.0,
                     };
                     (measure(&names[slot], Type::Body) + place + 40.0).min(room)
@@ -154,6 +160,7 @@ impl Shell {
         let is_brief = height(&brief) < height(&full);
         let spots = if is_brief { brief } else { full };
         let y = height(&spots);
+        let listed = self.workspace.listed_filament();
         let mut wants_more = false;
         let list = ScrollArea::vertical().id_salt("filaments").max_height(LINES * line);
         list.show(ui, |ui| {
@@ -173,11 +180,21 @@ impl Shell {
                     .loaded(places[slot])
                     .missing(is_connected && places[slot].is_none())
                     .brief(is_brief)
-                    .chosen(Popup::is_id_open(ui.ctx(), popup))
+                    .changed(self.workspace.change_count(Scope::Filament, slot) > 0)
+                    .chosen(Popup::is_id_open(ui.ctx(), popup) || listed == Some(slot))
                     .swatch_only(is_short)
                     .show(&mut child);
                 give_back(ui, chip.id, popup);
-                self.filament_picker(&chip, popup, slot, ui.max_rect().x_range());
+                // Where the settings of one filament are listed, the first click is for those of this one.
+                let is_other = listed.is_some_and(|listed| listed != slot);
+                if listed.is_some() {
+                    ui.ctx().accesskit_node_builder(chip.id, |node| node.set_selected(!is_other));
+                }
+                if is_other && chip.clicked() {
+                    self.workspace.show_scope(Scope::Filament, slot);
+                }
+                let opens = chip.clicked() && !is_other;
+                self.filament_picker(&chip, opens, popup, slot, ui.max_rect().x_range());
             }
         });
         if wants_more {
@@ -243,7 +260,7 @@ impl Shell {
                 Some(Pick::Make) | None => {}
             }
             menu_divider(ui);
-            if MenuItem::new("Process settings").icon(Icon::SlidersHorizontal).show(ui).clicked() {
+            if MenuItem::new("Quality settings").icon(Icon::SlidersHorizontal).show(ui).clicked() {
                 self.workspace.show_scope(Scope::Print, 0);
                 ui.close();
             }

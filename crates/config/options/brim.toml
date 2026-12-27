@@ -71,7 +71,8 @@ Set to 0 to disable."""
 orca = "brim_type"
 type = "enum:BrimType"
 default = "auto"
-label = "Brim"
+label = "Type"
+full_label = "Brim"
 steps = ["support"]
 choices = [
     ["auto", "Automatic"],

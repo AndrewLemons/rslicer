@@ -25,7 +25,11 @@ pub fn height_word(height: f64, nozzle: f64) -> &'static str {
 
 /// What the preset of a maker is called here. Makers have several of one name, such as "High Quality" for five heights.
 pub fn quality_name(name: &str, height: Option<f64>, nozzle: f64) -> String {
-    let name = sentence_case(name);
+    let name = match sentence_case(name) {
+        // One of the dials is called like that.
+        name if name == "Strength" => "Strong".to_owned(),
+        name => name,
+    };
     match height {
         Some(height) if name.to_lowercase().ends_with("quality") => {
             format!("{}, {}", height_word(height, nozzle), name.to_lowercase())
@@ -174,7 +178,7 @@ mod tests {
         let name = |name: &str, height| quality_name(name, Some(height), 0.4);
         assert_eq!(name("Extra Fine", 0.08), "Extra fine");
         assert_eq!(name("High Quality", 0.16), "Optimal, high quality");
-        assert_eq!(name("Strength", 0.2), "Strength");
+        assert_eq!(name("Strength", 0.2), "Strong", "one of the dials is called Strength");
         assert_eq!(height_word(0.3, 0.6), "Standard");
         for printer in ["rslicer:bambu/p1s", "rslicer:bambu/a1-mini", "rslicer:creality/k1"] {
             for tile in for_printer(printer).quality_tiles() {

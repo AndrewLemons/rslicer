@@ -13,7 +13,6 @@ use super::resolved::Resolved;
 use super::settings_list::{Target, write};
 use super::units::duration;
 use super::workspace::{Workspace, counted};
-use crate::engine::slice::{PREVIEW, STEPS};
 use crate::engine::{Engine, FilamentUse, Severity, SliceRequest, Sliced};
 
 /// What a row of the legend is about.
@@ -319,21 +318,12 @@ pub enum ResultState {
     Fresh,
     /// With what changed since.
     Stale(String),
-    /// With what it does now, such as "Infill · 4 of 9", and the seconds it took so far.
-    Slicing { step: String, fraction: f32, seconds: f32 },
+    /// The primary button says how far it is.
+    Slicing,
     /// Nothing is there, and why.
     Missing(&'static str),
     /// A file that was opened, whatever it is of.
     File,
-}
-
-fn step(now: &str) -> String {
-    let mut all = STEPS.iter().map(|(_, title)| *title).chain([PREVIEW]);
-    match all.position(|title| title == now) {
-        Some(at) => format!("{now} · {} of {}", at + 1, STEPS.len() + 1),
-        // Before the first word from the slicer, it waits for its turn.
-        None => "Waiting for its turn".into(),
-    }
 }
 
 /// How many changes are named before the rest is counted.
@@ -345,23 +335,19 @@ impl Workspace {
         if self.is_viewing() {
             return ResultState::File;
         }
-        if let Some(progress) = self.slicing_progress(plate) {
-            return ResultState::Slicing {
-                step: step(&progress.text),
-                fraction: progress.fraction.unwrap_or(0.0),
-                seconds: self.slicing_time(plate).unwrap_or_default().as_secs_f32(),
-            };
+        if self.is_slicing(plate) {
+            return ResultState::Slicing;
         }
         match self.result(plate) {
             Some(_) if self.is_stale(plate) => ResultState::Stale(self.changed_since(plate)),
             Some(_) => ResultState::Fresh,
             None if !self.has_printable(plate) => {
-                ResultState::Missing("There is nothing on this plate to slice.")
+                ResultState::Missing("There is nothing on this plate to slice. Add a model first.")
             }
             None if self.is_blocked(plate) => {
                 ResultState::Missing("Something on this plate has to be put right first.")
             }
-            None => ResultState::Missing("Slice the plate to see how long it takes and what it needs."),
+            None => ResultState::Missing("“Slice plate” at the top shows how long it takes and what it needs."),
         }
     }
 
@@ -379,11 +365,6 @@ impl Workspace {
     pub fn result_setup(&self) -> Option<&SetupInShort> {
         let outcome = self.result(self.plate()).filter(|_| !self.is_viewing())?;
         Some(&outcome.basis.setup)
-    }
-
-    /// What the result is of.
-    pub fn result_title(&self) -> String {
-        if self.is_viewing() { self.name() } else { self.document().plate_name(self.plate()) }
     }
 
     /// What makes the result of a plate out of date: "Layer height, Wall loops and 2 more".
@@ -479,7 +460,7 @@ mod tests {
         w.run(Command::AddCube);
         assert!(matches!(w.result_state(), ResultState::Missing(_)));
         w.run(Command::Slice);
-        assert!(matches!(w.result_state(), ResultState::Slicing { .. }));
+        assert!(matches!(w.result_state(), ResultState::Slicing));
         settle(&mut w);
         assert_eq!(w.result_state(), ResultState::Fresh);
         for (name, value) in [("layer.height", "0.24"), ("wall.loops", "5")] {
@@ -497,13 +478,6 @@ mod tests {
             w.undo();
         }
         assert_eq!(w.result_state(), ResultState::Fresh, "back to what was sliced");
-    }
-
-    #[test]
-    fn slicing_says_what_it_does_now() {
-        assert_eq!(step(""), "Waiting for its turn");
-        assert_eq!(step("Infill"), "Infill · 4 of 9");
-        assert_eq!(step(PREVIEW), "Preview · 9 of 9");
     }
 
     #[test]

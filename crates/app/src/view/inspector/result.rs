@@ -4,19 +4,16 @@ use egui::accesskit::Role;
 use egui::{Align, Id, Layout, Sense, Ui, UiBuilder, WidgetInfo, vec2};
 use rslicer_ui::theme::{Type, colors, focus_ring, radius, row_height, size, space};
 use rslicer_ui::{
-    Button, Card, Icon, Tone, figures, label, label_color, number_swatch, paint_swatch, progress_bar,
-    section_header, stat, state_line, text_width, truncated,
+    Card, Icon, Tone, figures, label_color, number_swatch, paint_swatch, section_header, stat, state_line,
+    text_width, truncated,
 };
 
 use crate::state::command::Command;
 use crate::state::customizing::money;
 use crate::state::result::{ResultState, Summary};
-use crate::state::stage::{InspectorPage, Surface};
 use crate::state::units::grams;
 use crate::view::{Shell, duration, rgb};
 
-/// More problems than this are on their own page.
-const PROBLEMS: usize = 2;
 /// Faint enough to be the past, and still readable.
 const OUTDATED: f32 = 0.78;
 /// A color that only says which it is.
@@ -28,41 +25,23 @@ impl Shell {
     pub(super) fn result(&mut self, ui: &mut Ui) {
         ui.spacing_mut().item_spacing.y = space::M;
         let c = colors(ui);
-        let plate = self.workspace.plate();
         let state = self.workspace.result_state();
-        let title = self.workspace.result_title();
-        row(ui, 20.0, |ui| {
-            match &state {
-                ResultState::Fresh => _ = state_line(ui, Icon::Check, c.success, "Up to date"),
-                ResultState::Stale(_) => _ = state_line(ui, Icon::History, c.warning, "Out of date"),
-                ResultState::Slicing { .. } => _ = state_line(ui, Icon::Hourglass, c.ink_2, "Slicing"),
-                ResultState::Missing(_) | ResultState::File => {}
-            }
-            fill(ui, |ui| truncated(ui, &title, Type::Strong, c.ink));
-        });
-        match &state {
-            ResultState::Slicing { step, fraction, seconds } => {
-                // The button at the top says how far it is. The last result stays until there is a new one.
-                if self.workspace.summary(plate).is_none() {
-                    return slicing(ui, step, *fraction, *seconds);
-                }
-            }
-            ResultState::Missing(why) => {
-                label_color(ui, why, Type::Body, c.ink_2);
-                if self.workspace.can(Command::Slice) && ui.add(Button::new("Slice this plate")).clicked() {
-                    self.workspace.run(Command::Slice);
-                }
-                return self.result_problems(ui);
-            }
-            ResultState::Stale(changes) => {
-                label_color(ui, &format!("Since then: {changes}"), Type::Small, c.ink_2);
-            }
-            ResultState::Fresh | ResultState::File => {}
+        // The plate has its name at its thumbnail.
+        if state == ResultState::File {
+            truncated(ui, &self.workspace.name(), Type::Strong, c.ink);
         }
-        let Some(summary) = self.workspace.summary(plate) else { return };
-        let is_slicing = matches!(state, ResultState::Slicing { .. });
+        if let ResultState::Missing(why) = state {
+            label_color(ui, why, Type::Body, c.ink_2);
+            return;
+        }
+        let Some(summary) = self.workspace.summary(self.workspace.plate()) else {
+            // The first time. How far it is stands on the button at the top.
+            label_color(ui, "Time, filament and cost will be here.", Type::Body, c.ink_2);
+            return;
+        };
+        let is_slicing = state == ResultState::Slicing;
         self.made_with(ui);
-        ui.scope(|ui| {
+        let of_then = ui.scope(|ui| {
             if summary.is_stale || is_slicing {
                 ui.multiply_opacity(OUTDATED);
             }
@@ -74,6 +53,11 @@ impl Shell {
                 self.file_facts(ui);
             }
         });
+        if let ResultState::Stale(changes) = &state {
+            let place = of_then.response.rect;
+            let place = ui.interact(place, Id::unique("result of then"), Sense::hover());
+            place.on_hover_text(format!("Changed since: {changes}"));
+        }
         if is_slicing {
             return;
         }
@@ -83,7 +67,6 @@ impl Shell {
                 self.workspace.follow_suggestion(suggestion);
             }
         }
-        self.result_problems(ui);
         self.spool_lines(ui);
     }
 
@@ -172,19 +155,6 @@ impl Shell {
         });
     }
 
-    fn result_problems(&mut self, ui: &mut Ui) {
-        let problems = self.workspace.problem_groups();
-        for problem in problems.iter().take(PROBLEMS) {
-            self.problem_card(ui, problem);
-        }
-        if problems.len() > PROBLEMS {
-            let text = format!("All {} problems", problems.len());
-            if ui.add(Button::link(&text).compact()).clicked() {
-                self.workspace.show(Surface::Page(InspectorPage::Problems));
-            }
-        }
-    }
-
     /// Which spool each filament will come from.
     fn spool_lines(&self, ui: &mut Ui) {
         let c = colors(ui);
@@ -213,21 +183,6 @@ impl Shell {
             }
         });
     }
-}
-
-/// What the slicer does now, and how far it is.
-fn slicing(ui: &mut Ui, step: &str, fraction: f32, seconds: f32) {
-    let c = colors(ui);
-    let width = ui.available_width();
-    progress_bar(ui, Some(fraction), width, "Slicing");
-    row(ui, 20.0, |ui| {
-        if seconds >= 1.0 {
-            label(ui, &format!("{} so far", duration(seconds)), Type::Small);
-        }
-        fill(ui, |ui| truncated(ui, step, Type::Body, c.ink_2));
-    });
-    // The clock goes on although nobody moves the pointer.
-    ui.ctx().request_repaint_after_secs(0.5);
 }
 
 /// A line that is filled from its right end.

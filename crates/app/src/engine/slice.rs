@@ -4,7 +4,7 @@ use std::sync::{Arc, TryLockError};
 use std::time::Duration;
 
 use chrono::{Datelike, Timelike};
-use rslicer_config::{Lookup, Step, keys};
+use rslicer_config::{Step, keys};
 use rslicer_engine::{Failure, Moment, Observer, Slicing, Snapshot};
 use rslicer_gcode::Owner;
 use rslicer_model::ObjectId;
@@ -99,6 +99,7 @@ pub(super) fn slice(engine: &Engine, job: &SliceRequest, ctx: &JobCtx) -> Result
         changes: print.estimate.changes.filament_changes + print.estimate.changes.extruder_changes,
         filaments: filaments(&print.statistics),
         problems,
+        softened: softened(&print.statistics),
         gcode: Arc::new(Gcode::new(Source::Print(print), parts)),
     })
 }
@@ -119,8 +120,17 @@ pub(super) fn view(file: Viewed, ctx: &JobCtx) -> Result<Sliced, EngineError> {
         changes: file.estimate.changes.filament_changes + file.estimate.changes.extruder_changes,
         filaments: filaments(&file.statistics),
         problems: Vec::new(),
+        softened: softened(&file.statistics),
         gcode: Arc::new(Gcode::new(Source::File(Box::new(file)), parts)),
     })
+}
+
+fn softened(statistics: &rslicer_gcode::Statistics) -> Vec<usize> {
+    let slots = statistics.warnings.iter().filter_map(|warning| match warning {
+        rslicer_gcode::Warning::BedTooHot { filaments } => Some(filaments),
+        _ => None,
+    });
+    slots.flatten().map(|slot| usize::from(*slot)).collect()
 }
 
 fn filaments(statistics: &rslicer_gcode::Statistics) -> Vec<FilamentUse> {
@@ -136,6 +146,10 @@ fn filaments(statistics: &rslicer_gcode::Statistics) -> Vec<FilamentUse> {
     };
     statistics.filaments.iter().enumerate().filter(|(_, used)| used.total() > 0.0).map(of).collect()
 }
+
+/// Filaments that ask for a nozzle this hard, in HRC, wear out one of brass. Many presets of plain filaments ask for 3, just
+/// above brass, which is meant for no nozzle in particular.
+const ABRASIVE: f64 = 10.0;
 
 /// Between the prime tower and objects, in mm: room for brims.
 const TOWER_GAP: f64 = 5.0;
@@ -230,18 +244,21 @@ fn problems(job: &SliceRequest, slicing: &Slicing, objects: &[ObjectId]) -> Vec<
     };
     for warning in &print.statistics.warnings {
         let (text, setting) = match warning {
-            rslicer_gcode::Warning::BedTooHot { filaments: slots } => (
-                format!(
-                    "The bed is hot enough to soften {}. Open the lid or lower the temperature of the bed, or the nozzle may clog.",
-                    filaments(slots)
-                ),
-                rslicer_engine::bed_temperatures(job.config.get_or_default(keys::BED_TYPE))
-                    .map(|(_, id)| id.id),
-            ),
-            rslicer_gcode::Warning::NozzleTooSoft { filaments: slots } => (
-                format!("{} wears out the nozzle. Use one of hardened steel.", filaments(slots)),
-                Some(keys::NOZZLE_MATERIAL.id),
-            ),
+            // See `Sliced::softened`.
+            rslicer_gcode::Warning::BedTooHot { .. } => continue,
+            rslicer_gcode::Warning::NozzleTooSoft { filaments: slots } => {
+                let hardness = |slot: u16| job.filament(slot.into(), keys::MATERIAL_MIN_NOZZLE_HARDNESS.id);
+                let abrasive: Vec<u16> =
+                    slots.iter().copied().filter(|slot| hardness(*slot) >= ABRASIVE).collect();
+                if abrasive.is_empty() {
+                    continue;
+                }
+                let verb = if abrasive.len() == 1 { "wears" } else { "wear" };
+                (
+                    format!("{} {verb} out the nozzle. Use one of hardened steel.", filaments(&abrasive)),
+                    Some(keys::NOZZLE_MATERIAL.id),
+                )
+            }
             rslicer_gcode::Warning::Collision { extruder, z } => (
                 format!(
                     "Extruder {} moves through an excluded volume at a height of {z:.2} mm, so the toolhead may hit something.",

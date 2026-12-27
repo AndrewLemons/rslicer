@@ -206,7 +206,7 @@ fn nozzle_kind(ui: &mut Ui, card: &NozzleCard) -> Option<(usize, NozzleChange)> 
         let row = egui::Layout::left_to_right(egui::Align::Center);
         let place = line.with_min_x(line.left() - space::M);
         let mut child = ui.new_child(egui::UiBuilder::new().max_rect(place).layout(row));
-        if child.add(Button::link("Say what the nozzle is made of").compact()).clicked() {
+        if child.add(Button::link("Set nozzle material").compact()).clicked() {
             ui.data_mut(|d| d.insert_temp(asked, true));
         }
         return change;

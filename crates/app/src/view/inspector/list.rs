@@ -3,11 +3,12 @@
 use std::collections::HashMap;
 
 use egui::accesskit::Role;
-use egui::{Id, Rect, Sense, Ui, UiBuilder, WidgetInfo, pos2, vec2};
+use egui::{Id, Margin, Rect, Response, Sense, Ui, UiBuilder, WidgetInfo, pos2, vec2};
 use rslicer_config::OptionId;
 use rslicer_ui::theme::{Type, colors, focus_ring, radius, reduced_motion, row_height, size, space};
 use rslicer_ui::{
-    Button, Card, DialRow, DialTracks, Explanation, Icon, Tone, empty_state, explain, text_width, truncated,
+    Button, Card, DialRow, DialTracks, Explanation, Icon, SettingRow, Tone, empty_state, explain, text_width,
+    truncated,
 };
 
 use super::setting_row::{self, RowAction, ShownSetting, Whence, is_typed_in};
@@ -80,10 +81,7 @@ impl Shell {
         }
         if is_changed && !is_search && self.workspace.rival_name().is_none() {
             ui.add_space(space::M);
-            ui.horizontal(|ui| {
-                ui.add_space(space::M);
-                self.keep_or_reset(ui);
-            });
+            under_names(ui, |ui| self.keep_or_reset(ui));
         }
         ui.add_space(space::XL);
         self.act(acts);
@@ -99,21 +97,16 @@ impl Shell {
         let insight = self.workspace.insight();
         let mut acts = Vec::new();
         ui.spacing_mut().item_spacing.y = 0.0;
-        super::beside(ui, |ui| {
-            rslicer_ui::section_header(ui, "Changed", Some(&count.to_string()), |_| {});
-        });
+        heading(ui, "Changed", 0, 0, None);
         let shown = Shown { shell: self, insight: &insight, is_search: false, wanted: None };
         let settings = all.iter().filter(|line| matches!(line, Line::Setting { .. }));
         for line in settings.take(CHANGES) {
             shown.line(ui, line, Whence::Changed, &mut acts);
         }
-        super::beside(ui, |ui| {
-            if count > CHANGES {
-                let text = format!("Show all {count} changes");
-                if ui.add(Button::link(&text).compact()).clicked() {
-                    self.workspace.settings.changed_only = true;
-                }
-            }
+        if count > CHANGES && link(ui, &format!("Show all {count} changes")).clicked() {
+            self.workspace.settings.changed_only = true;
+        }
+        under_names(ui, |ui| {
             ui.add_space(space::S);
             self.keep_or_reset(ui);
         });
@@ -265,22 +258,22 @@ impl Shown<'_> {
                 self.setting(ui, *index, target, *is_alone, &row, whence, acts);
             }
             Line::Section { section, title, changed, is_folded } => {
-                match heading(ui, title, usize::from(section.group.is_some()), *changed, Some(*is_folded)) {
+                match heading(ui, title, usize::from(section.group.is_some()), *changed, Some(*is_folded)).1 {
                     Some(Clicked::Title) => acts.push(Act::Fold(*section)),
                     Some(Clicked::Reset) => acts.push(Act::ResetSection(*section)),
                     None => {}
                 }
             }
             Line::Preset { title, changed, target } => {
-                if heading(ui, title, 0, *changed, None) == Some(Clicked::Reset) {
+                if heading(ui, title, 0, *changed, None).1 == Some(Clicked::Reset) {
                     acts.push(Act::ResetPreset(target.clone()));
                 }
             }
             Line::OtherHardware { page, count, is_open } => {
                 let text = format!("{} for other hardware", counted(*count, "setting"));
-                let icon = if *is_open { Icon::ChevronDown } else { Icon::ChevronRight };
-                let button = ui.add(Button::quiet(&text).trailing(icon).compact());
-                if button.on_hover_text("This printer does not have what they are for").clicked() {
+                let (title, clicked) = heading(ui, &text, 1, 0, Some(!is_open));
+                title.on_hover_text("This printer does not have what they are for");
+                if clicked.is_some() {
                     acts.push(Act::OtherHardware(*page));
                 }
             }
@@ -299,7 +292,7 @@ impl Shown<'_> {
             }
             Line::MoreOf { dial, count } => {
                 let text = format!("All {count} {} settings", dial.label().to_lowercase());
-                if ui.add(Button::link(&text).compact()).clicked() {
+                if link(ui, &text).clicked() {
                     acts.push(Act::All(*dial));
                 }
             }
@@ -462,7 +455,7 @@ impl Shown<'_> {
                     rows.insert(i, row);
                     height
                 }
-                Line::OtherHardware { .. } => row_height(ui),
+                Line::OtherHardware { .. } => heading_height(ui, 1),
                 Line::Section { section, .. } => heading_height(ui, usize::from(section.group.is_some())),
                 _ => heading_height(ui, 0),
             };
@@ -519,7 +512,7 @@ fn heading(
     depth: usize,
     changed: usize,
     is_folded: Option<bool>,
-) -> Option<Clicked> {
+) -> (Response, Option<Clicked>) {
     let c = colors(ui);
     let (_, all) = ui.allocate_space(vec2(ui.available_width(), heading_height(ui, depth)));
     let rect = all.with_min_y(all.bottom() - row_height(ui));
@@ -541,16 +534,14 @@ fn heading(
     if response.hovered() && is_folded.is_some() {
         ui.painter().rect_filled(rect, radius::CONTROL, c.hover);
     }
-    let inside = rect.shrink2(vec2(space::M, 0.0));
-    let mut end = inside.right();
     if let Some(is_folded) = is_folded {
         let icon = if is_folded { Icon::ChevronRight } else { Icon::ChevronDown };
-        icon.paint(ui.painter(), pos2(end - size::ICON_SMALL / 2.0, y), size::ICON_SMALL, c.ink_3);
-        end -= size::ICON_SMALL + space::S;
+        let at = pos2(rect.left() + SettingRow::MARK, y);
+        icon.paint(ui.painter(), at, size::ICON_SMALL, c.ink_3);
     }
     let mut child = ui.new_child(
         UiBuilder::new()
-            .max_rect(inside.with_max_x(end))
+            .max_rect(SettingRow::inside(rect))
             .layout(egui::Layout::right_to_left(egui::Align::Center)),
     );
     child.spacing_mut().item_spacing.x = space::M;
@@ -567,15 +558,14 @@ fn heading(
         let ink = if is_near { c.ink } else { c.ink_2 };
         let painter = child.painter();
         if is_near {
-            painter.rect_filled(rect, radius::CONTROL, c.hover);
+            // Around the count, which ends where values do.
+            painter.rect_filled(rect.with_max_x(rect.right() + space::XS), radius::CONTROL, c.hover);
         }
         if is_near || response.hovered() {
             let at = pos2(rect.left() + space::XS + size::ICON_SMALL / 2.0, y);
             Icon::Undo2.paint(painter, at, size::ICON_SMALL, ink);
         }
-        // It ends where values do; what the pointer is on may reach out farther.
-        let end = pos2(rect.right() - if is_folded.is_some() { space::XS } else { 0.0 }, y);
-        painter.text(end, egui::Align2::RIGHT_CENTER, text, Type::Caption.font(), ink);
+        painter.text(pos2(rect.right(), y), egui::Align2::RIGHT_CENTER, text, Type::Caption.font(), ink);
         focus_ring(&child, &reset, rect);
         is_reset = reset.on_hover_text(name).clicked();
     }
@@ -583,9 +573,27 @@ fn heading(
     child
         .with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| truncated(ui, title, style, ink));
     focus_ring(ui, &response, rect);
-    match () {
+    let clicked = match () {
         () if is_reset => Some(Clicked::Reset),
         () if response.clicked() => Some(Clicked::Title),
         () => None,
-    }
+    };
+    (response, clicked)
+}
+
+/// A way on among the rows. Its text begins where their names do.
+fn link(ui: &mut Ui, text: &str) -> Response {
+    let row = egui::Layout::left_to_right(egui::Align::Center);
+    let size = vec2(ui.available_width(), row_height(ui));
+    let link = ui.allocate_ui_with_layout(size, row, |ui| {
+        ui.add_space(SettingRow::LABEL - space::M);
+        ui.add(Button::link(text).compact())
+    });
+    link.inner
+}
+
+/// Something else among the rows, which begins where their names do.
+fn under_names(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
+    let margin = Margin { left: SettingRow::LABEL as i8, right: space::M as i8, ..Margin::ZERO };
+    egui::Frame::new().inner_margin(margin).show(ui, add);
 }

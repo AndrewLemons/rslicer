@@ -304,6 +304,8 @@ pub enum ProblemKind {
     TooLarge,
     OffPlate,
     Floating,
+    /// Where the carriage would have to leave the bed.
+    NearEdge,
     Overhang,
     /// With this other object.
     Overlap(ObjectId),
@@ -341,6 +343,15 @@ pub enum Fix {
 }
 
 impl Fix {
+    /// Beside the words of the problem, which name what it is about.
+    pub fn verb(self) -> String {
+        match self {
+            Self::TurnOn(_) => "Turn on".into(),
+            Self::Reset(_) => "Reset".into(),
+            other => other.label(),
+        }
+    }
+
     pub fn label(self) -> String {
         match self {
             Self::Arrange => "Arrange".into(),
@@ -373,6 +384,9 @@ pub struct Sliced {
     /// One entry per filament slot in use.
     pub filaments: Vec<FilamentUse>,
     pub problems: Vec<Problem>,
+    /// Slots whose filament gets soft at the temperature of the bed. No problem of the plate, since it is so with the
+    /// settings of most makers: heat that builds up in a closed printer can clog the nozzle.
+    pub softened: Vec<usize>,
 }
 
 impl Sliced {
