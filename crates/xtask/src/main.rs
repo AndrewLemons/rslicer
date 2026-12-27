@@ -21,6 +21,9 @@ usage: cargo xtask <command>
                                and prove that it says the same; this undoes all changes made there by hand
   settings                     write docs/SETTINGS.md and library/schema/preset.schema.json from the option table
   bundle [<folder>]            build rslicer.app for macOS, by default in target/bundle/
+  sign <identity> [<option>...]
+                               sign that app with a Developer ID; with options for the credentials of notarytool, such as
+                               --keychain-profile <name>, notarize it as well
   icons                        draw assets/icon.png and assets/icon.ico from assets/icon.svg
   notice <target> <file>       write what is to be said about the work of others in the programs";
 
@@ -37,6 +40,7 @@ fn main() -> anyhow::Result<()> {
         ["settings"] => settings::write(),
         ["bundle"] => bundle::bundle(&bundle::usual_folder()),
         ["bundle", folder] => bundle::bundle(Path::new(folder)),
+        ["sign", identity, ref credentials @ ..] => bundle::sign(identity, credentials),
         ["icons"] => bundle::icons(),
         ["notice", target, file] => Ok(fs::write(file, notice::notice(target)?)?),
         _ => bail!("{USAGE}"),

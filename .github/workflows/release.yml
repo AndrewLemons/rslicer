@@ -66,6 +66,44 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           cargo xtask bundle
+
+      # Only this step sees the secrets. docs/RELEASING.md says where they come from.
+      - name: Sign and notarize the app for macOS
+        if: runner.os == 'macOS'
+        env:
+          CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+          CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          NOTARY_KEY: ${{ secrets.NOTARY_KEY }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER: ${{ secrets.NOTARY_ISSUER }}
+        run: |
+          if [ -z "$CERTIFICATE" ] || [ -z "$NOTARY_KEY" ]; then
+            if [ "$GITHUB_REF_TYPE" = tag ]; then
+              echo "::error::A release needs the secrets for signing, see docs/RELEASING.md"
+              exit 1
+            fi
+            echo "::warning::There are no secrets for signing, so the app is only good for a try"
+            exit 0
+          fi
+          umask 077
+          folder=$(mktemp -d)
+          keychain="$folder/signing.keychain-db"
+          trap 'security delete-keychain "$keychain" || true; rm -rf "$folder"' EXIT
+          printf %s "$CERTIFICATE" | base64 --decode > "$folder/certificate.p12"
+          printf '%s\n' "$NOTARY_KEY" > "$folder/notary.p8"
+          password=$(openssl rand -hex 24)
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 7200 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$folder/certificate.p12" -P "$CERTIFICATE_PASSWORD" -f pkcs12 -k "$keychain" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" login.keychain-db
+          cargo xtask sign "Developer ID Application" \
+            --key "$folder/notary.p8" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER"
+
+      - name: Pack the app for macOS
+        if: runner.os == 'macOS'
+        run: |
           mkdir out
           # An archive keeps the signature and the permissions, which uploads lose.
           ditto -c -k --keepParent target/bundle/rslicer.app "out/$FOLDER.zip"

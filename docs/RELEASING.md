@@ -53,20 +53,45 @@ again for the local network and for passwords in the keychain.
 
 ### Developer ID and notarization
 
-This needs a paid Apple developer account, and our releases do not have it yet. Sign the inner program first, with the hardened
-runtime, then the app:
+Releases are signed with the Developer ID of Lemony Click, LLC and notarized by Apple, so that macOS opens them without
+complaint. The release workflow does it with these secrets of the repository. Without them a tag fails, and a run by hand
+gives an app with the ad hoc signature.
+
+| Secret | Contents |
+| --- | --- |
+| `MACOS_CERTIFICATE` | the certificate *Developer ID Application* with its private key, as a `.p12` file in Base64 |
+| `MACOS_CERTIFICATE_PASSWORD` | the password of that file |
+| `NOTARY_KEY` | a team key for the App Store Connect API, the text of the `.p8` file |
+| `NOTARY_KEY_ID`, `NOTARY_ISSUER` | the ID of that key, and the issuer ID shown above the list of keys |
+
+To set them up, or to replace the certificate before it expires:
+
+1. Create a *Developer ID Application* certificate at [developer.apple.com](https://developer.apple.com/account/resources/certificates/add)
+   with the intermediate *G2 Sub-CA*. Only the account holder can. Open it, find it in Keychain Access under *My
+   Certificates*, and export it with its key as `certificate.p12`.
+2. Create a team key at [App Store Connect](https://appstoreconnect.apple.com/access/integrations/api) with the role
+   *Developer*. Its `.p8` file can be downloaded only once.
+3. Store them. The commands without a file ask for the value:
+
+   ```sh
+   base64 -i certificate.p12 | gh secret set MACOS_CERTIFICATE
+   gh secret set MACOS_CERTIFICATE_PASSWORD
+   gh secret set NOTARY_KEY < AuthKey_<id>.p8
+   gh secret set NOTARY_KEY_ID
+   gh secret set NOTARY_ISSUER
+   ```
+
+4. Keep both files in a password manager and delete them from the disk. Run the release workflow by hand to try the secrets.
+
+What was signed before a certificate expired keeps working.
+
+On your own machine, `cargo xtask sign` does the same with the app from `cargo xtask bundle`:
 
 ```sh
-codesign --force --options runtime --timestamp --sign "Developer ID Application: <name> (<team>)" \
-    target/bundle/rslicer.app/Contents/MacOS/rslicer
-codesign --force --options runtime --timestamp --sign "Developer ID Application: <name> (<team>)" \
-    target/bundle/rslicer.app
-ditto -c -k --keepParent target/bundle/rslicer.app rslicer.zip
-xcrun notarytool submit rslicer.zip --keychain-profile <profile> --wait
-xcrun stapler staple target/bundle/rslicer.app
+security find-identity -v -p codesigning           # lists certificates; use the hash if two have the same name
+xcrun notarytool store-credentials rslicer         # once; asks for the key and keeps it in the keychain
+cargo xtask sign <hash> --keychain-profile rslicer # without the profile it signs only
 ```
-
-Zip the app again after stapling. Nobody has tried these steps yet.
 
 ## Linux and Windows
 

@@ -1,12 +1,13 @@
 //! Makes `rslicer.app` for macOS. See docs/RELEASING.md.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::{env, fs};
 
 use anyhow::{Context, bail, ensure};
 use resvg::tiny_skia::{Pixmap, Transform};
 use resvg::usvg::{Options, Resolvers, Tree};
+use serde_json::Value;
 
 use crate::{notice, root};
 
@@ -101,6 +102,54 @@ pub fn bundle(folder: &Path) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Signs the app in the usual folder for other machines. With credentials for `notarytool` it also has Apple check the app, and
+/// attaches the ticket, so that macOS opens it without asking Apple.
+pub fn sign(identity: &str, credentials: &[&str]) -> anyhow::Result<()> {
+    let folder = usual_folder();
+    let app = folder.join("rslicer.app");
+    ensure!(app.exists(), "there is no {}: run `cargo xtask bundle` first", app.display());
+    // What is inside comes first, since the signature of the app covers it.
+    for path in [app.join("Contents/MacOS/rslicer"), app.clone()] {
+        let options = ["--force", "--options", "runtime", "--timestamp", "--sign", identity];
+        run(Command::new("codesign").args(options).arg(path))?;
+    }
+    run(Command::new("codesign").args(["--verify", "--strict", "--deep"]).arg(&app))?;
+    if credentials.is_empty() {
+        println!("signed, but not notarized: {}", app.display());
+        return Ok(());
+    }
+
+    let archive = folder.join("notarize.zip");
+    run(Command::new("ditto").args(["-c", "-k", "--keepParent"]).arg(&app).arg(&archive))?;
+    let notary = |command: &str| {
+        let mut notary = Command::new("xcrun");
+        notary.args(["notarytool", command]).args(credentials);
+        notary
+    };
+    println!("waiting for Apple to check the app");
+    let output = notary("submit")
+        .args(["--wait", "--timeout", "30m", "--output-format", "json"])
+        .arg(&archive)
+        .stderr(Stdio::inherit())
+        .output()
+        .context("cannot run notarytool")?;
+    fs::remove_file(&archive)?;
+    let text = String::from_utf8_lossy(&output.stdout);
+    // The exit code does not say what Apple thinks of the app.
+    let answer: Value = serde_json::from_str(&text).with_context(|| format!("notarytool failed: {text}"))?;
+    if answer["status"] != "Accepted" {
+        if let Some(id) = answer["id"].as_str() {
+            run(notary("log").arg(id))?;
+        }
+        bail!("the app was not notarized: {answer}");
+    }
+    run(Command::new("xcrun").args(["stapler", "staple"]).arg(&app))?;
+    // What macOS asks before it opens a download.
+    run(Command::new("spctl").args(["--assess", "--type", "execute", "--verbose"]).arg(&app))?;
+    println!("signed and notarized: {}", app.display());
+    Ok(())
+}
+
 fn remove(folder: &Path) -> anyhow::Result<()> {
     if folder.exists() {
         fs::remove_dir_all(folder).with_context(|| format!("cannot replace {}", folder.display()))?;
@@ -142,7 +191,7 @@ fn info() -> String {
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<key>CFBundleIdentifier</key><string>org.rslicer.rslicer</string>
+	<key>CFBundleIdentifier</key><string>com.lemonyclick.rslicer</string>
 	<key>CFBundleName</key><string>rslicer</string>
 	<key>CFBundleDisplayName</key><string>rslicer</string>
 	<key>CFBundleExecutable</key><string>rslicer-app</string>
