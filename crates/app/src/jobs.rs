@@ -106,6 +106,8 @@ pub enum JobKey {
     Mistakes,
     /// Writes down what was marked or used. One comes after the other.
     Favorites,
+    /// Looks for a newer version of the app.
+    Updates,
     /// Never replaced.
     Independent,
 }

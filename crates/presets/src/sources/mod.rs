@@ -70,9 +70,10 @@ use crate::names::LibraryId;
 use crate::trust::Risk;
 use releases::Index;
 
-/// Where newer releases of the official library are. Empty as long as there is no such place; a `source` under
-/// `[library.rslicer]` in `libraries.toml` counts instead.
-pub const OFFICIAL_ADDRESS: &str = "";
+/// Where newer releases of the official library are: every release of the program has the library and its index beside it.
+/// A `source` under `[library.rslicer]` in `libraries.toml` counts instead.
+pub const OFFICIAL_ADDRESS: &str =
+    concat!(env!("CARGO_PKG_REPOSITORY"), "/releases/latest/download/index.toml");
 
 /// The file that lists what was added.
 pub const LIST: &str = "libraries.toml";
@@ -120,7 +121,7 @@ pub enum SourceError {
     NoPrevious(LibraryId),
     #[error("`{0}` is a folder, which is always as it is")]
     IsFolder(LibraryId),
-    #[error("it is not known where newer versions of the official library are")]
+    #[error("it is not known where newer versions of this library are")]
     NoAddress,
     #[error("{0}")]
     List(String),
@@ -513,11 +514,11 @@ impl Sources {
     /// The libraries that can have updates: those that are enabled and have an address.
     pub fn with_address(&self) -> impl Iterator<Item = &LibraryId> {
         let official = LibraryId::OFFICIAL;
-        let is_known = !OFFICIAL_ADDRESS.is_empty();
         let built_in = self.built_in.as_ref().map(|library| library.id());
-        let built_in = built_in.filter(|id| is_known && id.as_str() == official && self.get(id).is_none());
-        let has_address =
-            move |one: &&Added| one.enabled && one.folder().is_none() && (one.source.is_some() || is_known);
+        let built_in = built_in.filter(|id| id.as_str() == official && self.get(id).is_none());
+        let has_address = move |one: &&Added| {
+            one.enabled && one.folder().is_none() && (one.source.is_some() || one.id.as_str() == official)
+        };
         built_in.into_iter().chain(self.added.iter().filter(has_address).map(|one| &one.id))
     }
 
@@ -682,8 +683,8 @@ impl Sources {
         let source = match &one.source {
             Some(Source::Folder(_)) => return Err(SourceError::IsFolder(id.clone())),
             Some(source) => source.clone(),
-            None if OFFICIAL_ADDRESS.is_empty() => return Err(SourceError::NoAddress),
-            None => Source::parse(OFFICIAL_ADDRESS)?,
+            None if id.as_str() == LibraryId::OFFICIAL => Source::parse(OFFICIAL_ADDRESS)?,
+            None => return Err(SourceError::NoAddress),
         };
         Ok((one, source))
     }

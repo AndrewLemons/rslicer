@@ -109,6 +109,12 @@ pub struct Prefs {
     /// Stand for the content of project files that need no question about what they do to the printer, latest last: the user
     /// agreed to it, or saved it.
     pub known_files: Vec<String>,
+    /// Looks once a day whether there is a newer version of the app.
+    pub checks_for_updates: bool,
+    /// When that was last done, in seconds since 1970.
+    pub last_update_check: u64,
+    /// The version that was last announced.
+    pub last_update_seen: String,
     /// Command id to keys, where they differ from the defaults.
     pub shortcuts: BTreeMap<String, String>,
     /// Fields of other versions, which get them back.
@@ -269,6 +275,9 @@ impl Default for Prefs {
             text_styles: Vec::new(),
             asked_about_old_presets: false,
             known_files: Vec::new(),
+            checks_for_updates: true,
+            last_update_check: 0,
+            last_update_seen: String::new(),
             shortcuts: BTreeMap::new(),
             others: BTreeMap::new(),
         }

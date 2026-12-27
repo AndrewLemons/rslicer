@@ -30,9 +30,7 @@ impl Shell {
             if let Some(task) = task {
                 label_color(ui, task, Type::Small, c.ink_2);
                 ui.add(egui::Spinner::new().size(size::ICON_SMALL).color(c.ink_3));
-            } else if list.iter().any(|one| matches!(one.source, Some(Source::Address(_))))
-                && ui.add(Button::new("Check for updates").icon(Icon::RefreshCw)).clicked()
-            {
+            } else if ui.add(Button::new("Check for updates").icon(Icon::RefreshCw)).clicked() {
                 self.workspace.arrange_libraries(Task::UpdateAll(false));
             }
         });

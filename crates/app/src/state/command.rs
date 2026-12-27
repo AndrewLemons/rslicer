@@ -182,6 +182,9 @@ commands! {
     }
     Help {
         Shortcuts "shortcuts" "Keyboard shortcuts" Keyboard "?";
+        Website "website" "rslicer on GitHub" ExternalLink "";
+        Report "report" "Report a problem…" Bug "";
+        CheckUpdates "check-updates" "Check for updates" RefreshCw "";
         About "about" "About rslicer" Info "";
     }
 }

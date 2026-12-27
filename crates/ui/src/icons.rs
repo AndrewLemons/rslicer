@@ -30,6 +30,7 @@ pub enum Icon {
     StarFilled, Perspective, LayFlat, Orient, PinFilled, PinOff, Menu, Code, Eraser, Video,
     VideoOff, Section, ClipboardPaste, ArrowLeftRight, AlignLeft, AlignMiddle, AlignRight, AlignBack,
     AlignCenter, AlignFront, Slice, Zap, Gauge, Axes, Ban, Hammer, Mouse, Unlink, Component, Archive, Expand, Spline, Plug, SliceAll, Blocks, LayerHeights, HeightRange, Overhang, Inches, Meters,
+    Bug,
 }
 
 impl Icon {
@@ -60,6 +61,7 @@ impl Icon {
         Icon::VideoOff, Icon::Section, Icon::ClipboardPaste, Icon::ArrowLeftRight, Icon::AlignLeft,
         Icon::AlignMiddle, Icon::AlignRight, Icon::AlignBack, Icon::AlignCenter, Icon::AlignFront,
         Icon::Slice, Icon::Zap, Icon::Gauge, Icon::Axes, Icon::Ban, Icon::Hammer, Icon::Mouse, Icon::Unlink, Icon::Component, Icon::Archive, Icon::Expand, Icon::Spline, Icon::Plug, Icon::SliceAll, Icon::Blocks, Icon::LayerHeights, Icon::HeightRange, Icon::Overhang, Icon::Inches, Icon::Meters,
+        Icon::Bug,
     ];
 
     fn entry(self) -> (&'static str, &'static str) {

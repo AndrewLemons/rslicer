@@ -82,6 +82,7 @@ fn main() -> eframe::Result {
             app.shell.workspace.offer_old_presets();
             if !measuring {
                 app.shell.workspace.look_for_updates();
+                app.shell.workspace.look_for_new_version();
             }
             if let Some(folder) = &folder {
                 app.shell.workspace.keep_copies(folder);

@@ -436,8 +436,10 @@ fn the_official_library_is_replaced_until_the_program_catches_up() {
     };
     let official = id("rslicer");
     let mut sources = Sources::open(place.data.path(), built_in("2026.1")).unwrap();
-    assert!(matches!(sources.update(&official, &place.web), Err(SourceError::NoAddress)));
-    assert!(sources.update_all(true, &place.web).is_empty());
+    // Without an address in the list, it is looked for at the releases of the program.
+    assert!(matches!(&sources.update_all(true, &place.web)[..], [(id, Err(_))] if *id == official));
+    let asked = place.web.asked.borrow().clone();
+    assert_eq!(asked, [rslicer_presets::sources::OFFICIAL_ADDRESS]);
 
     std::fs::write(
         place.data.path().join("libraries.toml"),

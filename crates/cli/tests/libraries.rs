@@ -10,6 +10,8 @@ use serde_json::Value;
 #[test]
 fn a_folder_is_added_after_an_agreement() {
     let home = Home::new();
+    // Tests ask nobody for a newer official library.
+    home.write("data/libraries.toml", "[library.rslicer]\nenabled = false\n");
     let folder = home.library();
     let added = home.json(4, &["library", "add", &folder]);
     assert_eq!(added["libraries"][0]["outcome"], "waits");
@@ -51,6 +53,8 @@ fn errors_are_one_json_value_too() {
     let error = home.json(1, &["library", "add", "http://example.org/a.zip"]);
     assert!(error["error"].as_str().unwrap().contains("HTTPS"));
     assert!(home.json(1, &["library", "remove", "nobody"])["error"].is_string());
+    // Nothing listens there.
+    home.write("data/libraries.toml", "[library.rslicer]\nsource = \"https://127.0.0.1:1/presets\"\n");
     assert_eq!(home.json(1, &["library", "update", "rslicer"])["failed"][0]["id"], "rslicer");
     home.text(2, &["library", "remove", "Not an id"]);
 }

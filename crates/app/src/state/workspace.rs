@@ -20,6 +20,7 @@ mod sending;
 mod session;
 mod shaping;
 mod spreading;
+mod updates;
 
 use std::collections::{BTreeSet, HashMap, VecDeque};
 use std::path::{Path, PathBuf};
@@ -99,6 +100,8 @@ pub use sending::{Finished, Order, Parcel};
 pub use session::Found;
 pub use shaping::{Draft, Fusion, Thinning};
 pub use spreading::Spread;
+pub use updates::REPOSITORY;
+use updates::{Release, report_page};
 
 /// Plates stand in rows of this many, so adding one never moves the others.
 const COLUMNS: usize = 3;
@@ -195,6 +198,8 @@ pub enum NoteAction {
     SendAgain(String, rslicer_device::JobId),
     /// Import what is in this folder.
     TakeOver(PathBuf),
+    /// Show this page.
+    Browse(String),
 }
 
 impl NoteAction {
@@ -211,6 +216,7 @@ impl NoteAction {
             Self::Watch(_) => "Watch",
             Self::SendAgain(..) => "Try again",
             Self::TakeOver(_) => "Take them over",
+            Self::Browse(_) => "See what is new",
         }
     }
 }
@@ -327,6 +333,8 @@ enum Done {
     Libraries(u64, Result<Told, String>, Option<Box<Reading>>),
     /// In this version of the presets.
     Mistakes(u64, Vec<Mistake>),
+    /// The newer version of the app, and whether the user asked for it.
+    Newest(bool, Result<Option<Release>, String>),
     /// With what went wrong for the user.
     Marked(Box<Favorites>, Vec<String>),
 }
@@ -837,7 +845,12 @@ impl Workspace {
     pub fn activity(&self) -> impl Iterator<Item = &crate::jobs::Job> {
         let is_look = matches!(self.task, Some(Task::Look));
         self.jobs.running().iter().filter(move |job| match job.key {
-            JobKey::Check | JobKey::Keep | JobKey::Letter | JobKey::Favorites | JobKey::Mistakes => false,
+            JobKey::Check
+            | JobKey::Keep
+            | JobKey::Letter
+            | JobKey::Favorites
+            | JobKey::Mistakes
+            | JobKey::Updates => false,
             JobKey::Libraries => !is_look,
             _ => true,
         })
@@ -1054,6 +1067,7 @@ impl Workspace {
                 self.libraries_done(changes, result, reading.map(|reading| *reading));
             }
             Done::Mistakes(version, found) => self.library.mistakes = Some((version, found.into())),
+            Done::Newest(asked, found) => self.found_newest(asked, found),
             Done::Marked(favorites, failures) => self.marked(*favorites, failures),
             Done::Opened(_, _, Err(e))
             | Done::Saved(_, _, _, Err(e))
@@ -1169,7 +1183,8 @@ impl Workspace {
             | NoteAction::Explain(_)
             | NoteAction::Watch(_)
             | NoteAction::SendAgain(..)
-            | NoteAction::TakeOver(_) => true,
+            | NoteAction::TakeOver(_)
+            | NoteAction::Browse(_) => true,
             NoteAction::Undo => moment == self.moment(),
             NoteAction::Rescale(..) | NoteAction::UsePrinter(_) => self.is_open(moment),
             NoteAction::DiscardChanges(scope, slot, preset) => {
@@ -1206,6 +1221,7 @@ impl Workspace {
                 self.show(Surface::Printer(PrinterPage::One(printer)));
             }
             NoteAction::TakeOver(folder) => self.import_installation(&folder),
+            NoteAction::Browse(page) => self.requests.push(Request::OpenPage(page)),
             NoteAction::Explain(details) => self.explain(details),
         }
     }
@@ -1383,6 +1399,9 @@ impl Workspace {
             C::About => {
                 self.show_preferences(PreferencesPage::About);
             }
+            C::CheckUpdates => self.ask_for_newest(true),
+            C::Report => self.requests.push(Request::OpenPage(report_page())),
+            C::Website => self.requests.push(Request::OpenPage(REPOSITORY.into())),
             C::DefaultLines => self.show_usual_lines(),
             C::Rename => {
                 if let Some(what) = self.to_rename() {

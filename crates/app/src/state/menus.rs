@@ -218,7 +218,7 @@ pub fn of(group: Group) -> Entries {
         ]),
         Group::Printers => joined([rows(&[AddPrinter, Calibrate]), rows(&[Library, Libraries])]),
         Group::Window => rows(&[Minimize, FullScreen]),
-        Group::Help => rows(&[Shortcuts, About]),
+        Group::Help => joined([rows(&[Shortcuts]), rows(&[Website, Report]), rows(&[CheckUpdates, About])]),
     }
 }
 

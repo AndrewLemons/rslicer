@@ -227,6 +227,12 @@ pub struct Shelf {
     _temporary: Option<TempDir>,
 }
 
+impl Place {
+    pub fn web(&self) -> &dyn Fetch {
+        &*self.fetch
+    }
+}
+
 impl Shelf {
     /// Opens the presets of a data folder. Whatever is wrong with it, those of the program are there.
     pub fn open(data: &Path, built_in: Arc<Library>, fetch: Arc<dyn Fetch + Send + Sync>) -> Self {

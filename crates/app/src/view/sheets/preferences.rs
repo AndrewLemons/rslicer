@@ -73,6 +73,7 @@ impl Shell {
                 PreferencesPage::Scene => scene(ui, &mut prefs),
                 PreferencesPage::Mouse => mouse(ui, &mut prefs.mouse),
                 PreferencesPage::General => {
+                    self.updates(ui);
                     self.known_files(ui);
                     // What the buttons there did.
                     prefs.clone_from(&self.workspace.prefs);
@@ -198,6 +199,13 @@ impl Shell {
         }
     }
 
+    fn updates(&mut self, ui: &mut Ui) {
+        let why = "Asks GitHub once a day for a newer version, and sends nothing about you";
+        row(ui, "Check for updates", why, |ui| {
+            switch(ui, &mut self.workspace.prefs.checks_for_updates, "Check for updates");
+        });
+    }
+
     fn known_files(&mut self, ui: &mut Ui) {
         let count = self.workspace.prefs.recent.len();
         let text = if count == 0 { "None".into() } else { counted(count, "file") };
@@ -248,8 +256,8 @@ impl Shell {
         });
         about(
             ui,
-            "Free software under the GNU Affero General Public License 3.0. It continues the work of OrcaSlicer, \
-             Bambu Studio, PrusaSlicer and Slic3r.",
+            "Free software under the GNU Affero General Public License 3.0. Based on OrcaSlicer, and through it \
+             on Bambu Studio, PrusaSlicer and Slic3r.",
         );
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = vec2(space::M, space::M);

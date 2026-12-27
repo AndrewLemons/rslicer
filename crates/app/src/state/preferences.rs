@@ -8,7 +8,7 @@ use super::catalog::Setting;
 use super::customizing::DockItem;
 use super::prefs::Prefs;
 use super::stage::{Sheet, Surface};
-use super::workspace::{NoteKind, Workspace};
+use super::workspace::{NoteKind, REPOSITORY, Workspace};
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
 pub enum PreferencesPage {
@@ -46,11 +46,12 @@ const fn on(page: PreferencesPage, name: &'static str, words: &'static str) -> P
 }
 
 /// Everything that can be found, by page.
-pub const PREFERENCES: [Preference; 28] = {
+pub const PREFERENCES: [Preference; 29] = {
     use PreferencesPage::*;
     [
         on(General, "Slice automatically", "auto background live"),
         on(General, "Currency", "cost price money unit"),
+        on(General, "Check for updates", "new version release upgrade automatic internet"),
         on(General, "Recent files", "history clear"),
         on(General, "Trusted files", "security safety G-code"),
         on(General, "Presets from an earlier version", "import migrate"),
@@ -126,6 +127,7 @@ impl PreferencesPage {
                 to.auto_slice = from.auto_slice;
                 to.currency.clone_from(&from.currency);
                 to.step = from.step;
+                to.checks_for_updates = from.checks_for_updates;
             }
             Self::Appearance => {
                 (to.theme, to.accent, to.contrast) = (from.theme, from.accent, from.contrast);
@@ -163,7 +165,7 @@ pub enum Reading {
     Web(&'static str),
 }
 
-/// The license, those of the parts, and the program that it continues. The files are not there when the app runs from its
+/// The source, the license and those of the parts. The files are not there when the app runs from its
 /// sources: the license is on the web as well.
 pub fn readings() -> Vec<(&'static str, Reading)> {
     let app = std::env::current_exe().ok();
@@ -175,8 +177,8 @@ pub fn readings() -> Vec<(&'static str, Reading)> {
     };
     let license = find("LICENSE").unwrap_or(Reading::Web("https://www.gnu.org/licenses/agpl-3.0.html"));
     let parts = find("THIRD-PARTY.txt").map(|file| ("Licenses of the parts", file));
-    let origin = Reading::Web("https://github.com/OrcaSlicer/OrcaSlicer");
-    [Some(("License", license)), parts, Some(("OrcaSlicer", origin))].into_iter().flatten().collect()
+    let source = Reading::Web(REPOSITORY);
+    [Some(("Source code", source)), Some(("License", license)), parts].into_iter().flatten().collect()
 }
 
 impl PreferencesView {
@@ -291,6 +293,7 @@ mod tests {
             classic_features: true,
             ramp: RampChoice::Cividis,
             auto_slice: true,
+            checks_for_updates: false,
             step: StepDetail { split: true, ..StepDetail::default() },
             ..Prefs::default()
         }
