@@ -1,3 +1,18 @@
+# Builds
 /target
+*.profraw
+
+# OrcaSlicer's source, app and results for comparisons; see CONTRIBUTING.md
 /.reference
+
+# Settings of one machine
+/.cargo/local.toml
+/CLAUDE.local.md
+/.claude/settings.local.json
+/.idea
+/.vscode
+*.swp
+
+# Systems
 .DS_Store
+Thumbs.db

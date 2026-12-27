@@ -1,10 +1,9 @@
+# What only matters on your machine, such as `build.jobs`, goes into `.cargo/local.toml`, which git ignores.
+include = [{ path = "local.toml", optional = true }]
+
 [alias]
 xtask = "run --package rslicer-xtask --"
 parity = "run --profile fast --package rslicer-parity --"
-
-# Several builds often run at once on one machine.
-[build]
-jobs = 3
 
 # One test without a limit on its memory can take the machine down, and has.
 [target.'cfg(target_os = "macos")']

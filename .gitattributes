@@ -1,2 +1,11 @@
 # Files are the same everywhere, byte for byte: tests compare with them.
 * -text
+
+# Folded in diffs.
+docs/SETTINGS.md linguist-generated
+library/schema/preset.schema.json linguist-generated
+
+# C++ that asks the reference questions. It is no part of rslicer, and does not count as its language.
+tools/oracle/** linguist-vendored
+*.cpp linguist-vendored
+*.hpp linguist-vendored
