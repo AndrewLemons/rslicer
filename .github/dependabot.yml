@@ -8,6 +8,7 @@ updates:
     commit-message: { prefix: workspace }
     groups:
       cargo: { update-types: [minor, patch] }
+      cargo-breaking: { update-types: [major] }
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: monthly }

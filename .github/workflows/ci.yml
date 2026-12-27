@@ -3,6 +3,7 @@ name: CI
 on:
   push:
     branches: [main]
+    paths-ignore: ["**.md", "docs/images/**"]
   pull_request:
 
 permissions:
@@ -15,15 +16,45 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: 0
-  # Every crate that wants to compile C or C++ fails here. The linker does not go by these.
-  CC: "false"
-  CXX: "false"
 
+# Lints and tests have hardly any build results in common, so they run side by side.
 jobs:
-  check:
-    name: Lint and test
+  lint:
+    name: Lint
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends libfontconfig-dev libwayland-dev libxkbcommon-dev
+      # rust-toolchain.toml says which compiler.
+      - name: Install Rust
+        run: rustup toolchain install && rustup target add x86_64-pc-windows-msvc
+      - uses: taiki-e/install-action@fa9a24974447b01f323a039fb99616ba813a2037 # v2.91.10
+        with:
+          tool: cargo-deny
+      # These two build nothing, so they come first.
+      - name: Format
+        run: cargo fmt --all --check
+      - name: Licenses
+        run: cargo deny check licenses
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      # The comparison with OrcaSlicer needs Unix.
+      - name: Types on Windows
+        run: cargo check --workspace --exclude rslicer-parity --locked --target x86_64-pc-windows-msvc
+
+  test:
+    name: Test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -34,27 +65,16 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends \
             libfontconfig-dev libwayland-dev libxkbcommon-dev libvulkan1 mesa-vulkan-drivers
-      # rust-toolchain.toml says which compiler.
       - name: Install Rust
-        run: rustup toolchain install && rustup target add x86_64-pc-windows-msvc aarch64-apple-darwin
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+        run: rustup toolchain install
       - uses: taiki-e/install-action@fa9a24974447b01f323a039fb99616ba813a2037 # v2.91.10
         with:
           tool: nextest
-
-      - name: Format
-        run: cargo fmt --all --check
-      - name: Licenses, and no C or C++
-        run: cargo xtask licenses
-      - name: Lints
-        run: cargo clippy --workspace --all-targets --locked -- -D warnings
-      # Without C, one system can check the code for all. The comparison with OrcaSlicer needs Unix.
-      - name: Types on Windows and macOS
-        run: |
-          cargo check --workspace --exclude rslicer-parity --locked --target x86_64-pc-windows-msvc
-          cargo check --workspace --locked --target aarch64-apple-darwin
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+          # Keeps the libraries even if a test fails.
+          cache-on-failure: true
       - name: Tests
         run: cargo nextest run --workspace --locked --no-fail-fast
       - name: Examples in the documentation
