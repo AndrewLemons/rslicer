@@ -182,8 +182,10 @@ Reference size 1440 × 900 pt. All numbers are points at 100% scale.
   the filament, and `⋯` (the object's full menu). It hides while dragging and when a tool with options is open. It goes
   above, below or beside the object, wherever it covers least of its neighbors, marks and the plate's name.
 - **Problems are marked where they are**: a warning mark on the object in the tree and in the scene, where it stands at
-  the top of the object, over its middle or where it is clear of its neighbors. A wrong value of the whole print marks the
-  plate, not its objects. *Overhangs* looks at the plate from below while it is on, and counts angles as the setting does. Objects in the wrong place get an outline in the color of danger, and hatching only where
+  the top of the object, over its middle or where it is clear of its neighbors. What is true for more than six copies is
+  marked at one of them. A wrong value of the whole print marks the plate, not its objects. *Overhangs* looks at the plate
+  from below while it is on, and counts angles as the setting does. Objects in the wrong place get an outline in the color of
+  danger, and hatching only where
   they overlap or leave the plate. Their own color stays: it is that of the filament. The explanation
   and the fix are in the inspector's *Problems* row, which appears above the settings only while there are any. Problems of one
   kind are one problem (*3 objects need supports*) with one button that repairs all of them; the worst comes first.
