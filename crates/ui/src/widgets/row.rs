@@ -444,6 +444,7 @@ impl<'a> DialRow<'a> {
         let inner = disclosed(ui, self.id, open, |ui| {
             // Their names begin where that of the dial does.
             ui.spacing_mut().item_spacing.y = 0.0;
+            ui.add_space(space::HAIR);
             let inner = settings(ui);
             ui.add_space(space::XS);
             inner
