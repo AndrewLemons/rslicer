@@ -8,7 +8,7 @@ use rslicer_orca::profiles::{self, Assets, Library};
 
 mod bundle;
 mod library;
-mod licenses;
+mod notice;
 mod settings;
 
 const USAGE: &str = "\
@@ -22,7 +22,6 @@ usage: cargo xtask <command>
   settings                     write docs/SETTINGS.md and library/schema/preset.schema.json from the option table
   bundle [<folder>]            build rslicer.app for macOS, by default in target/bundle/
   icons                        draw assets/icon.png and assets/icon.ico from assets/icon.svg
-  licenses                     check that all dependencies go with our license and contain no C or C++
   notice <target> <file>       write what is to be said about the work of others in the programs";
 
 fn main() -> anyhow::Result<()> {
@@ -39,8 +38,7 @@ fn main() -> anyhow::Result<()> {
         ["bundle"] => bundle::bundle(&bundle::usual_folder()),
         ["bundle", folder] => bundle::bundle(Path::new(folder)),
         ["icons"] => bundle::icons(),
-        ["licenses"] => licenses::check(),
-        ["notice", target, file] => Ok(fs::write(file, licenses::notice(target)?)?),
+        ["notice", target, file] => Ok(fs::write(file, notice::notice(target)?)?),
         _ => bail!("{USAGE}"),
     }
 }

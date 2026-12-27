@@ -8,7 +8,7 @@ use anyhow::{Context, bail, ensure};
 use resvg::tiny_skia::{Pixmap, Transform};
 use resvg::usvg::{Options, Resolvers, Tree};
 
-use crate::{licenses, root};
+use crate::{notice, root};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// The oldest macOS that Rust builds for on Apple silicon.
@@ -88,7 +88,7 @@ pub fn bundle(folder: &Path) -> anyhow::Result<()> {
     fs::write(contents.join("Info.plist"), info())?;
     fs::write(resources.join("rslicer.icns"), icon(&fs::read_to_string(root.join("assets/icon.svg"))?)?)?;
     fs::copy(root.join("LICENSE"), resources.join("LICENSE"))?;
-    fs::write(resources.join("THIRD-PARTY.txt"), licenses::notice(&target)?)?;
+    fs::write(resources.join("THIRD-PARTY.txt"), notice::notice(&target)?)?;
 
     // Apple silicon runs nothing unsigned. `-` is a signature without an identity.
     for path in [programs.join("rslicer"), partial.clone()] {

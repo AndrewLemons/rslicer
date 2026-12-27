@@ -11,7 +11,6 @@ in [CONTRIBUTING.md](CONTRIBUTING.md).
   document goes with what you are about to change.
 - Out of scope: Bambu's proprietary network plugin, Orca's Python plugins, cloud accounts.
 - Pure Rust only. No C or C++ dependencies built or linked by our crates, apart from OS frameworks through Rust bindings.
-  `cargo xtask licenses` checks it.
 
 ## Code
 

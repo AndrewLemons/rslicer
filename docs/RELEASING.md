@@ -79,9 +79,7 @@ sudo apt install gcc libfontconfig-dev libwayland-dev libxkbcommon-dev   # Debia
 
 `cargo xtask notice <target> THIRD-PARTY.txt` writes the notices that have to go with the programs.
 
-## Licenses and other languages
+## Licenses
 
-`cargo xtask licenses` looks at everything the programs are built from on macOS, Linux and Windows. It fails for licenses
-that do not go with the AGPL, version 3, and for crates that compile C or C++ or link a library. The few exceptions are
-listed with their reasons in `crates/xtask/src/licenses.rs`. As a proof, CI builds with `CC` and `CXX` set to a program that
-always fails.
+`deny.toml` lists the licenses that go with the AGPL, version 3. CI runs `cargo deny check licenses` with
+[cargo-deny](https://github.com/EmbarkStudios/cargo-deny) and fails for a dependency with any other license.

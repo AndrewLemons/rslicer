@@ -57,7 +57,7 @@ cargo nextest run --workspace
   commit on `main` and a line in the release notes.
 - If prints change, say how you know that the new G-code is right: a comparison, a photo, or a printer it ran on.
 - If the interface changes, add a picture. `cargo run -p rslicer-app --example shots -- <folder> <scene>` draws them.
-- A new dependency needs a reason, must be pure Rust, and has to pass `cargo xtask licenses`.
+- A new dependency needs a reason, must be pure Rust, and needs a license that `deny.toml` allows.
 - You may use AI tools. You must understand and test what you send, and be able to answer questions about it.
 
 ### Presets
