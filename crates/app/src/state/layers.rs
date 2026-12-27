@@ -59,12 +59,10 @@ pub struct LayersOnShow {
     pub dims_below: bool,
     /// "Layer 12 of 160".
     pub title: String,
-    /// How high the top layer is: "2.40 mm".
-    pub height: String,
-    /// The same, and when the printer is done with it: "2.40 mm · after 1 h 20 min".
+    /// How high the top layer is, or what the last move on show does if that is not the last one of the layer.
     pub detail: String,
-    /// What the last move on show does, if it is not the last one of the layer: "Outer wall · 120 mm/s".
-    pub doing: Option<String>,
+    /// Goes with it where there is room: when the printer is done with the layer, or how fast it moves.
+    pub more: Option<String>,
     /// Where it ends on the plate, if it is not the last one of the layer.
     pub nozzle: Option<Vec3>,
     pub events: Vec<LayerEvent>,
@@ -233,16 +231,15 @@ impl Workspace {
             (format!("{which} of {}", tops.len()), height)
         };
         let elapsed = path.layers()[..=top].iter().map(|layer| layer.seconds).sum();
-        let detail = format!("{height} · after {}", duration(elapsed));
         let current = at.checked_sub(1).and_then(|index| path.get(moves.start + index));
-        let doing = current.filter(|_| at < moves.len()).map(|(step, _)| {
-            let what = if step.kind == Kind::Extrude { step.feature.label() } else { step.kind.label() };
-            if step.kind == Kind::Extrude && step.speed > 0.0 {
-                format!("{what} · {:.0} mm/s", step.speed)
-            } else {
-                what.to_owned()
+        let (detail, more) = match current.filter(|_| at < moves.len()) {
+            None => (height, Some(format!("after {}", duration(elapsed)))),
+            Some((step, _)) if step.kind == Kind::Extrude => {
+                let speed = (step.speed > 0.0).then(|| format!("{:.0} mm/s", step.speed));
+                (step.feature.label().to_owned(), speed)
             }
-        });
+            Some((step, _)) => (step.kind.label().to_owned(), None),
+        };
         let nozzle = (at > 0 && at < moves.len()).then(|| path.position(moves.start + at - 1)).flatten();
         let layer_of = |z: f32| tops.partition_point(|top| *top < z - 1e-3).min(tops.len() - 1);
         let events = self.layer_events().iter().map(|event| {
@@ -259,9 +256,8 @@ impl Workspace {
             is_playing,
             dims_below,
             title,
-            height,
             detail,
-            doing,
+            more,
             nozzle,
             events,
             tops,

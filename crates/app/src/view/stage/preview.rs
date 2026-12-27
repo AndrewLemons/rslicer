@@ -119,12 +119,10 @@ impl Shell {
                         ui.set_min_size(vec2(facts, LINES));
                         ui.spacing_mut().item_spacing.y = 0.0;
                         truncated(ui, &shown.title, Type::Strong, colors(ui).ink);
-                        let more = shown.doing.as_ref().unwrap_or(if is_short {
-                            &shown.height
-                        } else {
-                            &shown.detail
-                        });
-                        truncated(ui, more, Type::Small, colors(ui).ink_2);
+                        let more = shown.more.as_ref().filter(|_| !is_short);
+                        let text =
+                            more.map_or(shown.detail.clone(), |more| format!("{} · {more}", shown.detail));
+                        truncated(ui, &text, Type::Small, colors(ui).ink_2);
                     });
                     ui.add_space(space::M);
                     let (mut at, count) = (shown.at, shown.moves.len());

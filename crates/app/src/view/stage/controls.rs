@@ -16,6 +16,7 @@ use crate::view::shell::Controls;
 use crate::view::{Layout, Shell, tip};
 
 const FRAME: &str = "Frame";
+const OFF: &str = "Turn off";
 const VIEWS: &str = "Views";
 /// From where the camera can look.
 const SIDES: [(Command, View, &str); 7] = [
@@ -120,7 +121,7 @@ impl Shell {
                         let degrees = self.workspace.support_threshold();
                         rslicer_ui::label(ui, &format!("Overhangs under {degrees:.0}°"), Type::Small)
                             .on_hover_text("As steep as supports begin, by the settings for supports");
-                        if ui.add(Button::quiet("Turn off").compact()).clicked() {
+                        if ui.add(Button::quiet(OFF).compact()).clicked() {
                             self.workspace.run(Command::Overhangs);
                         }
                     }
@@ -132,9 +133,11 @@ impl Shell {
     /// Where the section view cuts, while other tools are used.
     fn section_pill(&mut self, ui: &mut Ui, section: Section, room: f32) {
         const AXES: [&str; 3] = ["X", "Y", "Z"];
-        /// With less room than this there is no slider: the number can be dragged too. With still less, there is no name.
+        /// With less room than this there is no slider: the number can be dragged too. With still less, there is no name, and
+        /// then only signs.
         const SLIDER: f32 = 480.0;
         const NAME: f32 = 330.0;
+        const WORDS: f32 = 290.0;
         let [low, high] = self.workspace.section_span(section.axis);
         let mut mm = low + (high - low) * f64::from(section.at);
         let mut now = section;
@@ -154,14 +157,18 @@ impl Shell {
         if has_moved {
             now.at = ((mm - low) / (high - low).max(1e-3)) as f32;
         }
-        if icon_button(ui, Icon::FlipHorizontal, "Show the other side").clicked() {
+        if room >= WORDS && icon_button(ui, Icon::FlipHorizontal, "Show the other side").clicked() {
             now.flipped = !now.flipped;
         }
         now.axis = chosen.unwrap_or(now.axis);
         if now != section {
             self.workspace.cut_away(Some(now));
         }
-        if ui.add(Button::quiet("Turn off").compact()).clicked() {
+        let is_off = match room >= WORDS {
+            true => ui.add(Button::quiet(OFF).compact()),
+            false => icon_button(ui, Icon::X, OFF),
+        };
+        if is_off.clicked() {
             self.workspace.cut_away(None);
         }
     }
