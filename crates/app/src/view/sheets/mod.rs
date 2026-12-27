@@ -28,6 +28,8 @@ const NARROW: f32 = 600.0;
 
 #[derive(Default)]
 pub struct Sheets {
+    /// What the page on show takes, of the height that a sheet has at most.
+    height: Option<f32>,
     /// What is looked for among the shortcuts.
     shortcut: String,
     pub printers: PrinterSheet,
@@ -82,7 +84,12 @@ impl Shell {
         let ctx = ui.ctx().clone();
         let focused = ctx.memory(|m| m.focused());
         let id = Id::unique("sheet");
-        let place = layout.sheet(ROOM);
+        let most = layout.sheet(ROOM);
+        let least = LEAST.min(most.height());
+        // Its top stays where it is, so that nothing jumps from page to page.
+        let height = self.sheets.height.map_or(most.height(), |height| height.clamp(least, most.height()));
+        let place = most.with_max_y(most.top() + height);
+        ctx.data_mut(|d| d.remove::<f32>(lacking_id()));
         let shown = rslicer_ui::sheet(&ctx, id, sheet.title(), place, |ui| match sheet {
             Sheet::FirstRun | Sheet::AddPrinter => self.adding_sheet(ui),
             Sheet::Library(tab) => self.library_sheet(ui, tab),
@@ -90,16 +97,59 @@ impl Shell {
             Sheet::Calibrate => self.calibration_sheet(ui),
             Sheet::Code => self.code_sheet(ui),
         });
+        if let Some(lacking) = ctx.data(|d| d.get_temp::<f32>(lacking_id())) {
+            let wanted = (height + lacking).ceil().clamp(least, most.height());
+            if (wanted - height).abs() > 0.5 {
+                self.sheets.height = Some(wanted);
+                ctx.request_discard("a sheet as high as its page");
+            }
+        }
         self.sheet_visit.enter(ui, id.with(sheet.title()), focused, &shown.close);
         let has_changed = self.workspace.stage().sheet() != Some(sheet);
         if shown.is_closed && !has_changed {
-            self.workspace.close_sheet();
+            // Whoever closes the first run decides later.
+            if sheet == Sheet::FirstRun {
+                self.workspace.decide_later()
+            } else {
+                self.workspace.close_sheet();
+            }
         }
     }
 }
 
+/// Where the parts of a sheet that scroll say how much higher they want to be. Less than nothing is room to spare.
+fn lacking_id() -> Id {
+    Id::unique("sheet lacking")
+}
+
+/// Has the sheet become as high as this part of it needs, if no other part needs more.
+fn wish(ui: &Ui, content: f32, room: f32) {
+    let lacking = content - room;
+    ui.data_mut(|d| {
+        let most = d.get_temp_mut_or(lacking_id(), lacking);
+        *most = most.max(lacking);
+    });
+}
+
+/// Divides a page into what scrolls and the place of the buttons that finish it: always at the lower right, and always in
+/// sight. They are added from right to left, the one that finishes first.
+fn above_footer(ui: &mut Ui) -> (Ui, Ui) {
+    let all = ui.available_rect_before_wrap();
+    ui.allocate_rect(all, Sense::hover());
+    let foot = all.with_min_y(all.bottom() - size::PRIMARY);
+    let line = foot.top() - space::L;
+    ui.painter().hline(all.x_range(), line, Stroke::new(1.0, colors(ui).line));
+    let layout = egui::Layout::right_to_left(egui::Align::Center);
+    let page = ui.new_child(UiBuilder::new().max_rect(all.with_max_y(line - space::M)));
+    let mut foot = ui.new_child(UiBuilder::new().max_rect(foot).layout(layout));
+    foot.spacing_mut().item_spacing.x = space::M;
+    (page, foot)
+}
+
 /// How large a sheet is at most.
 const ROOM: Vec2 = vec2(880.0, 640.0);
+/// How low it gets for a page with little on it.
+const LEAST: f32 = 420.0;
 
 /// Puts a list of pages at the left and what is on them at the right.
 fn beside_pages(ui: &mut Ui) -> (Ui, Ui) {
@@ -141,6 +191,7 @@ fn page_scroll<R>(ui: &mut Ui, salt: impl egui::AsIdSalt, content: impl FnOnce(&
         .auto_shrink([false, false])
         .show(&mut outer, |ui| egui::Frame::new().inner_margin(margin).show(ui, content).inner);
     ui.allocate_rect(all, Sense::hover());
+    wish(ui, shown.content_size.y, all.height());
     shown.inner
 }
 

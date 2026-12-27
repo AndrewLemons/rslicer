@@ -137,6 +137,8 @@ impl Shell {
         let name = self.workspace.document().plate_name(id);
         let mark = match self.workspace.plate_news(id) {
             PlateNews::Idle | PlateNews::Stale => PlateMark::None,
+            // The primary button says how far the one on show is.
+            PlateNews::Slicing(_) if self.workspace.plate() == id => PlateMark::None,
             PlateNews::Slicing(part) => PlateMark::Busy(part.unwrap_or(0.0)),
             PlateNews::Sliced => PlateMark::Done,
             PlateNews::Warning => PlateMark::Warning,

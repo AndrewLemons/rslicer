@@ -11,14 +11,12 @@ use rslicer_ui::{
 
 use super::adding::wrapped;
 use super::library::back_row;
-use super::page_scroll;
+use super::{above_footer, page_scroll, wish};
 use crate::state::library::{LibraryPage, Report};
 use crate::state::shelf::{Review, library_id, place_of};
 use crate::state::workspace::in_words;
 use crate::view::{Shell, SystemRequest, menu_row};
 
-/// Of the buttons below a page that scrolls.
-const FOOTER: f32 = size::PRIMARY + space::L;
 /// Of fields for names.
 const FIELD: f32 = 360.0;
 
@@ -39,7 +37,9 @@ impl Shell {
         let mut is_done = back_row(ui, &format!("Import from “{}”", report.from));
         let c = colors(ui);
         label_color(ui, &report.summary, Type::Body, c.ink_2);
-        above_footer(ui, "report", |ui| {
+        let (mut page, mut foot) = above_footer(ui);
+        page_scroll(&mut page, "report", |ui| {
+            ui.spacing_mut().item_spacing.y = space::XS;
             for section in &report.sections {
                 ui.push_id(section.title, |ui| {
                     if section.is_warning {
@@ -56,9 +56,7 @@ impl Shell {
                 ui.add_space(space::M);
             }
         });
-        ui.with_layout(Layout::bottom_up(Align::Min), |ui| {
-            is_done |= ui.add(Button::primary("Done").height(size::PRIMARY)).clicked();
-        });
+        is_done |= foot.add(Button::primary("Done").height(size::PRIMARY)).clicked();
         if is_done {
             self.workspace.library.page = None;
         }
@@ -86,7 +84,9 @@ impl Shell {
             truncated(ui, &place_of(source), Type::Small, c.ink_3).on_hover_text(source.to_string());
         }
         ui.add_space(space::XS);
-        above_footer(ui, "review", |ui| {
+        let (mut page, mut foot) = above_footer(ui);
+        page_scroll(&mut page, "review", |ui| {
+            ui.spacing_mut().item_spacing.y = space::XS;
             self.risks(ui, &review, is_open);
             for (title, names) in review.contents() {
                 let section = Section::new(&title, Id::unique(("review", id, &title))).default_open(false);
@@ -98,18 +98,14 @@ impl Shell {
             }
         });
         let is_busy = self.workspace.library_task().is_some();
-        ui.add_space(space::L);
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = space::M;
-            let agree = Button::primary(review.action()).height(size::PRIMARY);
-            if ui.add_enabled(!is_busy, agree).clicked() {
-                self.workspace.agree(&review);
-            }
-            let refuse = Button::new("Discard").height(size::PRIMARY);
-            if ui.add_enabled(!is_busy, refuse).on_hover_text("You can add it again later").clicked() {
-                self.workspace.refuse(&review);
-            }
-        });
+        let agree = Button::primary(review.action()).height(size::PRIMARY);
+        if foot.add_enabled(!is_busy, agree).clicked() {
+            self.workspace.agree(&review);
+        }
+        let refuse = Button::new("Discard").height(size::PRIMARY);
+        if foot.add_enabled(!is_busy, refuse).on_hover_text("You can add it again later").clicked() {
+            self.workspace.refuse(&review);
+        }
     }
 
     fn risks(&mut self, ui: &mut Ui, review: &Review, is_open: bool) {
@@ -150,7 +146,9 @@ impl Shell {
     // ---- Libraries for others ----
 
     fn create_page(&mut self, ui: &mut Ui, mut name: String, mut author: String) {
-        let goes_back = back_row(ui, "Create a library");
+        let goes_back = back_row(ui, "Create an empty library");
+        let (mut page, mut foot) = above_footer(ui);
+        let ui = &mut page;
         let text = "A library is a folder of small text files, for presets that you keep apart from your own or make for others.";
         wide_text(ui, text);
         ui.add_space(space::M);
@@ -164,10 +162,11 @@ impl Shell {
         ui.add_space(space::S);
         caption(ui, "Author");
         text_field(ui, Id::unique("library-author"), "Author", &mut author, "", FIELD);
-        ui.add_space(space::L);
+        wish(ui, ui.min_rect().height(), ui.max_rect().height());
         let id = library_id(&name);
         let is_entered = ui.input(|i| i.key_pressed(Key::Enter)) && ui.ctx().text_edit_focused();
-        let button = ui.add_enabled(id.is_some(), Button::primary("Choose a folder…").height(size::PRIMARY));
+        let button =
+            foot.add_enabled(id.is_some(), Button::primary("Choose a folder…").height(size::PRIMARY));
         self.workspace.library.page = if (button.clicked() || is_entered)
             && let Some(id) = id
         {
@@ -184,7 +183,9 @@ impl Shell {
     }
 
     fn share_page(&mut self, ui: &mut Ui, mut name: String) {
-        let goes_back = back_row(ui, "Pack your presets for others");
+        let goes_back = back_row(ui, "Share your presets");
+        let (mut page, mut foot) = above_footer(ui);
+        let ui = &mut page;
         let text = "You get two files. Put them on GitHub or any web server: others add the library by its address, and get \
                     each new version that you put there.";
         wide_text(ui, text);
@@ -196,9 +197,10 @@ impl Shell {
         if name.is_empty() && ui.memory(|m| m.focused().is_none()) {
             response.request_focus();
         }
-        ui.add_space(space::L);
+        wish(ui, ui.min_rect().height(), ui.max_rect().height());
         let id = library_id(&name);
-        let button = ui.add_enabled(id.is_some(), Button::primary("Choose a folder…").height(size::PRIMARY));
+        let button =
+            foot.add_enabled(id.is_some(), Button::primary("Choose a folder…").height(size::PRIMARY));
         let is_done = button.clicked();
         if is_done {
             let folder = self.workspace.shelf.own_folder();
@@ -230,19 +232,6 @@ pub(super) fn import_menu(ui: &mut Ui, system: &mut Vec<SystemRequest>) {
     if menu_row(ui, Some(Icon::Folder), "All of another folder…", "", true) {
         system.push(SystemRequest::ImportInstallation(None));
     }
-}
-
-/// A page that scrolls, with room for buttons below it.
-fn above_footer(ui: &mut Ui, salt: &str, add: impl FnOnce(&mut Ui)) {
-    let height = (ui.available_height() - FOOTER - space::S).max(80.0);
-    let page = vec2(ui.available_width(), height);
-    ui.allocate_ui(page, |ui| {
-        ui.set_min_size(page);
-        page_scroll(ui, salt, |ui| {
-            ui.spacing_mut().item_spacing.y = space::XS;
-            add(ui);
-        });
-    });
 }
 
 /// What there is to say about a preset, as it is and not cut like other labels.

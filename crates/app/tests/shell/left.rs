@@ -168,13 +168,13 @@ fn the_pages_of_the_preferences_are_reached_with_the_keyboard() {
     let mut harness = window(900.0, 600.0);
     workspace(&mut harness).run(Command::Preferences);
     harness.run_steps(4);
-    focus(&mut harness, Role::TreeItem, "Appearance");
+    focus(&mut harness, Role::TreeItem, "General");
     for page in &PreferencesPage::ALL[1..] {
         press(&mut harness, Modifiers::NONE, Key::ArrowDown);
         assert_eq!(workspace(&mut harness).preferences.page, *page);
         assert_eq!(unnamed(&harness), Vec::<String>::new(), "{}", page.label());
     }
-    harness.get_by_role_and_label(Role::TreeItem, "Slicing and cost").click();
+    harness.get_by_role_and_label(Role::TreeItem, "General").click();
     harness.run_steps(3);
     focus(&mut harness, Role::Switch, "Slice automatically");
     press(&mut harness, Modifiers::NONE, Key::Space);

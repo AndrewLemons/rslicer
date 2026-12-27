@@ -1,8 +1,8 @@
 //! Setting up test prints, and reading them once they are printed.
 
 use egui::{
-    Color32, Frame, Id, Painter, Rect, Role, Sense, Shape, Stroke, StrokeKind, Ui, UiBuilder, WidgetInfo,
-    pos2, vec2,
+    Align, Color32, Frame, Id, Layout, Painter, Rect, Role, Sense, Shape, Stroke, StrokeKind, Ui, UiBuilder,
+    WidgetInfo, pos2, vec2,
 };
 use rslicer_model::Trial;
 use rslicer_ui::theme::{Type, colors, focus_ring_with, radius, size, space};
@@ -11,8 +11,8 @@ use rslicer_ui::{
     label_color, truncated,
 };
 
-use super::page_scroll;
 use super::pages::{caption, field_line};
+use super::{above_footer, page_scroll, wish};
 use crate::engine::{Calibration, about, value_text};
 use crate::state::calibrating::{self, CARDS, Reading, best, is_measured};
 use crate::state::workspace::{piece_text, short};
@@ -36,7 +36,8 @@ impl Shell {
         ui.painter().vline(left.right() + space::L, all.y_range(), Stroke::new(1.0, colors(ui).line));
 
         let list = &mut ui.new_child(UiBuilder::new().max_rect(left));
-        ScrollArea::vertical().id_salt("calibrations").auto_shrink([false, false]).show(list, |ui| {
+        let scroll = ScrollArea::vertical().id_salt("calibrations").auto_shrink([false, false]);
+        let tests = scroll.show(list, |ui| {
             ui.spacing_mut().item_spacing.y = space::S;
             for card in &CARDS {
                 let is_on = self.workspace.calibrating.kind == card.kind;
@@ -45,17 +46,16 @@ impl Shell {
                 }
             }
         });
+        wish(ui, tests.content_size.y, all.height());
         self.chosen_test(&mut ui.new_child(UiBuilder::new().max_rect(right)));
     }
 
     /// What the chosen test is for, and what there is to choose about it.
     fn chosen_test(&mut self, ui: &mut Ui) {
-        const FOOTER: f32 = size::PRIMARY + 2.0 * space::M + 18.0;
         let c = colors(ui);
         let card = self.workspace.calibrating.card();
-        let page = vec2(ui.available_width(), (ui.available_height() - FOOTER).max(80.0));
-        let (page, _) = ui.allocate_exact_size(page, Sense::hover());
-        page_scroll(&mut ui.new_child(UiBuilder::new().max_rect(page)), card.kind, |ui| {
+        let (mut page, mut foot) = above_footer(ui);
+        page_scroll(&mut page, card.kind, |ui| {
             ui.spacing_mut().item_spacing.y = space::S;
             let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), LARGE), Sense::hover());
             ui.painter().rect_filled(rect, radius::CARD, c.sunken);
@@ -67,11 +67,13 @@ impl Shell {
             ui.add_space(space::M);
             self.test_choices(ui, card.kind);
         });
-        ui.add_space(space::M);
-        if ui.add(Button::primary("Add to project").height(size::PRIMARY)).clicked() {
+        if foot.add(Button::primary("Add to project").height(size::PRIMARY)).clicked() {
             self.workspace.add_test();
         }
-        label_color(ui, "On a plate of its own. Your plates stay as they are.", Type::Small, c.ink_2);
+        // The words get what the button leaves.
+        foot.with_layout(Layout::left_to_right(Align::Center), |ui| {
+            truncated(ui, "On a plate of its own. Your plates stay as they are.", Type::Small, c.ink_2);
+        });
     }
 
     fn test_choices(&mut self, ui: &mut Ui, kind: Calibration) {

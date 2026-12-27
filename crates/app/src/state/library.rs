@@ -11,7 +11,7 @@ use rslicer_ui::fuzzy;
 use super::catalogue::Scope;
 use super::family::Family;
 use super::guide::quality::by_height;
-use super::resolved::offer_name;
+use super::resolved::{name_of, offer_name};
 use super::shelf::{Imported, Review, Task, finding_text};
 use super::stage::{InspectorPage, LibraryTab, Sheet, Surface};
 use super::workspace::{NoteKind, Workspace, counted, printer_detail};
@@ -126,10 +126,13 @@ impl Entry {
     /// Beside its name, without what every line of its kind has.
     pub fn detail(&self) -> String {
         let changed = (self.changed > 0).then(|| format!("{} changed", self.changed));
-        let follows = self.follows.as_ref().map(|name| format!("Built on {name}"));
+        let in_use = self.is_in_use.then(|| "In use".to_owned());
+        // A copy that kept its name follows something of the same name, which says nothing.
+        let follows = self.follows.as_ref().filter(|name| **name != self.name);
+        let follows = follows.map(|name| format!("Built on {name}"));
         let fits = (!self.does_fit).then(|| "For other printers".to_owned());
         let facts = Some(self.facts.clone()).filter(|facts| !facts.is_empty());
-        [changed, follows, fits, facts].into_iter().flatten().collect::<Vec<_>>().join(" · ")
+        [in_use, changed, follows, fits, facts].into_iter().flatten().collect::<Vec<_>>().join(" · ")
     }
 }
 
@@ -271,8 +274,11 @@ fn matching(entries: Vec<(String, Entry)>, query: &str) -> Vec<Entry> {
     found.into_iter().map(|(_, one)| one).collect()
 }
 
-/// Where no heading says who made it, the line has to.
+/// Where no heading says what it is made for, the line has to. Filaments have their maker in the name.
 fn with_group(group: &str, entry: Entry) -> Entry {
+    if entry.kind == Kind::Filament {
+        return entry;
+    }
     let facts = [group, &entry.facts].into_iter().filter(|one| !one.is_empty()).collect::<Vec<_>>();
     Entry { facts: facts.join(" · "), ..entry }
 }
@@ -436,7 +442,10 @@ impl Workspace {
         let libraries = &self.shelf.libraries;
         let follows = |key: &PresetKey| {
             let line = libraries.ancestry(libraries.find(kind, key)?).ok()?;
-            line.iter().skip(1).find(|one| !one.entry().is_abstract).map(|one| one.entry().name.to_string())
+            let parent = line.iter().skip(1).find(|one| !one.entry().is_abstract)?.key();
+            // As the list calls it: qualities have names of their own here.
+            let quality = offers.processes.iter().find(|one| kind == Kind::Process && one.key == parent);
+            Some(quality.map_or_else(|| name_of(libraries, kind, &parent), |one| one.name.to_string()))
         };
         if kind == Kind::Printer {
             let printers = self.my_printers().into_iter();
@@ -477,8 +486,7 @@ impl Workspace {
                     kind,
                     name: found.entry().name.to_string(),
                     facts: shown.material.map(String::from).or(height).unwrap_or_default(),
-                    // A copy that kept its name follows something of the same name, which says nothing.
-                    follows: follows(&key).filter(|name| **name != *found.entry().name),
+                    follows: follows(&key),
                     is_own: true,
                     is_in_use: changed(&key).is_some(),
                     changed: changed(&key).unwrap_or(0),
@@ -807,8 +815,15 @@ mod tests {
         let found = entries(&lines);
         let mine = found[0];
         assert!(mine.is_own && mine.is_in_use && mine.does_fit);
-        assert!(mine.name == "My PLA" && mine.detail().starts_with("Built on "), "{}", mine.detail());
-        assert!(found.iter().any(|one| one.key == hf && one.is_favorite && one.facts == "Bambu Lab · PETG"));
+        assert!(
+            mine.name == "My PLA" && mine.detail().starts_with("In use · Built on Bambu "),
+            "{}",
+            mine.detail()
+        );
+        assert!(found.iter().any(|one| one.key == hf
+            && one.is_favorite
+            && one.facts == "PETG"
+            && one.name == "Bambu PETG HF"));
         let Some(Line::More(hidden)) = lines.last().cloned() else { panic!("{:?}", lines.last()) };
         assert!(hidden > 100 && w.can_hide_presets(LibraryTab::Filaments));
 

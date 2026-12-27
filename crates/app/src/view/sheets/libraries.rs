@@ -158,7 +158,7 @@ impl Shell {
                 if menu_row(ui, Some(Icon::Folder), show_name(ui), "", true) {
                     reveal(folder);
                 }
-                if menu_row(ui, Some(Icon::Upload), "Pack it for others…", "", library.presets > 0) {
+                if menu_row(ui, Some(Icon::Upload), "Share it…", "", library.presets > 0) {
                     if is_own {
                         self.workspace.library.page = Some(LibraryPage::Share { name: String::new() });
                     } else {
@@ -186,11 +186,11 @@ impl Shell {
     fn add_library(&mut self, ui: &mut Ui, is_busy: bool) {
         section_header(ui, "Add a library", None, |_| {});
         field_line(ui, |ui| {
-            const BUTTONS: f32 = 124.0;
+            const BUTTONS: f32 = 96.0;
             let name = "Web address";
             let address = &mut self.workspace.library.address;
             let hint = "https://github.com/someone/presets";
-            let width = ui.available_width() - BUTTONS;
+            let width = ui.available_width() - BUTTONS - space::M;
             let field = text_field(ui, Id::unique("library-address"), name, address, hint, width);
             let is_entered = field.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
             let can_add = !address.trim().is_empty() && !is_busy;
@@ -198,25 +198,25 @@ impl Shell {
             if can_add && (button.clicked() || is_entered) {
                 self.workspace.add_library();
             }
-            if icon_button(ui, Icon::FolderOpen, "Choose a folder on this computer").clicked() {
-                self.system.push(SystemRequest::AddLibrary);
-            }
         });
         let text = "You see what is in it before any of it is used.";
         label_color(ui, text, Type::Small, colors(ui).ink_2);
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = space::M;
+            if ui.add(Button::new("Add from a folder…").icon(Icon::FolderOpen)).clicked() {
+                self.system.push(SystemRequest::AddLibrary);
+            }
+            if ui.add(Button::new("Create an empty one…").icon(Icon::Plus)).clicked() {
+                self.workspace.library.page = Some(empty_library());
+            }
+        });
     }
 
     fn share_library(&mut self, ui: &mut Ui) {
         section_header(ui, "Share your own", None, |_| {});
         wide_text(ui, "Others add your library by its address, and get each new version of it.");
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = space::M;
-            if ui.add(Button::new("Pack your presets…").icon(Icon::Upload)).clicked() {
-                self.workspace.library.page = Some(LibraryPage::Share { name: String::new() });
-            }
-            if ui.add(Button::new("Create a library…").icon(Icon::Plus)).clicked() {
-                self.workspace.library.page = Some(empty_library());
-            }
-        });
+        if ui.add(Button::new("Share your presets…").icon(Icon::Upload)).clicked() {
+            self.workspace.library.page = Some(LibraryPage::Share { name: String::new() });
+        }
     }
 }

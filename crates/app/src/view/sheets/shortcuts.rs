@@ -24,7 +24,7 @@ const FIXED: [(&str, &str); 6] = [
 impl Shell {
     pub(super) fn shortcuts_page(&mut self, ui: &mut Ui) {
         let hint = "Search shortcuts";
-        let width = ui.available_width() - size::ICON_SMALL;
+        let width = ui.available_width();
         search_field(ui, Id::unique("shortcut-search"), hint, &mut self.sheets.shortcut, hint, width);
         ui.add_space(space::S);
         let query = self.sheets.shortcut.clone();

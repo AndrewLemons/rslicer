@@ -14,6 +14,7 @@ const SIDE: u32 = 256;
 pub struct Images {
     /// `None` for what could not be read.
     loaded: HashMap<(LibraryId, String), Option<TextureHandle>>,
+    logo: Option<TextureHandle>,
     /// The frame in which a picture was last decoded.
     busy: Option<u64>,
 }
@@ -36,6 +37,18 @@ impl Images {
             self.loaded.insert(id.clone(), texture);
         }
         self.loaded.get(id)?.as_ref()
+    }
+
+    /// Draws the icon of the app.
+    pub fn logo(&mut self, ui: &Ui, rect: Rect) {
+        const FILE: &[u8] = include_bytes!("../../../../assets/icon.png");
+        if self.logo.is_none() {
+            let image = decode(FILE);
+            self.logo = image.map(|image| ui.ctx().load_texture("logo", image, TextureOptions::LINEAR));
+        }
+        if let Some(logo) = &self.logo {
+            fit(ui, logo, rect);
+        }
     }
 }
 

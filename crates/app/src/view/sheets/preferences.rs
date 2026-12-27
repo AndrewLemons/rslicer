@@ -12,11 +12,12 @@ use rslicer_ui::{
 };
 
 use super::{beside_pages, is_rail, page_list, page_scroll, reaching_out};
+use crate::printers::open_page;
 use crate::state::catalogue::Setting;
 use crate::state::command::Command;
 use crate::state::customizing::{Accent, Contrast, Density, DockItem, SystemTaste, money};
 use crate::state::navigation::{Mouse, Scheme};
-use crate::state::preferences::{PreferencesPage, license_files};
+use crate::state::preferences::{PreferencesPage, Reading, readings};
 use crate::state::prefs::{Motion, Prefs, RampChoice, StepDetail, ThemeChoice};
 use crate::state::workspace::{counted, open_text, reveal};
 use crate::view::{Shell, rgb};
@@ -41,7 +42,7 @@ impl Shell {
         let page = self.workspace.preferences.page;
         ui.spacing_mut().item_spacing.y = space::S;
         ui.allocate_ui_with_layout(
-            vec2(ui.available_width() - size::ICON_SMALL, row_height(ui)),
+            vec2(ui.available_width(), row_height(ui)),
             Layout::left_to_right(Align::Center),
             |ui| {
                 ui.set_min_height(row_height(ui));
@@ -62,12 +63,16 @@ impl Shell {
         page_scroll(ui, page, |ui| {
             ui.spacing_mut().item_spacing.y = space::L;
             let mut prefs = self.workspace.prefs.clone();
+            if page == PreferencesPage::General {
+                slicing(ui, &mut prefs);
+                hairline(ui);
+                self.workspace.set_prefs(prefs.clone());
+            }
             match page {
                 PreferencesPage::Appearance => appearance(ui, &mut prefs, &self.taste),
                 PreferencesPage::Scene => scene(ui, &mut prefs),
                 PreferencesPage::Mouse => mouse(ui, &mut prefs.mouse),
-                PreferencesPage::Slicing => slicing(ui, &mut prefs),
-                PreferencesPage::Files => {
+                PreferencesPage::General => {
                     self.known_files(ui);
                     // What the buttons there did.
                     prefs.clone_from(&self.workspace.prefs);
@@ -124,7 +129,8 @@ impl Shell {
         dock_picture(ui, &items);
         ui.add_space(space::S);
         section_header(ui, "In the dock", None, |_| {});
-        let rows: Vec<_> = items.iter().map(|item| (item.id(), item.icon(), item.label(), "")).collect();
+        let rows: Vec<_> =
+            items.iter().map(|item| (item.id(), Some(item.icon()), item.label(), "")).collect();
         let done = sorted_rows(ui, "dock", &rows, SWITCH, |ui, at| {
             let mut is_in = true;
             switch(ui, &mut is_in, &format!("{} is in the dock", items[at].label())).clicked()
@@ -177,9 +183,9 @@ impl Shell {
             return;
         }
         let rows: Vec<_> =
-            pins.iter().map(|one| (one.name, Icon::Pin, one.title.as_str(), one.scope.label())).collect();
+            pins.iter().map(|one| (one.name, None, one.title.as_str(), one.scope.label())).collect();
         let done = sorted_rows(ui, "pins", &rows, size::TARGET, |ui, at| {
-            icon_button(ui, Icon::PinOff, &format!("Unpin {}", pins[at].title)).clicked()
+            icon_button(ui, Icon::PinFilled, &format!("Unpin {}", pins[at].title)).clicked()
         });
         match done {
             Some(Sorted::Step(at, by)) => self.workspace.step_pin(pins[at], by),
@@ -227,28 +233,36 @@ impl Shell {
     }
 
     fn about_page(&mut self, ui: &mut Ui) {
-        ui.add_space(space::S);
-        label(ui, "rslicer", Type::Display);
-        label_color(ui, concat!("Version ", env!("CARGO_PKG_VERSION")), Type::Body, colors(ui).ink_2);
-        ui.add_space(space::M);
+        const LOGO: f32 = 56.0;
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = space::XL;
+            let (rect, _) = ui.allocate_exact_size(vec2(LOGO, LOGO), Sense::hover());
+            // The picture has air around it, for the shadow that systems draw.
+            self.settings.images.logo(ui, rect.expand(LOGO / 8.0));
+            ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = space::HAIR;
+                ui.add_space((LOGO - Type::Display.line_height() - Type::Body.line_height()) / 2.0);
+                label(ui, "rslicer", Type::Display);
+                label_color(ui, concat!("Version ", env!("CARGO_PKG_VERSION")), Type::Body, colors(ui).ink_2);
+            });
+        });
         about(
             ui,
             "Free software under the GNU Affero General Public License 3.0. It continues the work of OrcaSlicer, \
              Bambu Studio, PrusaSlicer and Slic3r.",
         );
-        ui.add_space(space::S);
-        let files = license_files();
-        if !files.is_empty() {
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = space::M;
-                for (name, path) in &files {
-                    if ui.add(Button::new(name).icon(Icon::File)).clicked() {
-                        open_text(path);
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = vec2(space::M, space::M);
+            for (name, reading) in readings() {
+                let icon = if matches!(reading, Reading::File(_)) { Icon::File } else { Icon::ExternalLink };
+                if ui.add(Button::new(name).icon(icon)).clicked() {
+                    match &reading {
+                        Reading::File(path) => open_text(path),
+                        Reading::Web(address) => open_page(address),
                     }
                 }
-            });
-            ui.add_space(space::S);
-        }
+            }
+        });
         hairline(ui);
         self.data_folder(ui);
     }
@@ -572,6 +586,7 @@ fn dock_picture(ui: &mut Ui, items: &[DockItem]) {
     // Only a picture: whoever wants the tools finds them in the dock itself.
     let shown = ui.scope(|ui| {
         stage.show(ui, |ui| {
+            ui.set_width(ui.available_width());
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing = vec2(space::HAIR, space::HAIR);
                 for (index, item) in items.iter().enumerate() {
@@ -607,12 +622,12 @@ enum Sorted {
 /// The row of a list that is dragged.
 struct Dragged(&'static str, usize);
 
-/// Rows of an id, an icon, a name and a word beside it, to be dragged into order, or moved with ⌥ and the arrows or from
+/// Rows of an id, an icon if they differ in it, a name and a word beside it, to be dragged into order, or moved with ⌥ and the arrows or from
 /// a menu. The control at their end, `width` wide, takes one off the list when it returns `true`.
 fn sorted_rows(
     ui: &mut Ui,
     list: &'static str,
-    rows: &[(&str, Icon, &str, &str)],
+    rows: &[(&str, Option<Icon>, &str, &str)],
     width: f32,
     mut control: impl FnMut(&mut Ui, usize) -> bool,
 ) -> Option<Sorted> {
@@ -620,12 +635,11 @@ fn sorted_rows(
     let mut show = |ui: &mut Ui, at: usize| {
         let (id, icon, name, detail) = rows[at];
         let id = Id::unique((list, id, detail));
-        let row = TreeRow::new(id, name)
-            .flat()
-            .icon(icon, colors(ui).ink_2)
-            .detail(detail)
-            .trailing(width + GRIP)
-            .show(ui);
+        let mut row = TreeRow::new(id, name).flat().detail(detail).trailing(width + GRIP);
+        if let Some(icon) = icon {
+            row = row.icon(icon, colors(ui).ink_2);
+        }
+        let row = row.show(ui);
         row.buttons(ui, |ui| {
             let (grip, _) = ui.allocate_exact_size(vec2(GRIP, size::TARGET), Sense::hover());
             let ink = if row.row.contains_pointer() { colors(ui).ink_2 } else { colors(ui).ink_3 };

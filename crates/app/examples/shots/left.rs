@@ -82,7 +82,7 @@ pub const SCREENS: &[Screen] = &[
     ("prefs-appearance-dark", NORMAL, true, |app| preferences(app, PreferencesPage::Appearance)),
     ("prefs-scene", NORMAL, false, |app| preferences(app, PreferencesPage::Scene)),
     ("prefs-mouse", NORMAL, false, |app| preferences(app, PreferencesPage::Mouse)),
-    ("prefs-slicing", NORMAL, false, |app| preferences(app, PreferencesPage::Slicing)),
+    ("prefs-general", NORMAL, false, |app| preferences(app, PreferencesPage::General)),
     ("prefs-dock-dark", NORMAL, true, |app| preferences(app, PreferencesPage::Dock)),
     ("prefs-pins", NORMAL, false, |app| {
         for name in ["wall.loops", "sparse_infill.density", "temperature.nozzle"] {
@@ -97,7 +97,6 @@ pub const SCREENS: &[Screen] = &[
         app.shell.workspace.preferences.query = "zoom".into();
         app.shell.workspace.show_found_preference(0);
     }),
-    ("prefs-files", NORMAL, false, |app| preferences(app, PreferencesPage::Files)),
     ("prefs-about-dark", NORMAL, true, |app| preferences(app, PreferencesPage::About)),
     ("prefs-small", SMALL, false, |app| preferences(app, PreferencesPage::Mouse)),
     ("keys-all", NORMAL, false, keys),

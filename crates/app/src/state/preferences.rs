@@ -13,11 +13,10 @@ use super::workspace::{NoteKind, Workspace};
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
 pub enum PreferencesPage {
     #[default]
+    General,
     Appearance,
     Scene,
     Mouse,
-    Slicing,
-    Files,
     Dock,
     Pins,
     Shortcuts,
@@ -50,6 +49,14 @@ const fn on(page: PreferencesPage, name: &'static str, words: &'static str) -> P
 pub const PREFERENCES: [Preference; 28] = {
     use PreferencesPage::*;
     [
+        on(General, "Slice automatically", "auto background live"),
+        on(General, "Currency", "cost price money unit"),
+        on(General, "Recent files", "history clear"),
+        on(General, "Trusted files", "security safety G-code"),
+        on(General, "Presets from an earlier version", "import migrate"),
+        on(General, "Maximum deviation", "step cad import tolerance linear"),
+        on(General, "Maximum angle", "step cad import tolerance angular"),
+        on(General, "Split solids into parts", "step cad import"),
         on(Appearance, "Theme", "dark light mode color"),
         on(Appearance, "Accent", "color highlight"),
         on(Appearance, "Contrast", "accessibility"),
@@ -64,14 +71,6 @@ pub const PREFERENCES: [Preference; 28] = {
         on(Mouse, "Zoom to the pointer", "cursor"),
         on(Mouse, "Reverse zoom", "scroll wheel direction invert"),
         on(Mouse, "Zoom with two fingers", "trackpad scroll"),
-        on(Slicing, "Slice automatically", "auto background live"),
-        on(Slicing, "Currency", "cost price money unit"),
-        on(Files, "Recent files", "history clear"),
-        on(Files, "Trusted files", "security safety G-code"),
-        on(Files, "Presets from an earlier version", "import migrate"),
-        on(Files, "Maximum deviation", "step cad import tolerance linear"),
-        on(Files, "Maximum angle", "step cad import tolerance angular"),
-        on(Files, "Split solids into parts", "step cad import"),
         on(Dock, "In the dock", "tools toolbar order customize"),
         on(Dock, "Under More", "tools toolbar hidden"),
         on(Pins, "Pinned settings", "favorites essentials"),
@@ -82,12 +81,11 @@ pub const PREFERENCES: [Preference; 28] = {
 };
 
 impl PreferencesPage {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 8] = [
+        Self::General,
         Self::Appearance,
         Self::Scene,
         Self::Mouse,
-        Self::Slicing,
-        Self::Files,
         Self::Dock,
         Self::Pins,
         Self::Shortcuts,
@@ -96,28 +94,26 @@ impl PreferencesPage {
 
     pub fn label(self) -> &'static str {
         match self {
+            Self::General => "General",
             Self::Appearance => "Appearance",
             Self::Scene => "Scene",
             Self::Mouse => "Mouse and navigation",
-            Self::Slicing => "Slicing and cost",
             Self::Dock => "Tool dock",
             Self::Pins => "Pinned settings",
             Self::Shortcuts => "Keyboard shortcuts",
-            Self::Files => "Files",
             Self::About => "About",
         }
     }
 
     pub fn icon(self) -> Icon {
         match self {
+            Self::General => Icon::Settings,
             Self::Appearance => Icon::Palette,
             Self::Scene => Icon::Orbit,
             Self::Mouse => Icon::Mouse,
-            Self::Slicing => Icon::Slice,
             Self::Dock => Icon::Hammer,
             Self::Pins => Icon::Pin,
             Self::Shortcuts => Icon::Keyboard,
-            Self::Files => Icon::Folder,
             Self::About => Icon::Info,
         }
     }
@@ -125,6 +121,12 @@ impl PreferencesPage {
     /// Takes what is on this page from other preferences.
     fn copy(self, from: &Prefs, to: &mut Prefs) {
         match self {
+            // What was collected about files is forgotten one by one, and nothing about it is a choice.
+            Self::General => {
+                to.auto_slice = from.auto_slice;
+                to.currency.clone_from(&from.currency);
+                to.step = from.step;
+            }
             Self::Appearance => {
                 (to.theme, to.accent, to.contrast) = (from.theme, from.accent, from.contrast);
                 (to.density, to.scale, to.motion) = (from.density, from.scale, from.motion);
@@ -135,12 +137,6 @@ impl PreferencesPage {
                 (to.classic_features, to.ramp) = (from.classic_features, from.ramp);
             }
             Self::Mouse => to.mouse = from.mouse,
-            Self::Slicing => {
-                to.auto_slice = from.auto_slice;
-                to.currency.clone_from(&from.currency);
-            }
-            // What was collected there is forgotten one by one, and nothing about it is a choice.
-            Self::Files => to.step = from.step,
             Self::Dock => to.dock.clone_from(&from.dock),
             Self::Pins => to.pins.clone_from(&from.pins),
             Self::Shortcuts => to.shortcuts.clone_from(&from.shortcuts),
@@ -160,19 +156,27 @@ impl PreferencesPage {
     }
 }
 
-/// The texts that come with the app, as far as they do: they are not there when it runs from its sources.
-pub fn license_files() -> Vec<(&'static str, PathBuf)> {
-    let Ok(app) = std::env::current_exe() else { return Vec::new() };
-    let Some(folder) = app.parent() else { return Vec::new() };
-    let folders = [folder.join("../Resources"), folder.to_owned()];
-    let files = [("License", "LICENSE"), ("Licenses of the parts", "THIRD-PARTY.txt")];
-    files
-        .into_iter()
-        .filter_map(|(name, file)| {
-            let path = folders.iter().map(|folder| folder.join(file)).find(|path| path.is_file())?;
-            Some((name, path))
-        })
-        .collect()
+/// Something to read about the app.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum Reading {
+    File(PathBuf),
+    Web(&'static str),
+}
+
+/// The license, those of the parts, and the program that it continues. The files are not there when the app runs from its
+/// sources: the license is on the web as well.
+pub fn readings() -> Vec<(&'static str, Reading)> {
+    let app = std::env::current_exe().ok();
+    let folder = app.as_deref().and_then(Path::parent);
+    let find = |file: &str| {
+        let folder = folder?;
+        let mut places = [folder.join("../Resources").join(file), folder.join(file)].into_iter();
+        places.find(|path| path.is_file()).map(Reading::File)
+    };
+    let license = find("LICENSE").unwrap_or(Reading::Web("https://www.gnu.org/licenses/agpl-3.0.html"));
+    let parts = find("THIRD-PARTY.txt").map(|file| ("Licenses of the parts", file));
+    let origin = Reading::Web("https://github.com/OrcaSlicer/OrcaSlicer");
+    [Some(("License", license)), parts, Some(("OrcaSlicer", origin))].into_iter().flatten().collect()
 }
 
 impl PreferencesView {
@@ -316,7 +320,7 @@ mod tests {
         for (query, name, page) in [
             ("dark", "Theme", PreferencesPage::Appearance),
             ("invert", "Reverse zoom", PreferencesPage::Mouse),
-            ("cost", "Currency", PreferencesPage::Slicing),
+            ("cost", "Currency", PreferencesPage::General),
             ("hotkeys", "Keyboard shortcuts", PreferencesPage::Shortcuts),
         ] {
             w.preferences.query = query.into();
@@ -340,12 +344,14 @@ mod tests {
 
     #[test]
     fn each_page_resets_its_own_and_all_of_them_everything() {
+        // Without the shortcuts, which have their own test, and the page about the app.
+        const CHOICES: usize = PreferencesPage::ALL.len() - 2;
         let mut prefs = changed();
-        for (count, page) in PreferencesPage::ALL.into_iter().enumerate().take(7) {
+        for (count, page) in PreferencesPage::ALL.into_iter().enumerate().take(CHOICES) {
             assert!(page.is_changed(&prefs), "{}", page.label());
             page.reset(&mut prefs);
             assert!(!page.is_changed(&prefs));
-            let others = &PreferencesPage::ALL[count + 1..7];
+            let others = &PreferencesPage::ALL[count + 1..CHOICES];
             assert!(others.iter().all(|page| page.is_changed(&prefs)), "{}", page.label());
         }
         assert_eq!(prefs, Prefs::default());

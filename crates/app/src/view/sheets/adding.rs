@@ -11,7 +11,7 @@ use rslicer_ui::{
 };
 
 use super::pages::import_menu;
-use super::{BAR, page_scroll, reaching_out};
+use super::{BAR, above_footer, page_scroll, reaching_out, wish};
 use crate::state::adding::{Maker, Step, makers};
 use crate::state::models::Model;
 use crate::state::nozzles::flow_label;
@@ -25,8 +25,8 @@ const MAKER: egui::Vec2 = vec2(190.0, 72.0);
 const CARD: egui::Vec2 = vec2(150.0, 128.0);
 /// Of a name in the list of all makers.
 const NAME: f32 = 190.0;
-/// Of the button that looks on the network.
-const NETWORK: f32 = 236.0;
+/// Of the way that needs no choice at all.
+const EASY: f32 = 64.0;
 /// Of the fields for what is in the printer.
 const FIELDS: f32 = 320.0;
 
@@ -46,6 +46,10 @@ impl Shell {
         ui.add_space(space::S);
         if step == Step::Details {
             return self.printer_details(ui);
+        }
+        if step == Step::Maker {
+            self.easy_way(ui);
+            ui.add_space(space::M);
         }
         self.printer_search(ui);
         ui.add_space(space::S);
@@ -76,46 +80,52 @@ impl Shell {
             step_names(ui, now);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = space::S;
-                if self.workspace.needs_printer() {
-                    let later = ui.add(Button::quiet("Decide later"));
-                    let about = "Begins with a printer that has nothing special. Choose yours at any time in the inspector";
-                    if later.on_hover_text(about).clicked() {
-                        self.workspace.decide_later();
-                    }
-                }
                 let import = ui.add(Button::quiet("Import").trailing(Icon::ChevronDown));
                 rslicer_ui::menu(&import).show(|ui| import_menu(ui, &mut self.system));
             });
         });
     }
 
+    /// The printer itself knows its maker and its model. Nothing looks for it before somebody asks for that.
+    fn easy_way(&mut self, ui: &mut Ui) {
+        let c = colors(ui);
+        let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), EASY), Sense::hover());
+        ui.painter().rect_filled(rect, radius::CARD, c.sunken);
+        let row = rect.shrink2(vec2(space::L, 0.0));
+        let layout = Layout::right_to_left(Align::Center);
+        let ui = &mut ui.new_child(UiBuilder::new().max_rect(row).layout(layout));
+        ui.spacing_mut().item_spacing.x = space::L;
+        let find = Button::primary("Find my printer on the network").icon(Icon::Wifi).height(size::PRIMARY);
+        if ui.add(find).clicked() {
+            self.workspace.find_on_network();
+        }
+        let words = ui.available_rect_before_wrap();
+        let height = Type::Strong.line_height() + Type::Small.line_height();
+        let words = Rect::from_center_size(words.center(), vec2(words.width(), height));
+        let ui = &mut ui.new_child(UiBuilder::new().max_rect(words).layout(Layout::top_down(Align::Min)));
+        ui.spacing_mut().item_spacing.y = 0.0;
+        truncated(ui, "Is it switched on?", Type::Strong, c.ink);
+        truncated(ui, "Then it can say itself which one it is.", Type::Small, c.ink_2);
+    }
+
     fn printer_search(&mut self, ui: &mut Ui) {
         let count = self.workspace.shelf.models().iter().count();
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = space::M;
-            let find = "Find my printer on the network";
-            let hint = format!("Search {count} printers");
-            let width = (ui.available_width() - NETWORK - space::M).max(160.0);
-            let query = &mut self.workspace.adding.query;
-            let field = search_field(ui, search_id(), "Find a printer", query, &hint, width);
-            // Asked for before the focus comes back.
-            let is_entered = field.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
-            if ui.memory(|m| m.focused().is_none()) {
-                field.request_focus();
+        let hint = format!("Search {count} printers");
+        let width = ui.available_width();
+        let query = &mut self.workspace.adding.query;
+        let field = search_field(ui, search_id(), "Find a printer", query, &hint, width);
+        // Asked for before the focus comes back.
+        let is_entered = field.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
+        if ui.memory(|m| m.focused().is_none()) {
+            field.request_focus();
+        }
+        if is_entered && !self.workspace.adding.query.trim().is_empty() {
+            let models = self.workspace.shelf.models().clone();
+            let first = self.workspace.adding.listed(&models).first().map(|model| (*model).clone());
+            if let Some(first) = first {
+                self.choose_model(ui, &first);
             }
-            if is_entered && !self.workspace.adding.query.trim().is_empty() {
-                let models = self.workspace.shelf.models().clone();
-                let first = self.workspace.adding.listed(&models).first().map(|model| (*model).clone());
-                if let Some(first) = first {
-                    self.choose_model(ui, &first);
-                }
-            }
-            let button =
-                ui.add(Button::new(find).icon(Icon::Wifi).height(field.rect.height()).min_width(NETWORK));
-            if button.on_hover_text("Looks for printers that announce themselves").clicked() {
-                self.workspace.find_on_network();
-            }
-        });
+        }
     }
 
     fn choose_model(&mut self, ui: &Ui, model: &Model) {
@@ -214,6 +224,11 @@ impl Shell {
         let place = ui.available_rect_before_wrap();
         let ui = &mut ui.new_child(UiBuilder::new().max_rect(place.with_max_x(place.right() + BAR)));
         ui.spacing_mut().item_spacing.y = GAP;
+        // While somebody types, the sheet stays as it is.
+        if !is_search {
+            let rows = listed.len().div_ceil(per_row) as f32;
+            wish(ui, rows * (CARD.y + GAP) - GAP, place.height());
+        }
         scroll.show_rows(ui, CARD.y, listed.len().div_ceil(per_row), |ui, rows| {
             ui.set_max_width(ui.available_width() - BAR);
             let first = rows.start * per_row;
@@ -264,24 +279,38 @@ impl Shell {
             return;
         };
         let is_taken = self.workspace.is_name_taken();
-        ui.add_space(space::L);
-        let room = ui.available_rect_before_wrap();
-        let side = (room.width() - FIELDS - space::XXXL).min(room.height()).clamp(120.0, 260.0);
-        let whole = side + space::XXXL + FIELDS;
-        let left = room.left() + ((room.width() - whole) / 2.0).max(0.0);
-        let picture = Rect::from_min_size(pos2(left, room.top()), vec2(side, side));
-        ui.painter().rect_filled(picture, radius::SHEET, colors(ui).sunken);
-        self.portrait(ui, Some(&model.key), picture.shrink(space::XL));
-        let fields = Rect::from_min_max(pos2(picture.right() + space::XXXL, room.top()), room.max);
-        let ui = &mut ui.new_child(UiBuilder::new().max_rect(fields));
-        ui.set_max_width(FIELDS);
-        ui.spacing_mut().item_spacing.y = space::S;
-        if self.printer_fields(ui, model, is_taken) {
+        let (mut page, mut foot) = above_footer(ui);
+        let is_entered = page_scroll(&mut page, "printer details", |ui| {
+            ui.add_space(space::L);
+            let room = ui.available_rect_before_wrap();
+            let side = (room.width() - FIELDS - space::XXXL).clamp(120.0, 260.0);
+            let whole = side + space::XXXL + FIELDS;
+            let left = room.left() + ((room.width() - whole) / 2.0).max(0.0);
+            let picture = Rect::from_min_size(pos2(left, room.top()), vec2(side, side));
+            ui.painter().rect_filled(picture, radius::SHEET, colors(ui).sunken);
+            self.portrait(ui, Some(&model.key), picture.shrink(space::XL));
+            ui.allocate_rect(picture, Sense::hover());
+            let fields = Rect::from_min_max(pos2(picture.right() + space::XXXL, room.top()), room.max);
+            let layout = Layout::top_down(Align::Min);
+            let shown = ui.scope_builder(UiBuilder::new().max_rect(fields).layout(layout), |ui| {
+                ui.set_max_width(FIELDS);
+                ui.spacing_mut().item_spacing.y = space::S;
+                self.printer_fields(ui, model, is_taken)
+            });
+            shown.inner
+        });
+        let button = Button::primary("Use this printer").height(size::PRIMARY);
+        let done = foot.push_id(done_id(), |ui| ui.add_enabled(!is_taken, button)).inner;
+        // Whoever asked for the focus did so before the button was there.
+        if ui.memory(|m| m.has_focus(done_id()) || m.focused().is_none()) {
+            done.request_focus();
+        }
+        if !is_taken && (done.clicked() || is_entered) {
             self.workspace.finish_adding();
         }
     }
 
-    /// Returns whether to go on with it.
+    /// Returns whether Enter was pressed in the field for the name.
     fn printer_fields(&mut self, ui: &mut Ui, model: &Model, is_taken: bool) -> bool {
         let c = colors(ui);
         let Some(new) = &mut self.workspace.adding.new else { return false };
@@ -321,14 +350,7 @@ impl Shell {
         if is_taken {
             label_color(ui, "You already have a printer with this name.", Type::Small, c.danger);
         }
-        ui.add_space(space::XL);
-        let button = Button::primary("Use this printer").height(size::PRIMARY);
-        let done = ui.push_id(done_id(), |ui| ui.add_enabled(!is_taken, button)).inner;
-        // Whoever asked for the focus did so before the button was there.
-        if ui.memory(|m| m.has_focus(done_id()) || m.focused().is_none()) {
-            done.request_focus();
-        }
-        !is_taken && (done.clicked() || is_entered)
+        is_entered
     }
 }
 

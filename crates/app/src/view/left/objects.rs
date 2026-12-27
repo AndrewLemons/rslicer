@@ -56,8 +56,7 @@ impl Shell {
     pub(super) fn objects(&mut self, ui: &mut Ui, top: f32) {
         let troubles = self.workspace.troubles();
         wide(ui, |ui| {
-            let many = (troubles.len() >= MANY_TROUBLES).then(|| format!("{} with problems", troubles.len()));
-            header(ui, "Objects", many.as_deref(), |ui| {
+            header(ui, "Objects", None, |ui| {
                 let add = icon_button(ui, Icon::Plus, "Add object");
                 rslicer_ui::menu(&add).show(|ui| {
                     let entries = self.workspace.adding();
@@ -377,11 +376,11 @@ impl Shell {
             response.on_hover_text(format!("{name}: {}", self.workspace.presets().filament_name(slot)));
         }
         if let (Some(trouble), Node::Object(object)) = (&facts.trouble, node) {
-            let (icon, ink) = match trouble.severity {
-                Severity::Error => (Icon::OctagonX, c.danger),
-                _ => (Icon::TriangleAlert, c.warning),
+            let (icon, ink, what) = match trouble.severity {
+                Severity::Error => (Icon::OctagonX, c.danger, "problem"),
+                _ => (Icon::TriangleAlert, c.warning, "warning"),
             };
-            let name = format!("Show the problem: {}", trouble.text);
+            let name = format!("Show the {what}: {}", trouble.text);
             let response = mark(ui, mark_id(node, MARKS[1]), size::TARGET, &name, is_stop, |ui, rect| {
                 if is_crowded {
                     ui.painter().circle_filled(rect.center(), size::DOT / 2.0, ink);

@@ -25,9 +25,7 @@ use egui_wgpu::RenderState;
 use rslicer_presets::sources::NewLibrary;
 use rslicer_presets::{Kind, LibraryId, Offers, PresetKey};
 use rslicer_ui::theme::{self, Colors, radius, size, space};
-use rslicer_ui::{
-    Icon, MenuItem, Toast, ToastKind, Toasts, Type, icon_button, shortcut_text,
-};
+use rslicer_ui::{Icon, MenuItem, Toast, ToastKind, Toasts, Type, icon_button, shortcut_text};
 
 use self::shell::Layout;
 use crate::printers::Printers;
@@ -305,9 +303,7 @@ impl Shell {
         let workspace = &self.workspace;
         self.toasts.drop_actions(|(moment, action)| !workspace.applies(*moment, action));
         let toasts = layout.toasts(self.strip);
-        if !is_held
-            && let Some((moment, action)) = self.toasts.show(&ctx, toasts.at, toasts.most.x)
-        {
+        if !is_held && let Some((moment, action)) = self.toasts.show(&ctx, toasts.at, toasts.most.x) {
             self.workspace.act(moment, action);
         }
         self.show_palette(ui, layout);

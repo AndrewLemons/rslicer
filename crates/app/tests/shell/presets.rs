@@ -158,7 +158,7 @@ fn own_presets_are_copied_renamed_and_deleted() {
     settle(&mut harness);
     assert!(workspace(&mut harness).has_own_preset(Kind::Process, "For hooks"));
     click(&mut harness, "Actions for For hooks");
-    assert!(has(&harness, "Stop following its parent") && has(&harness, "Export…"));
+    assert!(has(&harness, "Detach from Strong") && has(&harness, "Export"));
     click(&mut harness, "Delete");
     assert!(!workspace(&mut harness).has_own_preset(Kind::Process, "For hooks"));
     workspace(&mut harness).run(Command::Undo);

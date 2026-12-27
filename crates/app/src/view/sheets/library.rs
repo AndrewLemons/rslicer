@@ -10,7 +10,7 @@ use rslicer_ui::{
 };
 
 use super::pages::import_menu;
-use super::{BAR, beside_pages, page_list, page_scroll, scrolled_place};
+use super::{BAR, beside_pages, page_list, page_scroll, scrolled_place, wish};
 use crate::state::family::Family;
 use crate::state::library::{Entry, LibraryPage, Line, Mistake};
 use crate::state::stage::{LibraryTab, Sheet, Surface};
@@ -121,7 +121,7 @@ impl Shell {
         if serious == 0 {
             return;
         }
-        let title = format!("{} in the files of your presets", counted(serious, "mistake"));
+        let title = format!("{} to look at in the files of your presets", counted(mistakes.len(), "thing"));
         let card = Card::new(Tone::Warning, &title)
             .detail("The settings that they are about are left out, or not as you wrote them.");
         if card.actions(&["Show"]).show(ui).is_some() {
@@ -143,6 +143,10 @@ impl Shell {
         let ui =
             &mut ui.new_child(UiBuilder::new().max_rect(scrolled_place(ui.available_rect_before_wrap())));
         let scroll = ScrollArea::vertical().id_salt(salt).auto_shrink([false, false]);
+        // While somebody types, the sheet stays as it is.
+        if !is_search {
+            wish(ui, lines.len() as f32 * height, ui.max_rect().height());
+        }
         scroll.show_rows(ui, height, lines.len(), |ui, rows| {
             // The fill of rows reaches out as far at the right as at the left.
             ui.set_max_width(ui.available_width() - BAR + space::M);
@@ -200,7 +204,8 @@ impl Shell {
         let id = Id::unique(("library", entry.kind, &entry.key));
         // The buttons come up below the pointer, with a menu for everybody else.
         let hovers = is_active(ui, id);
-        let shown = 1.0 + f32::from(u8::from(is_star || hovers)) + f32::from(u8::from(hovers));
+        // The menu, the star and the mark of a tested one have their columns, so that lines end alike.
+        let shown = if hovers { 4.0 } else { 3.0 };
         let c = colors(ui);
         let row = TreeRow::new(id, &entry.name)
             .flat()
@@ -208,12 +213,7 @@ impl Shell {
             .muted(!entry.does_fit)
             .detail(&detail)
             .trailing(shown * (size::TARGET + space::HAIR));
-        let sign = match (entry.is_in_use, entry.is_tuned) {
-            (true, _) => Icon::Check,
-            (_, true) => Icon::BadgeCheck,
-            _ => kind_icon(entry.kind),
-        };
-        let row = row.icon(sign, c.ink_3).show(ui);
+        let row = row.icon(kind_icon(entry.kind), c.ink_3).show(ui);
         let tip = self.preset_tip(entry);
         let response = row.row.clone().on_hover_text(tip);
         row.buttons(ui, |ui| {
@@ -238,13 +238,7 @@ impl Shell {
         let model = self.workspace.model_label();
         let lines = [
             (!entry.does_fit).then(|| "Made for other printers than the one in use".to_owned()),
-            entry.is_tuned.then(|| {
-                if model.is_empty() {
-                    "Tuned for your printer".into()
-                } else {
-                    format!("Tuned for the {model}")
-                }
-            }),
+            entry.is_tuned.then(|| tuned_for(&model)),
             entry.is_in_use.then(|| "In use".to_owned()),
             (entry.does_fit && !entry.is_in_use)
                 .then(|| "Click to use it, double-click for its settings".into()),
@@ -256,7 +250,9 @@ impl Shell {
     fn preset_buttons(&mut self, ui: &mut Ui, entry: &Entry, has_star: bool, is_active: bool) {
         let menu = icon_button(ui, Icon::Ellipsis, &format!("Actions for {}", entry.name));
         rslicer_ui::menu(&menu).show(|ui| self.preset_menu(ui, entry));
-        if entry.kind != Kind::Printer && (has_star || is_active) {
+        if entry.kind == Kind::Printer {
+            // They have neither.
+        } else if has_star || is_active {
             let (icon, text) = if entry.is_favorite {
                 (Icon::StarFilled, "Remove from favorites")
             } else {
@@ -265,6 +261,15 @@ impl Shell {
             if icon_button(ui, icon, text).clicked() {
                 self.workspace.mark_favorite(entry.kind, &entry.key, !entry.is_favorite);
             }
+        } else {
+            ui.add_space(size::TARGET + ui.spacing().item_spacing.x);
+        }
+        if entry.is_tuned {
+            let (rect, mark) = ui.allocate_exact_size(vec2(size::TARGET, size::TARGET), Sense::hover());
+            Icon::BadgeCheck.paint(ui.painter(), rect.center(), size::ICON, colors(ui).ink_3);
+            mark.on_hover_text(tuned_for(&self.workspace.model_label()));
+        } else if entry.kind != Kind::Printer {
+            ui.add_space(size::TARGET + ui.spacing().item_spacing.x);
         }
         if is_active
             && entry.does_fit
@@ -280,7 +285,7 @@ impl Shell {
         ui.spacing_mut().item_spacing.y = 0.0;
         if entry.does_fit {
             if kind == Kind::Filament && self.workspace.document().filament_count() > 1 {
-                MenuItem::new("Use it in place of").icon(Icon::Check).menu(ui, |ui| {
+                MenuItem::new("Replace filament").icon(Icon::Spool).menu(ui, |ui| {
                     let supplies = self.workspace.supplies(&self.printers);
                     if let Some(slot) = menus::filaments(ui, &self.workspace, &supplies, None) {
                         self.workspace.use_preset(kind, key, slot);
@@ -311,11 +316,13 @@ impl Shell {
             self.offer_menu(ui, kind, key);
         }
         menu_divider(ui);
-        for (text, is_whole) in [("Export…", false), ("Export with all it builds on…", true)] {
-            if menu_row(ui, Some(Icon::Upload), text, "", true) {
-                self.system.push(SystemRequest::ExportPreset(kind, key.clone(), is_whole));
+        MenuItem::new("Export").icon(Icon::Download).menu(ui, |ui| {
+            for (text, is_whole) in [("This preset alone…", false), ("With all it builds on…", true)] {
+                if menu_row(ui, None, text, "", true) {
+                    self.system.push(SystemRequest::ExportPreset(kind, key.clone(), is_whole));
+                }
             }
-        }
+        });
         if !is_own {
             return;
         }
@@ -328,7 +335,10 @@ impl Shell {
             }
         }
         menu_divider(ui);
-        if kind != Kind::Printer && menu_row(ui, Some(Icon::Split), "Stop following its parent", "", true) {
+        if kind != Kind::Printer
+            && let Some(parent) = &entry.follows
+            && menu_row(ui, Some(Icon::Unlink), &format!("Detach from {parent}"), "", true)
+        {
             self.workspace.detach_preset(kind, key);
         }
         if MenuItem::new("Delete").icon(Icon::Trash2).danger().show(ui).clicked() {
@@ -344,7 +354,7 @@ impl Shell {
         } else {
             format!("Every {model}")
         };
-        MenuItem::new("List it for").icon(Icon::ListFilter).menu(ui, |ui| {
+        MenuItem::new("Show for printers").icon(Icon::ListFilter).menu(ui, |ui| {
             for (offered, text) in [
                 (Offered::Printer, "This printer"),
                 (Offered::Model, model.as_str()),
@@ -424,7 +434,6 @@ impl Shell {
         let mut child = ui.new_child(UiBuilder::new().max_rect(lines));
         child.spacing_mut().item_spacing.y = 0.0;
         truncated(&mut child, &entry.name, Type::Strong, c.ink);
-        let detail = if entry.is_in_use { format!("In use · {detail}") } else { detail };
         truncated(&mut child, &detail, Type::Small, c.ink_2);
         focus_ring(ui, &response, rect.shrink(1.0));
         let layout = Layout::right_to_left(Align::Center);
@@ -510,6 +519,11 @@ fn is_active(ui: &Ui, id: Id) -> bool {
     let Some(line) = ui.ctx().read_response(id) else { return false };
     let focused = ui.memory(|m| m.focused()).and_then(|focused| ui.ctx().read_response(focused));
     line.contains_pointer() || focused.is_some_and(|one| line.rect.contains_rect(one.rect))
+}
+
+/// What the mark of a preset says that was made for the printer in use.
+fn tuned_for(model: &str) -> String {
+    if model.is_empty() { "Tuned for your printer".into() } else { format!("Tuned for the {model}") }
 }
 
 fn kind_icon(kind: Kind) -> Icon {
