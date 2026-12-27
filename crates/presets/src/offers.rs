@@ -449,6 +449,12 @@ impl Printer<'_> {
     }
 
     fn filaments(&self, process: Option<&PresetKey>) -> Vec<FilamentOffer> {
+        let named = |list: &Option<Vec<Reference>>| -> Vec<Found> {
+            let keys = list.iter().flatten().map(|one| one.within(&self.key.library));
+            keys.filter_map(|key| self.libraries.find(Kind::Filament, &key)).collect()
+        };
+        let default = named(&self.section.default.filaments);
+        let starters = named(&self.section.starter_filaments);
         let mut offers: Vec<FilamentOffer> = Vec::new();
         for (tool, facts) in (1..).zip(&self.facts) {
             let facts = process.and_then(|key| self.libraries.with_process(facts.clone(), key).ok());
@@ -460,16 +466,14 @@ impl Printer<'_> {
                     continue;
                 }
                 let Ok(summary) = self.libraries.summary(found) else { continue };
-                let is_in = |list: &Option<Vec<Reference>>| {
-                    list.iter().flatten().any(|one| self.is_named(Kind::Filament, one, &key))
-                };
+                let is_in = |list: &[Found]| list.iter().any(|one| one.is(found));
                 offers.push(FilamentOffer {
                     name: found.entry().name.to_string(),
                     brand: summary.shown.brand.map(Into::into).unwrap_or_default(),
                     material: summary.shown.material.map(Into::into).unwrap_or_default(),
                     is_tuned: self.is_tuned(found, &facts),
-                    is_default: is_in(&self.section.default.filaments),
-                    is_starter: is_in(&self.section.starter_filaments),
+                    is_default: is_in(&default),
+                    is_starter: is_in(&starters),
                     is_own: key.library == OwnLibrary::id(),
                     is_favorite: false,
                     recent: None,
