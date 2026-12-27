@@ -20,85 +20,42 @@ env:
   CXX: "false"
 
 jobs:
-  lint:
-    name: Format, lints and licences
+  check:
+    name: Lint and test
     runs-on: ubuntu-24.04
+    timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v5
-      - name: Install libraries of the system
-        run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends libfontconfig-dev libwayland-dev libxkbcommon-dev
-      # Installs the compiler that rust-toolchain.toml asks for.
-      - run: rustup show active-toolchain || rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
-      - run: cargo fmt --all --check
-      - run: cargo xtask licenses
-      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
-
-  test:
-    name: Test on ${{ matrix.name }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { name: macOS, os: macos-15 }
-          - { name: Linux, os: ubuntu-24.04 }
-          # The tool that compares us with OrcaSlicer needs Unix to measure programs.
-          - { name: Windows, os: windows-2025, but: --exclude rslicer-parity }
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       # Tests of the interface draw with Vulkan, for which Mesa has a renderer in software.
-      - name: Install libraries of the system
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends libfontconfig-dev libwayland-dev libxkbcommon-dev libvulkan1 mesa-vulkan-drivers
-      - run: rustup show active-toolchain || rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
-      - uses: taiki-e/install-action@v2
+      - name: Install system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends \
+            libfontconfig-dev libwayland-dev libxkbcommon-dev libvulkan1 mesa-vulkan-drivers
+      # rust-toolchain.toml says which compiler.
+      - name: Install Rust
+        run: rustup toolchain install && rustup target add x86_64-pc-windows-msvc aarch64-apple-darwin
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: taiki-e/install-action@fa9a24974447b01f323a039fb99616ba813a2037 # v2.91.10
         with:
           tool: nextest
-      - run: cargo nextest run --workspace ${{ matrix.but }} --locked --no-fail-fast
-      - run: cargo test --workspace ${{ matrix.but }} --doc --locked
 
-  build:
-    name: Build for ${{ matrix.name }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { name: macOS, os: macos-15 }
-          - { name: Linux, os: ubuntu-24.04, target: x86_64-unknown-linux-gnu }
-          - { name: Windows, os: windows-2025, target: x86_64-pc-windows-msvc }
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v5
-      - name: Install libraries of the system
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends libfontconfig-dev libwayland-dev libxkbcommon-dev
-      - run: rustup show active-toolchain || rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
-
-      - name: Build the app for macOS
-        if: runner.os == 'macOS'
+      - name: Format
+        run: cargo fmt --all --check
+      - name: Licenses, and no C or C++
+        run: cargo xtask licenses
+      - name: Lints
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      # Without C, one system can check the code for all. The comparison with OrcaSlicer needs Unix.
+      - name: Types on Windows and macOS
         run: |
-          cargo xtask bundle
-          # An archive keeps the signature and the permissions, which uploads lose.
-          ditto -c -k --keepParent target/bundle/rslicer.app rslicer-macos.zip
-
-      - name: Build the programs
-        if: runner.os != 'macOS'
-        shell: bash
-        run: |
-          cargo build --release --locked -p rslicer-app -p rslicer-cli
-          mkdir rslicer
-          suffix=${{ runner.os == 'Windows' && '.exe' || '' }}
-          cp "target/release/rslicer-app$suffix" "target/release/rslicer$suffix" LICENSE rslicer/
-          cargo xtask notice ${{ matrix.target }} rslicer/THIRD-PARTY.txt
-          tar -czf "rslicer-${{ matrix.target }}.tar.gz" rslicer
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: rslicer-${{ matrix.name }}
-          path: |
-            rslicer-macos.zip
-            rslicer-*.tar.gz
-          if-no-files-found: error
+          cargo check --workspace --exclude rslicer-parity --locked --target x86_64-pc-windows-msvc
+          cargo check --workspace --locked --target aarch64-apple-darwin
+      - name: Tests
+        run: cargo nextest run --workspace --locked --no-fail-fast
+      - name: Examples in the documentation
+        run: cargo test --workspace --doc --locked

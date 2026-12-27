@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions and ideas
+    url: https://github.com/AndrewLemons/rslicer/discussions
+    about: Ask how something works, show a print, or talk about an idea that is not ready yet.
+  - name: Security problems
+    url: https://github.com/AndrewLemons/rslicer/security/advisories/new
+    about: Report them privately. Only maintainers can read it.

@@ -1,0 +1,50 @@
+name: Bug
+description: Something is broken, looks wrong or prints badly
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        If the printer did something dangerous, say so first.
+        Before you attach files or pictures, check that they show no address, serial number or access code of a printer.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what you got instead. Pictures help.
+    validations:
+      required: true
+  - type: textarea
+    id: files
+    attributes:
+      label: Project or model
+      description: |
+        Zip a project (`.3mf`) that shows the problem and attach it. It contains the models, the printer and the settings.
+        If you used the command line, paste the whole command and its output.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: In Preferences → About, or from `rslicer --version`. A commit if you built it yourself.
+      placeholder: 0.1.0
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: System
+      placeholder: macOS 26.2 on Apple silicon
+    validations:
+      required: true
+  - type: input
+    id: printer
+    attributes:
+      label: Printer and how it is connected
+      description: If it matters.
+      placeholder: Voron 2.4 with a 0.4 mm nozzle, Moonraker
+  - type: dropdown
+    id: reference
+    attributes:
+      label: Does OrcaSlicer do the same?
+      options: [I did not try, "No, it works there", "Yes, it is the same there"]
+      default: 0

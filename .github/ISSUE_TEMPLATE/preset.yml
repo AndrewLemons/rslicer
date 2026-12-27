@@ -1,0 +1,25 @@
+name: Printer or filament
+description: A preset is missing or wrong
+labels: [presets]
+body:
+  - type: input
+    id: thing
+    attributes:
+      label: Which printer, filament or process?
+      description: Maker and model, or the id of the preset, such as `bambu/p1s`.
+    validations:
+      required: true
+  - type: textarea
+    id: values
+    attributes:
+      label: What is missing or wrong?
+      description: The settings with the values they should have, or a preset file from rslicer or OrcaSlicer. Zip it to attach it.
+    validations:
+      required: true
+  - type: textarea
+    id: source
+    attributes:
+      label: Where do the values come from?
+      description: The maker's data sheet, your own calibration, another slicer.
+    validations:
+      required: true
