@@ -83,6 +83,16 @@ impl View {
     }
 }
 
+impl Camera {
+    /// Whether it looks from this side.
+    pub fn is_at(&self, view: View) -> bool {
+        let (yaw, pitch) = view.angles();
+        let turned =
+            (self.yaw - yaw + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI;
+        turned.abs() < 0.01 && (self.pitch - pitch).abs() < 0.01
+    }
+}
+
 /// The part of a viewport that nothing covers, as fractions of its size, so that it means the same in points and pixels.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct FreeSpace {

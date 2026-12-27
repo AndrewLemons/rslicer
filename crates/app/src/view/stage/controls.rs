@@ -1,23 +1,32 @@
 //! Where the camera stands and how it looks: the axes, and buttons for the rest.
 
 use egui::{Id, RectAlign, Ui, Vec2};
-use rslicer_render::{Navigation, navigator};
-use rslicer_ui::theme::{Type, colors, reduced_motion, size, space};
+use rslicer_render::{Navigation, View, navigator};
+use rslicer_ui::theme::{Type, reduced_motion, size, space};
 use rslicer_ui::{
-    Button, Icon, MenuItem, NumberField, Segment, Segments, Surface, icon_button, icon_toggle, label_color,
-    slider,
+    Button, Icon, MenuItem, NumberField, Segment, Segments, Surface, icon_button, icon_toggle, menu_divider,
+    menu_heading, slider,
 };
 
 use super::strip::NUMBER;
 use crate::state::command::Command;
-use crate::state::menus::Entry;
 use crate::state::section::Section;
 use crate::state::stage::Lasting;
 use crate::view::shell::Controls;
-use crate::view::{Layout, Shell, menus, tip};
+use crate::view::{Layout, Shell, tip};
 
 const FRAME: &str = "Frame";
 const VIEWS: &str = "Views";
+/// From where the camera can look.
+const SIDES: [(Command, View, &str); 7] = [
+    (Command::ViewDefault, View::Default, "Corner"),
+    (Command::ViewTop, View::Top, "Top"),
+    (Command::ViewBottom, View::Bottom, "Bottom"),
+    (Command::ViewFront, View::Front, "Front"),
+    (Command::ViewBack, View::Back, "Back"),
+    (Command::ViewLeft, View::Left, "Left"),
+    (Command::ViewRight, View::Right, "Right"),
+];
 /// Around what is in the row.
 const MARGIN: f32 = space::S;
 
@@ -67,21 +76,28 @@ impl Shell {
             let align = if is_upright { RectAlign::RIGHT_END } else { RectAlign::TOP_START };
             rslicer_ui::menu(&button).align(align).gap(space::L).show(|ui| {
                 use Command::*;
-                label_color(ui, "View from", Type::Small, colors(ui).ink_2);
-                ui.add_space(space::XS);
-                let views = [ViewDefault, ViewTop, ViewBottom, ViewFront, ViewBack, ViewLeft, ViewRight];
-                for view in views {
-                    let keys = self.workspace.shortcuts.keys(view).to_owned();
-                    if MenuItem::new(from(view)).shortcut(&keys).show(ui).clicked() {
-                        self.workspace.run(view);
+                menu_heading(ui, "View from");
+                let camera = self.viewport.view.motion.goal(&self.viewport.view.camera);
+                for (command, view, name) in SIDES {
+                    let keys = self.workspace.shortcuts.keys(command).to_owned();
+                    let item = MenuItem::new(name).shortcut(&keys).checked(camera.is_at(view));
+                    if item.show(ui).clicked() {
+                        self.workspace.run(command);
                         ui.close();
                     }
                 }
-                let mut rest = vec![Entry::Line, Entry::Command(Overhangs)];
-                if layout.controls == Controls::Named {
-                    rest.extend([Section, Orthographic].map(Entry::Command));
+                menu_divider(ui);
+                let switches = [Overhangs, Section, Orthographic];
+                for switch in if layout.controls == Controls::Named { &switches[..] } else { &switches[..1] }
+                {
+                    let keys = self.workspace.shortcuts.keys(*switch).to_owned();
+                    let title = self.workspace.title_of(*switch);
+                    let item = MenuItem::new(&title).shortcut(&keys);
+                    if item.checked(self.workspace.is_on(*switch)).show(ui).clicked() {
+                        self.workspace.run(*switch);
+                        ui.close();
+                    }
                 }
-                menus::entries(ui, &mut self.workspace, &rest);
             });
         });
     }
@@ -174,17 +190,4 @@ fn frame_button() -> Button<'static> {
 
 fn views_button() -> Button<'static> {
     Button::quiet(VIEWS).trailing(Icon::ChevronDown).height(size::PRIMARY)
-}
-
-/// Where a command looks from, below a heading that says what it is about.
-fn from(view: Command) -> &'static str {
-    match view {
-        Command::ViewTop => "Top",
-        Command::ViewBottom => "Bottom",
-        Command::ViewFront => "Front",
-        Command::ViewBack => "Back",
-        Command::ViewLeft => "Left",
-        Command::ViewRight => "Right",
-        _ => "Corner",
-    }
 }

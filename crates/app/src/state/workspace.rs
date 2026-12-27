@@ -78,7 +78,7 @@ use shaping::Shaped;
 pub use super::prefs::{Sent, SentObject};
 pub use calibrating::piece_text;
 pub use connections::{
-    Again, Crowd, FreePrinter, PrinterEntry, Transfer, TransferState, among, by_need, connection_kinds, is_known,
+    Again, Crowd, FreePrinter, PrinterEntry, Transfer, TransferState, among, connection_kinds, is_known,
     transfers,
 };
 pub use ears::EarWork;
@@ -1512,10 +1512,10 @@ impl Workspace {
             }
             C::Carve => self.carve(),
             C::Repair => self.repair(),
-            C::PaintSupports => self.pick_tool(Tool::Paint(Medium::Supports)),
-            C::PaintSeam => self.pick_tool(Tool::Paint(Medium::Seam)),
-            C::PaintColor => self.pick_tool(Tool::Paint(Medium::Color)),
-            C::PaintFuzzy => self.pick_tool(Tool::Paint(Medium::Fuzzy)),
+            C::PaintSupports => self.open_brush(Medium::Supports),
+            C::PaintSeam => self.open_brush(Medium::Seam),
+            C::PaintColor => self.open_brush(Medium::Color),
+            C::PaintFuzzy => self.open_brush(Medium::Fuzzy),
             C::Arrange => self.open_spread(Tool::Arrange),
             C::FillPlate => self.fill_plate(),
             C::Orient => self.open_spread(Tool::Orient),
@@ -1614,6 +1614,15 @@ impl Workspace {
     /// From now on, clicks select.
     pub fn put_tool_away(&mut self) {
         self.tool = Tool::Select;
+    }
+
+    /// Goes closer to what is selected; without a selection every object can be painted, and the camera stays.
+    fn open_brush(&mut self, medium: Medium) {
+        self.pick_tool(Tool::Paint(medium));
+        let bounds = self.selection_bounds();
+        if self.tool == Tool::Paint(medium) && !bounds.is_empty() {
+            self.requests.push(Request::Approach(bounds));
+        }
     }
 
     /// The way out of a tool: what one that does a thing when asked to has only tried is undone.

@@ -104,7 +104,7 @@ impl Shell {
                 options
                     .push(size.show(|shell, size, _| shell.with_source(|source| source.style.size = size)));
                 more.push(lines(source.text.clone()));
-                more.push(Item::heading("Font"));
+                more.push(Item::heading("Paragraph"));
                 more.extend(typography(source, work.units()));
                 more.push(
                     Item::new("styles", |shell, ui, _| _ = ui.vertical(|ui| shell.text_styles(ui))).wide(),

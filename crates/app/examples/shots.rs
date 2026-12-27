@@ -581,8 +581,9 @@ fn painted(app: &mut App, medium: Medium) {
         w.end_stroke();
     }
     w.notes.clear();
-    let bounds = w.world_bounds(&w.document().objects[0].instances.first().unwrap().clone());
-    w.requests.push(Request::Frame(bounds));
+    let copies = w.document().on_plate(w.plate()).map(|(_, copy)| w.world_bounds(copy));
+    let all = copies.fold(rslicer_render::Aabb::EMPTY, |all, one| all.union(one));
+    w.requests.push(Request::Frame(all));
 }
 
 /// The same, spread out as the plate would be before slicing.

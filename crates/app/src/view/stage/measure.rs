@@ -125,10 +125,15 @@ impl Shell {
             }
             let along = (b - a).normalized();
             let across = if along == egui::Vec2::ZERO { vec2(1.0, 0.0) } else { along.rot90() };
-            let mut parts = vec![[a, b]];
-            parts.extend([a, b].map(|end| [end - across * 5.0, end + across * 5.0]));
-            for (width, ink) in [(3.5, c.raised), (1.5, c.accent)] {
-                parts.iter().for_each(|part| _ = painter.line_segment(*part, Stroke::new(width, ink)));
+            if a.distance(b) < 2.0 * space::S {
+                // Too short for a line with two ends: that would be a blot.
+                painter.circle(a.lerp(b, 0.5), space::XS, c.raised, Stroke::new(1.5, c.accent));
+            } else {
+                let mut parts = vec![[a, b]];
+                parts.extend([a, b].map(|end| [end - across * 5.0, end + across * 5.0]));
+                for (width, ink) in [(3.5, c.raised), (1.5, c.accent)] {
+                    parts.iter().for_each(|part| _ = painter.line_segment(*part, Stroke::new(width, ink)));
+                }
             }
             let text = painter.layout_no_wrap(millimeters(from.distance(to)), Type::Value.font(), c.ink);
             let size = text.size() + 2.0 * vec2(space::M, space::XS);

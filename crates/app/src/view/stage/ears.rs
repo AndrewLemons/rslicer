@@ -3,10 +3,10 @@
 use egui::{CursorIcon, Id, PointerButton, Pos2, Rect, Sense, Shape, Stroke, Ui, vec2};
 use glam::DVec2;
 use rslicer_ui::Icon;
-use rslicer_ui::theme::colors;
+use rslicer_ui::theme::{Type, colors};
 
 use super::strip::{Item, Number, Strip};
-use super::tools::plain;
+use super::tools::{plain, told};
 use crate::state::hints::Hint;
 use crate::state::workspace::{Tool, counted};
 use crate::view::Shell;
@@ -151,7 +151,7 @@ impl Shell {
         true
     }
 
-    pub(super) fn ears_strip(&self, mut hint: Hint) -> Strip {
+    pub(super) fn ears_strip(&self, hint: Hint) -> Strip {
         if self.workspace.ears.as_ref().is_none_or(|work| work.outline.is_empty()) {
             return plain("ears", hint);
         }
@@ -178,7 +178,8 @@ impl Shell {
                 shell.workspace.add_ears_at_corners(angle, detail, diameter / 2.0);
             }));
         } else if count == 0 {
-            hint.text = format!("No corners under {angle:.0}° · Click the edge to add an ear");
+            // More urgent than how large they would be.
+            options.insert(0, told("none", vec![(Type::Body, "No corners: click the edge".to_owned())]));
         }
         if count > 0 {
             let text = format!("Remove {}", counted(count, "ear"));
