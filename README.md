@@ -14,9 +14,9 @@
 
 ![A plate with some objects, the printer, filaments and five dials for the settings](docs/images/prepare.png)
 
-rslicer turns 3D models into G-code. It has a desktop app and a command line, and neither contains any C or C++. The way it slices is
-based on [OrcaSlicer](https://github.com/OrcaSlicer/OrcaSlicer) 2.5.4, and we compare our G-code with Orca's. The interface,
-the preset format and the structure of the engine are our own.
+rslicer turns 3D models into G-code. It has a desktop app and a command line. The way it slices is based on
+[OrcaSlicer](https://github.com/OrcaSlicer/OrcaSlicer) 2.5.4, and we compare our G-code with Orca's. The interface, the preset
+format and the structure of the engine are our own.
 
 > [!WARNING]
 > rslicer is at an early stage. The only real printer it has run on is a Bambu Lab P1S, which printed a small part. Check
