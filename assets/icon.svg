@@ -1,11 +1,11 @@
-<!-- The layers of a print, the last of which is not finished. `cargo xtask bundle` makes the icon of the app from this. -->
+<!-- A lowercase r in printed layers; the amber bead is the one being laid down. `cargo xtask icons` draws the others from this. -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
-  <rect x="100" y="100" width="824" height="824" rx="186" fill="#2349C6"/>
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="#2B59E8"/>
   <g fill="#FFFFFF">
-    <rect x="322" y="702" width="380" height="92" rx="46"/>
-    <rect x="262" y="584" width="500" height="92" rx="46"/>
-    <rect x="232" y="466" width="560" height="92" rx="46"/>
-    <rect x="262" y="348" width="500" height="92" rx="46"/>
+    <rect x="304" y="271" width="160" height="100" rx="50"/>
+    <rect x="304" y="398" width="256" height="100" rx="50"/>
+    <rect x="304" y="525" width="160" height="100" rx="50"/>
+    <rect x="304" y="652" width="160" height="100" rx="50"/>
   </g>
-  <rect x="322" y="230" width="230" height="92" rx="46" fill="#FFC14D"/>
+  <rect x="498" y="271" width="222" height="100" rx="50" fill="#FFB020"/>
 </svg>
