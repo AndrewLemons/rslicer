@@ -76,7 +76,9 @@ struct Pretended {
 /// What a printer with this address is like. Parts of the address say what is special about it.
 fn simulated(config: &PrinterConfig) -> Simulated {
     let is = |what: &str| config.address.contains(what);
-    let inner = if is("nozzle") { Simulated::new().with_nozzle(Some(0.6)) } else { Simulated::new() };
+    // Nobody waits here to see how a nozzle gets warm.
+    let inner = Simulated::new().with_haste(20.0);
+    let inner = if is("nozzle") { inner.with_nozzle(Some(0.6)) } else { inner };
     let layers = config.address.split_once("layers-").map(|(_, rest)| {
         let digits = rest.find(|one: char| !one.is_ascii_digit()).unwrap_or(rest.len());
         rest[..digits].parse().expect("a number of layers")
@@ -207,7 +209,7 @@ impl Pretended {
         if self.config.address.contains("locked") {
             return Err(Error::SignedCommandsRequired);
         }
-        tokio::time::sleep(Duration::from_millis(100)).await;
+        tokio::time::sleep(Duration::from_millis(10)).await;
         Ok(match command {
             Command::SpeedLevel(level) => Command::SpeedPercent(match level {
                 SpeedLevel::Silent => 50,

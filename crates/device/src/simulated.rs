@@ -38,6 +38,7 @@ pub struct Simulated {
     print_time: Duration,
     layers: u32,
     head_start: f32,
+    haste: f32,
 }
 
 struct State {
@@ -105,7 +106,14 @@ impl Simulated {
             print_time: Duration::from_secs(120),
             layers: LAYERS,
             head_start: 0.0,
+            haste: 1.0,
         }
+    }
+
+    /// Heats, cools and reports this many times faster. Prints take as long as before.
+    pub fn with_haste(mut self, haste: f32) -> Self {
+        self.haste = haste;
+        self
     }
 
     /// Starts with other spools, faults, or whatever else a printer can report.
@@ -150,7 +158,7 @@ impl Simulated {
     /// Advances the simulation to now and applies `change`.
     fn with<T>(&self, change: impl FnOnce(&mut State) -> Result<T>) -> Result<T> {
         let mut state = crate::lock(&self.state);
-        state.advance(self.print_time);
+        state.advance(self.print_time, self.haste);
         change(&mut state)
     }
 
@@ -186,7 +194,7 @@ impl State {
         status.nozzles.iter_mut().chain(&mut status.bed).chain(&mut status.chamber)
     }
 
-    fn advance(&mut self, print_time: Duration) {
+    fn advance(&mut self, print_time: Duration, haste: f32) {
         let now = Instant::now();
         let elapsed = now - self.updated;
         self.updated = now;
@@ -195,7 +203,7 @@ impl State {
         let mut ready = true;
         for heater in heaters {
             let goal = heater.target.max(ROOM);
-            let step = elapsed.as_secs_f32() * if goal > heater.current { HEATING } else { COOLING };
+            let step = haste * elapsed.as_secs_f32() * if goal > heater.current { HEATING } else { COOLING };
             heater.current += (goal - heater.current).clamp(-step, step);
             ready &= heater.current >= heater.target;
         }
@@ -389,7 +397,7 @@ impl Printer for Simulated {
     async fn stream_status(&self, sink: &StatusSink) -> Result<()> {
         loop {
             sink.publish(self.with(|state| Ok(state.status.clone()))?);
-            tokio::time::sleep(TICK).await;
+            tokio::time::sleep(TICK.div_f32(self.haste)).await;
         }
     }
 
