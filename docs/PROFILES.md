@@ -70,6 +70,6 @@ printers are reached through SimplyPrint, a service that rslicer does not offer.
 ## Meeting Orca
 
 `interop/orca.toml` is what remains of Orca's names in the programs: 1.8 MB of text, 115 KB compressed. `interop::Names` reads it
-in 40 ms when something from Orca is opened or written for it, and then keeps 4 MB. The tests in `crates/orca/tests/border.rs`
+in 40 ms when something from Orca is opened or written for it, and then keeps 4 MB. The tests in `crates/orca/tests/suite/border.rs`
 compare what comes in through this border with what the old profiles say (feature `convert`): projects of every seventh
 printer, presets of users, and projects of every eleventh printer written again. `files.rs` needs no old profiles.

@@ -135,7 +135,7 @@ About half of the footprint of the largest is freed memory that the allocator of
 
 Rough models, with thousands of islands and holes on a layer, must not take longer than their size explains. Whoever asks for each
 island or hole what is near it uses `geometry::AreaIndex`, `SegmentTree` or `print::IslandFinder` instead of the whole layer.
-`crates/engine/tests/growth.rs` slices such shapes with a number of parts and with four times as many, and fails if more than
+`crates/engine/tests/suite/growth.rs` slices such shapes with a number of parts and with four times as many, and fails if more than
 4.7 times as many points go into arrangements and indices. A P1S with a 0.4 mm nozzle on 12 busy cores, wall time and peak memory:
 
 | Model | Triangles | rslicer | OrcaSlicer 2.5.4 |

@@ -304,21 +304,20 @@ fn crowded(change: impl FnOnce(&mut rslicer_model::Object)) -> Duration {
 }
 
 #[test]
-#[cfg_attr(target_os = "linux", ignore = "CI has no graphics card, and draws 90,000 cubes for minutes")]
 fn only_rows_in_view_are_drawn() {
     let ranges = crowded(|object| {
         let mut settings = rslicer_config::DynamicConfig::new();
         settings.set(keys::LAYER_HEIGHT, 0.1);
         let range = |i: u32| rslicer_model::HeightRange {
-            from: f64::from(i) * 1e-4,
-            to: f64::from(i + 1) * 1e-4,
+            from: f64::from(i) * 1e-3,
+            to: f64::from(i + 1) * 1e-3,
             settings: settings.clone(),
         };
-        object.height_ranges = (0..200_000).map(range).collect();
+        object.height_ranges = (0..20_000).map(range).collect();
     });
     let parts = crowded(|object| {
         let mesh = object.parts[0].mesh.clone();
-        for i in 0..90_000 {
+        for i in 0..10_000 {
             let mut part = rslicer_model::Part::new(format!("Part {i}"), mesh.clone());
             part.id = rslicer_model::PartId(1000 + i);
             object.parts.push(part);

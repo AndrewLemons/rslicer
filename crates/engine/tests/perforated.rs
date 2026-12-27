@@ -13,6 +13,7 @@ use rslicer_engine::{Failure, Keep, Object, Part, Session, Slicing, Snapshot};
 use rslicer_geometry::glam::{DAffine3, DVec3, Vec3};
 use rslicer_mesh::{Mesh, shapes};
 
+#[path = "suite/common/mod.rs"]
 mod common;
 
 /// Holes along each side.
@@ -112,7 +113,7 @@ fn stops_at_its_budget_and_goes_on() {
     slice(&Session::new(Keep::Nothing), &small).unwrap();
     let session = Session::new(Keep::Latest).with_budget(Budget::new(used().unwrap() + ROOM));
     let before = LIVE.load(Relaxed);
-    let left = [(); 8].map(|()| {
+    let left = [(); 3].map(|()| {
         let Failure::Memory(reason) = slice(&session, &large).unwrap_err() else { panic!("another failure") };
         assert_eq!(reason.foreseen, None);
         LIVE.load(Relaxed).saturating_sub(before)

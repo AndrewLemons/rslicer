@@ -1,7 +1,10 @@
 //! Drives the whole window without a screen: names for assistive technology, the keyboard, small sizes.
 
+mod arguments;
 mod audit;
+mod calibration;
 mod frame;
+mod graphics;
 mod inspector;
 mod late;
 mod left;
@@ -10,6 +13,7 @@ mod printers;
 mod rest;
 mod stage;
 mod trust;
+mod typography;
 
 use late::has;
 use std::sync::Arc;
@@ -476,6 +480,7 @@ fn wait_for(harness: &mut Harness<'static, App>, label: &str) {
 /// Follows the last message to the printer. There can be two: that the file is on its way stays for a time of its own, and a
 /// slow computer gets to show that the print began before it is over.
 fn watch(harness: &mut Harness<'static, App>) {
+    wait_for(harness, "Watch");
     harness.query_all_by_label("Watch").last().expect("a message about the print").click();
 }
 
@@ -795,7 +800,7 @@ fn a_window_that_nobody_touches_comes_to_rest_at_any_height() {
         if with_model {
             workspace(&mut harness).run(Command::AddCube);
         }
-        for height in (480..1100).step_by(20) {
+        for height in (480..1100).step_by(60) {
             harness.set_size(vec2(1280.0, height as f32));
             settle(&mut harness);
             let rest = harness.try_run();

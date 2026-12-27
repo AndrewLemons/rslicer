@@ -12,15 +12,26 @@ fn wait(harness: &Harness<'static, App>) -> Duration {
     harness.output().viewport_output[&egui::ViewportId::ROOT].repaint_delay
 }
 
-/// Draws until nothing asks for another frame soon, and returns how many it took. Messages leave after some seconds.
+/// Draws until nothing asks for another frame at all. Messages leave after some seconds, and changed preferences are
+/// written after one.
+fn comes_to_rest(harness: &mut Harness<'static, App>, what: &str) {
+    frames(harness, what, 2);
+}
+
+/// Draws until nothing moves, and returns how many frames it took. Something may still be due later.
 fn frames_to_rest(harness: &mut Harness<'static, App>, what: &str) -> usize {
-    // Changed preferences are written after a second, and then it has to be over.
-    let mut late = 2;
+    frames(harness, what, 0)
+}
+
+fn frames(harness: &mut Harness<'static, App>, what: &str, mut late: u32) -> usize {
     for frame in 0..1200 {
         harness.step();
         match wait(harness) {
             wait if wait > Duration::from_secs(60) => return frame,
-            wait if wait > Duration::from_millis(500) && late > 0 => {
+            wait if wait > Duration::from_millis(500) => {
+                if late == 0 {
+                    return frame;
+                }
                 late -= 1;
                 std::thread::sleep(wait);
             }
@@ -39,17 +50,17 @@ fn calm(width: f32, height: f32) -> Harness<'static, App> {
     let mut harness = window(width, height);
     workspace(&mut harness).run(Command::AddCube);
     settle(&mut harness);
-    frames_to_rest(&mut harness, "at first");
+    comes_to_rest(&mut harness, "at first");
     harness
 }
 
 #[test]
 fn every_place_comes_to_rest() {
     let mut harness = window(1300.0, 800.0);
-    frames_to_rest(&mut harness, "an empty project");
+    comes_to_rest(&mut harness, "an empty project");
     workspace(&mut harness).run(Command::AddCube);
     settle(&mut harness);
-    frames_to_rest(&mut harness, "Prepare");
+    comes_to_rest(&mut harness, "Prepare");
     let mut places = vec![Surface::Place(Place::Printers)];
     places.extend(
         [
@@ -64,7 +75,7 @@ fn every_place_comes_to_rest() {
     for surface in places {
         let name = format!("{surface:?}");
         workspace(&mut harness).show(surface);
-        frames_to_rest(&mut harness, &name);
+        comes_to_rest(&mut harness, &name);
         let before = redraws(&mut harness);
         harness.run_steps(5);
         assert_eq!(redraws(&mut harness), before, "{name}");
@@ -73,7 +84,7 @@ fn every_place_comes_to_rest() {
     workspace(&mut harness).show(Surface::Place(Place::Preview));
     settle(&mut harness);
     assert!(workspace(&mut harness).shows_toolpaths());
-    frames_to_rest(&mut harness, "Preview");
+    comes_to_rest(&mut harness, "Preview");
 }
 
 #[test]
@@ -132,7 +143,7 @@ fn what_moves_arrives() {
 fn a_printer_that_reports_nothing_new_costs_no_frames() {
     let mut harness = with_printer("idle");
     until(&mut harness, "a connection", |app| is_online(app, "idle"));
-    frames_to_rest(&mut harness, "a printer that is free");
+    comes_to_rest(&mut harness, "a printer that is free");
     // Real time passes, in which only a report could ask for a frame.
     let frame = harness.ctx.cumulative_pass_nr();
     let asked = Arc::new(std::sync::atomic::AtomicUsize::new(0));

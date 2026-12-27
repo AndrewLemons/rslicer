@@ -210,7 +210,7 @@ rslicer slice [options] <model.stl|model.3mf>... --output-dir <dir>
   is for includes those of later layers. Pictures in the middle of a line get no marks of their own, which would end
   those of the object. The reference restates the height at the start of a layer and an absolute E, no more: other objects
   may print with the settings, the retraction or even the filament of the one before. The comparison of commands therefore
-  ignores `M624`, `M625`, fan speeds that are said again, and accelerations in the end G-code. `crates/engine/tests/skips.rs` leaves out each object in turn.
+  ignores `M624`, `M625`, fan speeds that are said again, and accelerations in the end G-code. `crates/engine/tests/suite/skips.rs` leaves out each object in turn.
 - **Travels over finished objects** stay at least 0.4 mm above them, also with lifts off. The reference slides over
   them at exactly their height.
 - **Cooling** slows layers to the time they really need. The reference takes the last E value for a length on lines that set a
@@ -383,7 +383,7 @@ rslicer slice [options] <model.stl|model.3mf>... --output-dir <dir>
   Lab. The reference does this in its window, but its command line leaves them empty. The other differences are deliberate:
   layers that print nothing are not listed, `filament_maps` has an entry for each filament, the layout has the numbers by which
   the G-code knows the objects and the size of the prime tower, `pick_1.png` has exactly these numbers as colors, and the
-  settings do not say how to reach a printer. `crates/engine/tests/package.rs` compares the rest.
+  settings do not say how to reach a printer. `crates/engine/tests/suite/package.rs` compares the rest.
 - **Limits.** Paint finer than a million pieces is made coarser, outlines with crowded corners are offset in two steps, and layers
   whose edges cross each other more than 262,144 times are refused (`docs/THREAT-MODEL.md`). The reference takes any time and memory.
 - **Calibrations** have the purpose and the ranges of the reference's, but pieces of our own with the values on them, and
