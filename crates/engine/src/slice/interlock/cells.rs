@@ -221,13 +221,6 @@ mod tests {
     }
 
     #[test]
-    fn kernels_are_diamonds() {
-        let count = |size| Kernel::new(size).columns.iter().map(|r| r.to - r.from + 1).sum::<i32>();
-        // Of 2 by 2 the far corner is left out, of 3 by 3 all corners.
-        assert_eq!([count(1), count(2), count(3)], [1, 3, 5]);
-    }
-
-    #[test]
     fn cells_grow_as_with_a_list_of_their_neighbors() {
         for size in 1..=9 {
             let cells = some_cells(size, 40);

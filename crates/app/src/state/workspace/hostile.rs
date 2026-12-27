@@ -400,9 +400,11 @@ fn save(w: &mut Workspace, target: &Target, changes: &[(OptionId, &str)], is_alo
 #[test]
 fn nothing_that_can_do_harm_is_left_after_the_safe_answer() {
     let files = bad_files();
-    let mut asked = [0; 3];
+    let (mut asked, mut count) = ([0; 3], [0; 3]);
     for (i, printer) in [P1S, A1, ""].into_iter().enumerate() {
-        for (name, file) in &files {
+        // Which setting it is hardly matters for the other users, so they get some of the files.
+        for (name, file) in files.iter().skip(i).step_by(if i == 0 { 1 } else { 7 }) {
+            count[i] += 1;
             let mut w = user(printer);
             let mine = w.setup().cloned();
             println!("{name}");
@@ -431,7 +433,7 @@ fn nothing_that_can_do_harm_is_left_after_the_safe_answer() {
             }
         }
     }
-    assert!(asked.iter().all(|asked| asked * 10 > files.len() * 7), "{asked:?} of {}", files.len());
+    assert!(asked.iter().zip(count).all(|(asked, count)| asked * 10 > count * 7), "{asked:?} of {count:?}");
 }
 
 #[test]

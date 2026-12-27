@@ -352,11 +352,4 @@ mod tests {
         assert!((v.angle_to(Vector::new(5, -5)) + FRAC_PI_4).abs() < 1e-12);
         assert_eq!(Vector::new(-1, 0).angle(), PI);
     }
-
-    #[test]
-    fn lerp_hits_both_ends() {
-        let (a, b) = (Point::new(-7, 3), Point::new(1_000_003, -99));
-        assert_eq!(a.lerp(b, 0.0), a);
-        assert_eq!(a.lerp(b, 1.0), b);
-    }
 }

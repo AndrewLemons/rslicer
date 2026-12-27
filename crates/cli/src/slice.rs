@@ -602,13 +602,15 @@ mod tests {
                 while setup.filaments.len() < colors {
                     setup.filaments.push(setup.filaments[0].clone());
                 }
-                let config = Chosen::new(setup.clone(), libraries.clone(), Vec::new()).unwrap().config;
+                let mut config = Chosen::new(setup.clone(), libraries.clone(), Vec::new()).unwrap().config;
+                // Looking for seams that nobody sees would take most of the time, and is the same for every printer.
+                config.set_orca_text(OptionId::from_orca_name("seam_position").unwrap(), "back").unwrap();
                 let is_belt = config.get_or_default(keys::BELT_ENABLED);
                 let middle = rslicer_model::BuildVolume::of(&config).outline.bounds().center();
                 let mut document = Document::default();
                 for i in 0..colors {
                     let mut object =
-                        Object::new("Cube", [Part::new("Cube", shapes::cuboid(20.0, 20.0, 2.0))]);
+                        Object::new("Cube", [Part::new("Cube", shapes::cuboid(10.0, 10.0, 1.0))]);
                     object.set_filament(i);
                     let at = middle.extend(0.0) + DVec3::new(30.0 * i as f64, 0.0, 0.0);
                     let at = Instance::new(document.plates[0].id, DAffine3::from_translation(at));

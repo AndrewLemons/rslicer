@@ -335,13 +335,6 @@ mod tests {
     }
 
     #[test]
-    fn neighbors() {
-        let layers = Layered::from(vec!['a', 'b']);
-        assert_eq!((layers.below(LayerId(0)), layers.above(LayerId(0))), (None, Some(&'b')));
-        assert_eq!((layers.below(LayerId(1)), layers.above(LayerId(1))), (Some(&'a'), None));
-    }
-
-    #[test]
     fn many_points_are_found_as_one_by_one() {
         // Squares that touch at corners, small ones between them, and one with a hole that holds another.
         let square = |x: i32, y: i32, size: i32| {

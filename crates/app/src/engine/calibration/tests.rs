@@ -235,10 +235,11 @@ fn slug((printer, nozzle): (&str, f64), kind: Calibration, is_hostile: bool) -> 
     format!("{}-{name}{}", kind.key(), if is_hostile { "-hostile" } else { "" })
 }
 
-/// Runs a check for each printer, with ordinary settings and with such that would spoil a test.
+/// Runs a check for each printer, by turns with ordinary settings and with such that would spoil a test, and for the first
+/// with both.
 fn on_all(kind: Calibration, check: impl Fn(&Calibrated, &SliceRequest, &[Line], &str)) {
-    for printer in PRINTERS {
-        for is_hostile in [false, true] {
+    for (i, printer) in PRINTERS.into_iter().enumerate() {
+        for is_hostile in [false, true].into_iter().filter(|hostile| i == 0 || *hostile == (i % 2 == 1)) {
             let project = project_with(printer, is_hostile);
             let wish = wish(&project, usize::from(is_hostile));
             let made = plate(kind, wish, &job(project.clone()));

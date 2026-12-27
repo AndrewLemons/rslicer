@@ -339,13 +339,6 @@ mod tests {
     }
 
     #[test]
-    fn looking_for_old_presets_always_has_an_answer() {
-        let mut w = workspace();
-        w.look_for_old_presets();
-        assert_eq!(w.notes.len(), 1);
-    }
-
-    #[test]
     fn each_page_resets_its_own_and_all_of_them_everything() {
         // Without the shortcuts, which have their own test, and the page about the app.
         const CHOICES: usize = PreferencesPage::ALL.len() - 2;

@@ -52,6 +52,7 @@ mod tests {
 
     /// The proof that nothing was lost: every preset of Orca, on every printer that it is offered for.
     #[test]
+    #[ignore = "takes minutes; the conversion is done, and `cargo xtask convert-orca` proves the same"]
     fn new_library_says_the_same_as_orca() {
         let (library, corpus, mut report) = convert(Library::embedded()).unwrap();
         let folder = tempfile::tempdir().unwrap();

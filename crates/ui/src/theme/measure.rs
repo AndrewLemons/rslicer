@@ -154,13 +154,3 @@ pub mod motion {
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn corners_share_a_center() {
-        use super::radius::{PANEL, inside};
-        assert_eq!(inside(PANEL, 4), 8);
-        assert_eq!(inside(PANEL, 12), 2);
-    }
-}

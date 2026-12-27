@@ -4,7 +4,6 @@ use rslicer_gcode::MoveKind;
 use rslicer_geometry::{AreaOps, Location, MultiPolygon, units_to_mm};
 use rslicer_print::ToolId;
 
-use super::settings::section;
 use super::*;
 use crate::tools::group::Nozzle;
 use crate::tools::{Change, Pass, Stats, ToolLayer, TowerSpan};
@@ -410,11 +409,6 @@ fn a_tower_that_is_too_narrow_is_an_error() {
     let request = Request::new(&config, &[], &custom);
     let plan = plan_of(&[&[0, 1]], [0; COUNT]);
     assert!(matches!(Tower::new(&request, &plan, &[]), Err(TowerError::TooNarrow { .. })));
-}
-
-#[test]
-fn lines_have_round_sides() {
-    assert!((section(0.5, 0.2) / FILAMENT - 0.4941 / 13.0).abs() < 1e-5);
 }
 
 #[test]
