@@ -75,19 +75,26 @@ excessive_precision = "allow"
 too_many_arguments = "allow"
 type_complexity = "allow"
 
+# There is no rule for all dependencies on purpose: it would optimize procedural macros and build scripts as well, which
+# takes longer than anything they do.
 [profile.dev]
 opt-level = 1
 # Without line tables builds take far less disk. Panics still name their line.
 debug = false
 
-[profile.dev.package."*"]
-opt-level = 3
-debug = false
+# The tests spend most of their time in these.
+[profile.dev.package]
+brotli-decompressor.opt-level = 3
+clipper2-rust.opt-level = 3
+epaint.opt-level = 3
+manifold-rust.opt-level = 3
+memchr.opt-level = 3
+miniz_oxide.opt-level = 3
+quick-xml.opt-level = 3
+rslicer-geometry.opt-level = 3
+zlib-rs.opt-level = 3
 
 # The build script of rslicer-library compresses the presets with these, which takes minutes if nothing is optimized.
-[profile.dev.package.rslicer-presets]
-opt-level = 3
-
 [profile.release.package]
 rslicer-presets.opt-level = 3
 brotli.opt-level = 3
