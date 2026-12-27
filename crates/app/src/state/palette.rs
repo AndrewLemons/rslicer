@@ -8,7 +8,7 @@ use rslicer_model::{ObjectId, PlateId};
 use rslicer_presets::PresetKey;
 use rslicer_ui::{Icon, fuzzy};
 
-use super::catalogue::Scope;
+use super::catalog::Scope;
 use super::command::Command;
 use super::resolved::offer_name;
 use super::settings_list::Target;
@@ -197,7 +197,7 @@ impl Palette {
             let (name, target) = (document.plate_name(plate.id), Destination::Plate(plate.id));
             add(Section::Plates, Icon::Plate, &name, detail, "plate".into(), target);
         }
-        for setting in &w.catalogue.settings {
+        for setting in &w.catalog.settings {
             let icon = match setting.scope {
                 Scope::Print => Icon::SlidersHorizontal,
                 Scope::Filament => Icon::Spool,
@@ -393,7 +393,7 @@ impl Workspace {
     /// What the palette says about an entry at the right. Values of settings are looked up only for those on show.
     pub fn palette_detail(&self, entry: &Entry) -> String {
         let Destination::Setting(id) = entry.target else { return entry.detail.clone() };
-        let Some(setting) = self.catalogue.find(id) else { return String::new() };
+        let Some(setting) = self.catalog.find(id) else { return String::new() };
         let target = self.target_of(setting);
         let scope = match &target {
             Target::Print => "Whole print".to_owned(),
@@ -534,7 +534,7 @@ mod tests {
         let mut w = workspace();
         w.run(Command::AddCube);
         w.run(Command::Deselect);
-        let id = w.catalogue.get("wall.loops").unwrap().id;
+        let id = w.catalog.get("wall.loops").unwrap().id;
         let entries = Palette::new(&mut w, &[]).entries;
         let entry = entries.iter().find(|entry| entry.target == Destination::Setting(id)).unwrap();
         assert!(w.palette_detail(entry).ends_with(" · Whole print"));

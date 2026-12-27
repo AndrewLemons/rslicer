@@ -9,7 +9,7 @@ use rslicer_ui::{
 };
 
 use super::setup::{PICKER, popover};
-use crate::state::catalogue::Scope;
+use crate::state::catalog::Scope;
 use crate::state::nozzles::NozzleCard;
 use crate::state::workspace::{NozzleChange, PrinterEntry, plate_label};
 use crate::view::Shell;

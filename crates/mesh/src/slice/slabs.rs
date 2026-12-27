@@ -12,9 +12,9 @@ use crate::{Mesh, MeshError, Monitor};
 /// Parts of a surface seen from above and below, by layer.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Slabs {
-    /// `top[i]`: surface facing up between plane `i` and the one above it. The last one is unlimited upwards.
+    /// `top[i]`: surface facing up between plane `i` and the one above it. The last one is unlimited upward.
     pub top: Vec<MultiPolygon>,
-    /// `bottom[i]`: surface facing down between plane `i` and the one below it. The first one is unlimited downwards.
+    /// `bottom[i]`: surface facing down between plane `i` and the one below it. The first one is unlimited downward.
     pub bottom: Vec<MultiPolygon>,
 }
 

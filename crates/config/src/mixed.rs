@@ -335,18 +335,6 @@ pub fn forget_filament(config: &mut DynamicConfig, deleted: usize) {
     }
 }
 
-/// Clears curves that make no sense. Old versions cut curves apart when they saved the last used settings.
-///
-/// Orca: FilamentMixer.cpp::sanitize_mixed_gradient_curve_array
-pub fn clear_broken_curves(config: &mut DynamicConfig) {
-    let Some(curves) = config.get(keys::MIXED_FILAMENT_GRADIENT_CURVE) else { return };
-    let is_broken = |c: &Arc<str>| !c.is_empty() && GradientCurve::parse(c).is_none();
-    if curves.iter().any(is_broken) {
-        let healed = curves.iter().map(|c| if is_broken(c) { "".into() } else { c.clone() });
-        config.set(keys::MIXED_FILAMENT_GRADIENT_CURVE, healed.collect());
-    }
-}
-
 /// The share of the first of two components over the height of an object.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Gradient {

@@ -132,7 +132,7 @@ pub(super) fn read_part(element: &Element, part: &mut Part, report: &mut LoadRep
     part.settings = settings;
     merge(report, problems);
     part.emboss = read_emboss(element, notes).map(|mut emboss| {
-        // The reference moves meshes to their centre as it reads them, and expects this in the correction.
+        // The reference moves meshes to their center as it reads them, and expects this in the correction.
         let to_center = DAffine3::from_translation(-part.mesh.bounds().center().as_dvec3());
         let correction = emboss.shape.correction.map(|c| c * to_center);
         emboss.shape.correction = correction.filter(|c| !c.abs_diff_eq(DAffine3::IDENTITY, 1e-5));

@@ -238,7 +238,7 @@ harm = "cooling"
 tooltip = """
 Some part-cooling fans cannot start spinning when commanded below a certain PWM duty cycle. When set above 0, \
 any non-zero part-cooling fan command will be raised to at least this percentage so the fan reliably starts. A \
-fan command of 0 (fan off) is always honoured exactly. This clamp is applied after every other fan calculation \
+fan command of 0 (fan off) is always honored exactly. This clamp is applied after every other fan calculation \
 (first-layer ramp, layer-time interpolation, overhang/bridge/support-interface/ironing overrides), so scaling \
 still operates within the range [this value, 100%].
 If your firmware already disables the fan below a threshold (for example Klipper’s [fan] off_below: 0.10 shuts \

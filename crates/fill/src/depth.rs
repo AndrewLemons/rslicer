@@ -20,13 +20,13 @@ const MIN_CELL: f64 = 0.5;
 const NECK: f64 = 0.8;
 /// Lobes shallower than this share of the deepest one in the body do not count.
 const MIN_LOBE: f64 = 0.3;
-/// A lobe reaches twice as far as the border with its neighbour, so that the border is half way to the surface.
+/// A lobe reaches twice as far as the border with its neighbor, so that the border is half way to the surface.
 const LOBE_REACH: f64 = 2.0;
 /// Over what difference in relative distance the patterns of two lobes blend.
 const BLEND_WIDTH: f64 = 0.1;
 /// Lobes that blend at one point.
 const MAX_BLEND: usize = 4;
-/// Neighbouring levels of density differ by at most this factor. Fewer levels mean fewer lines along the borders.
+/// Neighboring levels of density differ by at most this factor. Fewer levels mean fewer lines along the borders.
 const SHELL_RATIO: f64 = 1.5;
 const BLEND_RATIO: f64 = 2.5;
 /// Steps from the center of a lobe to the surface.
@@ -341,7 +341,7 @@ impl Field {
 
     /// How far a lobe reaches in all directions, and the mean depth on the way if it is needed.
     ///
-    /// Towards a neighbour, a lobe ends early.
+    /// Toward a neighbor, a lobe ends early.
     fn shape(&self, index: usize, body: u32) -> (Vec<f32>, Vec<f32>) {
         let lobe = &self.lobes[index];
         // With the distance from which on each can be nearer.
@@ -638,7 +638,7 @@ impl Transform {
     }
 }
 
-/// Averages the values of neighbouring directions, twice. Each has `count` of them.
+/// Averages the values of neighboring directions, twice. Each has `count` of them.
 fn blur(values: &mut Vec<f64>, count: usize) {
     let rows = values.len() / count / AZIMUTHS;
     for _ in 0..2 {

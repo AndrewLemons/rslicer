@@ -657,11 +657,6 @@ impl Layer {
     pub fn moves(&self) -> usize {
         self.ops.iter().filter(|op| op.is_move()).count()
     }
-
-    /// Memory that the ops and the text take.
-    pub fn heap_bytes(&self) -> usize {
-        self.ops.capacity() * size_of::<Op>() + self.text.capacity()
-    }
 }
 
 /// A point given in mm.

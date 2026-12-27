@@ -6,7 +6,7 @@ use std::ops::{ControlFlow, Range};
 use crate::bvh::Bvh;
 use crate::{MultiPolygon, Point, Rect, Ring, UNITS_PER_MM};
 
-/// Neighbouring points of a ring that share a box.
+/// Neighboring points of a ring that share a box.
 const BLOCK: usize = 16;
 /// Rings with fewer points are copied as a whole.
 const SMALL: usize = 64;

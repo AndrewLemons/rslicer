@@ -1,7 +1,7 @@
 //! Answers that take several options into account.
 
 use crate::dynamic::{DynamicConfig, Lookup};
-use crate::enums::{DraftShield, GcodeFlavor, PrintSequence};
+use crate::enums::{DraftShield, PrintSequence};
 use crate::keys;
 
 /// How far apart objects have to be, or zero if the config does not say.
@@ -97,7 +97,7 @@ pub fn set_flush_volumes(matrix: &mut Vec<f64>, volumes: &[f64], nozzle: usize, 
     }
 }
 
-/// Whether some change between two of `filaments` flushes nothing, so that their colours would mix. `multipliers` has
+/// Whether some change between two of `filaments` flushes nothing, so that their colors would mix. `multipliers` has
 /// one value for each nozzle.
 ///
 /// Orca: PrintConfig.hpp::has_zero_flush_volume_for_used_filaments
@@ -159,24 +159,4 @@ pub fn set_layer_sequences(config: &mut DynamicConfig, sequences: &[LayerSequenc
         .flat_map(|s| [s.first_layer, s.last_layer].into_iter().chain(s.filaments.iter().copied()));
     config.set(keys::PROJECT_OTHER_LAYERS_FILAMENT_ORDER_COUNT, sequences.len() as i32);
     config.set(keys::PROJECT_OTHER_LAYERS_FILAMENT_ORDER, flat.collect());
-}
-
-/// The input shapers that firmware knows, by the names its G-code uses.
-///
-/// Orca: PrintConfig.cpp::get_shaper_type_values_for_flavor
-pub fn input_shapers(flavor: GcodeFlavor) -> &'static [&'static str] {
-    match flavor {
-        GcodeFlavor::Klipper => &["Default", "MZV", "ZV", "ZVD", "EI", "2HUMP_EI", "3HUMP_EI"],
-        GcodeFlavor::RepRapFirmware => &["Default", "MZV", "ZV", "ZVD", "ZVDD", "ZVDDD", "EI2", "EI3", "DAA"],
-        GcodeFlavor::Marlin2 => &["ZV"],
-        GcodeFlavor::MarlinLegacy => &[],
-        _ => &["Default"],
-    }
-}
-
-/// Whether the notes mark the printer as a Prusa XL, whose tool changes work differently.
-///
-/// Orca: PrintConfig.cpp::is_XL_printer
-pub fn is_prusa_xl(printer_notes: &str) -> bool {
-    printer_notes.contains("PRINTER_VENDOR_PRUSA3D") && printer_notes.contains("PRINTER_MODEL_XL")
 }

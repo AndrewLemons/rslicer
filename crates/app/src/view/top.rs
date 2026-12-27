@@ -381,7 +381,7 @@ impl Shell {
         });
         let response = button.show(ui, entries);
         let is_new = ui.input(|i| i.time) - self.next_since < GUARD;
-        if response.is_cancelled || response.is_clicked && !is_new {
+        if response.is_canceled || response.is_clicked && !is_new {
             chosen = Some(primary.press.clone());
         }
         if primary_state(&primary) == PrimaryState::Ready

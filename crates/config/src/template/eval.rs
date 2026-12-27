@@ -23,7 +23,7 @@ use crate::value::{EnumValue, FloatOrPercent, List, Value};
 pub struct Env<'a> {
     /// Read-only variables; the first set that has a name decides.
     pub vars: &'a [&'a dyn Vars],
-    /// Variables that templates read and change, for the caller to use afterwards.
+    /// Variables that templates read and change, for the caller to use afterward.
     pub outputs: Option<&'a mut Variables>,
     /// State shared between templates. Without it there are no global variables and no random numbers.
     pub session: Option<&'a mut Session>,

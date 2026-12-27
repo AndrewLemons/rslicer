@@ -208,7 +208,7 @@ impl Painter {
         assert!(state <= MAX_STATE, "no such paint: {state}");
         self.begin();
         let root = self.roots[triangle as usize];
-        let new = self.recolour(root, state, &mut 0, &mut std::iter::once(piece).peekable());
+        let new = self.recolor(root, state, &mut 0, &mut std::iter::once(piece).peekable());
         self.put(triangle, new);
     }
 
@@ -278,12 +278,12 @@ impl Painter {
             let mut leaf = facets.of_triangle(root).start;
             let mut wanted = group.iter().copied().peekable();
             let cell = self.roots[root as usize];
-            let new = self.recolour(cell, state, &mut leaf, &mut wanted);
+            let new = self.recolor(cell, state, &mut leaf, &mut wanted);
             self.put(root, new);
         }
     }
 
-    fn recolour(
+    fn recolor(
         &mut self,
         cell: Cell,
         state: State,
@@ -297,7 +297,7 @@ impl Painter {
             }
             Some(i) => {
                 for k in 0..self.divided[i].division.children() {
-                    let child = self.recolour(self.divided[i].children[k], state, leaf, wanted);
+                    let child = self.recolor(self.divided[i].children[k], state, leaf, wanted);
                     self.divided[i].children[k] = child;
                 }
                 self.joined(cell)

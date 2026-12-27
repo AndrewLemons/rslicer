@@ -195,8 +195,8 @@ fn a_new_job_cancels_the_last_one() {
     let first = session.start(snapshot.clone(), Step::Walls, Arc::new(()));
     let second = session.start(snapshot, Step::Walls, Arc::new(()));
     assert!(second.wait().is_ok());
-    // It may have been done before it was cancelled.
-    assert!(matches!(first.wait(), Err(Failure::Cancelled) | Ok(_)));
+    // It may have been done before it was canceled.
+    assert!(matches!(first.wait(), Err(Failure::Canceled) | Ok(_)));
 }
 
 #[test]

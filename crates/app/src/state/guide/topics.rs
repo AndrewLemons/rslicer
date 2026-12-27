@@ -1,6 +1,6 @@
 //! What people call a problem or a goal, what to do about it, and the settings that deal with it.
 
-use crate::state::catalogue::{Setting, number};
+use crate::state::catalog::{Setting, number};
 
 /// A problem or a goal.
 #[derive(PartialEq, Debug)]
@@ -270,7 +270,7 @@ pub fn diagnosis(query: &str) -> Option<&'static Topic> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::state::catalogue::catalogue;
+    use crate::state::catalog::catalog;
 
     #[test]
     fn problems_are_told_from_names_of_settings() {
@@ -297,9 +297,9 @@ mod tests {
     #[test]
     fn topics_only_name_settings_that_exist() {
         for topic in TOPICS {
-            assert!(topic.settings.iter().all(|name| catalogue().get(name).is_some()), "{topic:?}");
+            assert!(topic.settings.iter().all(|name| catalog().get(name).is_some()), "{topic:?}");
             for remedy in topic.remedies {
-                let setting = catalogue().get(remedy.setting).unwrap_or_else(|| panic!("{remedy:?}"));
+                let setting = catalog().get(remedy.setting).unwrap_or_else(|| panic!("{remedy:?}"));
                 if let Change::To(value) = remedy.change {
                     let is_choice = setting.choices().iter().any(|choice| choice.value == value);
                     assert!(is_choice || setting.choices().is_empty(), "{remedy:?}");

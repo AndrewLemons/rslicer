@@ -43,7 +43,7 @@ use rslicer_render::{Aabb, GizmoDrag, View};
 
 use super::adding::Adding;
 use super::calibrating::CalibrationView;
-use super::catalogue::{self, Catalogue, Scope};
+use super::catalog::{self, Catalog, Scope};
 use super::command::{Command, Group, Shortcuts};
 use super::connecting::ConnectionForm;
 use super::hints::thousands;
@@ -340,7 +340,7 @@ pub struct Workspace {
     pub photographer: Option<Arc<dyn Photographer>>,
     /// The presets on this computer.
     pub shelf: Shelf,
-    pub catalogue: &'static Catalogue,
+    pub catalog: &'static Catalog,
     pub prefs: Prefs,
     pub shortcuts: Shortcuts,
     pub selection: Selection,
@@ -477,7 +477,7 @@ impl Workspace {
             is_hidden: false,
             clock: Clock::default(),
             shelf,
-            catalogue: catalogue::catalogue(),
+            catalog: catalog::catalog(),
             shortcuts: Shortcuts::new(prefs.shortcuts.clone()),
             prefs,
             selection: Selection::default(),
@@ -751,7 +751,7 @@ impl Workspace {
             document: self.document(),
             presets: &self.resolved,
             tool: self.nozzle,
-            catalogue: self.catalogue,
+            catalog: self.catalog,
         }
     }
 
@@ -764,8 +764,8 @@ impl Workspace {
             Scope::Printer => Target::Printer,
         };
         let editor = self.editor();
-        let text = catalogue::read(id.def(), editor.value(&target, id), editor.variant(&target));
-        catalogue::number(&text).unwrap_or(0.0)
+        let text = catalog::read(id.def(), editor.value(&target, id), editor.variant(&target));
+        catalog::number(&text).unwrap_or(0.0)
     }
 
     pub fn result(&self, plate: PlateId) -> Option<&Outcome> {
@@ -1065,7 +1065,7 @@ impl Workspace {
             | Done::Viewed(_, Err(e))
             | Done::Recolored(Err(e))
             | Done::Oriented(_, Err(e)) => match e.of_file() {
-                _ if matches!(e, EngineError::Cancelled(_)) => {}
+                _ if matches!(e, EngineError::Canceled(_)) => {}
                 Some((what, path, reason)) => self.fail_with(what, path, reason),
                 None => self.fail(e.to_string()),
             },

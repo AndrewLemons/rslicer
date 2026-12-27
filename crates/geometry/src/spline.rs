@@ -29,7 +29,7 @@ impl<const D: usize> CubicSpline<D> {
         }
         let step = (end - start) / segments as f64;
         let count = segments + 1;
-        // Normal equations. Each sample touches four neighbouring controls, so the matrix has four diagonals:
+        // Normal equations. Each sample touches four neighboring controls, so the matrix has four diagonals:
         // `matrix[i][k]` couples controls i and i + k.
         let mut matrix = vec![[0.0; SPAN]; count];
         let mut right = vec![[0.0; D]; count];
@@ -46,7 +46,7 @@ impl<const D: usize> CubicSpline<D> {
                 }
             }
         }
-        // Pull undetermined controls towards the mean, too weakly to be seen where there is data.
+        // Pull undetermined controls toward the mean, too weakly to be seen where there is data.
         let total: f64 = weights.iter().sum();
         let ridge = 1e-9 * matrix.iter().map(|row| row[0]).fold(0.0, f64::max);
         for d in 0..D {

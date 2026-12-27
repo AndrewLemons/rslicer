@@ -8,7 +8,7 @@ use rslicer_geometry::glam::{DAffine3, DQuat, DVec2, DVec3, Vec3};
 use rslicer_mesh::{Mesh, Monitor, lay_flat};
 use rustc_hash::FxHashMap;
 
-use crate::Cancelled;
+use crate::Canceled;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Prefer {
@@ -23,7 +23,7 @@ pub struct OrientOptions {
     /// Surfaces need support when they are flatter than this, in degrees from horizontal.
     pub support_angle: f64,
     pub prefer: Prefer,
-    /// Where on the plate the part cooling air comes from. Overhangs are turned towards it.
+    /// Where on the plate the part cooling air comes from. Overhangs are turned toward it.
     pub cooling: Option<DVec2>,
 }
 
@@ -79,8 +79,8 @@ pub fn orient(
     important: Option<&[bool]>,
     options: &OrientOptions,
     monitor: Monitor<'_>,
-) -> Result<Oriented, Cancelled> {
-    let check = || if monitor.cancelled.is_some_and(|c| c()) { Err(Cancelled) } else { Ok(()) };
+) -> Result<Oriented, Canceled> {
+    let check = || if monitor.canceled.is_some_and(|c| c()) { Err(Canceled) } else { Ok(()) };
     let rater = Rater::new(mesh, important, options);
     let directions = rater.directions();
     check()?;
@@ -143,7 +143,7 @@ impl<'a> Rater<'a> {
         main_normals(&self.normals, &self.areas).into_iter().take(FROM_MESH).for_each(&mut add);
         for z in [-1.0, 0.0, 1.0] {
             for (x, y) in [(0, 0), (1, 0), (0, 1), (-1, 0), (0, -1), (1, 1), (-1, 1), (-1, -1), (1, -1)] {
-                // Leaning towards a corner of the plate is not a plain direction.
+                // Leaning toward a corner of the plate is not a plain direction.
                 if z == 0.0 || x * y == 0 {
                     add(Vec3::new(x as f32, y as f32, z).normalize_or_zero());
                 }
@@ -226,7 +226,7 @@ impl<'a> Rater<'a> {
                 (-0.97 < n.z && n.z < -0.6427).then(|| n.truncate() * f64::from(area) * (1.0 - n.z))
             })
             .collect();
-        let exposed = |towards: DVec2| hanging.iter().map(|h| h.dot(towards).max(0.0)).sum::<f64>();
+        let exposed = |toward: DVec2| hanging.iter().map(|h| h.dot(toward).max(0.0)).sum::<f64>();
         let best = (0..STEPS)
             .into_par_iter()
             .map(|i| DVec2::from_angle(i as f64 * std::f64::consts::TAU / STEPS as f64))

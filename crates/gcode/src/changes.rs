@@ -41,7 +41,7 @@ pub enum Effect {
 }
 
 impl Effect {
-    /// The printer can run into something or overheat afterwards.
+    /// The printer can run into something or overheat afterward.
     pub const fn is_dangerous(self) -> bool {
         matches!(
             self,
@@ -196,7 +196,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn changes_are_recognised_however_they_are_written() {
+    fn changes_are_recognized_however_they_are_written() {
         use Effect::*;
         use GcodeFlavor::{Klipper, Marlin2, RepRapFirmware};
         let effect = |flavor, code| {

@@ -228,14 +228,14 @@ impl Shell {
         let painter = ui.painter_at(rect);
         let faces = self.viewport.probe.rest.iter().flat_map(|(_, faces)| faces);
         for face in faces {
-            let center = place.transform_point3(face.centre.as_vec3());
+            let center = place.transform_point3(face.center.as_vec3());
             let Some(at) = self.project(center) else { continue };
-            let towards = self.viewport.view.ray(rect, at).direction;
-            if turn.transform_vector3(face.normal.as_vec3()).dot(towards) >= 0.0 {
+            let toward = self.viewport.view.ray(rect, at).direction;
+            if turn.transform_vector3(face.normal.as_vec3()).dot(toward) >= 0.0 {
                 continue;
             }
             // A little smaller, so that neighbors can be told apart.
-            let shrunk = |p: &DVec3| place.transform_point3(p.lerp(face.centre, 0.06).as_vec3());
+            let shrunk = |p: &DVec3| place.transform_point3(p.lerp(face.center, 0.06).as_vec3());
             let outline: Vec<Pos2> = face.outline.iter().filter_map(|p| self.project(shrunk(p))).collect();
             let outline = blunt(&outline);
             if outline.len() < 3 {
@@ -283,7 +283,7 @@ fn corners(feature: &Feature) -> Vec<DVec3> {
         }
         feature => {
             let mut points = outline(feature);
-            points.push(feature.centre());
+            points.push(feature.center());
             points
         }
     }

@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, HashSet};
 
 use egui::accesskit::Action;
 use egui::{Rect, pos2};
-use rslicer_app::state::catalogue::Scope;
+use rslicer_app::state::catalog::Scope;
 use rslicer_app::state::settings_list::Target;
 use rslicer_app::state::stage::PrinterPage;
 
@@ -135,7 +135,7 @@ fn misordered(stops: &[Control], all: &[Control]) -> Vec<String> {
         let common = a.rect.y_range().intersection(b.rect.y_range()).span();
         let is_beside = common > 0.5 * a.rect.height().max(b.rect.height());
         if a.region() == b.region() && is_beside && b.rect.left() < a.rect.left() {
-            wrong.push(format!("backwards: {}, then {}", a.said(), b.said()));
+            wrong.push(format!("backward: {}, then {}", a.said(), b.said()));
         }
     }
     let mut left = HashSet::new();

@@ -16,7 +16,7 @@ pub(crate) fn find(
     flow: &Flow,
     min_length: f64,
 ) -> Vec<ThickPolyline> {
-    /// Part of a line's width that neighbours may overlap.
+    /// Part of a line's width that neighbors may overlap.
     const OVERLAP: f64 = 0.4;
     let free = area.difference(covered);
     if free.is_empty() {
@@ -76,7 +76,7 @@ pub(crate) fn schedule(lines: &[&Path], gaps: &[ThickPolyline], spacing: f64) ->
     }
     let tree = SegmentTree::from_paths(lines.iter().copied());
     for (index, gap) in gaps.iter().enumerate() {
-        let after = last_neighbour(&tree, gap, spacing);
+        let after = last_neighbor(&tree, gap, spacing);
         let mut best: Option<(f64, usize, Stop)> = None;
         let mut lines_before = 0;
         for slot in 0..=stops.len() {
@@ -130,7 +130,7 @@ pub(crate) fn schedule(lines: &[&Path], gaps: &[ThickPolyline], spacing: f64) ->
 }
 
 /// The last line that lies next to a gap.
-fn last_neighbour(tree: &SegmentTree, gap: &ThickPolyline, spacing: f64) -> Option<usize> {
+fn last_neighbor(tree: &SegmentTree, gap: &ThickPolyline, spacing: f64) -> Option<usize> {
     let radius = 0.5 * gap.widths.iter().copied().fold(0.0, f64::max) + spacing;
     let mut last = None;
     for (segment, _) in gap.segments() {
@@ -177,7 +177,7 @@ mod tests {
     }
 
     #[test]
-    fn gaps_wait_for_their_neighbours() {
+    fn gaps_wait_for_their_neighbors() {
         let lines: Vec<Vec<Point>> =
             (0..6).map(|i| vec![mm(0.0, f64::from(i)), mm(10.0, f64::from(i))]).collect();
         let lines: Vec<&Path> = lines.iter().map(|l| Path::new(l)).collect();

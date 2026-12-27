@@ -66,12 +66,12 @@ const EFFECTS: &[(&str, &str, &str)] = &[
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::state::catalogue::catalogue;
+    use crate::state::catalog::catalog;
 
     #[test]
     fn effects_are_short_and_about_settings_that_exist() {
         for (name, up, down) in EFFECTS {
-            assert!(catalogue().get(name).is_some(), "{name}");
+            assert!(catalog().get(name).is_some(), "{name}");
             assert!(up != down && up.len().max(down.len()) < 42, "{name}");
         }
         assert_eq!(effects("wall.loops").unwrap().1, "Lighter and faster");

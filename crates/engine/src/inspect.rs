@@ -196,8 +196,8 @@ pub enum InspectError {
     Read(#[from] io::Error),
     #[error("it is too long to be looked through")]
     TooLong,
-    #[error("cancelled")]
-    Cancelled,
+    #[error("canceled")]
+    Canceled,
 }
 
 impl Machine {
@@ -278,10 +278,10 @@ impl Machine {
         let mut found = [None::<Found>; KINDS];
         // The first of each. There are only so many commands.
         let mut changes: Vec<Found> = Vec::new();
-        let mut is_cancelled = false;
+        let mut is_canceled = false;
         let is_wanted = |_| {
-            is_cancelled = !is_wanted();
-            !is_cancelled
+            is_canceled = !is_wanted();
+            !is_canceled
         };
         let mut trackers = [Tracker::default(); 2];
         let mut is_unclear = false;
@@ -316,8 +316,8 @@ impl Machine {
             }
             ControlFlow::Continue(())
         })?;
-        if is_cancelled {
-            return Err(InspectError::Cancelled);
+        if is_canceled {
+            return Err(InspectError::Canceled);
         }
         *left = source.limit().checked_sub(1).ok_or(InspectError::TooLong)?;
         Ok(found.into_iter().flatten().chain(changes).collect())
@@ -727,7 +727,7 @@ mod tests {
             "HIGHG91\nM624 AQAAAAAAAAA=\nG1 Z60\nM624 AgAAAAAAAAA=\nM625\nG1 Z-50",
             "HIGHG91\nM622 J1\nG1 Z60\nM622 J0\nG1 Z-50\nM623\nM623",
             "HIGHG29.1 Z-9\nM622 J1\nG29.1 Z0\nM623\nG1 Z0.2",
-            // Objects can be cancelled halfway, before a line that undoes what others did.
+            // Objects can be canceled halfway, before a line that undoes what others did.
             "HIGHG91\nM624 AQAAAAAAAAA=\nG90\nG1 X120 E1\nG91\nM625\nG1 Z-3",
             "HIGHG91\nM486 S0\nG90\nG91\nM486 S-1\nG1 Z-3",
             "HIGHSET_GCODE_OFFSET Z=4\nRESTORE_GCODE_STATE NAME=x\nSET_GCODE_OFFSET Z_ADJUST=4\nG92 Z0.2\nSET_GCODE_OFFSET Z=0\nG1 Z1",
@@ -973,7 +973,7 @@ mod tests {
             asked.set(asked.get() + 1);
             asked.get() < 100
         };
-        assert!(matches!(p1s.inspect(endless(), &mut { LONGEST }, is_wanted), Err(InspectError::Cancelled)));
+        assert!(matches!(p1s.inspect(endless(), &mut { LONGEST }, is_wanted), Err(InspectError::Canceled)));
         // A line without an end.
         let endless = std::io::BufReader::with_capacity(1 << 20, std::io::repeat(b' '));
         assert!(matches!(p1s.inspect(endless, &mut (1 << 30), || true), Err(InspectError::TooLong)));

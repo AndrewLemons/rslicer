@@ -395,7 +395,7 @@ fn projects_can_lack_presets() {
     assert!(matches!(opened.presets[1].origin, Origin::Known(_)));
     assert_eq!(composed(&libraries, &opened).get(keys::LAYER_HEIGHT), Some(0.16));
 
-    // Colours that nobody chose are not empty.
+    // Colors that nobody chose are not empty.
     let mut file = start(X1C).full_config();
     file.set(keys::PROJECT_FILAMENT_COLORS, [Arc::from("")].into_iter().collect());
     let colors = read(&file).setup.project.get(keys::PROJECT_FILAMENT_COLORS).unwrap();

@@ -1,4 +1,4 @@
-//! Which filaments print the colours of models.
+//! Which filaments print the colors of models.
 
 use std::collections::BTreeSet;
 
@@ -11,18 +11,18 @@ use rslicer_model::{Color, Object};
 use crate::guard;
 use crate::models::Models;
 
-/// Patches of colour smaller than this, in mm, are not followed.
+/// Patches of color smaller than this, in mm, are not followed.
 const DETAIL: f64 = 0.2;
-/// Colours that differ less are hard to tell apart.
+/// Colors that differ less are hard to tell apart.
 const SAME: f32 = 2.0;
-/// How many colours are listed for each filament.
+/// How many colors are listed for each filament.
 const LISTED: usize = 4;
 
 /// What there is to print with.
 #[derive(Clone, Copy)]
 pub enum Filaments<'a> {
     Colored(&'a [Color]),
-    /// So many, of which nobody said what colour they have.
+    /// So many, of which nobody said what color they have.
     Any(usize),
 }
 
@@ -30,15 +30,15 @@ pub enum Filaments<'a> {
 #[derive(Default)]
 pub struct Coloring {
     pub objects: Vec<Object>,
-    /// The colours of the models, each with a filament counted from zero. Empty if there are not several.
+    /// The colors of the models, each with a filament counted from zero. Empty if there are not several.
     pub colors: Vec<(Color, usize)>,
-    /// The colours that filaments of [`Filaments::Any`] should have.
+    /// The colors that filaments of [`Filaments::Any`] should have.
     pub chosen: Option<Vec<Color>>,
-    /// There are several colours, but just one filament.
+    /// There are several colors, but just one filament.
     pub is_plain: bool,
 }
 
-/// The objects as if they had no colours.
+/// The objects as if they had no colors.
 pub fn ignore(files: Vec<Models>) -> Vec<Object> {
     let mut objects = Vec::new();
     for Models { scene, numbered } in files {
@@ -59,7 +59,7 @@ fn clear(objects: &mut [Object]) {
     }
 }
 
-/// Gives each colour of the models the filament that looks most like it.
+/// Gives each color of the models the filament that looks most like it.
 // Orca: OrcaSlicer.cpp::convert_obj_cluster_colors, which does this for OBJ files in assembly lists only.
 pub fn assign(files: Vec<Models>, filaments: Filaments) -> Result<Coloring> {
     let count = match filaments {
@@ -73,7 +73,7 @@ pub fn assign(files: Vec<Models>, filaments: Filaments) -> Result<Coloring> {
 
     let mut all = Scene::default();
     let mut colors = Vec::new();
-    // Objects whose filaments are numbers of colours, and where these begin in `colors`.
+    // Objects whose filaments are numbers of colors, and where these begin in `colors`.
     let mut numbered = Vec::new();
     for file in files {
         let (first, start) = (all.objects.len(), colors.len());
@@ -95,7 +95,7 @@ pub fn assign(files: Vec<Models>, filaments: Filaments) -> Result<Coloring> {
     let painted = colors.len();
     colors.extend(&palette.colors);
     if colors.iter().map(|color| color.0).collect::<BTreeSet<_>>().len() < 2 {
-        // A single colour is no wish for a certain filament, and often just the default of a program.
+        // A single color is no wish for a certain filament, and often just the default of a program.
         numbered.into_iter().for_each(|(objects, _)| clear(&mut all.objects[objects]));
         return Ok(Coloring { objects: all.objects, ..Coloring::default() });
     }
@@ -131,7 +131,7 @@ fn has_several(files: &[Models]) -> bool {
     colors.len() > 1
 }
 
-/// The filament that looks most like a colour, and how different it still is.
+/// The filament that looks most like a color, and how different it still is.
 fn nearest(color: Color, filaments: &[Color]) -> (usize, f32) {
     let lab = |Color([r, g, b, _]): Color| Lab::new([r, g, b]);
     let color = lab(color);
@@ -139,7 +139,7 @@ fn nearest(color: Color, filaments: &[Color]) -> (usize, f32) {
     distances.min_by(|a, b| a.1.total_cmp(&b.1)).unwrap_or((0, f32::INFINITY))
 }
 
-/// Gives filaments the colours they are needed for, in order, until there are no more.
+/// Gives filaments the colors they are needed for, in order, until there are no more.
 fn choose(colors: &[Color], count: usize) -> (Vec<usize>, Vec<Color>) {
     let mut chosen: Vec<Color> = Vec::new();
     let slots = colors.iter().map(|color| match nearest(*color, &chosen) {
@@ -153,7 +153,7 @@ fn choose(colors: &[Color], count: usize) -> (Vec<usize>, Vec<Color>) {
     (slots, chosen)
 }
 
-/// Prints which filament is for which colour.
+/// Prints which filament is for which color.
 pub fn tell(coloring: &Coloring) {
     if coloring.is_plain {
         eprintln!(

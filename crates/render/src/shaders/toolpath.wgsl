@@ -145,7 +145,7 @@ fn placed(step: Step, kinds: u32) -> PathOut {
         let is_wall = ((WALLS >> feature) & 1u) == 1u;
         let facing = right * clamp(dot(right, view) * 8.0, -1.0, 1.0);
         let surface = normalize(mix(facing, vec3f(0.0, 0.0, sign(view.z)), select(abs(view.z), 0.0, is_wall)));
-        // Leaning towards the viewer hides the flip where a wall turns edge-on.
+        // Leaning toward the viewer hides the flip where a wall turns edge-on.
         out.middle = normalize(mix(normalize(surface + view * 0.6), view, out.detail));
         if is_wall && extrude {
             // From further away only every second, fourth… layer can be told apart.

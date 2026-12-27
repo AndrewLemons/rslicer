@@ -233,7 +233,7 @@ impl Moonraker {
                                 Applied::Update => (pending, urgent) = (true, klipper.state != before),
                                 Applied::Disconnected => {
                                     self.publish(sink, &klipper, &firmware, storage_ready);
-                                    // Klipper restarts; the subscription has to be made again afterwards.
+                                    // Klipper restarts; the subscription has to be made again afterward.
                                     return Err(Error::Disconnected("Klipper is restarting".into()));
                                 }
                             }

@@ -800,7 +800,7 @@ mod tests {
     }
 
     #[test]
-    fn developer_mode_is_recognised() {
+    fn developer_mode_is_recognized() {
         let mut state = p1s();
         // Published values of one printer with Developer Mode switched off and on.
         for (fun, locked) in [("3EC1AFFF9CFF", true), ("3EC18FFF9CFF", false)] {

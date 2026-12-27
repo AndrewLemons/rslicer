@@ -479,7 +479,7 @@ async fn cancelling_removes_the_incomplete_file() {
         eventually(|| transfer.sent() > 0).await;
         transfer.cancel();
     });
-    assert!(matches!(outcome, Err(Error::Cancelled)));
+    assert!(matches!(outcome, Err(Error::Canceled)));
     eventually(|| lock(&mock.log).ftp.iter().any(|line| line == "DELE /jobs/cube.gcode.3mf")).await;
 }
 
@@ -594,7 +594,7 @@ async fn the_file_channel_resumes_its_own_session() {
 }
 
 #[tokio::test]
-async fn a_queued_upload_cleans_up_when_cancelled() {
+async fn a_queued_upload_cleans_up_when_canceled() {
     let mock = Mock::start(Mode::Stalls, "printer").await;
     let printer = Arc::new(mock.trusted(CODE).await);
     let file = crate::mock::gcode_file(&vec![b'x'; 40 << 20]);
@@ -605,5 +605,5 @@ async fn a_queued_upload_cleans_up_when_cancelled() {
     eventually(|| progress.borrow().sent > 0).await;
     queue.cancel(id);
     eventually(|| lock(&mock.log).ftp.iter().any(|line| line == "DELE /jobs/cube.gcode.3mf")).await;
-    eventually(|| matches!(queue.jobs()[0].state, crate::JobState::Cancelled)).await;
+    eventually(|| matches!(queue.jobs()[0].state, crate::JobState::Canceled)).await;
 }

@@ -22,14 +22,14 @@ pub enum StepError {
     BadQuality,
     #[error(transparent)]
     Mesh(MeshError),
-    #[error("cancelled")]
-    Cancelled,
+    #[error("canceled")]
+    Canceled,
 }
 
 impl From<MeshError> for StepError {
     fn from(error: MeshError) -> Self {
         match error {
-            MeshError::Cancelled => Self::Cancelled,
+            MeshError::Canceled => Self::Canceled,
             error => Self::Mesh(error),
         }
     }

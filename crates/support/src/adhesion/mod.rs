@@ -82,7 +82,7 @@ pub struct Adhesion {
 pub fn adhesion(job: &Job, plate: &Plate<'_>) -> Result<Adhesion, SliceError> {
     if plate.print.belt.enabled {
         // A flat brim or skirt means nothing on a belt.
-        // TODO: brims for belts, see `BeltBrim.cpp`.
+        // Brims for belts are missing, see `BeltBrim.cpp`.
         let wants =
             |o: &PlacedObject<'_>| !matches!(o.context.config.brim.r#type, BrimType::None | BrimType::Auto);
         if plate.objects.iter().any(wants) {

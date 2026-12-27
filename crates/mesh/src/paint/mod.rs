@@ -19,7 +19,7 @@ pub use painter::Painter;
 
 /// What a piece of surface is painted with: 0 for nothing, up to [`MAX_STATE`].
 ///
-/// For colours it is the number of the filament. For supports and seams 1 enforces and 2 blocks, for fuzzy skin 1 enables.
+/// For colors it is the number of the filament. For supports and seams 1 enforces and 2 blocks, for fuzzy skin 1 enables.
 pub type State = u8;
 
 pub const MAX_STATE: State = 32;

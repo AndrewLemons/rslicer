@@ -36,7 +36,7 @@ pub(crate) struct LastUsed {
     pub printer: String,
     pub process: String,
     pub filaments: Vec<String>,
-    /// Colours, flush volumes and other options of the project.
+    /// Colors, flush volumes and other options of the project.
     pub project: DynamicConfig,
 }
 

@@ -26,7 +26,7 @@ const MAX_ANSWER: usize = 8 << 20;
 const ANSWER_TIMEOUT: Duration = Duration::from_secs(30);
 /// An upload may take hours on a slow printer, but not stand still for this long.
 const STALL_TIMEOUT: Duration = Duration::from_secs(120);
-/// Printers copy or analyse a file before they answer the upload.
+/// Printers copy or analyze a file before they answer the upload.
 const PROCESSING_TIMEOUT: Duration = Duration::from_secs(600);
 const READ_CHUNK: usize = 64 << 10;
 const MAX_REDIRECTS: usize = 5;

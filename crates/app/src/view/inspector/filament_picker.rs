@@ -6,7 +6,7 @@ use rslicer_ui::theme::{Type, colors, radius, size, space};
 use rslicer_ui::{Icon, MenuItem, Pick, PickList, chip, label, label_color, menu_divider, swatch, truncated};
 
 use super::setup::PICKER;
-use crate::state::catalogue::Scope;
+use crate::state::catalog::Scope;
 use crate::state::family::Family;
 use crate::state::project::{FILAMENT_COLORS, color};
 use crate::view::pickers::position;

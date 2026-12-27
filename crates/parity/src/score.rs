@@ -17,7 +17,7 @@ const WORST: usize = 5;
 const SPECK: f64 = 0.1;
 
 pub const SPARSE: &str = "Sparse infill";
-/// Within this distance of what surrounds it, in mm, the ends of sparse infill are joined. Which neighbours get joined is
+/// Within this distance of what surrounds it, in mm, the ends of sparse infill are joined. Which neighbors get joined is
 /// often a tie, and the reference's own function decides otherwise when its lines come in another order.
 const JOINS: f64 = 0.6;
 /// How much sparse volumes may differ on a layer whose joins are not compared.
@@ -666,7 +666,7 @@ pub fn direction_difference(a: &[&Extrusion], b: &[&Extrusion]) -> (f64, f64) {
         for e in moves {
             let angle = (e.to.y - e.from.y).atan2(e.to.x - e.from.x);
             let position = (angle / std::f64::consts::PI * BINS as f64).rem_euclid(BINS as f64);
-            // Share between neighbouring bins, so an angle on a boundary does not flip.
+            // Share between neighboring bins, so an angle on a boundary does not flip.
             let (low, part) = (position.floor() as usize % BINS, position.fract());
             bins[low] += e.length() * (1.0 - part);
             bins[(low + 1) % BINS] += e.length() * part;
@@ -805,7 +805,7 @@ fn unmatched<'a>(reference: &'a [String], candidate: &'a [String]) -> [Vec<&'a s
 fn code_row(name: &str, reference: &[String], candidate: &[String]) -> Row {
     let (a, b) = (reference, candidate);
     let same: Vec<Vec<bool>> = a.iter().map(|x| b.iter().map(|y| same_command(x, y)).collect()).collect();
-    // Longest common subsequence, from the back so the walk below runs forwards.
+    // Longest common subsequence, from the back so the walk below runs forward.
     let mut table = vec![vec![0u32; b.len() + 1]; a.len() + 1];
     for i in (0..a.len()).rev() {
         for j in (0..b.len()).rev() {

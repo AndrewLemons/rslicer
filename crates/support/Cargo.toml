@@ -5,18 +5,18 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
+repository.workspace = true
+publish = false
 
 [lints]
 workspace = true
 
 [dependencies]
-rslicer-compat.workspace = true
 rslicer-geometry.workspace = true
 rslicer-config.workspace = true
 rslicer-print.workspace = true
 rslicer-fill.workspace = true
 rayon.workspace = true
-tracing.workspace = true
 
 [dev-dependencies]
 anyhow.workspace = true

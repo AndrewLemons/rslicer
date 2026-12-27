@@ -66,7 +66,7 @@ pub fn estimate(config: &PrintConfig, expected: &Expected) -> Result<Option<Shap
         };
         order.windows(2).map(change).collect()
     };
-    let backwards: Vec<FilamentId> = filaments.iter().rev().copied().collect();
+    let backward: Vec<FilamentId> = filaments.iter().rev().copied().collect();
     let first = config.layer.first_layer_height.max(0.01);
     let thin = expected.layer_height.max(0.01);
     let need = |z: f64, height: f64, order: &[FilamentId]| Need {
@@ -78,7 +78,7 @@ pub fn estimate(config: &PrintConfig, expected: &Expected) -> Result<Option<Shap
     };
     let needs = [
         need(first, first, filaments),
-        need(first + thin, thin, &backwards),
+        need(first + thin, thin, &backward),
         need(first + 2.0 * thin, thin, filaments),
     ];
     let layout = arrange(&settings, &needs, expected.height)?;

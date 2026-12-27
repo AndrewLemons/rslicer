@@ -635,13 +635,13 @@ mod tests {
     use std::collections::HashMap;
 
     use super::*;
-    use crate::state::catalogue::catalogue;
+    use crate::state::catalog::catalog;
 
     #[test]
     fn every_choice_has_a_picture_of_its_own() {
         let ctx = egui::Context::default();
         for (name, first) in FIRST {
-            let setting = catalogue().get(name).unwrap();
+            let setting = catalog().get(name).unwrap();
             let values: Vec<&str> = setting.choices().iter().map(|choice| choice.value).collect();
             assert!(first.iter().all(|value| values.contains(value)), "{name}: {first:?} of {values:?}");
             let mut seen: HashMap<String, &str> = HashMap::new();

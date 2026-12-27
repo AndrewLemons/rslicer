@@ -549,7 +549,7 @@ mode = "advanced"
 steps = ["support"]
 harm = "none"
 tooltip = """
-The angle of the branches' diameter as they gradually become thicker towards the bottom. An angle of 0 will \
+The angle of the branches' diameter as they gradually become thicker toward the bottom. An angle of 0 will \
 cause the branches to have uniform thickness over their length. A bit of an angle can increase stability of the \
 organic support."""
 

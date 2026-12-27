@@ -6,7 +6,7 @@ use rslicer_config::{Lookup, OptionId};
 use rslicer_model::Document;
 use serde::{Deserialize, Serialize};
 
-use crate::state::catalogue::{self, Scope};
+use crate::state::catalog::{self, Scope};
 use crate::state::command::Command;
 use crate::state::resolved::Resolved;
 use crate::state::settings_list::{self, Editor, Target};
@@ -126,7 +126,7 @@ impl Dial {
             Self::Adhesion => [
                 "No rim around the first layer.",
                 "A rim for models that could come loose.",
-                "A rim around every model. You peel it off afterwards.",
+                "A rim around every model. You peel it off afterward.",
             ],
         };
         all[choice.min(2)]
@@ -209,9 +209,9 @@ impl Dial {
         }
     }
 
-    /// Where the settings of the dial are in *All*: pairs of page and section of the catalogue, the first to scroll to.
+    /// Where the settings of the dial are in *All*: pairs of page and section of the catalog, the first to scroll to.
     pub fn group(self) -> Vec<(usize, usize)> {
-        let pages = &catalogue::catalogue().pages;
+        let pages = &catalog::catalog().pages;
         let mut places = Vec::new();
         for (title, sections) in self.sections() {
             let page = pages.iter().position(|page| page.scope == Scope::Print && page.title == *title);
@@ -224,13 +224,13 @@ impl Dial {
         places
     }
 
-    /// All settings that belong to the dial, as indices into the catalogue.
+    /// All settings that belong to the dial, as indices into the catalog.
     pub fn all_settings(self) -> Vec<usize> {
-        let catalogue = catalogue::catalogue();
-        let of_group = |(page, group): (usize, usize)| &catalogue.pages[page].groups[group].settings;
+        let catalog = catalog::catalog();
+        let of_group = |(page, group): (usize, usize)| &catalog.pages[page].groups[group].settings;
         let mut all: Vec<usize> = self.group().into_iter().flat_map(of_group).copied().collect();
         // Some of the settings on show live elsewhere, such as the height of the first layer.
-        all.extend(self.settings().iter().filter_map(|id| catalogue.index_of(*id)));
+        all.extend(self.settings().iter().filter_map(|id| catalog.index_of(*id)));
         all.sort_unstable();
         all.dedup();
         all
@@ -239,7 +239,7 @@ impl Dial {
 
 impl Kitchen<'_> {
     fn text(&self, id: OptionId, value: &rslicer_config::Value) -> String {
-        catalogue::read(id.def(), value, self.editor.variant(self.target))
+        catalog::read(id.def(), value, self.editor.variant(self.target))
     }
 
     /// Of the preset, whatever the project or an object changed.
@@ -253,7 +253,7 @@ impl Kitchen<'_> {
     }
 
     fn preset_number(&self, id: OptionId) -> f64 {
-        catalogue::number(&self.preset(id)).unwrap_or(0.0)
+        catalog::number(&self.preset(id)).unwrap_or(0.0)
     }
 
     /// The least of these limits of the printer. Those that are 0 are none.
@@ -262,7 +262,7 @@ impl Kitchen<'_> {
         let variant = presets.variant(Scope::Printer, 0, self.editor.tool);
         let of = |id: &OptionId| {
             let value = presets.config.value(*id).unwrap_or_else(|| id.default_value());
-            catalogue::number(&catalogue::read(id.def(), value, variant)).filter(|limit| *limit > 0.0)
+            catalog::number(&catalog::read(id.def(), value, variant)).filter(|limit| *limit > 0.0)
         };
         ids.iter().filter_map(of).fold(f64::INFINITY, f64::min)
     }
@@ -271,7 +271,7 @@ impl Kitchen<'_> {
     fn scaled(&self, id: OptionId, factor: f64, limit: f64) -> String {
         let text = self.preset(id);
         // A share of something else follows it by itself, and 0 means that something else decides.
-        let Some(base) = catalogue::number(&text).filter(|base| *base > 0.0 && !text.contains('%')) else {
+        let Some(base) = catalog::number(&text).filter(|base| *base > 0.0 && !text.contains('%')) else {
             return text;
         };
         let wanted = if factor > 1.0 { (base * factor).min(limit).max(base) } else { base * factor };
@@ -354,7 +354,7 @@ impl Kitchen<'_> {
                 // Something else to stand on makes all three choices untrue.
                 set(RAFT_LAYERS.id, "0".into());
                 let width = if choice == 2 { self.now(BRIM_WIDTH.id) } else { self.preset(BRIM_WIDTH.id) };
-                let is_none = catalogue::number(&width).unwrap_or(0.0) <= 0.0;
+                let is_none = catalog::number(&width).unwrap_or(0.0) <= 0.0;
                 let value = if choice == 2 && is_none { BRIM.into() } else { width };
                 steps.push(Step { id: BRIM_WIDTH.id, value, counts: choice == 2 });
             }
@@ -380,7 +380,7 @@ impl Kitchen<'_> {
         };
         let told = |id: OptionId| {
             let value = value(id);
-            self.editor.catalogue.find(id).map_or_else(|| value.clone(), |setting| setting.display(&value))
+            self.editor.catalog.find(id).map_or_else(|| value.clone(), |setting| setting.display(&value))
         };
         let is_tree = || value(SUPPORT_TYPE.id).starts_with("tree");
         match (dial, choice) {
@@ -429,7 +429,7 @@ impl Kitchen<'_> {
 
     /// Whether the target can have a value of its own for a setting.
     fn is_allowed(&self, id: OptionId) -> bool {
-        !self.target.is_override() || self.editor.catalogue.find(id).is_some_and(|s| s.per_object)
+        !self.target.is_override() || self.editor.catalog.find(id).is_some_and(|s| s.per_object)
     }
 
     fn matches(&self, steps: &[Step]) -> bool {
@@ -452,7 +452,7 @@ impl Kitchen<'_> {
 }
 
 fn is_same(a: &str, b: &str) -> bool {
-    match (catalogue::number(a), catalogue::number(b)) {
+    match (catalog::number(a), catalog::number(b)) {
         (Some(x), Some(y)) => (x - y).abs() < 1e-6 && a.contains('%') == b.contains('%'),
         _ => a == b,
     }
@@ -471,8 +471,8 @@ impl Editor<'_> {
         let tools = 0..self.presets.tool_count();
         targets.iter().flat_map(move |target| {
             tools.clone().map(move |tool| {
-                let Editor { document, presets, catalogue, .. } = *self;
-                Kitchen { editor: Editor { document, presets, tool, catalogue }, target }
+                let Editor { document, presets, catalog, .. } = *self;
+                Kitchen { editor: Editor { document, presets, tool, catalog }, target }
             })
         })
     }
@@ -486,8 +486,7 @@ impl Editor<'_> {
         let is_offered = [0, 1, 2].map(|choice| self.kitchens(&targets).any(|k| k.is_offered(dial, choice)));
         let all = dial.all_settings();
         let changed = self.changed(target).into_iter().filter(|i| all.binary_search(i).is_ok()).count();
-        let is_own =
-            |id: OptionId| self.catalogue.index_of(id).is_some_and(|i| all.binary_search(&i).is_ok());
+        let is_own = |id: OptionId| self.catalog.index_of(id).is_some_and(|i| all.binary_search(&i).is_ok());
         let has_own = |object: &rslicer_model::Object| {
             let parts = object.parts.iter().map(|part| &part.settings);
             let ranges = object.height_ranges.iter().map(|range| &range.settings);
@@ -514,7 +513,7 @@ pub(in crate::state) fn turn(
     let mut done = true;
     for target in single(target) {
         // All values follow from how things are before the first of them is written.
-        let editor = Editor { document, presets, tool: 0, catalogue: catalogue::catalogue() };
+        let editor = Editor { document, presets, tool: 0, catalog: catalog::catalog() };
         let targets = [target];
         let recipes: Vec<_> = editor
             .kitchens(&targets)
@@ -530,7 +529,7 @@ pub(in crate::state) fn turn(
                     values.push((*id, editor.value(target, *id).clone()));
                     values.len() - 1
                 });
-                match catalogue::write(id.def(), &values[at].1, variant, text) {
+                match catalog::write(id.def(), &values[at].1, variant, text) {
                     Some(value) => values[at].1 = value,
                     None => done = false,
                 }
@@ -571,7 +570,7 @@ mod tests {
 
     fn text(w: &Workspace, target: &Target, id: OptionId) -> String {
         let editor = w.editor();
-        catalogue::read(id.def(), editor.value(target, id), editor.variant(target))
+        catalog::read(id.def(), editor.value(target, id), editor.variant(target))
     }
 
     #[test]
@@ -687,7 +686,7 @@ mod tests {
             let sections: usize = dial.sections().iter().map(|(_, sections)| sections.len()).sum();
             assert_eq!(dial.group().len(), sections, "{}", dial.label());
             let all = dial.all_settings();
-            let c = catalogue::catalogue();
+            let c = catalog::catalog();
             for id in dial.settings() {
                 assert_eq!(c.find(*id).unwrap().scope, Scope::Print);
                 assert!(all.contains(&c.index_of(*id).unwrap()));

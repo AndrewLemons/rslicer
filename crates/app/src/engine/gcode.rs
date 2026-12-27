@@ -167,7 +167,7 @@ impl Gcode {
         // In the same folder, so that moving it cannot fail halfway.
         let partial = path.with_file_name(format!(".{name}.{}.part", std::process::id()));
         let failed = |source: io::Error| match ctx.check() {
-            Err(cancelled) => EngineError::Cancelled(cancelled),
+            Err(canceled) => EngineError::Canceled(canceled),
             Ok(()) => EngineError::Write { path: path.into(), source },
         };
         let result = (|| {
@@ -224,7 +224,7 @@ pub enum Scripting {
     Skip,
 }
 
-/// Stops writing when the job is cancelled.
+/// Stops writing when the job is canceled.
 struct Watched<'a> {
     out: File,
     ctx: &'a JobCtx,

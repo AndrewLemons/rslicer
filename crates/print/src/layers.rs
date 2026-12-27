@@ -335,7 +335,7 @@ mod tests {
     }
 
     #[test]
-    fn neighbours() {
+    fn neighbors() {
         let layers = Layered::from(vec!['a', 'b']);
         assert_eq!((layers.below(LayerId(0)), layers.above(LayerId(0))), (None, Some(&'b')));
         assert_eq!((layers.below(LayerId(1)), layers.above(LayerId(1))), (Some(&'a'), None));

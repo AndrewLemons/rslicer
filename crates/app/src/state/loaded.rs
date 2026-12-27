@@ -1,6 +1,6 @@
 //! Which filaments of the project are in the printer already.
 
-use super::catalogue::Scope;
+use super::catalog::Scope;
 use super::project::color;
 use super::workspace::Workspace;
 use crate::printers::Printers;

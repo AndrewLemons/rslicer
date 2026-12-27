@@ -360,7 +360,7 @@ models = ["adaptive_layers.3mf"]
 printer = "voron"
 tags = ["layers", "3mf"]
 
-# --- 5. Printers and G-code flavours, on one real part ---
+# --- 5. Printers and G-code flavors, on one real part ---
 
 [[case]]
 name = "idler-x1c-arcs"
@@ -595,7 +595,7 @@ tags = ["p1s", "bambu", "plate", "by-object", "3mf"]
 # None with a brim or raft: the reference arranges them so close that its own toolhead hits the finished object (see
 # "Room between objects" in docs/PARITY.md), so rslicer refuses these plates.
 [[case]]
-name = "p1s-by-object-two-colours" # in each of the objects
+name = "p1s-by-object-two-colors" # in each of the objects
 models = ["tests/data/20mm_cube.obj", "tests/data/20mm_cube.obj"]
 printer = "p1s"
 filament_count = 2
@@ -604,7 +604,7 @@ project = true
 tags = ["p1s", "bambu", "plate", "by-object", "multi", "3mf"]
 
 [[case]]
-name = "p1s-by-object-colour-each"
+name = "p1s-by-object-color-each"
 models = ["tests/data/20mm_cube.obj", "tests/data/20mm_cube.obj"]
 printer = "p1s"
 filament_count = 2

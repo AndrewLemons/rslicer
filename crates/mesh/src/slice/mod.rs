@@ -128,7 +128,7 @@ pub fn slice_loops(
 /// Hands the cut through each layer to `visit` triangle by triangle, in ascending order of triangles, and collects what it
 /// returns. Calls for different layers happen in parallel.
 ///
-/// This is how painted regions are sliced: look up each segment's triangle to tell its colour.
+/// This is how painted regions are sliced: look up each segment's triangle to tell its color.
 pub fn slice_segments<T: Send>(
     mesh: &Mesh,
     zs: &[f32],

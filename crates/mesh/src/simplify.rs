@@ -192,7 +192,7 @@ impl Queue {
 }
 
 struct Collapse {
-    /// Relative to the centre of the mesh, for the sake of precision.
+    /// Relative to the center of the mesh, for the sake of precision.
     vertices: Vec<Vec3>,
     triangles: Vec<[u32; 3]>,
     quadrics: Vec<Quadric>,
@@ -214,8 +214,8 @@ pub fn simplify(mesh: &Mesh, limits: Simplify, monitor: Monitor) -> Result<(Mesh
     if mesh.is_empty() {
         return Ok((Mesh::default(), 0.0));
     }
-    let centre = (bounds.min + bounds.max) * 0.5;
-    let mut state = Collapse::new(mesh, centre);
+    let center = (bounds.min + bounds.max) * 0.5;
+    let mut state = Collapse::new(mesh, center);
     monitor.report(0.1)?;
     let keys = (0..state.triangles.len() as u32)
         .into_par_iter()
@@ -266,12 +266,12 @@ pub fn simplify(mesh: &Mesh, limits: Simplify, monitor: Monitor) -> Result<(Mesh
         }
     }
     monitor.report(1.0)?;
-    Ok((state.finish(centre), last_error))
+    Ok((state.finish(center), last_error))
 }
 
 impl Collapse {
-    fn new(mesh: &Mesh, centre: Vec3) -> Self {
-        let vertices: Vec<Vec3> = mesh.vertices().iter().map(|&v| v - centre).collect();
+    fn new(mesh: &Mesh, center: Vec3) -> Self {
+        let vertices: Vec<Vec3> = mesh.vertices().iter().map(|&v| v - center).collect();
         let triangles = mesh.triangles().to_vec();
         let edges = VertexEdges::new(vertices.len(), &triangles);
         let topology = Topology::with_edges(&edges, &triangles);
@@ -337,7 +337,7 @@ impl Collapse {
         if shared.next().is_some() {
             return None;
         }
-        // The ends may have no neighbours in common but the tips of the two triangles between them.
+        // The ends may have no neighbors in common but the tips of the two triangles between them.
         let ring = |v: u32| {
             self.triangles_at(v).iter().flat_map(|&u| self.triangles[u as usize]).filter(move |&w| w != v)
         };
@@ -422,7 +422,7 @@ impl Collapse {
         })
     }
 
-    fn finish(self, centre: Vec3) -> Mesh {
+    fn finish(self, center: Vec3) -> Mesh {
         let mut target = vec![NONE; self.vertices.len()];
         let mut triangles: Vec<[u32; 3]> = self.triangles.into_iter().filter(|t| t[0] != NONE).collect();
         for &v in triangles.as_flattened() {
@@ -431,7 +431,7 @@ impl Collapse {
         let mut vertices = Vec::new();
         for (v, to) in target.iter_mut().enumerate().filter(|t| *t.1 != NONE) {
             *to = vertices.len() as u32;
-            vertices.push(self.vertices[v] + centre);
+            vertices.push(self.vertices[v] + center);
         }
         for v in triangles.as_flattened_mut() {
             *v = target[*v as usize];
@@ -571,7 +571,7 @@ fn resolve(merged: &mut [u32], v: u32) -> u32 {
     end
 }
 
-/// Makes the neighbours of a vanished triangle, except for `other`, neighbours of each other.
+/// Makes the neighbors of a vanished triangle, except for `other`, neighbors of each other.
 fn bypass(neighbors: &mut [[u32; 3]], t: u32, other: u32) {
     let [a, b, c] = neighbors[t as usize];
     let first = if a != other { a } else { b };

@@ -26,7 +26,7 @@ const FINGERPRINT: &str =
 /// Finds two printers and connects to [`Simulated`] ones.
 pub struct Pretend;
 
-/// A printer that is already set up, for tests and screenshots of what comes afterwards.
+/// A printer that is already set up, for tests and screenshots of what comes afterward.
 pub fn config(id: &str, name: &str) -> PrinterConfig {
     let mut config = PrinterConfig {
         id: id.into(),

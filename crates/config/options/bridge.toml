@@ -116,7 +116,7 @@ small bridges that are shorter or narrower than the set number of walls will be 
 benefit from a second bridge layer. If generated, the second bridge layer will be extruded parallel to the first \
 bridge layer to reinforce the bridge strength
 3. Internal bridge only - generates second bridge layers for internal bridges over sparse infill only. Please \
-note that the internal bridges count towards the top shell layer count of your model. The second internal bridge \
+note that the internal bridges count toward the top shell layer count of your model. The second internal bridge \
 layer will be extruded as close to perpendicular to the first as possible. If multiple regions in the same \
 island, with varying bridge angles are present, the last region of that island will be selected as the angle \
 reference

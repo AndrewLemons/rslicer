@@ -44,7 +44,7 @@ id! {
 }
 
 impl EdgeId {
-    /// The other half: same curve, opposite direction, in the neighbouring cell.
+    /// The other half: same curve, opposite direction, in the neighboring cell.
     #[inline]
     pub const fn twin(self) -> Self {
         Self(self.0 ^ 1)
@@ -301,7 +301,7 @@ impl Diagram {
         cycle(Some(self.vertex_edge(vertex)), |e| self.rot_next(e))
     }
 
-    /// The part of a segment's cell on the left of the segment, seen from `from` towards `to`: the edges from the one that
+    /// The part of a segment's cell on the left of the segment, seen from `from` toward `to`: the edges from the one that
     /// starts in `to` through the one that ends in `from`, connected by [`next`](Self::next).
     ///
     /// `None` if the cell has no vertex at one of the ends: where no other segment is attached, or the only one continues

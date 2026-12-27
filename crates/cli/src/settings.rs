@@ -595,7 +595,7 @@ impl Chosen {
         Ok(())
     }
 
-    /// Gives the filaments these colours, which decide how much is purged between them.
+    /// Gives the filaments these colors, which decide how much is purged between them.
     pub fn recolor(&mut self, colors: &[Color]) -> Result<()> {
         let colors = colors.iter().map(|color| color.to_string().into()).collect();
         self.setup.project.set(keys::PROJECT_FILAMENT_COLORS, colors);

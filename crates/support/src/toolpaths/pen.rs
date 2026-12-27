@@ -312,7 +312,7 @@ fn anchored_loop(
     width: f64,
     spacing: f64,
 ) -> Vec<Point> {
-    // Backwards: the loop starts where the anchor ends.
+    // Backward: the loop starts where the anchor ends.
     let mut line = open_loop(ring, LOOP_GAP * spacing);
     line.reverse();
     let Some(&start) = line.last() else { return line };
@@ -322,7 +322,7 @@ fn anchored_loop(
         line.push(foot);
         let mut left = ANCHOR * spacing - foot.distance(start);
         let count = anchor.len();
-        // Clockwise, as the line is backwards. Once around at most.
+        // Clockwise, as the line is backward. Once around at most.
         let forward = !anchor.is_ccw();
         let mut from = foot;
         for step in 0..count {

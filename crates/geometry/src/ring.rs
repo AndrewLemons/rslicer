@@ -82,7 +82,7 @@ impl Ring {
         self.twice_area() > 0
     }
 
-    /// Centre of mass, or `None` when the ring encloses nothing.
+    /// Center of mass, or `None` when the ring encloses nothing.
     pub fn centroid(&self) -> Option<Point> {
         Moments::of_ring(self).centroid().map(Point::from_f64)
     }
@@ -178,7 +178,7 @@ impl Ring {
     }
 }
 
-/// How an edge meets the horizontal ray from a point towards +x. Counting crossings gives the even-odd rule.
+/// How an edge meets the horizontal ray from a point toward +x. Counting crossings gives the even-odd rule.
 pub(crate) enum RayCrossing {
     Misses,
     Crosses,
@@ -229,7 +229,7 @@ impl Polygon {
         self.points.len() >= 3
     }
 
-    /// Removes repeated neighbouring points, across the seam too.
+    /// Removes repeated neighboring points, across the seam too.
     pub fn remove_duplicates(&mut self) {
         self.points.dedup();
         while self.points.len() > 1 && self.points.first() == self.points.last() {
@@ -275,7 +275,7 @@ impl Polygon {
         }
     }
 
-    /// Removes points closer than `tolerance` to the line between their neighbours.
+    /// Removes points closer than `tolerance` to the line between their neighbors.
     // Orca: Polygon.cpp::remove_collinear
     pub fn remove_collinear(&mut self, tolerance: f64) {
         let tolerance_sq = tolerance * tolerance;

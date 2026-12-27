@@ -60,7 +60,7 @@ impl Ladder {
 /// What a stroke along the curve does.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Pull {
-    /// Towards this layer height.
+    /// Toward this layer height.
     To(f64),
     Smooth,
     /// Back to the normal height, by at most this much.

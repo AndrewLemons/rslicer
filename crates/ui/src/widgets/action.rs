@@ -36,7 +36,7 @@ pub struct PrimaryButton<'a> {
 pub struct PrimaryResponse {
     pub button: Response,
     pub is_clicked: bool,
-    pub is_cancelled: bool,
+    pub is_canceled: bool,
 }
 
 impl<'a> PrimaryButton<'a> {
@@ -136,7 +136,7 @@ impl<'a> PrimaryButton<'a> {
         }
         paint::put(painter, galley, at, ink);
 
-        let mut is_cancelled = false;
+        let mut is_canceled = false;
         if end > 0.0 {
             let (icon, name) =
                 if is_busy { (Icon::X, "Cancel") } else { (Icon::ChevronDown, "More ways to go on") };
@@ -146,7 +146,7 @@ impl<'a> PrimaryButton<'a> {
             icon.paint(ui.painter(), arrow.center() - vec2(1.0, 0.0), size::ICON, ink);
             focus_ring(ui, &more, arrow);
             if is_busy {
-                is_cancelled = more.clicked();
+                is_canceled = more.clicked();
                 more.on_hover_text(name);
             } else if let Some(menu) = menu {
                 super::menu(&more).align(RectAlign::BOTTOM_END).gap(6.0).show(menu);
@@ -158,7 +158,7 @@ impl<'a> PrimaryButton<'a> {
             ui.ctx().accesskit_node_builder(self.id, |node| node.set_description(reason));
             button = button.on_hover_text(reason);
         }
-        PrimaryResponse { is_clicked: is_able && button.clicked(), button, is_cancelled }
+        PrimaryResponse { is_clicked: is_able && button.clicked(), button, is_canceled }
     }
 }
 

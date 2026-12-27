@@ -225,7 +225,7 @@ fn comments(decor: &Decor) -> &str {
     if text.contains('#') { text.trim_start_matches(['\n', '\r']) } else { "" }
 }
 
-/// Takes a setting out, with its comments. Groups that are empty afterwards go as well, and leave their comments to it.
+/// Takes a setting out, with its comments. Groups that are empty afterward go as well, and leave their comments to it.
 fn take(settings: &mut dyn TableLike, name: &str) -> Option<(toml_edit::Key, Item)> {
     let Some((group, rest)) = name.split_once('.') else {
         let key = settings.key(name)?.clone();

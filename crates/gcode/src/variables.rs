@@ -408,7 +408,7 @@ variables! {
         old_filament_e_feedrate: i32,
         new_filament_e_feedrate: i32,
         relative_e_axis: bool,
-        /// Where the nozzle goes afterwards.
+        /// Where the nozzle goes afterward.
         after_toolchange: [f64; 3] as "x_after_toolchange", "y_after_toolchange", "z_after_toolchange",
         /// Way around the objects: X and Y of three points.
         travel_points: [f64; 6] as
@@ -434,7 +434,7 @@ variables! {
         deretraction_from_wipe_tower_generator: Option<String>,
         /// G-code that goes back to the height of the layer.
         restore_layer_z_before_toolchange: Option<String>,
-        /// Beside the prime tower, next to where the nozzle goes afterwards.
+        /// Beside the prime tower, next to where the nozzle goes afterward.
         wipe_tower_wait: Option<Place> as
             "wipe_tower_center_pos_valid", "wipe_tower_center_pos_x", "wipe_tower_center_pos_y",
             "wipe_tower_wait_pos_valid", "wipe_tower_wait_pos_x", "wipe_tower_wait_pos_y",

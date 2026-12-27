@@ -391,7 +391,7 @@ mod tests {
         assert!(!path.exists(), "reading writes nothing");
         let mut prefs = Prefs { scale: 1.25, auto_slice: true, accent: Accent::Teal, ..Prefs::default() };
         prefs.mouse = Mouse::like(crate::state::navigation::Scheme::Blender);
-        prefs.pins.toggle(crate::state::catalogue::catalogue().get("wall.loops").unwrap());
+        prefs.pins.toggle(crate::state::catalog::catalog().get("wall.loops").unwrap());
         prefs.dock.toggle(crate::state::customizing::DockItem::Paint);
         prefs.currency = "€".into();
         prefs.add_recent(Path::new("/a.stl"));

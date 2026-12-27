@@ -106,8 +106,8 @@ fn quality_sets_the_number_of_triangles() {
             Err(StepError::BadQuality)
         ));
     }
-    let monitor = Monitor { cancelled: Some(&|| true), ..Monitor::NONE };
-    assert!(matches!(step.mesh(&Quality::default(), monitor), Err(StepError::Cancelled)));
+    let monitor = Monitor { canceled: Some(&|| true), ..Monitor::NONE };
+    assert!(matches!(step.mesh(&Quality::default(), monitor), Err(StepError::Canceled)));
 }
 
 #[test]
@@ -264,7 +264,7 @@ fn products_that_contain_each_other_end() {
 }
 
 #[test]
-fn faces_can_have_other_colours_than_their_solid() {
+fn faces_can_have_other_colors_than_their_solid() {
     let mut w = Writer::default();
     let block = w.block(O, [1.0; 3]);
     let text = w.file();

@@ -120,7 +120,7 @@ impl Body {
         }
     }
 
-    /// Ribs run along both diagonals, and get shorter towards the top.
+    /// Ribs run along both diagonals, and get shorter toward the top.
     // Orca: WipeTower.cpp::WipeTower::generate_rib_polygon, generate_support_rib_wall
     fn ribs(&self, part: Polygon, z: f64) -> Polygon {
         let (center, half) = (self.center(), self.center());

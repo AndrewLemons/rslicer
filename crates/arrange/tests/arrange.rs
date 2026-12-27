@@ -525,18 +525,18 @@ fn same_result_for_any_number_of_threads() {
 }
 
 #[test]
-fn progress_and_cancelling() {
+fn progress_and_canceling() {
     let items = vec![item(rect(30.0, 30.0)); 60];
     let bed = [plate(rect(180.0, 180.0))];
     let seen = Mutex::new(Vec::new());
     let progress = |p: f32| seen.lock().unwrap().push(p);
-    let monitor = Monitor { cancelled: None, progress: Some(&progress) };
+    let monitor = Monitor { canceled: None, progress: Some(&progress) };
     arrange(&bed, bed.first(), 9, &items, &Options::default(), monitor).unwrap();
     assert!(seen.lock().unwrap().iter().all(|p| (0.0..=1.0).contains(p)));
     assert!(!seen.lock().unwrap().is_empty());
 
     let calls = AtomicUsize::new(0);
-    let cancelled = || calls.fetch_add(1, Ordering::Relaxed) > 20;
-    let monitor = Monitor { cancelled: Some(&cancelled), progress: None };
-    assert_eq!(arrange(&bed, bed.first(), 9, &items, &Options::default(), monitor), Err(Cancelled));
+    let canceled = || calls.fetch_add(1, Ordering::Relaxed) > 20;
+    let monitor = Monitor { canceled: Some(&canceled), progress: None };
+    assert_eq!(arrange(&bed, bed.first(), 9, &items, &Options::default(), monitor), Err(Canceled));
 }

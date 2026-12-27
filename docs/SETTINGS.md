@@ -256,7 +256,7 @@ their values is described in [PRESETS.md](PRESETS.md).
 
 | Setting | Type | Unit | Default | Range | Presets | Description | Orca |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `filament_change.cooling_end_speed` | number | mm/s | `3.4` | 0 to 5000 | filament | Cooling moves are gradually accelerating towards this speed. | `filament_cooling_final_speed` |
+| `filament_change.cooling_end_speed` | number | mm/s | `3.4` | 0 to 5000 | filament | Cooling moves are gradually accelerating toward this speed. | `filament_cooling_final_speed` |
 | `filament_change.cooling_moves` | whole number |  | `4` | 0 to 20 | filament | Filament is cooled by being moved back and forth in the cooling tubes. | `filament_cooling_moves` |
 | `filament_change.cooling_start_speed` | number | mm/s | `2.2` | 0 to 5000 | filament | Cooling moves are gradually accelerating beginning at this speed. | `filament_cooling_initial_speed` |
 | `filament_change.cooling_tube_length` | number | mm | `5` | 0 to 1000 | printer | Length of the cooling tube to limit space for cooling moves inside it. | `cooling_tube_length` |
@@ -512,13 +512,13 @@ their values is described in [PRESETS.md](PRESETS.md).
 
 | Setting | Type | Unit | Default | Range | Presets | Description | Orca |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `material.adhesiveness` | whole number |  | `0` | 0 to 100000 | filament | Filament category. | `filament_adhesiveness_category` |
-| `material.color` | text |  |  |  | filament | Default filament color. | `default_filament_colour` |
+| `material.adhesiveness` | whole number |  | `0` | 0 to 100000 | filament | Filaments with the same number stick to each other. | `filament_adhesiveness_category` |
+| `material.color` | text |  |  |  | filament | The color that this filament has in a new project. | `default_filament_colour` |
 | `material.density` | number | g/cm³ | `0` | 0 to 1000000 | filament | Weight of the filament by its volume. | `filament_density` |
 | `material.diameter` | number | mm | `1.75` | 0 to 100 | filament | Thickness of the filament. | `filament_diameter` |
 | `material.extruder_compatibility` | whole number |  | `0` | 0 to 2147483647 | filament | A single 32-bit int encoding the compatibility level of a filament across all extruders (up to 10). | `filament_extruder_compatibility` |
 | `material.for_support` | switch |  | `false` |  | filament | Made for supports, and not used for the part itself. | `filament_is_support` |
-| `material.min_nozzle_hardness` | whole number |  | `0` | 0 to 500 | filament | How hard a nozzle has to be for this filament. | `required_nozzle_HRC` |
+| `material.min_nozzle_hardness` | whole number | HRC | `0` | 0 to 500 | filament | How hard a nozzle has to be for this filament. | `required_nozzle_HRC` |
 | `material.price` | number | money/kg | `0` | 0 to 1000000 | filament | Filament price, for statistical purposes only. | `filament_cost` |
 | `material.printable_extruders` | whole number |  | `3` | 0 to 2147483647 | filament | The filament is printable in extruder. | `filament_printable` |
 | `material.shrinkage_xy` | percentage | % | `"100%"` | 50 to 150 | filament | Size after cooling, compared with the model: 99% if 100 mm come out as 99 mm. | `filament_shrink` |
@@ -870,7 +870,7 @@ their values is described in [PRESETS.md](PRESETS.md).
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `sparse_infill.adaptive.gradient` | choice |  | `"linear"` |  | process | How the density changes from the surface to the center of the object. One of `linear`, `quadratic`, `exponential`. | `adaptive_infill_gradient` |
 | `sparse_infill.adaptive.interior_density` | percentage | % | `"5%"` | 1 to 100 | process | Density of the adaptive infill at the center of the object. | `adaptive_infill_interior_density` |
-| `sparse_infill.adaptive.mode` | choice |  | `"disabled"` |  | process | Grades the Gyroid and TPMS infill inside the object: its cells grow from the surface of the object towards its center. One of `disabled`, `distance_warp`, `smooth_blend`, `stepped_shells`, `lobes`, `normal_z`, `normal_y`, `normal_x`. | `adaptive_infill_mode` |
+| `sparse_infill.adaptive.mode` | choice |  | `"disabled"` |  | process | Grades the Gyroid and TPMS infill inside the object: its cells grow from the surface of the object toward its center. One of `disabled`, `distance_warp`, `smooth_blend`, `stepped_shells`, `lobes`, `normal_z`, `normal_y`, `normal_x`. | `adaptive_infill_mode` |
 | `sparse_infill.align_to_model` | switch |  | `false` |  | process | Aligns infill, bridge, ironing, and top/bottom surface directions to follow the model’s orientation on the build plate. | `align_infill_direction_to_model` |
 | `sparse_infill.anchor_length` | number or percentage | mm | `"400%"` | -1000 to 1000 | process | How far an infill line runs along the wall to hold on to it. | `infill_anchor` |
 | `sparse_infill.combination.enabled` | switch |  | `false` |  | process | Prints the infill of several layers in one thick layer. | `infill_combination` |
@@ -971,7 +971,7 @@ their values is described in [PRESETS.md](PRESETS.md).
 | `support.organic.branch_angle` | number | ° | `40` | 0 to 60 | process | This setting determines the maximum overhang angle that the branches of tree support are allowed to make. | `tree_support_branch_angle_organic` |
 | `support.organic.branch_density` | percentage | % | `"30%"` | 5 to 1000 | process | Adjusts the density of the support structure used to generate the tips of the branches. | `tree_support_top_rate` |
 | `support.organic.branch_diameter` | number | mm | `2` | 1 to 10 | process | This setting determines the initial diameter of support nodes. | `tree_support_branch_diameter_organic` |
-| `support.organic.branch_diameter_angle` | number | ° | `5` | 0 to 15 | process | The angle of the branches' diameter as they gradually become thicker towards the bottom. | `tree_support_branch_diameter_angle` |
+| `support.organic.branch_diameter_angle` | number | ° | `5` | 0 to 15 | process | The angle of the branches' diameter as they gradually become thicker toward the bottom. | `tree_support_branch_diameter_angle` |
 | `support.organic.branch_distance` | number | mm | `1` | 1 to 10 | process | This setting determines the distance between neighboring tree support nodes. | `tree_support_branch_distance_organic` |
 | `support.organic.preferred_branch_angle` | number | ° | `25` | 10 to 85 | process | The preferred angle of the branches, when they do not have to avoid the model. | `tree_support_angle_slow` |
 | `support.organic.tip_diameter` | number | mm | `0.8` | 0.1 to 100 | process | Branch tip diameter for organic supports. | `tree_support_tip_diameter` |

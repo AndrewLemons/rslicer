@@ -205,7 +205,7 @@ fn paints_like_the_reference() {
             let path = reference(name);
             let mesh = std::sync::Arc::new(load(&path));
             let bounds = mesh.bounds();
-            let centre = ((bounds.min + bounds.max) * 0.5).as_dvec3();
+            let center = ((bounds.min + bounds.max) * 0.5).as_dvec3();
             let mut painter = Painter::new(mesh.clone(), &Paint::default());
             let mut args = vec![path.display().to_string(), kind.to_string(), radius.to_string()];
             for i in 0..12u32 {
@@ -215,7 +215,7 @@ fn paints_like_the_reference() {
                 let to = if i % 3 == 0 { from } else { from.lerp(a, 0.7) };
                 args.push(t.to_string());
                 args.extend([from, to].iter().flat_map(|p| p.to_array()).map(|c| format!("{c:.9}")));
-                let eye = from.as_dvec3() + 3.0 * (from.as_dvec3() - centre);
+                let eye = from.as_dvec3() + 3.0 * (from.as_dvec3() - center);
                 let (from, to) = (from.as_dvec3(), to.as_dvec3());
                 let brush = match kind {
                     "ball" => Brush::Ball { from, to, radius },

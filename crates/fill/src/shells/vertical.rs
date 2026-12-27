@@ -62,7 +62,7 @@ pub(super) fn vertical_shells(
                 infill: areas[layer].fill.all().clone(),
             };
             for &region in &group {
-                // A little more, so that shells of neighbouring layers overlap.
+                // A little more, so that shells of neighboring layers overlap.
                 let grow = 0.05 * mm_to_units_f64(lines.get(layer, region).solid.spacing());
                 let exposed = &exposed[layer][region.index()];
                 append(&mut out.top, &exposed.of(Top).offset(grow));
@@ -113,7 +113,7 @@ pub(super) fn vertical_shells(
     Ok(())
 }
 
-/// The islands without their walls. This leaves no gap between the infill of neighbouring regions, where there are walls
+/// The islands without their walls. This leaves no gap between the infill of neighboring regions, where there are walls
 /// that belong to none of the outside.
 fn behind_walls(
     object: &ObjectContext,

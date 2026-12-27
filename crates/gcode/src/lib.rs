@@ -6,7 +6,7 @@
 //! # Making a stream
 //!
 //! A print is a [`Section::Start`] layer with the start G-code, one layer for each print height, and a
-//! [`Section::End`] layer. A layer starts with what happens between two layers: custom G-code, then the move upwards.
+//! [`Section::End`] layer. A layer starts with what happens between two layers: custom G-code, then the move upward.
 //! Some rules:
 //!
 //! * [`Cmd::Feedrate`] sets the wanted speed of all moves after it. Stages slow lines down, so give the speed that the

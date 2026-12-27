@@ -1,7 +1,7 @@
 //! Where a new site falls on the beach line.
 //!
 //! The beach line at sweep position `x` is a chain of arcs, each the set of points equidistant from a site and the line.
-//! Two neighbouring arcs meet at a break point. All questions here are decided exactly: `f64` first, integers when the
+//! Two neighboring arcs meet at a break point. All questions here are decided exactly: `f64` first, integers when the
 //! difference is within its error.
 
 use rslicer_primitives::{Point, Vector};
@@ -101,7 +101,7 @@ fn is_closer(left: &Site, right: &Site, p: Point) -> bool {
     difference.signum() < 0
 }
 
-/// Signed distance from `p` to the arc of `site`, measured along the horizontal ray; negative towards the left.
+/// Signed distance from `p` to the arc of `site`, measured along the horizontal ray; negative toward the left.
 fn arc_distance(site: &Site, p: Point) -> f64 {
     let to_site = site.a - p;
     if !site.is_segment() {

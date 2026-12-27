@@ -2,7 +2,7 @@
 
 use rslicer_geometry::{Point, Polygon};
 
-/// Joins the sections of neighbouring lines to polygons.
+/// Joins the sections of neighboring lines to polygons.
 pub(crate) struct Tracer {
     step: i64,
     /// Outlines that move by more than this between two lines make a step instead of a slope.

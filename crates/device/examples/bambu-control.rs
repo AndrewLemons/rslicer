@@ -1,4 +1,4 @@
-//! Steps 10 and 11 of `docs/P1S-TEST.md`: prints a file on a Bambu Lab printer from several AMS slots and controls the
+//! Steps 10 to 12 of `docs/HARDWARE-TESTS.md`: prints a file on a Bambu Lab printer from several AMS slots and controls the
 //! print. Only with someone at the printer and the plate clear.
 //!
 //! - `pause`: during the print, another print is refused and a file without a print arrives; a pause meant for another

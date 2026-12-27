@@ -1,6 +1,6 @@
 //! Divides layers by what is painted on the surface of an object.
 //!
-//! Seen from the side, the paint on an outline colours the area nearest to it ([`sides`]). Tops and bottoms are coloured
+//! Seen from the side, the paint on an outline colors the area nearest to it ([`sides`]). Tops and bottoms are colored
 //! as painted, down through the shell ([`faces`]). Where both apply, tops and bottoms win.
 
 mod faces;
@@ -71,7 +71,7 @@ pub fn apply_colors(
     let multi_material = &context.config.multi_material;
     let (depth, key_depth) = (multi_material.max_region_width, multi_material.region_interlocking_depth);
     if (depth > 0.0 || key_depth > 0.0) && !context.config.interlocking.enabled {
-        // Every other layer reaches in deeper, which holds the colours together.
+        // Every other layer reaches in deeper, which holds the colors together.
         sides = phases.layers(80..81, sides, |layer, areas| {
             let depth = if layer.0 % 2 == 0 && key_depth != 0.0 { key_depth } else { depth };
             Ok(cut_depth(areas, &outlines[layer.index()], mm_to_units_f64(depth)))
@@ -172,7 +172,7 @@ fn recolor(
         let region = RegionId::from_index(i);
         let mut taken = MultiPolygon::new();
         for (k, paint) in painted.iter().enumerate().filter(|(_, p)| !p.is_empty()) {
-            // Paint of the region's own colour stays, and so does what it covers.
+            // Paint of the region's own color stays, and so does what it covers.
             let Some(target) = target(region, k).filter(|t| *t != region) else { continue };
             if near(&area, paint) {
                 let stolen = area.intersection(paint);

@@ -8,7 +8,7 @@ use std::time::Instant;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("Canceled")]
-pub struct Cancelled;
+pub struct Canceled;
 
 /// A job panicked. The rest of the application carries on.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
@@ -27,7 +27,7 @@ pub struct Progress {
 /// What a job uses to talk to the interface.
 #[derive(Clone)]
 pub struct JobCtx {
-    cancelled: Arc<AtomicBool>,
+    canceled: Arc<AtomicBool>,
     /// The same for a part of the job. See [`stoppable`](Self::stoppable).
     stopped: Option<Arc<AtomicBool>>,
     progress: Arc<Mutex<Progress>>,
@@ -41,7 +41,7 @@ impl JobCtx {
     }
 
     fn new(wake: Arc<dyn Fn() + Send + Sync>) -> Self {
-        Self { cancelled: Default::default(), stopped: None, progress: Default::default(), wake }
+        Self { canceled: Default::default(), stopped: None, progress: Default::default(), wake }
     }
 
     /// A context for a part of the job, and what stops only that part.
@@ -51,11 +51,11 @@ impl JobCtx {
         (part, move || flag.store(true, Ordering::Relaxed))
     }
 
-    /// Call this often. Returns an error to pass on once the user has cancelled.
-    pub fn check(&self) -> Result<(), Cancelled> {
+    /// Call this often. Returns an error to pass on once the user has canceled.
+    pub fn check(&self) -> Result<(), Canceled> {
         let is_set = |flag: &Arc<AtomicBool>| flag.load(Ordering::Relaxed);
-        if is_set(&self.cancelled) || self.stopped.as_ref().is_some_and(is_set) {
-            Err(Cancelled)
+        if is_set(&self.canceled) || self.stopped.as_ref().is_some_and(is_set) {
+            Err(Canceled)
         } else {
             Ok(())
         }
@@ -174,13 +174,13 @@ impl<T: Send + 'static> Jobs<T> {
         self.running.retain(|job| {
             let stop = which(job);
             if stop {
-                job.ctx.cancelled.store(true, Ordering::Relaxed);
+                job.ctx.canceled.store(true, Ordering::Relaxed);
             }
             !stop
         });
     }
 
-    /// The next result of a job that was not cancelled, in the order they ended. One at a time, because what one job
+    /// The next result of a job that was not canceled, in the order they ended. One at a time, because what one job
     /// brings can make another one pointless.
     pub fn take(&mut self) -> Option<Result<T, Crashed>> {
         while let Ok((id, result)) = self.receiver.try_recv() {
@@ -204,7 +204,7 @@ impl<T: Send + 'static> Jobs<T> {
 impl<T> Drop for Jobs<T> {
     fn drop(&mut self) {
         for job in &self.running {
-            job.ctx.cancelled.store(true, Ordering::Relaxed);
+            job.ctx.canceled.store(true, Ordering::Relaxed);
         }
     }
 }

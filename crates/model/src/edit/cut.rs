@@ -20,7 +20,7 @@ use crate::{
 /// How to cut an object, as seen in one of its copies.
 #[derive(Clone, Debug)]
 pub struct Cut {
-    /// The cut plane: its XY plane, with the upper side towards Z. In the coordinates of the plate.
+    /// The cut plane: its XY plane, with the upper side toward Z. In the coordinates of the plate.
     pub frame: DAffine3,
     /// What to do with each side, or `None` to throw it away.
     pub upper: Option<SideOptions>,

@@ -175,19 +175,19 @@ enum Side {
     Contour,
     Hole,
     /// In the middle, and so part of both sides.
-    Centre,
+    Center,
 }
 
 /// The side, inset and direction of the loops around a tube.
 fn tube_loops(layer: &Toolpaths, wall: f64) -> Vec<(Side, u8, bool)> {
-    let centre = RADIUS - wall / 2.0;
+    let center = RADIUS - wall / 2.0;
     let side = |chain: ChainRef<'_>| {
         let points = chain.points();
         let radius = points.iter().map(|p| p.distance(Point::ZERO)).sum::<f64>() / points.len() as f64 / MM;
-        match radius - centre {
+        match radius - center {
             d if d > 0.1 => Side::Contour,
             d if d < -0.1 => Side::Hole,
-            _ => Side::Centre,
+            _ => Side::Center,
         }
     };
     let loops = layer.chains().filter(|chain| chain.is_closed() && !chain.roles().contains(Role::GapFill));
@@ -199,7 +199,7 @@ fn is_ccw(chain: ChainRef<'_>) -> bool {
 }
 
 fn insets_on(side: Side, loops: &[(Side, u8, bool)]) -> Vec<u8> {
-    loops.iter().filter(|l| l.0 == side || l.0 == Side::Centre).map(|l| l.1).collect()
+    loops.iter().filter(|l| l.0 == side || l.0 == Side::Center).map(|l| l.1).collect()
 }
 
 fn expected_insets(sequence: &str, first_layer: bool, deepest: u8) -> Vec<u8> {
@@ -256,7 +256,7 @@ fn hole_of_a_narrow_tube_goes_first() {
         let order: Vec<_> = tube_loops(printed.layer(2), 1.5).iter().map(|l| (l.0, l.1)).collect();
         let mut expected = vec![(Side::Hole, 0), (Side::Contour, 0)];
         if generator == "arachne" {
-            expected.push((Side::Centre, 1));
+            expected.push((Side::Center, 1));
         }
         assert_eq!(order, expected, "{generator}");
     }

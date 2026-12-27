@@ -111,7 +111,7 @@ pub fn extensions() -> Vec<&'static str> {
     Format::EXTENSIONS.iter().map(|(extension, _)| *extension).collect()
 }
 
-/// Fails once the job was cancelled.
+/// Fails once the job was canceled.
 struct Stoppable<'a, R> {
     source: R,
     ctx: &'a JobCtx,
@@ -138,9 +138,9 @@ pub(super) fn open(
         let file = file.map_err(|source| EngineError::Read { path: path.into(), source })?;
         return view(file, None, ctx).map(|v| Opened::Gcode(Box::new(v)));
     }
-    let cancelled = || ctx.check().is_err();
+    let canceled = || ctx.check().is_err();
     let progress = |done: f32| ctx.progress(done * 0.8, "Reading");
-    let monitor = Monitor { cancelled: Some(&cancelled), progress: Some(&progress) };
+    let monitor = Monitor { canceled: Some(&canceled), progress: Some(&progress) };
     if Format::of(path) == Some(Format::ThreeMf) {
         let failed = |error| failed(path, error, false);
         let package = Package::open(path).map_err(failed)?;
@@ -224,8 +224,8 @@ fn models_of(project: threemf::Project) -> Models {
 impl Coloring {
     /// Finds colors for models whose surfaces have any, `most` at the most.
     fn find(scene: Arc<Scene>, most: usize, ctx: &JobCtx) -> Result<Self, FormatError> {
-        let cancelled = || ctx.check().is_err();
-        let monitor = Monitor { cancelled: Some(&cancelled), progress: None };
+        let canceled = || ctx.check().is_err();
+        let monitor = Monitor { canceled: Some(&canceled), progress: None };
         let palette = scene.palette(most, DETAIL, monitor)?;
         let tints = palette.colors.iter().enumerate();
         let colors = tints
@@ -366,7 +366,7 @@ pub(super) fn save(
     path: &Path,
     ctx: &JobCtx,
 ) -> Result<(), EngineError> {
-    let cancelled = || ctx.check().is_err();
+    let canceled = || ctx.check().is_err();
     let progress = |done: f32| ctx.progress(done, "Writing");
     let carried = Carried::of(document, &presets.libraries, addresses);
     let mut export = Export::new(document, Some(&presets.config));
@@ -379,14 +379,14 @@ pub(super) fn save(
     };
     let embedded = |(one, json): (Kind, String)| EmbeddedPreset { kind: kind(one), json: json.into() };
     export.foreign = Foreign { options, presets: presets.into_iter().map(embedded).collect() };
-    export.monitor = Monitor { cancelled: Some(&cancelled), progress: Some(&progress) };
+    export.monitor = Monitor { canceled: Some(&canceled), progress: Some(&progress) };
     export.save(path).map_err(|e| failed(path, e, true))
 }
 
 pub(crate) fn failed(path: &Path, error: FormatError, writing: bool) -> EngineError {
     let path = path.to_owned();
     match error {
-        FormatError::Cancelled => super::Cancelled.into(),
+        FormatError::Canceled => super::Canceled.into(),
         FormatError::Io(source) if writing => EngineError::Write { path, source },
         FormatError::Io(source) => EngineError::Read { path, source },
         error => EngineError::Format { path, reason: error.to_string() },

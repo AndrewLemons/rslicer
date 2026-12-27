@@ -95,7 +95,7 @@ pub struct Setting {
     pub scope: Scope,
     /// Objects and parts may have a value of their own.
     pub per_object: bool,
-    /// Indices into [`Catalogue::pages`] and its groups.
+    /// Indices into [`Catalog::pages`] and its groups.
     pub place: (usize, usize),
 }
 
@@ -139,7 +139,7 @@ impl Setting {
 
     /// Where it is listed: *Quality · Strength · Infill*.
     pub fn place_text(&self) -> String {
-        let page = &catalogue().pages[self.place.0];
+        let page = &catalog().pages[self.place.0];
         let group = page.groups[self.place.1].title;
         let scope = page.scope.label();
         match page.title {
@@ -230,26 +230,26 @@ pub struct Page {
 #[derive(Debug)]
 pub struct Group {
     pub title: &'static str,
-    /// Indices into [`Catalogue::settings`].
+    /// Indices into [`Catalog::settings`].
     pub settings: Vec<usize>,
 }
 
 /// Every setting there is, in the order it is listed.
 #[derive(Debug)]
-pub struct Catalogue {
+pub struct Catalog {
     pub settings: Vec<Setting>,
     pub pages: Vec<Page>,
     by_id: HashMap<OptionId, usize>,
 }
 
-static CATALOGUE: LazyLock<Catalogue> =
-    LazyLock::new(|| Catalogue::new(include_str!("../../assets/settings-layout.txt")));
+static CATALOG: LazyLock<Catalog> =
+    LazyLock::new(|| Catalog::new(include_str!("../../assets/settings-layout.txt")));
 
-pub fn catalogue() -> &'static Catalogue {
-    &CATALOGUE
+pub fn catalog() -> &'static Catalog {
+    &CATALOG
 }
 
-impl Catalogue {
+impl Catalog {
     fn new(layout: &'static str) -> Self {
         // A filament has the same names for what it replaces of the printer.
         let mut uses: HashMap<&str, HashSet<&str>> = HashMap::new();
@@ -469,7 +469,7 @@ mod tests {
     #[test]
     fn settings_of_one_kind_have_names_of_their_own() {
         let mut names = HashMap::new();
-        let same = catalogue().settings.iter().filter_map(|setting| {
+        let same = catalog().settings.iter().filter_map(|setting| {
             let before = names.insert((setting.scope, &setting.title), setting.name)?;
             Some(format!("{}: {before}, {}", setting.title, setting.name))
         });
@@ -478,8 +478,8 @@ mod tests {
 
     #[test]
     fn rows_below_one_heading_can_be_told_apart() {
-        for group in catalogue().pages.iter().flat_map(|page| &page.groups) {
-            let mut labels: Vec<_> = group.settings.iter().map(|i| catalogue().settings[*i].label).collect();
+        for group in catalog().pages.iter().flat_map(|page| &page.groups) {
+            let mut labels: Vec<_> = group.settings.iter().map(|i| catalog().settings[*i].label).collect();
             labels.sort_unstable();
             assert!(labels.windows(2).all(|pair| pair[0] != pair[1]), "{}: {labels:?}", group.title);
         }
@@ -488,7 +488,7 @@ mod tests {
     #[test]
     fn headings_are_in_sentence_case() {
         const CAPITALIZED: [&str; 5] = ["G-code", "X", "Y", "Y)", "Z"];
-        for page in &catalogue().pages {
+        for page in &catalog().pages {
             for title in page.groups.iter().map(|group| group.title).chain([page.title]) {
                 let odd = title.split(' ').skip(1).find(|word| {
                     word.contains(char::is_uppercase) && !CAPITALIZED.contains(&word.trim_start_matches('('))
@@ -505,8 +505,8 @@ mod tests {
             layout.lines().filter(|l| !l.starts_with(['#', '='])).flat_map(str::split_whitespace).collect();
         let unknown: Vec<_> = names.iter().filter(|name| OptionId::from_name(name).is_none()).collect();
         assert!(unknown.is_empty(), "not settings: {unknown:?}");
-        let catalogue = catalogue();
-        assert_eq!(catalogue.by_id.len(), names.len(), "listed twice, or in the wrong tab");
+        let catalog = catalog();
+        assert_eq!(catalog.by_id.len(), names.len(), "listed twice, or in the wrong tab");
         let mut missing: Vec<_> = OptionId::all()
             .filter(|id| {
                 let def = id.def();
@@ -515,7 +515,7 @@ mod tests {
                     && def.mode != Mode::Develop
                     && !def.readonly
             })
-            .filter(|id| catalogue.find(*id).is_none())
+            .filter(|id| catalog.find(*id).is_none())
             .map(OptionId::name)
             .collect();
         missing.sort_unstable();
@@ -524,7 +524,7 @@ mod tests {
 
     #[test]
     fn values_of_one_nozzle_change_alone_once_they_differ() {
-        let setting = catalogue().get("speed.outer_wall").unwrap();
+        let setting = catalog().get("speed.outer_wall").unwrap();
         let def = setting.def();
         let same = text::parse_value(def, "200,200").unwrap();
         let second = Variant { index: 1, extruder: 0 };
@@ -538,7 +538,7 @@ mod tests {
 
     #[test]
     fn values_read_like_words() {
-        let shown = |name: &str, value: &str| catalogue().get(name).unwrap().display(value);
+        let shown = |name: &str, value: &str| catalog().get(name).unwrap().display(value);
         assert_eq!(shown("layer.height", "0.2"), "0.20 mm");
         assert_eq!(shown("top_shell.layers", "1"), "1 layer");
         assert_eq!(shown("top_shell.layers", "5"), "5 layers");
@@ -551,20 +551,20 @@ mod tests {
 
     #[test]
     fn prices_are_in_the_currency_of_the_user() {
-        let price = catalogue().settings.iter().find(|setting| setting.unit == "money/kg").unwrap();
+        let price = catalog().settings.iter().find(|setting| setting.unit == "money/kg").unwrap();
         assert_eq!(price.display("25"), "25 per kg");
         assert_eq!(price.field_unit(25.0, "$"), "$/kg");
         assert_eq!(price.field_unit(25.0, " kr"), "kr/kg");
-        let shown = catalogue().settings.iter().map(|setting| setting.display("1"));
+        let shown = catalog().settings.iter().map(|setting| setting.display("1"));
         assert_eq!(shown.filter(|text| text.contains("money")).count(), 0);
     }
 
     #[test]
     fn places_and_outlines_are_told_in_words() {
-        let point = catalogue().get("extruder.offset").unwrap();
+        let point = catalog().get("extruder.offset").unwrap();
         assert!(point.is_point() && !point.is_outline());
         assert_eq!(point.display("0x2"), "X 0 · Y 2");
-        let outline = catalogue().get("bed.printable_area").unwrap();
+        let outline = catalog().get("bed.printable_area").unwrap();
         assert!(outline.is_outline() && !outline.is_point());
         assert_eq!(outline.display("0x0, 10x0, 10x20"), "3 points");
         assert_eq!(outline.display(""), "Empty");

@@ -25,7 +25,7 @@ const SAME_DIRECTION: f64 = 0.5;
 /// Among more walls than this within reach, none is the clear continuation. Each of them would be compared with as many.
 const CROWD: usize = 16;
 
-/// Answers that are remembered. Neighbouring seams ask again soon or not at all.
+/// Answers that are remembered. Neighboring seams ask again soon or not at all.
 const MOST_KNOWN: usize = 1 << 17;
 
 /// Walls to look for seams on, or none if any will do.

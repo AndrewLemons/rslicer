@@ -68,7 +68,7 @@ pub enum Activity {
     #[default]
     Unknown,
     Idle,
-    /// Heating, levelling, downloading: a job was accepted but nothing is printed yet.
+    /// Heating, leveling, downloading: a job was accepted but nothing is printed yet.
     Preparing,
     Printing,
     Paused,
@@ -257,7 +257,7 @@ pub struct FilamentSlot {
     pub material: String,
     /// Product name or manufacturer when known.
     pub brand: String,
-    /// RGBA. Several colours for multicolour filament.
+    /// RGBA. Several colors for multicolor filament.
     pub colors: Vec<[u8; 4]>,
     /// The printer's or manufacturer's own identifier of the filament, for matching presets.
     pub preset_id: String,
@@ -374,7 +374,7 @@ mod tests {
     }
 
     #[test]
-    fn colours_are_read_in_every_spelling() {
+    fn colors_are_read_in_every_spelling() {
         for text in ["FF8000", "#ff8000", "0xFF8000", "FF8000FF", "#FF8000ff"] {
             assert_eq!(parse_color(text), Some([255, 128, 0, 255]), "{text}");
         }

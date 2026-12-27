@@ -121,7 +121,7 @@ impl Ftps {
         port.ok_or_else(|| Error::Malformed("no port in the EPSV answer".into()))
     }
 
-    /// Stores a file under `path`. When cancelled, the incomplete file is removed again.
+    /// Stores a file under `path`. When canceled, the incomplete file is removed again.
     pub async fn store(&mut self, path: &str, file: &FileSlice, transfer: &Transfer) -> Result<()> {
         if let Some((folders, _)) = path.trim_start_matches('/').rsplit_once('/') {
             // Existing folders are refused, which is fine; a real problem shows up when the file is stored.
@@ -130,7 +130,7 @@ impl Ftps {
             }
         }
         let outcome = transfer.guard(self.send_file(path, file, transfer)).await;
-        if matches!(outcome, Err(Error::Cancelled)) {
+        if matches!(outcome, Err(Error::Canceled)) {
             let cleanup = async {
                 self.reply(CLEANUP_TIMEOUT).await?;
                 self.command(&format!("DELE {path}")).await

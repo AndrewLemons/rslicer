@@ -318,7 +318,7 @@ mod tests {
     }
 
     #[test]
-    fn honours_width_and_sign() {
+    fn honors_width_and_sign() {
         assert_eq!(format!("{:8}|", fixed(-1.5, 2)), "   -1.50|");
         assert_eq!(format!("{:08}", fixed(-1.5, 2)), "-0001.50");
         assert_eq!(format!("{:+}", general(1.5)), "+1.5");

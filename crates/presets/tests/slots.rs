@@ -343,7 +343,7 @@ fn changes_mean_the_same_on_the_next_printer() {
         assert_eq!(setup.process.edits, edits(&[("speed.outer_wall", vec![75.0].into())]));
         assert_eq!(speed(&setup), meant);
     }
-    // It also stays a change while the preset says the same, so that it is there again afterwards.
+    // It also stays a change while the preset says the same, so that it is there again afterward.
     let before = std::mem::replace(&mut setup.process.preset, key("more:slower"));
     assert_eq!(speed(&setup), "75");
     to(&mut setup, "more:other");

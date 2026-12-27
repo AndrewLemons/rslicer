@@ -7,7 +7,7 @@ use crate::site::SiteRef;
 
 const CHUNK: usize = 32;
 
-/// A break point between two neighbouring arcs, and the diagram edge it traces.
+/// A break point between two neighboring arcs, and the diagram edge it traces.
 #[derive(Clone, Copy, Debug)]
 pub struct Break {
     pub left: SiteRef,
@@ -91,14 +91,14 @@ impl BeachLine {
     /// Inserts in front of `position`, or at the end for [`NONE`].
     pub fn insert_before(&mut self, position: u32, data: Break) -> u32 {
         let prev = if position == NONE { self.last() } else { self.prev(position) };
-        let neighbour = if position == NONE { prev } else { position };
-        let (mut chunk, mut at) = if neighbour == NONE {
+        let neighbor = if position == NONE { prev } else { position };
+        let (mut chunk, mut at) = if neighbor == NONE {
             let c = self.new_chunk();
             self.order.push(c);
             (c, 0)
         } else {
-            let c = self.nodes[neighbour as usize].chunk;
-            (c, self.index_in_chunk(c, neighbour) + usize::from(position == NONE))
+            let c = self.nodes[neighbor as usize].chunk;
+            (c, self.index_in_chunk(c, neighbor) + usize::from(position == NONE))
         };
         if self.chunks[chunk as usize].len == CHUNK {
             let right = self.split(chunk);

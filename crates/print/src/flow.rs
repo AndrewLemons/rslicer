@@ -58,7 +58,7 @@ impl FlowRole {
     }
 }
 
-/// The cross-section of an extruded line, and the distance to its neighbours that leaves no void between them.
+/// The cross-section of an extruded line, and the distance to its neighbors that leaves no void between them.
 ///
 /// Normal lines are rectangles with half-circle sides. Bridging lines are round threads. All lengths are in mm.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -91,7 +91,7 @@ impl Flow {
         Ok(Self { width: diameter, height: diameter, spacing: diameter + BRIDGE_GAP, nozzle, bridging: true })
     }
 
-    /// The width of a normal line whose neighbours are `spacing` away.
+    /// The width of a normal line whose neighbors are `spacing` away.
     pub fn width_for_spacing(spacing: f64, height: f64) -> f64 {
         spacing + height * ROUNDING
     }
@@ -104,7 +104,7 @@ impl Flow {
         self.height
     }
 
-    /// Distance between the centers of neighbouring lines.
+    /// Distance between the centers of neighboring lines.
     pub fn spacing(&self) -> f64 {
         self.spacing
     }
@@ -120,18 +120,6 @@ impl Flow {
     /// Cross-section in mm², which is the volume per mm of line.
     pub fn area(&self) -> f64 {
         cross_section(self.width, self.height, self.bridging)
-    }
-
-    /// Distance between the center of this line and that of a neighbour with another flow, such as an inner wall next
-    /// to the outer one.
-    pub fn spacing_to(&self, other: &Self) -> f64 {
-        0.5 * (self.spacing + other.spacing)
-    }
-
-    /// Spacing for elephant foot compensation, which lets the first layer's walls overlap to stay printable.
-    // Orca: Flow.hpp::Flow::scaled_elephant_foot_spacing
-    pub fn elephant_foot_spacing(&self) -> f64 {
-        0.5 * (self.width + 0.6 * self.spacing)
     }
 
     pub fn with_width(&self, width: f64) -> Result<Self, FlowError> {

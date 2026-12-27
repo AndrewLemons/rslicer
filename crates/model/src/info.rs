@@ -3,7 +3,7 @@ use std::sync::Arc;
 /// What a project carries besides the things to print.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Info {
-    /// Title, author, licence and the like, by the names that project files use, in the order of the file.
+    /// Title, author, license and the like, by the names that project files use, in the order of the file.
     pub metadata: Vec<(String, String)>,
     /// Presets of the author as OrcaSlicer and Bambu Studio store them, from files of these programs. Those of our own files
     /// are in [`Document::library`](crate::Document::library).

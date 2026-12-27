@@ -53,7 +53,7 @@ pub struct Body {
     pub is_solid: bool,
     /// Nothing for faces that do not have one.
     pub colors: Vec<Option<Color>>,
-    /// The colour of each triangle. Empty if all have the first one.
+    /// The color of each triangle. Empty if all have the first one.
     pub color_of: Vec<u32>,
 }
 
@@ -180,7 +180,7 @@ impl<'a> Step<'a> {
         Some(What::Unread(1 + lost.count()).at(first))
     }
 
-    /// Colours of faces come before those of the body, and these before that of the whole representation.
+    /// Colors of faces come before those of the body, and these before that of the whole representation.
     fn colors(&self, shape: Shape, face_of: &[Id]) -> (Vec<Option<Color>>, Vec<u32>) {
         let own = self.colors.get(&shape.id).or(self.colors.get(&shape.of)).copied();
         let mut colors: Vec<Option<Color>> = Vec::new();

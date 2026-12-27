@@ -8,7 +8,7 @@ use rslicer_presets::check::{Finding, FindingKind, Severity, check_library};
 use rslicer_presets::{Kind, Libraries, LibraryId, Offers, OwnLibrary, PresetKey};
 use rslicer_ui::fuzzy;
 
-use super::catalogue::Scope;
+use super::catalog::Scope;
 use super::family::Family;
 use super::guide::quality::by_height;
 use super::resolved::{name_of, offer_name};

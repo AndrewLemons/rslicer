@@ -1,4 +1,4 @@
-//! Pictures of one layer: both prints on top of each other, or one print coloured by feature.
+//! Pictures of one layer: both prints on top of each other, or one print colored by feature.
 
 use std::fmt::Write as _;
 use std::fs::File;
@@ -52,7 +52,7 @@ impl View<'_> {
         Ok((a, b, bounds))
     }
 
-    /// Grey where both extrude, red where only the reference does, blue where only the candidate does.
+    /// Gray where both extrude, red where only the reference does, blue where only the candidate does.
     pub fn write_png(&self, path: &Path) -> Result<()> {
         let (a, b, bounds) = self.sides()?;
         let blank = Bitmap::new(bounds, 1.0 / self.scale);
@@ -83,7 +83,7 @@ impl View<'_> {
             for (feature, color) in PALETTE.iter().cycle().enumerate().take(self.reference.features.len()) {
                 let mut map = blank.clone();
                 a.iter().filter(|e| e.feature as usize == feature).for_each(|e| {
-                    // Leave a gap between neighbouring lines so they can be told apart.
+                    // Leave a gap between neighboring lines so they can be told apart.
                     map.draw(&Extrusion { width: e.width * 0.8, ..**e });
                 });
                 paint(&|x, y| map.get(x, y).then_some(*color));

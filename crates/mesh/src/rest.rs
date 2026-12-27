@@ -13,7 +13,7 @@ use crate::paint::normal_matrix;
 pub struct RestingFace {
     /// Points outwards.
     pub normal: DVec3,
-    pub centre: DVec3,
+    pub center: DVec3,
     /// Convex, counter-clockwise from outside.
     pub outline: Vec<DVec3>,
     /// As placed, in mm².
@@ -59,8 +59,8 @@ pub fn resting_faces(points: impl IntoIterator<Item = DVec3>, placement: &DAffin
         // More precise than the normal of a single triangle, of which some are tiny.
         let normal = span(&outline).normalize_or_zero();
         let downward = -(normals * normal).normalize_or_zero().z;
-        let centre = outline.iter().sum::<DVec3>() / n as f64;
-        out.push(RestingFace { normal, centre, outline, area, downward });
+        let center = outline.iter().sum::<DVec3>() / n as f64;
+        out.push(RestingFace { normal, center, outline, area, downward });
     }
     out.sort_by(|a, b| b.area.total_cmp(&a.area));
     out
@@ -95,7 +95,7 @@ pub fn resting_face_at<'a>(
     faces.iter().find(|face| {
         let normal = (normals * face.normal).normalize_or_zero();
         let n = face.outline.len();
-        (place(point) - place(face.centre)).dot(normal).abs() <= tolerance
+        (place(point) - place(face.center)).dot(normal).abs() <= tolerance
             && (0..n).all(|i| {
                 let (a, b) = (place(face.outline[i]), place(face.outline[(i + 1) % n]));
                 let inwards = normal.cross((b - a) * turn).normalize_or_zero();

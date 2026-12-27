@@ -1,6 +1,6 @@
 //! glTF 2 and its binary form GLB: scenes of the web and of games, with materials.
 //!
-//! The up axis is Y there and Z here, so that models are turned. Lengths should be in metres, but few models for printing
+//! The up axis is Y there and Z here, so that models are turned. Lengths should be in meters, but few models for printing
 //! follow that. The numbers stay as they are; `rslicer_model::edit::guess_unit` finds models that are tiny because of it.
 
 use std::borrow::Cow;
@@ -532,7 +532,7 @@ fn plain() -> Material {
     Material { name: String::new(), color: Color::rgb(255, 255, 255), image: None }
 }
 
-/// Colours are linear in the file.
+/// Colors are linear in the file.
 fn encode(color: Vec3) -> Vec3 {
     let channel = |c: f32| if c <= 0.003_130_8 { 12.92 * c } else { 1.055 * c.powf(1.0 / 2.4) - 0.055 };
     Vec3::from(color.clamp(Vec3::ZERO, Vec3::ONE).to_array().map(channel))

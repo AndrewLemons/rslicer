@@ -600,7 +600,10 @@ impl Workspace {
         self.end();
         // Whatever is still going on was meant for the project that goes. Files on their way in and out are not.
         self.jobs.stop(|job| {
-            !matches!(job.key, JobKey::Independent | JobKey::Write | JobKey::Libraries | JobKey::Favorites)
+            !matches!(
+                job.key,
+                JobKey::Independent | JobKey::Write | JobKey::Libraries | JobKey::Favorites | JobKey::Updates
+            )
         });
         self.number += 1;
         (self.script_question, self.risk_question) = (None, None);

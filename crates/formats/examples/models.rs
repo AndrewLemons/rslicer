@@ -33,7 +33,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             Contents::Scene(scene) => (scene.objects, scene.surfaces.len()),
         };
-        println!("{}: {surfaces} surfaces with colours, {time:.0?}", file.display());
+        println!("{}: {surfaces} surfaces with colors, {time:.0?}", file.display());
         for object in &objects {
             let size = object.bounds(&DAffine3::IDENTITY).size();
             println!(

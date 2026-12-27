@@ -487,13 +487,13 @@ pub fn project(place: &Place, class: Class) -> Place {
 /// Few conditions that together match all `needed` places and none of the `forbidden` ones.
 pub fn cover(needed: &[Place], forbidden: &[Place], class: Class) -> Vec<Scope> {
     let dims: Vec<usize> = (0..DIMS).filter(|dim| class & (1 << dim) != 0).collect();
-    let forwards = cover_by(needed, forbidden, &dims);
-    if dims.len() < 2 || forwards.len() == 1 {
-        return forwards;
+    let forward = cover_by(needed, forbidden, &dims);
+    if dims.len() < 2 || forward.len() == 1 {
+        return forward;
     }
     let reversed: Vec<_> = dims.iter().rev().copied().collect();
-    let backwards = cover_by(needed, forbidden, &reversed);
-    if backwards.len() < forwards.len() { backwards } else { forwards }
+    let backward = cover_by(needed, forbidden, &reversed);
+    if backward.len() < forward.len() { backward } else { forward }
 }
 
 /// Grows a condition from the first place that is left, along one fact after the other.

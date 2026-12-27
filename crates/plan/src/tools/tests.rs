@@ -19,7 +19,7 @@ struct Settings {
     region: RegionConfig,
 }
 
-/// Four filaments in one nozzle, where changes between neighbours are the cheapest. Layers of 0.2 mm.
+/// Four filaments in one nozzle, where changes between neighbors are the cheapest. Layers of 0.2 mm.
 fn settings() -> Settings {
     let mut print = PrintConfig::default();
     print.nozzle.diameter = List::from(vec![0.4]);
@@ -284,7 +284,7 @@ fn objects_are_printed_one_by_one() {
 }
 
 #[test]
-fn the_slider_changes_filaments_of_a_single_coloured_print() {
+fn the_slider_changes_filaments_of_a_single_colored_print() {
     let settings = settings();
     let custom = CustomGcode {
         mode: Some(ToolMode::MultiAsSingle),

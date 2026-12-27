@@ -2,7 +2,7 @@
 //!
 //! Seen along the text, both the triangles and the shape are polygons on our grid. The shape counts as moved by (ε, ε²) for
 //! an infinitely small ε. Then no corner of one ever lies on an edge of the other, and every question about their position
-//! has a definite answer that is the same for all triangles that ask it. So neighbours always agree about the points on the
+//! has a definite answer that is the same for all triangles that ask it. So neighbors always agree about the points on the
 //! edge between them, and the pieces join without gaps, whatever the input.
 
 use std::cmp::Ordering;

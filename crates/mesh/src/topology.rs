@@ -7,13 +7,13 @@ pub const NONE: u32 = u32::MAX;
 
 /// Which triangle lies across each edge.
 ///
-/// Edge `e` of a triangle runs from its corner `e` to corner `(e + 1) % 3`. Neighbours traverse a shared edge in opposite
-/// directions; triangles wound against each other are not neighbours. Where more than two triangles meet at an edge, they
+/// Edge `e` of a triangle runs from its corner `e` to corner `(e + 1) % 3`. Neighbors traverse a shared edge in opposite
+/// directions; triangles wound against each other are not neighbors. Where more than two triangles meet at an edge, they
 /// are paired in index order, which keeps solids that merely touch along an edge apart.
 #[derive(Clone, Debug)]
 pub struct Topology {
     neighbors: Box<[[u32; 3]]>,
-    /// Edges of triangles without a neighbour.
+    /// Edges of triangles without a neighbor.
     pub open_edges: usize,
     /// Edges of triangles that share their edge with more than one other triangle.
     pub crowded_edges: usize,

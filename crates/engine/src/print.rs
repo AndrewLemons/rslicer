@@ -490,7 +490,7 @@ fn written_settings(plate: &Plate, tools: &ToolPlan, objects: &[Arc<ObjectContex
     let has_scarf =
         |o: &ObjectContext| o.regions.iter().any(|r| r.config.seam.scarf.walls != ScarfSeam::None);
     settings.set(keys::PROJECT_HAS_SCARF_SEAM, objects.iter().any(|o| has_scarf(o)));
-    // Viewers show filaments in these colours.
+    // Viewers show filaments in these colors.
     settings.set(keys::EXTRUDER_COLOR, settings.get_or_default(keys::PROJECT_FILAMENT_COLORS));
     // The volumes that are purged, not those before the factors of the nozzles.
     let matrix = settings.get_or_default(keys::PROJECT_FLUSH_VOLUMES);

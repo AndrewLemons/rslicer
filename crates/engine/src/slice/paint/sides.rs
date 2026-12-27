@@ -1,4 +1,4 @@
-//! Colours the inside of layers from the paint on their outlines: every point gets the colour of the outline nearest to it.
+//! Colors the inside of layers from the paint on their outlines: every point gets the color of the outline nearest to it.
 
 use std::ops::ControlFlow;
 
@@ -23,9 +23,9 @@ type Color = Option<usize>;
 const REACH: f64 = 500.0;
 /// Gaps in the paint up to this length are closed, in units.
 const JOIN: f64 = 0.1 * UNITS_PER_MM;
-/// Runs up to this length take the colour next to them.
+/// Runs up to this length take the color next to them.
 const SHORT: f64 = 0.2 * UNITS_PER_MM;
-/// So do runs up to this length between two of the same colour.
+/// So do runs up to this length between two of the same color.
 const ENCLOSED: f64 = 0.5 * UNITS_PER_MM;
 
 /// Paint on an edge of an outline, as distances from the start of the edge.
@@ -36,7 +36,7 @@ struct Span {
     color: usize,
 }
 
-/// A straight piece of an outline with one colour.
+/// A straight piece of an outline with one color.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Run {
     segment: Segment,
@@ -157,7 +157,7 @@ fn join(spans: &[Span], length: f64) -> Vec<Span> {
     out
 }
 
-/// Colours all of an edge: where each piece ends, and its colour.
+/// Colors all of an edge: where each piece ends, and its color.
 // Orca: MultiMaterialSegmentation.cpp::colorize_line
 fn colorize(spans: &[Span], length: f64) -> Vec<(f64, Color)> {
     let mut pieces: Vec<(f64, Color)> = Vec::new();
@@ -233,7 +233,7 @@ fn colorize_ring(ring: &rslicer_geometry::Ring, first_edge: usize, spans: &[(usi
     runs
 }
 
-/// Stretches of one colour around a ring, as the first run and the number of runs.
+/// Stretches of one color around a ring, as the first run and the number of runs.
 fn stretches(runs: &[Run]) -> Vec<(usize, usize)> {
     let n = runs.len();
     let Some(start) = (1..=n).find(|i| runs[i % n].color != runs[i - 1].color) else {
@@ -249,11 +249,11 @@ fn stretches(runs: &[Run]) -> Vec<(usize, usize)> {
     out
 }
 
-/// Takes colours away from runs that are too short to print.
+/// Takes colors away from runs that are too short to print.
 // Orca: MultiMaterialSegmentation.cpp::filter_colorized_polygon. It has another pass, which changes nothing.
 fn absorb_short(runs: &mut [Run]) {
     let n = runs.len();
-    // One or two runs between others of the same colour take that colour.
+    // One or two runs between others of the same color take that color.
     for between in [1, 2] {
         for last in between + 1..n {
             let color = runs[last].color;
@@ -300,7 +300,7 @@ fn divide_island(
         Ok(areas) => areas.into_iter().map(|(color, area)| (color, area.intersection(&island))).collect(),
         Err(error) => {
             // Outlines are free of crossings, but rounding the ends of runs can make one in a very narrow place.
-            tracing::warn!(%error, "an island takes the colour of most of its outline");
+            tracing::warn!(%error, "an island takes the color of most of its outline");
             let mut totals: Vec<(Color, f64)> = Vec::new();
             for run in &runs {
                 match totals.iter_mut().find(|(color, _)| *color == run.color) {
@@ -314,7 +314,7 @@ fn divide_island(
     }
 }
 
-/// For each colour, the area that is nearer to its runs than to others. Reaches beyond `bounds`.
+/// For each color, the area that is nearer to its runs than to others. Reaches beyond `bounds`.
 // Orca: MultiMaterialSegmentation.cpp::build_graph, extract_colored_segments
 fn nearest_areas(runs: &[Run], bounds: Rect) -> Result<Vec<(usize, MultiPolygon)>, rslicer_voronoi::Error> {
     // Lines around everything keep the cells within from being infinite.
@@ -338,7 +338,7 @@ fn nearest_areas(runs: &[Run], bounds: Rect) -> Result<Vec<(usize, MultiPolygon)
     for start in diagram.edges() {
         let color = colors[start.index()];
         let Some(k) = color.filter(|_| !done[start.index()] && borders(start, color)) else { continue };
-        // Walks along the border with other colours, stepping over edges within this one.
+        // Walks along the border with other colors, stepping over edges within this one.
         let mut ring = Vec::new();
         let mut edge = start;
         loop {
@@ -417,13 +417,13 @@ mod tests {
         assert_eq!(pieces(&[]), [(10.0, None)]);
         assert_eq!(pieces(&[span(0.05, 3.0, 1), span(3.05, 6.0, 1)]), [(6.0, Some(1)), (10.0, None)]);
         assert_eq!(pieces(&[span(0.0, 5.0, 0), span(4.0, 9.95, 1)]), [(5.0, Some(0)), (10.0, Some(1))]);
-        // Too short to print between others of one colour, and at the ends.
+        // Too short to print between others of one color, and at the ends.
         assert_eq!(pieces(&[span(0.0, 4.9, 0), span(5.05, 10.0, 0)]), [(10.0, Some(0))]);
         assert_eq!(pieces(&[span(0.15, 9.85, 0)]), [(10.0, Some(0))]);
     }
 
     #[test]
-    fn short_runs_take_the_colour_around_them() {
+    fn short_runs_take_the_color_around_them() {
         let run = |length: f64, color| Run {
             segment: Segment::new(Point::ZERO, Point::ZERO),
             length: mm(length),
@@ -453,13 +453,13 @@ mod tests {
             let spans = [(edge, Span { from: 0.0, to: f64::from(size), color: 0 })];
             let areas = divide_island(island.as_ref(), 0, &spans);
             let [(0, area)] = &areas[..] else { panic!("{areas:?}") };
-            // The triangle between the side and the centre.
+            // The triangle between the side and the center.
             assert!((area.area() / f64::from(size).powi(2) - 0.25).abs() < 1e-5, "{}", area.area());
         }
     }
 
     #[test]
-    fn colours_around_a_reflex_corner_share_the_island() {
+    fn colors_around_a_reflex_corner_share_the_island() {
         let corners = [(0, 0), (2, 0), (2, 1), (1, 1), (1, 2), (0, 2)];
         let ring: Polygon = corners.iter().map(|(x, y)| Point::new(x * 500_000, y * 500_000)).collect();
         let island = ExPolygon::new(ring);

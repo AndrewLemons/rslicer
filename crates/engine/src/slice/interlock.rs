@@ -215,7 +215,7 @@ impl Interlocking<'_> {
         let beams: Vec<[[MultiPolygon; 2]; 2]> = levels
             .par_iter()
             .map(|cells| {
-                // Beams of neighbouring cells are one.
+                // Beams of neighboring cells are one.
                 [false, true].map(|upper| {
                     let turned_cells = upper.then(|| cells.turned());
                     let runs = turned_cells.as_ref().unwrap_or(cells).runs();

@@ -7,7 +7,7 @@ use crate::{Point, kdtree::ShrinkingKdTree};
 pub struct PathEnds {
     pub first: Point,
     pub last: Point,
-    /// Whether it may be travelled from `last` to `first`.
+    /// Whether it may be traveled from `last` to `first`.
     pub reversible: bool,
 }
 
@@ -152,7 +152,7 @@ fn improve(paths: &[PathEnds], start: Option<Point>, steps: &mut [Step]) {
         for i in 0..n {
             let before = if i == 0 { start } else { Some(leave(steps[i - 1])) };
 
-            // Reverse the order of steps i..=j: either travelling the run backwards, or keeping the direction of each
+            // Reverse the order of steps i..=j: either traveling the run backward, or keeping the direction of each
             // path. The latter mends a zigzag that was joined up in the wrong order.
             let mut can_turn = true;
             let (mut inner, mut inner_swapped) = (0.0, 0.0);

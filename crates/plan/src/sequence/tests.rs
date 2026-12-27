@@ -566,7 +566,7 @@ fn dives(layers: &[Layer]) -> Vec<String> {
 }
 
 /// Cubes one after the other, with walls of one filament and infill of the other.
-fn two_colours_by_object(change: &str, z_hop: f64) -> Input {
+fn two_colors_by_object(change: &str, z_hop: f64) -> Input {
     let mut settings = settings();
     let print = &mut settings.print;
     print.material.diameter = List::from(vec![1.75; 2]);
@@ -587,7 +587,7 @@ fn comes_back_from_a_change_over_finished_objects() {
     for change in ["G1 Z{max_layer_z + 0.4}\nG1 X10 Y50", "G1 Z{max_layer_z + 0.4}\nG1 X10 Y50\nG1 Z0.1", "T"]
     {
         for z_hop in [0.0, 0.4] {
-            let layers = stream(&two_colours_by_object(change, z_hop));
+            let layers = stream(&two_colors_by_object(change, z_hop));
             assert_eq!(dives(&layers), Vec::<String>::new(), "{change:?} {z_hop}");
         }
     }
@@ -599,7 +599,7 @@ fn leaves_room_above_finished_objects() {
     let mut settings = settings();
     settings.print.sequence.mode = PrintSequence::ByObject;
     settings.print.z_hop.height = List::from(vec![0.0]);
-    for input in [cubes(&settings, 3), two_colours_by_object("T", 0.0)] {
+    for input in [cubes(&settings, 3), two_colors_by_object("T", 0.0)] {
         let (mut top, mut ways) = (0, 0);
         for layer in stream(&input).iter().filter(|l| l.section == Section::Layer) {
             let (mut at, mut z) = (layer.start.pos, layer.start.z);
@@ -631,8 +631,8 @@ fn sinks_only_in_place() {
     let inputs = [
         by_layer,
         cubes(&settings, 2),
-        two_colours_by_object("G1 Z{max_layer_z + 3}\nG1 X10 Y50", 0.4),
-        two_colours_by_object("T", 0.4),
+        two_colors_by_object("G1 Z{max_layer_z + 3}\nG1 X10 Y50", 0.4),
+        two_colors_by_object("T", 0.4),
     ];
     let mut sinking = [0; 4];
     for (input, sinking) in inputs.iter().zip(&mut sinking) {

@@ -1,4 +1,4 @@
-//! What presets of strangers could do to a printer, told before they are used. `docs/SECURITY.md` has the rules.
+//! What presets of strangers could do to a printer, told before they are used. `docs/THREAT-MODEL.md` has the rules.
 //!
 //! | Where a preset is from | |
 //! |-|-|

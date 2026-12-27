@@ -8,6 +8,7 @@ version = "0.1.0"
 edition = "2024"
 rust-version = "1.100"
 license = "AGPL-3.0-only"
+repository = "https://github.com/AndrewLemons/rslicer"
 
 [workspace.dependencies]
 rslicer-arrange = { path = "crates/arrange" }
@@ -83,7 +84,7 @@ debug = false
 opt-level = 3
 debug = false
 
-# The build script of rslicer-library compresses the presets with these, which takes minutes if nothing is optimised.
+# The build script of rslicer-library compresses the presets with these, which takes minutes if nothing is optimized.
 [profile.dev.package.rslicer-presets]
 opt-level = 3
 
@@ -99,7 +100,7 @@ strip = "symbols"
 # A number that got too large stops the job instead of moving the nozzle to a wrong place. Takes 3 % of the time.
 overflow-checks = true
 
-# Fast-to-build optimised profile for parity runs and day-to-day work.
+# Fast-to-build optimized profile for parity runs and day-to-day work.
 [profile.fast]
 inherits = "release"
 lto = false

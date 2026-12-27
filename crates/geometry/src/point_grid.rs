@@ -67,7 +67,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn finds_neighbours_across_cells() {
+    fn finds_neighbors_across_cells() {
         let mut grid = PointGrid::new(10);
         let points: Vec<Point> = (0..900).map(|i| Point::new(i % 30 * 3 - 45, i / 30 * 3 - 45)).collect();
         for (i, &p) in points.iter().enumerate() {

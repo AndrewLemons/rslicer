@@ -92,7 +92,7 @@ fn parse(input: &mut BytesMut) -> Result<Option<Message>> {
 }
 
 impl<S: Stream> Rtsp<'_, S> {
-    /// Can be cancelled without losing data.
+    /// Can be canceled without losing data.
     async fn next(&mut self) -> Result<Message> {
         loop {
             if let Some(message) = parse(&mut self.input)? {

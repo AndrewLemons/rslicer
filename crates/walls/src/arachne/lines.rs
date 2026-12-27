@@ -34,7 +34,7 @@ pub struct Lines {
     beads: Beads,
     /// By node.
     placed: Vec<Option<Placed>>,
-    /// Edges that run along the skeleton, upwards.
+    /// Edges that run along the skeleton, upward.
     spine: Vec<u32>,
     junctions: Vec<Junction>,
     /// By edge, the range in `junctions`.

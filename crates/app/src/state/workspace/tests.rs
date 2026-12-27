@@ -390,7 +390,7 @@ fn the_origin_of_a_value_is_told_with_what_it_replaced() {
         let filament = rslicer_config::OptionId::from_name_in(Kind::Filament, name).unwrap();
         w.origins(&Target::Filament(0), filament).iter().any(|one| one.when.starts_with("for "))
     };
-    let all = w.catalogue.settings.iter().filter(|one| one.scope == Scope::Filament);
+    let all = w.catalog.settings.iter().filter(|one| one.scope == Scope::Filament);
     assert!(all.into_iter().any(|one| says_when(one.name)), "PLA of Bambu differs between their printers");
 }
 

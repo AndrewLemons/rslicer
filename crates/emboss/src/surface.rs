@@ -145,7 +145,7 @@ impl Group {
         self.solid = match (first, second) {
             (Some(a), Some(b)) => match a.boolean(BooleanOp::Union, &b, monitor) {
                 Ok(both) => Shape::Solid(both.into()),
-                Err(MeshError::Cancelled) => return Err(MeshError::Cancelled),
+                Err(MeshError::Canceled) => return Err(MeshError::Canceled),
                 Err(error) => {
                     tracing::warn!(%error, "cannot unite the parts under an embossed shape");
                     self.open.push(b.to_mesh());

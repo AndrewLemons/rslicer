@@ -109,7 +109,7 @@ fn joined_without(areas: &MultiPolygon, taken: &MultiPolygon) -> MultiPolygon {
     if taken.is_empty() { joined } else { joined.difference(&taken.snug()) }
 }
 
-/// Groups the surfaces of a layer. Nothing overlaps afterwards; bridges come first.
+/// Groups the surfaces of a layer. Nothing overlaps afterward; bridges come first.
 // Orca: Fill.cpp::group_fills
 pub(crate) fn group<'a>(
     object: &'a ObjectContext,

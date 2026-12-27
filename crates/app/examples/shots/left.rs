@@ -86,7 +86,7 @@ pub const SCREENS: &[Screen] = &[
     ("prefs-dock-dark", NORMAL, true, |app| preferences(app, PreferencesPage::Dock)),
     ("prefs-pins", NORMAL, false, |app| {
         for name in ["wall.loops", "sparse_infill.density", "temperature.nozzle"] {
-            let setting = app.shell.workspace.catalogue.get(name).expect("a setting");
+            let setting = app.shell.workspace.catalog.get(name).expect("a setting");
             app.shell.workspace.prefs.pins.toggle(setting);
         }
         preferences(app, PreferencesPage::Pins);

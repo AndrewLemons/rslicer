@@ -724,7 +724,7 @@ pub fn transfers(printers: &Printers, only: Option<&str>) -> Vec<Transfer> {
     let jobs = printers.jobs().into_iter().filter(|job| only.is_none_or(|id| job.printer == id));
     let of = |job: rslicer_device::QueuedJob| {
         let state = match &job.state {
-            JobState::Done(_) | JobState::Cancelled => return None,
+            JobState::Done(_) | JobState::Canceled => return None,
             JobState::Failed(error) => TransferState::Failed {
                 why: printer::error_text(error),
                 is_file_gone: matches!(&**error, Error::File(e) if e.kind() == std::io::ErrorKind::NotFound),

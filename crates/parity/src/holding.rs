@@ -199,7 +199,7 @@ fn flood(
     seen.set(start.0, start.1);
     while let Some((x, y)) = open.pop() {
         visit(x, y);
-        for (x, y) in seen.neighbours(x, y) {
+        for (x, y) in seen.neighbors(x, y) {
             if !seen.get(x, y) && belongs(x, y) {
                 seen.set(x, y);
                 open.push((x, y));
@@ -229,7 +229,7 @@ fn solid(lines: Bitmap, outer: &Bitmap) -> Bitmap {
         let (mut own, mut edge, mut walls) = (Vec::new(), 0u32, 0u32);
         flood(start, &mut seen, |x, y| gaps.get(x, y), |x, y| own.push((x, y)));
         for &(x, y) in &own {
-            for (x, y) in lines.neighbours(x, y).filter(|&(x, y)| lines.get(x, y)) {
+            for (x, y) in lines.neighbors(x, y).filter(|&(x, y)| lines.get(x, y)) {
                 edge += 1;
                 walls += u32::from(outer.get(x, y));
             }

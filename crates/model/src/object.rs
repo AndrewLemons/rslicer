@@ -144,7 +144,7 @@ pub struct Origin {
     pub part: Option<u32>,
     /// What was subtracted from the coordinates in the file.
     pub offset: DVec3,
-    /// The factor by which a file without units, or in inches or metres, was enlarged; 0 is not used.
+    /// The factor by which a file without units, or in inches or meters, was enlarged; 0 is not used.
     pub unit: Unit,
 }
 
@@ -248,7 +248,7 @@ pub struct TextStyle {
     pub skew: Option<f64>,
     /// Each glyph is turned to the surface on its own.
     pub per_glyph: bool,
-    /// 0 to 2 for left, centre and right, and for top, centre and bottom.
+    /// 0 to 2 for left, center and right, and for top, center and bottom.
     pub align: [u8; 2],
     /// Index in a font collection.
     pub collection: Option<u32>,

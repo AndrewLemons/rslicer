@@ -12,7 +12,7 @@
 //!
 //! To edit a text later, keep a [`TextSource`] in the project; to offer a look again, a [`Preset`].
 //!
-//! Drawings have X to the right, Y up and Z towards the viewer.
+//! Drawings have X to the right, Y up and Z toward the viewer.
 
 mod clip;
 mod drawing;

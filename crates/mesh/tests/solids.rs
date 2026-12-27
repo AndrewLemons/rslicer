@@ -172,7 +172,7 @@ fn hulls_of_dense_round_bodies_are_reduced() {
                 mesh.vertices().iter().map(|v| v.as_dvec3().dot(direction)).fold(f64::MIN, f64::max)
             };
             let missing = reach(&mesh) - reach(&hull);
-            assert!((0.0..=allowed).contains(&missing), "{missing} for {scale} towards {direction}");
+            assert!((0.0..=allowed).contains(&missing), "{missing} for {scale} toward {direction}");
         }
     }
 }
@@ -283,8 +283,8 @@ fn booleans_reject_open_meshes() {
     let open = Mesh::new(vertices, triangles).unwrap();
     let result = boolean(BooleanOp::Union, &cube, &open, Monitor::NONE);
     assert_eq!(result, Err(MeshError::NotClosed { operand: Operand::Second }));
-    let cancelled = Monitor { cancelled: Some(&|| true), progress: None };
-    assert_eq!(boolean(BooleanOp::Union, &cube, &cube, cancelled), Err(MeshError::Cancelled));
+    let canceled = Monitor { canceled: Some(&|| true), progress: None };
+    assert_eq!(boolean(BooleanOp::Union, &cube, &cube, canceled), Err(MeshError::Canceled));
 }
 
 #[test]

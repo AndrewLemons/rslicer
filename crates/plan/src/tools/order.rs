@@ -459,7 +459,7 @@ mod tests {
 
     #[test]
     fn many_filaments_get_close_to_the_optimum() {
-        // Along a line of 14 colours, the best way through all of them is straight.
+        // Along a line of 14 colors, the best way through all of them is straight.
         let place = |f: usize| ((f * 5) % 14) as f64;
         let costs = ChangeCosts::new(14, |a, b| (place(a) - place(b)).abs() * 10.0);
         let layers = vec![Needs::any_order((0..14).collect()); 3];

@@ -98,7 +98,7 @@ impl Aligner<'_> {
         self.placed[layer][self.layers[layer].candidates[candidate].wall as usize].is_some()
     }
 
-    /// Follows a seam upwards and downwards.
+    /// Follows a seam upward and downward.
     // Orca: SeamPlacer.cpp::SeamPlacer::find_seam_string
     fn line_through(&self, start: Place) -> Vec<Place> {
         let reach = REACH * self.layers[start.0].wall_of(start.1).width;

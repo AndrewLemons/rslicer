@@ -57,7 +57,7 @@ Direction in which bottom surfaces are filled when using a center-based pattern 
 Archimedean Chords, Octagram Spiral).
 Inward starts each surface with the wider outer curves, which improves first layer adhesion on build plates \
 where the tight curves at the center may not stick. Outward starts at the center, pushing any excess material \
-towards the edge.
+toward the edge.
 Default uses shortest-path ordering, which may run in either direction."""
 
 [bottom_surface.direction]

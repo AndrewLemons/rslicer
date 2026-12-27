@@ -61,7 +61,7 @@ fn flags_have_many_spellings() {
     }
     setting(&["--filament-soluble= true , no ,1"], "filament_soluble", "1,0,1");
     setting(&["--enable-overhang-speed=nil,yes,off"], "enable_overhang_speed", "nil,1,0");
-    // Only flags: a colour can be called `on`.
+    // Only flags: a color can be called `on`.
     setting(&["--filament-colour=on;off"], "filament_colour", "on;off");
 
     let args = ["--reduce-crossing-wall", "model.3mf"];

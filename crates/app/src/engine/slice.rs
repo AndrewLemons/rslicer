@@ -12,11 +12,11 @@ use rslicer_model::ObjectId;
 use super::gcode::{Gcode, Source, Viewed};
 use super::toolpath::Built;
 use super::{
-    Cancelled, Engine, EngineError, FilamentUse, JobCtx, Problem, ProblemKind, Severity, SliceRequest,
-    Sliced, check, open, toolpath,
+    Canceled, Engine, EngineError, FilamentUse, JobCtx, Problem, ProblemKind, Severity, SliceRequest, Sliced,
+    check, open, toolpath,
 };
 
-/// How often a waiting job looks whether it was cancelled.
+/// How often a waiting job looks whether it was canceled.
 const PATIENCE: Duration = Duration::from_millis(4);
 
 struct Watcher(JobCtx);
@@ -70,7 +70,7 @@ pub(super) fn slice(engine: &Engine, job: &SliceRequest, ctx: &JobCtx) -> Result
         }
     };
     let slicing = outcome.map_err(|failure| match failure {
-        Failure::Cancelled => Cancelled.into(),
+        Failure::Canceled => Canceled.into(),
         Failure::Problems(problems) => {
             let error = problems.iter().find(|p| p.is_error());
             let text = error.map(|p| check::problem(job, &objects, p).text);

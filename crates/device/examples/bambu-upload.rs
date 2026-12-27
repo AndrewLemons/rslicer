@@ -1,4 +1,4 @@
-//! Step 7 of `docs/P1S-TEST.md`: sends a `.gcode.3mf` to a Bambu Lab printer WITHOUT printing it, then checks that the
+//! Step 7 of `docs/HARDWARE-TESTS.md`: sends a `.gcode.3mf` to a Bambu Lab printer WITHOUT printing it, then checks that the
 //! printer stays as it was. Refuses while the printer is busy.
 //!
 //! `BAMBU_HOST=… BAMBU_SERIAL=… BAMBU_CODE=… cargo run -p rslicer-device --example bambu-upload -- <file> <name>`

@@ -12,7 +12,7 @@ use crate::diagram::Assembler;
 use crate::search::break_is_before;
 use crate::site::{SiteRecord, SiteRef};
 
-/// The moment an arc shrinks to nothing: its neighbours meet in the centre of a circle.
+/// The moment an arc shrinks to nothing: its neighbors meet in the center of a circle.
 #[derive(Clone, Copy, Debug)]
 struct Vanishing {
     sites: [SiteRef; 3],
@@ -123,7 +123,7 @@ impl Sweep {
             self.split_arc(sites, first, first, second, NONE, out);
             return 2;
         }
-        // Everything on the first vertical line has a horizontal bisector with its neighbour.
+        // Everything on the first vertical line has a horizontal bisector with its neighbor.
         for i in 1..aligned {
             let (left, right) = (SiteRef::new(i - 1), SiteRef::new(i));
             let edge = out.add_bisector(sites, left, right);
@@ -149,7 +149,7 @@ impl Sweep {
 
         let mut right = self.beach.search(|b| break_is_before(sites, b.left, b.right, p));
         for site in (first..last).map(SiteRef::new) {
-            // The side of the new arc that faces upwards along the beach line sees a segment from its end.
+            // The side of the new arc that faces upward along the beach line sees a segment from its end.
             let upper = if sites[site.index() as usize].is_segment() { site.reversed() } else { site };
             if right == NONE {
                 let left = self.beach.last();
@@ -221,13 +221,13 @@ impl Sweep {
     }
 
     fn close_first(&mut self, sites: &[SiteRecord], node: u32, out: &mut Assembler) {
-        let node = self.first_of_neighbours(sites, node);
+        let node = self.first_of_neighbors(sites, node);
         self.close_arc(sites, node, out);
     }
 
     /// Of the event at `node` and those of the arcs beside it, the one that happens first. Events further apart along the
     /// beach line do not affect each other, so their order is free.
-    fn first_of_neighbours(&self, sites: &[SiteRecord], mut node: u32) -> u32 {
+    fn first_of_neighbors(&self, sites: &[SiteRecord], mut node: u32) -> u32 {
         // Each step goes to an earlier event, so this ends; the limit is for errors of the last ulp.
         for _ in 0..64 {
             let start = node;

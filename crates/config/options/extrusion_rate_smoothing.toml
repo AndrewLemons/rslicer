@@ -67,6 +67,6 @@ mode = "advanced"
 steps = ["gcode"]
 harm = "none"
 tooltip = """
-Applies extrusion rate smoothing only on external walls and overhangs. This can help reduce artefacts due \
+Applies extrusion rate smoothing only on external walls and overhangs. This can help reduce artifacts due \
 to sharp speed transitions on externally visible overhangs without impacting the print speed of features that \
 will not be visible to the user."""

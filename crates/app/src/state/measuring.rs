@@ -75,11 +75,11 @@ pub fn corner(list: &[Feature], pointer: Vec2, on_screen: impl Fn(DVec3) -> Opti
 pub fn outline(feature: &Feature) -> Vec<DVec3> {
     match *feature {
         Feature::Edge { ends, .. } => ends.to_vec(),
-        Feature::Circle { centre, normal, radius } => {
+        Feature::Circle { center, normal, radius } => {
             let x = normal.any_orthonormal_vector();
             let y = normal.cross(x);
             let at = |i: usize| i as f64 * std::f64::consts::TAU / PIECES as f64;
-            (0..=PIECES).map(|i| centre + (x * at(i).cos() + y * at(i).sin()) * radius).collect()
+            (0..=PIECES).map(|i| center + (x * at(i).cos() + y * at(i).sin()) * radius).collect()
         }
         Feature::Point(_) | Feature::Face { .. } => Vec::new(),
     }
@@ -98,7 +98,7 @@ pub fn face_under(faces: &[RestingFace], origin: DVec3, direction: DVec3) -> Opt
         if slope >= -1e-9 {
             return false;
         }
-        let at = origin + direction * ((face.centre - origin).dot(face.normal) / slope);
+        let at = origin + direction * ((face.center - origin).dot(face.normal) / slope);
         let ends = face.outline.iter().zip(face.outline.iter().cycle().skip(1));
         ends.into_iter().all(|(a, b)| (*b - *a).cross(at - *a).dot(face.normal) >= 0.0)
     };
@@ -156,7 +156,7 @@ impl Workspace {
     /// What is between the two features that were picked.
     pub fn measurement(&self) -> Option<Measurement> {
         let count = |feature: &Feature| match feature {
-            Feature::Circle { .. } if !self.ruler.is_exact => Feature::Point(feature.centre()),
+            Feature::Circle { .. } if !self.ruler.is_exact => Feature::Point(feature.center()),
             other => other.clone(),
         };
         let [a, b] = &self.placed_marks()[..] else { return None };

@@ -5,7 +5,7 @@ use crate::{Cmd, Fan, Heater, Layer, Mark, MoveKind, Op};
 /// Makes the print right even if the printer leaves out some of the objects.
 ///
 /// Users can cancel an object during the print, and the firmware then ignores everything between the marks around it, or only
-/// the moves, which depends on the firmware. What is said only there would be missing afterwards: a height, a speed, an
+/// the moves, which depends on the firmware. What is said only there would be missing afterward: a height, a speed, an
 /// acceleration, a fan. So this follows what is certain whichever objects are left out, and states the rest again
 /// before it is needed.
 ///

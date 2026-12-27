@@ -396,7 +396,7 @@ async fn silence_ends_in_a_timeout_and_cancelling_does_not_wait_for_it() {
             eventually(|| http.requests().len() == 2).await;
             transfer.cancel();
         });
-    assert!(matches!(outcome, Ok(Err(Error::Cancelled))));
+    assert!(matches!(outcome, Ok(Err(Error::Canceled))));
 
     let silent = server(|_| Reply::Hang).await;
     let http = crate::http::Http::new(crate::tls::Tls::new(&Trust::default()).unwrap()).unwrap();

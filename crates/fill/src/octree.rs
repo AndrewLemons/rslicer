@@ -10,7 +10,7 @@ use rslicer_geometry::{
 
 const NONE: u32 = u32::MAX;
 const LEAF: u32 = u32::MAX - 1;
-/// Ends of lines in neighbouring cubes that are the same, in units.
+/// Ends of lines in neighboring cubes that are the same, in units.
 const SAME: i32 = 100;
 
 /// Sizes of the cubes of one level, in mm.

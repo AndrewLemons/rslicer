@@ -250,7 +250,7 @@ fn parse_boxes(reply: &Value) -> Result<Vec<FilamentUnit>> {
         for spool in entry.get("materials").and_then(Value::as_array).into_iter().flatten().take(16) {
             let Ok(index) = u8::try_from(number(spool, "id")) else { continue };
             let (vendor, name, material) = (text(spool, "vendor"), text(spool, "name"), text(spool, "type"));
-            // The colour is "#0RRGGBB".
+            // The color is "#0RRGGBB".
             let color = text(spool, "color");
             let color = if color.len() == 8 { color.get(2..).unwrap_or_default() } else { &color };
             unit.slots.push(FilamentSlot {
@@ -453,7 +453,7 @@ mod tests {
     }
 
     #[test]
-    fn cfs_starts_send_the_colour_match_first() {
+    fn cfs_starts_send_the_color_match_first() {
         let options = PrintOptions {
             self_test: true,
             spools: vec![spool(0, 1, 2), spool(1, 2, 3)],

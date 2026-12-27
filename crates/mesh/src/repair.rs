@@ -15,7 +15,7 @@ pub struct RepairReport {
     pub welded_vertices: usize,
     /// Degenerate and duplicate triangles, and inner walls.
     pub removed_triangles: usize,
-    /// Triangles wound against most of their neighbours.
+    /// Triangles wound against most of their neighbors.
     pub flipped_triangles: usize,
     /// Edges split at a vertex that lay on them.
     pub split_edges: usize,
@@ -360,7 +360,7 @@ impl Work {
             .collect();
         rayon::slice::ParallelSliceMut::par_sort_unstable(&mut halves[..]);
         let mut across = vec![NONE; self.triangles.len() * 3];
-        // Where more triangles meet, their neighbours decide which belong together.
+        // Where more triangles meet, their neighbors decide which belong together.
         for pair in halves.chunk_by(|a, b| a.0 == b.0).filter(|g| g.len() == 2) {
             across[pair[0].1 as usize] = pair[1].1;
             across[pair[1].1 as usize] = pair[0].1;
@@ -479,7 +479,7 @@ impl Work {
         across
     }
 
-    /// Closes the loops of edges without a neighbour. Needs [`Work::separate`] first, after which no two loops touch.
+    /// Closes the loops of edges without a neighbor. Needs [`Work::separate`] first, after which no two loops touch.
     fn fill_holes(&mut self, tolerance: f64) {
         let across = self.pair_edges();
         // The triangles that fill a hole run along its edges the other way.
@@ -524,7 +524,7 @@ impl Work {
             }
             let rims: Vec<&[u32]> = group.iter().map(|&j| &holes[j].rim[..]).collect();
             if group.len() > 1
-                && let Some(triangles) = self.span(&rims, holes[i].area, holes[i].centre)
+                && let Some(triangles) = self.span(&rims, holes[i].area, holes[i].center)
             {
                 for j in group {
                     done[j] = true;
@@ -532,14 +532,14 @@ impl Work {
                 self.add_filling(triangles);
                 continue;
             }
-            match self.span(&rims[..1], holes[i].area, holes[i].centre) {
+            match self.span(&rims[..1], holes[i].area, holes[i].center) {
                 Some(triangles) => self.add_filling(triangles),
                 None => {
                     // Too crooked to lay flat.
-                    let centre = self.vertices.len() as u32;
-                    self.vertices.push(holes[i].centre.as_vec3());
+                    let center = self.vertices.len() as u32;
+                    self.vertices.push(holes[i].center.as_vec3());
                     let rim = &holes[i].rim;
-                    let fan = (0..rim.len()).map(|k| [rim[k], rim[(k + 1) % rim.len()], centre]).collect();
+                    let fan = (0..rim.len()).map(|k| [rim[k], rim[(k + 1) % rim.len()], center]).collect();
                     self.add_filling(fan);
                 }
             }
@@ -552,13 +552,13 @@ impl Work {
     }
 
     /// Triangles between rims, seen along `normal`, if they do not overlap from there.
-    fn span(&self, rims: &[&[u32]], normal: DVec3, centre: DVec3) -> Option<Vec<[u32; 3]>> {
+    fn span(&self, rims: &[&[u32]], normal: DVec3, center: DVec3) -> Option<Vec<[u32; 3]>> {
         if let [[a, b, c]] = *rims {
             return Some(vec![[*a, *b, *c]]);
         }
-        let (x, y) = Plane::through(centre, normal.try_normalize()?).axes();
+        let (x, y) = Plane::through(center, normal.try_normalize()?).axes();
         let place = |v: u32| {
-            let p = self.position(v) - centre;
+            let p = self.position(v) - center;
             Point::from_mm(DVec2::new(p.dot(x), p.dot(y)))
         };
         let area = |points: &[u32]| {
@@ -665,7 +665,7 @@ impl Work {
 struct Hole {
     /// In the direction of the triangles that will fill it.
     rim: Vec<u32>,
-    centre: DVec3,
+    center: DVec3,
     /// Twice the area, along the normal.
     area: DVec3,
     min: DVec3,
@@ -675,17 +675,17 @@ struct Hole {
 impl Hole {
     fn new(work: &Work, rim: Vec<u32>) -> Self {
         let points = || rim.iter().map(|&v| work.position(v));
-        let centre = points().sum::<DVec3>() / rim.len() as f64;
+        let center = points().sum::<DVec3>() / rim.len() as f64;
         let area = (0..rim.len())
-            .map(|i| (work.position(rim[i]) - centre).cross(work.position(rim[(i + 1) % rim.len()]) - centre))
+            .map(|i| (work.position(rim[i]) - center).cross(work.position(rim[(i + 1) % rim.len()]) - center))
             .sum();
         let min = points().fold(DVec3::INFINITY, DVec3::min);
         let max = points().fold(DVec3::NEG_INFINITY, DVec3::max);
-        Self { rim, centre, area, min, max }
+        Self { rim, center, area, min, max }
     }
 
     fn plane(&self, work: &Work, tolerance: f64) -> Option<Plane> {
-        let plane = Plane::through(self.centre, self.area.try_normalize()?);
+        let plane = Plane::through(self.center, self.area.try_normalize()?);
         self.rim.iter().all(|&v| plane.height(work.position(v)).abs() <= tolerance).then_some(plane)
     }
 

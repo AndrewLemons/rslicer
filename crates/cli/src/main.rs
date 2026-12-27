@@ -164,7 +164,7 @@ fn report(error: &anyhow::Error, as_json: bool) -> ExitCode {
     }
 }
 
-/// Text for standard error, in colour if it is a terminal.
+/// Text for standard error, in color if it is a terminal.
 fn styled(text: &str, code: &str) -> String {
     let plain =
         !std::io::stderr().is_terminal() || std::env::var_os("NO_COLOR").is_some_and(|v| !v.is_empty());

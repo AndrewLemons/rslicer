@@ -212,7 +212,7 @@ pub fn stroke<'a>(
 }
 
 /// Merges loops under the even-odd rule and orders them for printing from the outside in: every loop comes before the loops
-/// it contains, and neighbours follow each other. All come out counter-clockwise.
+/// it contains, and neighbors follow each other. All come out counter-clockwise.
 // Orca: ClipperUtils.cpp::union_pt_chained_outside_in
 pub fn loops_outside_in(loops: &(impl Area + ?Sized)) -> Vec<Polygon> {
     const TOP: usize = usize::MAX;
@@ -366,7 +366,7 @@ fn points(ring: &Ring) -> &[Point] {
 }
 
 /// The clipper trusts orientation: a lone clockwise ring would be a hole in nothing. Here it can only mean a contour drawn
-/// backwards, so such input is turned around in `turned`.
+/// backward, so such input is turned around in `turned`.
 fn offset(
     clipper: &mut Clipper,
     area: &(impl Area + ?Sized),

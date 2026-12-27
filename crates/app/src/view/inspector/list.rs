@@ -12,7 +12,7 @@ use rslicer_ui::{
 };
 
 use super::setting_row::{self, RowAction, ShownSetting, Whence, is_typed_in};
-use crate::state::catalogue::{Scope, catalogue};
+use crate::state::catalog::{Scope, catalog};
 use crate::state::guide::dials::Dial;
 use crate::state::guide::topics::Remedy;
 use crate::state::settings_list::{Row, Target};
@@ -120,7 +120,7 @@ impl Shell {
         let Some(before) = self.settings.shown.replace(target.clone()) else { return };
         let field = ui.memory(|m| m.focused()).filter(|_| ui.ctx().text_edit_focused());
         let is_in_use =
-            |id: Id| catalogue().settings.iter().any(|setting| is_typed_in(id, setting.name, &before));
+            |id: Id| catalog().settings.iter().any(|setting| is_typed_in(id, setting.name, &before));
         if before == target || !field.is_some_and(is_in_use) {
             return;
         }
@@ -214,7 +214,7 @@ impl Shell {
                     continue;
                 }
                 Act::Place(id, to) => {
-                    if let Some(setting) = w.catalogue.find(id) {
+                    if let Some(setting) = w.catalog.find(id) {
                         w.move_pin(setting, to);
                     }
                     continue;
@@ -233,7 +233,7 @@ impl Shell {
                 RowAction::Edit => w.show(Surface::Page(InspectorPage::Text(target, id))),
                 RowAction::From => w.show(Surface::Page(InspectorPage::Provenance(target, id))),
                 RowAction::Pin | RowAction::Nudge(_) => {
-                    let Some(setting) = w.catalogue.find(id) else { continue };
+                    let Some(setting) = w.catalog.find(id) else { continue };
                     match action {
                         RowAction::Nudge(up) => w.nudge_pin(setting, up),
                         _ => w.toggle_pinned(setting),
@@ -248,7 +248,7 @@ impl Shell {
 
 impl Shown<'_> {
     fn row(&self, index: usize, target: &Target) -> Row {
-        self.shell.workspace.row_of(target, &catalogue().settings[index])
+        self.shell.workspace.row_of(target, &catalog().settings[index])
     }
 
     fn line(&self, ui: &mut Ui, line: &Line, whence: Whence, acts: &mut Vec<Act>) {
@@ -312,7 +312,7 @@ impl Shown<'_> {
         acts: &mut Vec<Act>,
     ) {
         let w = &self.shell.workspace;
-        let setting = &catalogue().settings[index];
+        let setting = &catalog().settings[index];
         let glow = match self.wanted {
             Some((id, glow, scrolls)) if id == setting.id && whence != Whence::Changed => {
                 if scrolls {
@@ -440,7 +440,7 @@ impl Shown<'_> {
     /// Measures all lines and draws those near the visible part, so 600 settings cost as much as 30.
     fn long(&self, ui: &mut Ui, lines: &[Line], acts: &mut Vec<Act>) {
         let w = &self.shell.workspace;
-        let settings = &catalogue().settings;
+        let settings = &catalog().settings;
         let mut rows: HashMap<usize, Row> = HashMap::new();
         let mut tops = Vec::with_capacity(lines.len());
         let mut y = 0.0;

@@ -86,7 +86,7 @@ fn find(context: &ObjectContext, regions: &[MultiPolygon]) -> Vec<RoundHole> {
     out
 }
 
-/// Centre, radius and tolerance of a ring that is round. `threshold` gives the tolerance in mm for a radius in units.
+/// Center, radius and tolerance of a ring that is round. `threshold` gives the tolerance in mm for a radius in units.
 fn as_circle(ring: &Ring, threshold: impl Fn(f64) -> f64) -> Option<(Point, f64, f64)> {
     if ring.len() <= 8 {
         return None;

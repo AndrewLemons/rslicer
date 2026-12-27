@@ -295,7 +295,7 @@ fn tiny_and_scaled_meshes_do_not_divide_forever() {
 }
 
 #[test]
-fn colours_can_be_sliced() {
+fn colors_can_be_sliced() {
     let mut painter = painter(shapes::cylinder(5.0, 20.0, 64));
     let band = Brush::Heights { bottom: 5.0, top: 10.0 };
     painter.stroke(0, &Stroke::new(band, DAffine3::IDENTITY), 2);

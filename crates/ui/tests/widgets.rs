@@ -56,7 +56,7 @@ fn the_primary_button_works_only_when_ready_and_can_be_stopped_when_busy() {
             let button = PrimaryButton::new(Id::unique("slice"), "Slice plate").state(state);
             let response = button.show(ui, None::<fn(&mut Ui)>);
             told.0 |= response.is_clicked;
-            told.1 |= response.is_cancelled;
+            told.1 |= response.is_canceled;
         })
     };
     let mut ready = draw(PrimaryState::Ready);

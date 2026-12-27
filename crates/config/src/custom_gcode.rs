@@ -1,4 +1,4 @@
-//! What a user inserts at a height with the layer slider: colour changes, pauses, tool changes and own G-code.
+//! What a user inserts at a height with the layer slider: color changes, pauses, tool changes and own G-code.
 
 use serde::Deserialize;
 
@@ -20,7 +20,7 @@ pub struct CustomGcodeItem {
     pub print_z: f64,
     #[serde(rename = "type", deserialize_with = "or_default")]
     pub kind: CustomGcodeKind,
-    /// The filament, counted from one, of a colour or tool change.
+    /// The filament, counted from one, of a color or tool change.
     pub extruder: i32,
     pub color: String,
     /// The G-code of [`CustomGcodeKind::Custom`], or the message of a pause.

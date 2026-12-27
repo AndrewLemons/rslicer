@@ -10,8 +10,8 @@ use crate::{FlowError, HeightError, LayerId, Layered, ObjectId};
 /// Why slicing stopped.
 #[derive(Clone, Debug, PartialEq, thiserror::Error)]
 pub enum SliceError {
-    #[error("cancelled")]
-    Cancelled,
+    #[error("canceled")]
+    Canceled,
     #[error(transparent)]
     Flow(#[from] FlowError),
     #[error(transparent)]
@@ -187,7 +187,7 @@ impl CancelToken {
         self.0.store(true, Ordering::Relaxed);
     }
 
-    pub fn is_cancelled(&self) -> bool {
+    pub fn is_canceled(&self) -> bool {
         self.0.load(Ordering::Relaxed)
     }
 }
@@ -211,9 +211,9 @@ impl Job {
         Self { cancel, listener }
     }
 
-    /// Fails once the job is cancelled. Call it in loops that can take longer than about 50 ms.
+    /// Fails once the job is canceled. Call it in loops that can take longer than about 50 ms.
     pub fn check(&self) -> Result<(), SliceError> {
-        if self.cancel.is_cancelled() { Err(SliceError::Cancelled) } else { Ok(()) }
+        if self.cancel.is_canceled() { Err(SliceError::Canceled) } else { Ok(()) }
     }
 
     pub fn warn(&self, warning: Warning) {
@@ -256,7 +256,7 @@ impl Job {
             .map_init(&scratch, |scratch, i| {
                 self.check()?;
                 if i > lowest_failure.load(Ordering::Relaxed) {
-                    return Err(SliceError::Cancelled); // Hidden by the failure below.
+                    return Err(SliceError::Canceled); // Hidden by the failure below.
                 }
                 let result = layer(scratch, LayerId(i));
                 if result.is_err() {
@@ -323,7 +323,7 @@ mod tests {
             }
             Ok(())
         });
-        assert_eq!(result.unwrap_err(), SliceError::Cancelled);
+        assert_eq!(result.unwrap_err(), SliceError::Canceled);
         assert!(ran.into_inner() < 100_000);
     }
 }

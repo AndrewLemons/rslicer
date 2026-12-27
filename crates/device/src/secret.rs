@@ -1,5 +1,5 @@
 //! Credentials. They live in the operating system's credential store and only ever pass through [`Secret`],
-//! which cannot be printed or serialised by accident.
+//! which cannot be printed or serialized by accident.
 
 use std::collections::HashMap;
 use std::fmt;

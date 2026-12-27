@@ -11,7 +11,7 @@ use rslicer_geometry::glam::DVec2;
 use rslicer_geometry::{Point, Polygon, UNITS_PER_MM, Vector, mm_to_units, order_points};
 use rslicer_print::{ChainBuf, FilamentId, Flow, RegionId, SliceError, Toolpaths};
 
-use super::lines::{Neighbours, RingPlan};
+use super::lines::{Neighbors, RingPlan};
 use super::picture::Moment;
 use super::schedule::{IslandLoad, Load, PrintLayer, Unit, failed, goes_by_list, is_ironing, toolpaths};
 use super::speeds::Settings;
@@ -657,14 +657,14 @@ impl<'a> Printer<'a> {
             })
             .collect();
         self.at_heights(scene, &units, |printer, units| {
-            let mut walls: Option<(RegionId, Neighbours<'_>)> = None;
+            let mut walls: Option<(RegionId, Neighbors<'_>)> = None;
             for unit in units {
                 let region = region_of(unit);
                 if walls.as_ref().is_none_or(|(of, _)| *of != region) {
                     let same = units.iter().filter(|u| region_of(u) == region);
                     let chains =
                         same.flat_map(|u| u.groups.clone()).flat_map(|g| toolpaths.group_at(g).chains());
-                    walls = Some((region, Neighbours::new(chains.collect())));
+                    walls = Some((region, Neighbors::new(chains.collect())));
                 }
                 let walls = walls.as_ref().map(|(_, walls)| walls);
                 let site = scene.site(Source::Walls, region, unit.share);

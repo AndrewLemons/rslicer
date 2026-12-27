@@ -12,7 +12,7 @@ use glam::{DAffine3, DMat3, DVec3, Vec3};
 use rslicer_app::app::{App, Services};
 use rslicer_app::engine::{Calibration, Shape};
 use rslicer_app::printers::pretend::{self, Pretend};
-use rslicer_app::state::catalogue::Scope;
+use rslicer_app::state::catalog::Scope;
 use rslicer_app::state::command::Command;
 use rslicer_app::state::customizing::{Accent, Density};
 use rslicer_app::state::picking;

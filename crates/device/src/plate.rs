@@ -71,8 +71,8 @@ fn unpack(bundle: &Path, plate: Option<u32>, transfer: &Transfer) -> Result<Name
     let mut target = tempfile::Builder::new().suffix(".gcode").tempfile().map_err(Error::File)?;
     let mut buffer = vec![0; 256 << 10];
     loop {
-        if transfer.is_cancelled() {
-            return Err(Error::Cancelled);
+        if transfer.is_canceled() {
+            return Err(Error::Canceled);
         }
         let read = entry.read(&mut buffer).map_err(Error::File)?;
         if read == 0 {

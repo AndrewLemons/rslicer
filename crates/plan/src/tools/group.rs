@@ -23,7 +23,7 @@ use super::order::{ChangeCosts, Needs, least_waste, order};
 const SECONDS_PER_MM3: f64 = 1.26 * 180.0 * 2.0 / 1000.0;
 /// What it is worth, in seconds, to have at least half of the filaments on the main extruder.
 const MAIN_EXTRUDER_BONUS: f64 = 10.0;
-/// Colours further apart than this do not pass for each other.
+/// Colors further apart than this do not pass for each other.
 const SIMILAR_COLOR: f32 = 20.0;
 /// Up to this many groupings, all of them are tried.
 const TRY_ALL: usize = 20_000;

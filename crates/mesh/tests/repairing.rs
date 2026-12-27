@@ -49,7 +49,7 @@ fn soup_becomes_the_solid_it_describes() {
 }
 
 #[test]
-fn flipped_triangles_follow_their_neighbours() {
+fn flipped_triangles_follow_their_neighbors() {
     let (vertices, mut triangles) = cube(20.0).into_parts();
     triangles[1].swap(1, 2);
     triangles[5].swap(1, 2);
@@ -192,13 +192,13 @@ fn reports_progress_and_stops_when_told() {
     let mesh = soup_mesh(&cube(20.0));
     let seen = Mutex::new(Vec::new());
     let progress = |done: f32| seen.lock().unwrap().push(done);
-    repair(&mesh, Monitor { progress: Some(&progress), cancelled: None }).unwrap();
+    repair(&mesh, Monitor { progress: Some(&progress), canceled: None }).unwrap();
     let seen = seen.into_inner().unwrap();
     assert!(seen.is_sorted() && seen.last() == Some(&1.0));
     let stop = || true;
     assert!(matches!(
-        repair(&mesh, Monitor { cancelled: Some(&stop), progress: None }),
-        Err(MeshError::Cancelled)
+        repair(&mesh, Monitor { canceled: Some(&stop), progress: None }),
+        Err(MeshError::Canceled)
     ));
 }
 

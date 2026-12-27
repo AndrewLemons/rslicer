@@ -246,7 +246,7 @@ impl Soup {
                     problems.push(What::Closed.at(id));
                 }
                 Ok(None) => {}
-                Err(rslicer_mesh::MeshError::Cancelled) => return Err(StepError::Cancelled),
+                Err(rslicer_mesh::MeshError::Canceled) => return Err(StepError::Canceled),
                 Err(_) => problems.push(What::Open.at(id)),
             }
         }
@@ -275,7 +275,7 @@ fn outside_out(mesh: Mesh, shell_of: &[u32], is_solid: bool) -> Result<Mesh, Ste
     Ok(Mesh::new(vertices, triangles)?)
 }
 
-/// Turns triangles so that neighbours agree on which side is out. Most of them stay as they are. Returns how many do not.
+/// Turns triangles so that neighbors agree on which side is out. Most of them stay as they are. Returns how many do not.
 fn unify(triangles: &mut [[u32; 3]]) -> usize {
     let key = |a: u32, b: u32| (u64::from(a.min(b)) << 32) | u64::from(a.max(b));
     let sides = |t: [u32; 3]| [[t[0], t[1]], [t[1], t[2]], [t[2], t[0]]];
@@ -290,7 +290,7 @@ fn unify(triangles: &mut [[u32; 3]]) -> usize {
     if pairs().all(|(a, b)| a.2 != b.2) {
         return 0;
     }
-    // Neighbours of each triangle with whether they agree.
+    // Neighbors of each triangle with whether they agree.
     let mut next = vec![[(u32::MAX, true); 3]; triangles.len()];
     let mut set = |of: u32, to: u32, agree: bool| {
         if let Some(free) = next[of as usize].iter_mut().find(|n| n.0 == u32::MAX) {

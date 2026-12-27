@@ -138,11 +138,11 @@ mod tests {
             for index in 0..100 {
                 sink.push(CameraFrame::Jpeg(Bytes::from(vec![index])));
             }
-            Err(Error::Cancelled)
+            Err(Error::Canceled)
         });
         tokio::task::yield_now().await;
         assert_eq!(stream.next().await.unwrap(), CameraFrame::Jpeg(Bytes::from(vec![99])));
-        assert!(matches!(stream.next().await, Err(Error::Cancelled)));
+        assert!(matches!(stream.next().await, Err(Error::Canceled)));
         assert!(matches!(stream.next().await, Err(Error::Disconnected(_))));
     }
 

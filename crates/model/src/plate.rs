@@ -31,7 +31,7 @@ pub struct Thumbnails {
     pub plate: Option<Arc<[u8]>>,
     pub no_light: Option<Arc<[u8]>>,
     pub top: Option<Arc<[u8]>>,
-    /// Each object in a colour of its own, by which printers tell them apart.
+    /// Each object in a color of its own, by which printers tell them apart.
     pub pick: Option<Arc<[u8]>>,
 }
 
@@ -92,7 +92,7 @@ impl Plate {
 }
 
 /// Where the plates are in the view and in project files, which know only one coordinate system: rows of plates that
-/// continue towards the front, with gaps of a fifth of the bed.
+/// continue toward the front, with gaps of a fifth of the bed.
 // Orca: PartPlate.cpp::PartPlateList::compute_origin
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PlateGrid {
@@ -110,7 +110,7 @@ impl PlateGrid {
         Self { bed, columns: (plates as f64).sqrt().ceil().max(1.0) as usize }
     }
 
-    /// Distance between the origins of neighbouring plates.
+    /// Distance between the origins of neighboring plates.
     pub fn stride(&self) -> DVec2 {
         self.bed * (1.0 + Self::GAP)
     }

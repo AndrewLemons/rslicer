@@ -17,7 +17,7 @@ const ROUNDING: f64 = 5.0;
 /// The part of a surface above a shape, thickened from `back` to `front` along Z.
 ///
 /// `to_shape` maps the vertices to the frame of the shape. Where the surface has several layers, the one nearest to the
-/// shape counts, or the one that goes on from a neighbouring part of the shape. Whatever that layer leaves uncovered takes
+/// shape counts, or the one that goes on from a neighboring part of the shape. Whatever that layer leaves uncovered takes
 /// the next one.
 // Orca: CutSurface.cpp::cut_surface
 pub(crate) fn project(

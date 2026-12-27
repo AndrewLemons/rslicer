@@ -293,7 +293,7 @@ fn obj_colors_come_from_vertices_or_materials() {
 
 #[test]
 fn obj_polygons_can_have_any_shape() {
-    // The letter L, 3 high, with its dent, written around and backwards.
+    // The letter L, 3 high, with its dent, written around and backward.
     let outline = [[0, 0], [2, 0], [2, 1], [1, 1], [1, 3], [0, 3]];
     let mut text = String::new();
     for z in [0, 5] {
@@ -627,14 +627,14 @@ fn unknown_files_are_refused() {
 }
 
 #[test]
-fn reading_can_be_cancelled() {
+fn reading_can_be_canceled() {
     let mut data = Vec::new();
     write_stl(&cube(), &mut data).unwrap();
     let options = Options {
-        monitor: rslicer_mesh::Monitor { cancelled: Some(&|| true), progress: None },
+        monitor: rslicer_mesh::Monitor { canceled: Some(&|| true), progress: None },
         ..Options::default()
     };
-    assert!(matches!(read_scene(&data, Format::Stl, "a", None, options), Err(FormatError::Cancelled)));
+    assert!(matches!(read_scene(&data, Format::Stl, "a", None, options), Err(FormatError::Canceled)));
 }
 
 /// Files of the reference: `cargo nextest run -p rslicer-formats --run-ignored all reference`.
@@ -750,7 +750,7 @@ fn colors_of_materials_and_vertices_become_filaments() {
     palette.apply(&mut scene, &[2, 20, 4, 31]);
     assert_eq!(scene.objects[0].parts[0].paint.color.states().collect::<Vec<_>>(), [3, 5, 21, 32]);
 
-    // One colour needs no paint.
+    // One color needs no paint.
     let mut scene = open(&folder.write(
         "b.obj",
         format!("mtllib a.mtl\n{TETRAHEDRON}usemtl m2\nf 1 3 2\nf 1 2 4\nf 1 4 3\nf 2 3 4\n"),

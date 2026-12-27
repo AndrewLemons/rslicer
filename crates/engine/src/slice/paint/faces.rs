@@ -1,4 +1,4 @@
-//! Colours tops and bottoms as they are painted, down through the shell.
+//! Colors tops and bottoms as they are painted, down through the shell.
 
 use rslicer_geometry::{AreaOps, MultiPolygon, mm_to_units_f64};
 use rslicer_mesh::{Slabs, SliceParams, slice, slice_slabs};
@@ -8,7 +8,7 @@ use super::super::{Phases, append};
 use super::{Brush, MIN_AREA};
 use crate::plate::PrintObject;
 
-/// How a colour prints on a layer.
+/// How a color prints on a layer.
 #[derive(Clone, Copy, Debug, Default)]
 struct Stats {
     /// Room for two walls, in units.
@@ -107,7 +107,7 @@ pub fn project(
             let color = k.checked_sub(1).map(|k| brush.states[k]);
             let mut shell = MultiPolygon::new();
             let most = most_layers(context, color);
-            // Layers next to the bed or the top have no shell of their own to colour.
+            // Layers next to the bed or the top have no shell of their own to color.
             for (source, (tops, _)) in visible.iter().enumerate().take(i + most.0).skip(i + 1) {
                 if i > 0 && !tops[k].is_empty() {
                     let stats = stats(context, LayerId::from_index(source), color)?;
@@ -170,7 +170,7 @@ fn reach(
     append(out, area);
 }
 
-/// The most layers that the tops and bottoms of a colour reach, over all regions.
+/// The most layers that the tops and bottoms of a color reach, over all regions.
 fn most_layers(context: &ObjectContext, color: Option<u8>) -> (usize, usize) {
     let mut most = (0, 0);
     for region in context.regions.iter().filter(|r| prints(r, color)) {
@@ -184,7 +184,7 @@ fn prints(region: &rslicer_print::RegionContext, color: Option<u8>) -> bool {
     color.is_none_or(|c| region.config.filament_for.outer_wall == i32::from(c))
 }
 
-/// How many layers deep a painted top or bottom is coloured. Without a setting, as deep as the shell.
+/// How many layers deep a painted top or bottom is colored. Without a setting, as deep as the shell.
 // Orca: MultiMaterialSegmentation.cpp::color_penetration_layers
 fn depths(config: &rslicer_config::RegionConfig) -> (usize, usize) {
     let (top_shell, bottom_shell) = (&config.top_shell, &config.bottom_shell);

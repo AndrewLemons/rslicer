@@ -551,7 +551,7 @@ pub struct SlotFilament {
 /// A connection to one printer.
 ///
 /// Methods a host cannot provide return [`Error::Unsupported`]; [`Printer::capabilities`] says so in advance.
-/// All methods may be called at the same time and are cancelled by dropping their future.
+/// All methods may be called at the same time and are canceled by dropping their future.
 #[async_trait]
 pub trait Printer: Send + Sync {
     fn kind(&self) -> HostKind;

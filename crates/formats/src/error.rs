@@ -28,8 +28,8 @@ pub enum FormatError {
     TooLarge(String),
     #[error(transparent)]
     Mesh(MeshError),
-    #[error("cancelled")]
-    Cancelled,
+    #[error("canceled")]
+    Canceled,
 }
 
 pub type Result<T, E = FormatError> = std::result::Result<T, E>;
@@ -67,7 +67,7 @@ impl From<io::Error> for FormatError {
 impl From<MeshError> for FormatError {
     fn from(error: MeshError) -> Self {
         match error {
-            MeshError::Cancelled => Self::Cancelled,
+            MeshError::Canceled => Self::Canceled,
             error => Self::Mesh(error),
         }
     }
@@ -84,5 +84,5 @@ impl From<zip::result::ZipError> for FormatError {
 
 /// Stops if the user does not want to wait any longer.
 pub(crate) fn check(monitor: rslicer_mesh::Monitor) -> Result<()> {
-    if monitor.cancelled.is_some_and(|cancelled| cancelled()) { Err(FormatError::Cancelled) } else { Ok(()) }
+    if monitor.canceled.is_some_and(|canceled| canceled()) { Err(FormatError::Canceled) } else { Ok(()) }
 }

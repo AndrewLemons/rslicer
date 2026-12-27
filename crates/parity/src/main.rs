@@ -70,7 +70,7 @@ enum Action {
         #[arg(long, short = 'n', default_value_t = 10)]
         count: usize,
     },
-    /// Draw a layer of a case as PNG and SVG: grey both, red reference only, blue rslicer only.
+    /// Draw a layer of a case as PNG and SVG: gray both, red reference only, blue rslicer only.
     Overlay {
         case: String,
         /// Layer index from 0; by default the one that overlaps least.
@@ -79,7 +79,7 @@ enum Action {
         /// Only this feature, such as "Outer wall".
         #[arg(long, short)]
         feature: Option<String>,
-        /// Draw only the reference, coloured by feature. Implied when rslicer has not run.
+        /// Draw only the reference, colored by feature. Implied when rslicer has not run.
         #[arg(long)]
         reference_only: bool,
         /// Pixels per mm.

@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use rslicer_ui::{Icon, fuzzy};
 
-use super::catalogue::Setting;
+use super::catalog::Setting;
 use super::customizing::DockItem;
 use super::prefs::Prefs;
 use super::stage::{Sheet, Surface};
@@ -265,7 +265,7 @@ impl Workspace {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::state::catalogue::catalogue;
+    use crate::state::catalog::catalog;
     use crate::state::customizing::{Accent, Contrast, Density, Dock, Pins};
     use crate::state::navigation::{Mouse, Scheme};
     use crate::state::prefs::{Motion, RampChoice, StepDetail, ThemeChoice};
@@ -274,7 +274,7 @@ mod tests {
     fn changed() -> Prefs {
         let (mut dock, mut pins) = (Dock::default(), Pins::default());
         dock.toggle(DockItem::Paint);
-        pins.toggle(catalogue().get("wall.loops").unwrap());
+        pins.toggle(catalog().get("wall.loops").unwrap());
         Prefs {
             theme: ThemeChoice::Dark,
             accent: Accent::Teal,
@@ -299,7 +299,7 @@ mod tests {
     #[test]
     fn pins_and_tools_move_one_place_at_a_time() {
         let mut w = workspace();
-        let settings = ["wall.loops", "layer.height"].map(|name| catalogue().get(name).unwrap());
+        let settings = ["wall.loops", "layer.height"].map(|name| catalog().get(name).unwrap());
         settings.into_iter().for_each(|setting| w.prefs.pins.toggle(setting));
         let names = |w: &Workspace| w.prefs.pins.settings().map(|one| one.name).collect::<Vec<_>>();
         w.step_pin(settings[0], 1);

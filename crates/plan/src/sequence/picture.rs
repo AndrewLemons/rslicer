@@ -1,7 +1,7 @@
 //! When the camera of a printer takes the picture of a layer.
 //!
 //! There are three ways. Where the bed moves, or with several nozzles, the picture is taken between lines, so that the
-//! nozzle can wipe afterwards. Other printers take it before the first line. And some that look down on the bed do it
+//! nozzle can wipe afterward. Other printers take it before the first line. And some that look down on the bed do it
 //! in the middle of a line, while the nozzle is as far from the camera as it gets.
 
 use std::collections::VecDeque;

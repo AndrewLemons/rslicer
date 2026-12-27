@@ -89,7 +89,7 @@ pub fn printers(corpus: &Corpus, report: &mut Report) -> Vec<Printer> {
     for (index, machine) in machines.iter().enumerate() {
         let vendor = machine.preset.vendor();
         let Some(mut model) = machine.preset.model() else { continue };
-        // One preset states the model of its neighbour, whose name it does not have.
+        // One preset states the model of its neighbor, whose name it does not have.
         let own = |m: &Model| !used.contains(m.name()) && machine.preset.name().starts_with(m.name());
         if let Some(better) = vendor.models().find(own) {
             report.note(Deviation::WrongModel, machine.preset.name());
@@ -197,7 +197,7 @@ fn title(row: &Row) -> (Brand, String, String) {
     let alias = without_nozzle(&alias);
     let mut words: Vec<_> = brand.strip(&alias).split(' ').collect();
     if vendor == "Snapmaker" && words.len() > 1 {
-        // Here the printer comes before the `@`, and sometimes in place of it. Polymaker's "Dual" are colours.
+        // Here the printer comes before the `@`, and sometimes in place of it. Polymaker's "Dual" are colors.
         let is_own = preset.brand() == vendor;
         words.retain(|word| *word != "J1" && (*word != "Dual" || !is_own));
     }

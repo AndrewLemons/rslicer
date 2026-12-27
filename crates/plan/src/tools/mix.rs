@@ -1,6 +1,6 @@
 //! Real filaments in place of mixed ones.
 //!
-//! A mixed filament is a slot of the project that no nozzle has. Its colour comes from printing its components on top of
+//! A mixed filament is a slot of the project that no nozzle has. Its color comes from printing its components on top of
 //! each other: either whole layers in turn, or every layer split in height. Lower numbers print first within a split
 //! layer, whatever the objects, so that filaments never have to come back on the same layer.
 

@@ -1,6 +1,6 @@
 //! Printers, filaments and qualities as the user chooses, changes and keeps them.
 
-use rslicer_app::state::catalogue::Scope;
+use rslicer_app::state::catalog::Scope;
 use rslicer_app::state::settings_list::Target;
 use rslicer_app::state::workspace::Offered;
 use rslicer_config::{Lookup, keys};

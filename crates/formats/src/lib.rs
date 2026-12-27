@@ -4,7 +4,7 @@
 //! else becomes a [`Scene`] of objects that are not on a plate yet. [`write_stl`], [`write_stl_text`], [`write_obj`] and
 //! [`write_drc`] write meshes.
 //!
-//! [`Scene::palette`] finds filaments for models with colours or images.
+//! [`Scene::palette`] finds filaments for models with colors or images.
 //!
 //! Files are not trusted. Nothing is allocated because a file says that it is needed, archives cannot unpack to much more
 //! than their size suggests, and other files that a model refers to are only read from its own folder.

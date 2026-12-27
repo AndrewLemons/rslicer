@@ -2,7 +2,7 @@ struct Globals {
     clip: mat4x4f,
     // Eye position; w is 1 for orthographic.
     eye: vec4f,
-    // Unit vector towards the viewer; w is mm per pixel at distance 1 (perspective) or everywhere (orthographic).
+    // Unit vector toward the viewer; w is mm per pixel at distance 1 (perspective) or everywhere (orthographic).
     back: vec4f,
     // Section plane: normal and offset. A zero normal disables it.
     section: vec4f,

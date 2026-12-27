@@ -99,7 +99,7 @@ pub struct Selection {
     pub printer: Choice,
     pub process: Choice,
     pub filaments: Vec<Choice>,
-    /// Options of the project, such as the colours of the filaments.
+    /// Options of the project, such as the colors of the filaments.
     pub project: DynamicConfig,
 }
 
@@ -206,7 +206,7 @@ impl Selection {
         self.project.set(key, (0..count).map(|i| list.get(i).copied().unwrap_or(value)).collect());
     }
 
-    /// Computes from colours and materials how much to purge between filaments, replacing any edited volumes.
+    /// Computes from colors and materials how much to purge between filaments, replacing any edited volumes.
     pub fn update_flush_volumes(&mut self) {
         let matrix = flush_matrix(&self.merge());
         self.project.set(keys::PROJECT_FLUSH_VOLUMES, matrix);

@@ -215,8 +215,8 @@ impl<'a> NumberField<'a> {
             changed = true;
         }
         if response.lost_focus() {
-            let cancelled = ui.input(|i| i.key_pressed(Key::Escape));
-            if let Some(quantity) = expr::evaluate(&edit.text).filter(|_| !cancelled && edit.text != shown) {
+            let canceled = ui.input(|i| i.key_pressed(Key::Escape));
+            if let Some(quantity) = expr::evaluate(&edit.text).filter(|_| !canceled && edit.text != shown) {
                 *self.value = quantity.value.clamp(self.min, self.max);
                 if let Some(percent) = self.percent {
                     // A bare number keeps the current unit; `%` or a length unit switches it.

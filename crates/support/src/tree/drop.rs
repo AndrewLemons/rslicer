@@ -169,19 +169,19 @@ impl Drop<'_> {
             if slot == nodes.len() { nodes.push(id) } else { nodes[slot] = id }
         }
         let points: Vec<Point> = nodes.iter().map(|&n| forest[n].position).collect();
-        let mut neighbours: Vec<Vec<u32>> = vec![Vec::new(); nodes.len()];
+        let mut neighbors: Vec<Vec<u32>> = vec![Vec::new(); nodes.len()];
         for (a, b) in minimum_spanning_tree(&points) {
-            neighbours[a as usize].push(b);
-            neighbours[b as usize].push(a);
+            neighbors[a as usize].push(b);
+            neighbors[b as usize].push(a);
         }
         for &id in &nodes {
             self.reach(id, forest);
         }
-        self.merge(&nodes, &neighbours, outside, forest, below);
+        self.merge(&nodes, &neighbors, outside, forest, below);
 
         let next: Vec<Next> = (0..nodes.len())
             .into_par_iter()
-            .map(|i| self.advance(i, &nodes, &neighbours, outside, forest))
+            .map(|i| self.advance(i, &nodes, &neighbors, outside, forest))
             .collect();
         let heights = (self.next.print_z, self.next.height);
         let growth = self.tree.growth;
@@ -218,7 +218,7 @@ impl Drop<'_> {
     fn merge(
         &self,
         nodes: &[NodeId],
-        neighbours: &[Vec<u32>],
+        neighbors: &[Vec<u32>],
         outside: bool,
         forest: &mut Forest,
         below: &mut Vec<NodeId>,
@@ -234,7 +234,7 @@ impl Drop<'_> {
             if forest[id].is_done {
                 continue;
             }
-            let near = &neighbours[i];
+            let near = &neighbors[i];
             if forest[id].kind == NodeKind::Column {
                 let column = SegmentTree::from(&*forest[id].overhang);
                 for &n in near {
@@ -264,7 +264,7 @@ impl Drop<'_> {
             };
             if let [only] = near[..] {
                 let other = nodes[only as usize];
-                if neighbours[only as usize].len() > 1
+                if neighbors[only as usize].len() > 1
                     || forest[other].kind == NodeKind::Column
                     || !is_near(other, forest)
                 {
@@ -317,7 +317,7 @@ impl Drop<'_> {
         &self,
         i: usize,
         nodes: &[NodeId],
-        neighbours: &[Vec<u32>],
+        neighbors: &[Vec<u32>],
         outside: bool,
         forest: &Forest,
     ) -> Next {
@@ -346,7 +346,7 @@ impl Drop<'_> {
 
         let reach = node.reach;
         let straight = if tree.slim { 0.0 } else { STRAIGHT };
-        let near = &neighbours[i];
+        let near = &neighbors[i];
         let distance = |n: u32| units_to_mm(forest[nodes[n as usize]].position.distance(position));
         let mut together = DVec2::ZERO;
         if node.print_z > straight && (near.len() > 1 || near.len() == 1 && distance(near[0]) >= reach) {

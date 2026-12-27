@@ -83,7 +83,7 @@ enum Goal {
     /// Any sign that the printer accepted the command.
     Accepted,
     /// The print really began. Firmware is known to answer "success" to a job that it then ignores. Holds the
-    /// error that was shown before, to recognise a new one.
+    /// error that was shown before, to recognize a new one.
     Printing { error: u64 },
 }
 
@@ -318,7 +318,7 @@ pub async fn once<S: Stream>(mut session: Session<S>, request: Request) -> Resul
     let sink = StatusSink::default();
     let outcome = tokio::select! {
         answer = answer => answer.unwrap_or_else(|_| Err(Error::Disconnected("the command was lost".into()))),
-        ended = session.run(&sink, &mut orders) => Err(ended.err().unwrap_or(Error::Cancelled)),
+        ended = session.run(&sink, &mut orders) => Err(ended.err().unwrap_or(Error::Canceled)),
     };
     let _ = timeout(Duration::from_secs(2), session.close()).await;
     outcome

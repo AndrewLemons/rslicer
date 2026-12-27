@@ -358,10 +358,6 @@ pub fn parse_nozzle_stats(list: &[Arc<str>]) -> Vec<BTreeMap<NozzleFlow, i32>> {
     list.iter().map(|text| text.split('|').filter_map(part).collect()).collect()
 }
 
-pub fn format_nozzle_stats(stats: &[BTreeMap<NozzleFlow, i32>]) -> List<Arc<str>> {
-    stats.iter().map(|s| join_counts(s.iter().map(|(nozzle, n)| (nozzle.orca_name(), n)))).collect()
-}
-
 /// Reads `extruder.ams_count`: for each extruder, `1#2|4#1` for two AMS with one slot and one with four.
 ///
 /// Orca: PrintConfig.cpp::get_extruder_ams_count
@@ -371,15 +367,6 @@ pub fn parse_ams_count(list: &[Arc<str>]) -> Vec<BTreeMap<i32, i32>> {
         Some((slots.trim().parse().ok()?, count.trim().parse().ok()?))
     };
     list.iter().map(|text| text.split('|').filter_map(part).collect()).collect()
-}
-
-pub fn format_ams_count(counts: &[BTreeMap<i32, i32>]) -> List<Arc<str>> {
-    counts.iter().map(|c| join_counts(c.iter())).collect()
-}
-
-fn join_counts(counts: impl Iterator<Item = (impl ToString, impl ToString)>) -> Arc<str> {
-    let parts: Vec<_> = counts.map(|(key, n)| format!("{}#{}", key.to_string(), n.to_string())).collect();
-    parts.join("|").into()
 }
 
 /// Picks the values of the mounted nozzles from all printer and process lists of a full config.
@@ -484,19 +471,6 @@ pub fn has_multi_variant_filament(config: &impl Lookup) -> bool {
         (Some(variants), Some(diameters)) => variants.len() > diameters.len(),
         _ => false,
     }
-}
-
-/// The index in an option's list that holds the value for a nozzle. Options that do not depend on the nozzle have it
-/// at 0.
-///
-/// Orca: ParameterUtils.cpp::get_index_for_extruder_parameter
-pub fn index_for_slot(config: &impl Lookup, id: OptionId, slot: Slot) -> usize {
-    let Some((table, stride)) = Table::of(id) else { return 0 };
-    let index = match table {
-        Table::Filament => Columns::of(config, table).exact(None, &slot.variant()),
-        _ => Columns::of(config, table).exact(Some(slot.id()), &slot.variant()),
-    };
-    index.unwrap_or(0) * stride
 }
 
 /// Combines a value with an override from an object, volume or height range. `process_slots` comes from
@@ -819,16 +793,6 @@ pub fn move_overrides(config: &mut DynamicConfig, from: &[Arc<str>], to: &[Arc<s
         let moved = moved.with_nil(|i| matches!(sources[i], Source::Other(j) if j >= theirs_len));
         config.insert(id, moved);
     }
-}
-
-/// The physical extruder of each logical one: the printer's list if it is complete, else one for one.
-///
-/// Orca: PrintConfig.cpp::effective_physical_extruder_map
-pub fn physical_extruders(config: &impl Lookup, extruders: usize) -> List<i32> {
-    config
-        .get(keys::EXTRUDER_PHYSICAL_MAP)
-        .filter(|map| map.len() == extruders)
-        .unwrap_or_else(|| (0..extruders as i32).collect())
 }
 
 /// Collects the options for drying filaments in the printer, which have any number of values for each filament. With

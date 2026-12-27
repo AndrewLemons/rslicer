@@ -11,7 +11,7 @@ use rslicer_ui::{
 };
 
 use super::pictures;
-use crate::state::catalogue::{self, Setting, ValueKind};
+use crate::state::catalog::{self, Setting, ValueKind};
 use crate::state::guide;
 use crate::state::guide::effects::effects;
 use crate::state::points::{points, points_text};
@@ -427,7 +427,7 @@ impl ShownSetting<'_> {
         }
         match s.kind {
             ValueKind::Bool => {
-                let mut on = catalogue::is_on(value);
+                let mut on = catalog::is_on(value);
                 let response = switch(ui, &mut on, &s.title);
                 let set = response.changed().then(|| RowAction::Set(if on { "1" } else { "0" }.into()));
                 (response, set)
@@ -563,7 +563,7 @@ impl ShownSetting<'_> {
                 ui.set_min_width(160.0);
                 ui.spacing_mut().item_spacing.y = 0.0;
                 for choice in suggestions {
-                    let is_on = catalogue::number(choice.value) == catalogue::number(&self.row.value);
+                    let is_on = catalog::number(choice.value) == catalog::number(&self.row.value);
                     if MenuItem::new(choice.label).checked(is_on).show(ui).clicked() {
                         picked = Some(RowAction::Set(choice.value.to_owned()));
                         ui.close();
@@ -575,7 +575,7 @@ impl ShownSetting<'_> {
             // As close as the arrow of a list is to its text.
             ui.add_space(-space::S);
         }
-        let mut number = catalogue::number(&self.row.value).unwrap_or(0.0);
+        let mut number = catalog::number(&self.row.value).unwrap_or(0.0);
         let mut percent = self.row.value.contains('%');
         let decimals = if s.kind == ValueKind::Integer { 0 } else { 3 };
         let unit = s.field_unit(number, self.currency);
@@ -707,12 +707,12 @@ mod tests {
     use egui_kittest::kittest::{NodeT, Queryable};
 
     use super::*;
-    use crate::state::catalogue::Scope;
+    use crate::state::catalog::Scope;
     use crate::state::workspace::tests::workspace;
 
     #[test]
     fn the_choice_in_use_is_among_the_pictures() {
-        let setting = catalogue::catalogue().get("sparse_infill.pattern").unwrap();
+        let setting = catalog::catalog().get("sparse_infill.pattern").unwrap();
         let at = |value: &str| setting.choices().iter().position(|choice| choice.value == value);
         let shown = |chosen, room| {
             let shown = visible(setting.name, setting.choices(), chosen, room);
@@ -728,7 +728,7 @@ mod tests {
     #[test]
     fn every_row_fits_its_inspector() {
         let w = workspace();
-        let settings: Vec<_> = catalogue::catalogue().settings.iter().collect();
+        let settings: Vec<_> = catalog::catalog().settings.iter().collect();
         for (width, is_changed) in [(280.0, false), (280.0, true), (480.0, false)] {
             let inside = width - 2.0 * space::XS;
             let mut places = Vec::new();

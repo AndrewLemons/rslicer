@@ -1,4 +1,4 @@
-//! The circle tangent to three neighbouring sites of the beach line.
+//! The circle tangent to three neighboring sites of the beach line.
 //!
 //! Every formula works relative to a point of one of the sites, which keeps the numbers small, and tracks its absolute error.
 //! If that exceeds [`TOLERANCE`], the same circle is computed again from exact integers.
@@ -278,7 +278,7 @@ fn pps(p: &Site, q: &Site, s: &Site, segment_place: u8, base: Option<i64>) -> Op
     let y = Approx::exact(pq.y) * 0.5 - Approx::exact(pq.x) * along;
     let length = Approx::rounded(d.length_sq()).sqrt();
     let to_a = s.a - p.a;
-    // Distance from the centre to the line: d × (centre - a).
+    // Distance from the center to the line: d × (center - a).
     let height = Approx::exact(d.x) * y - Approx::exact(d.y) * x - Approx::rounded(d.cross(to_a));
     let radius = Approx { v: height.v.abs(), e: height.e } / length;
     let right = x + radius;
@@ -373,7 +373,7 @@ fn pss(p: &Site, s: &Site, t: &Site, point_place: u8, base: Option<i64>) -> Opti
     let sign = if point_place == 2 { 1.0 } else { -1.0 };
     let [ux, uy, vx, vy] = [u.x, u.y, v.x, v.y].map(Approx::exact);
     let approx = if turn == 0 {
-        // Parallel: the centre is on the middle line, `along` it from between the two ends.
+        // Parallel: the center is on the middle line, `along` it from between the two ends.
         let (s0, t0) = (s.b - p.a, t.a - p.a);
         let square = Approx::rounded(u.length_sq());
         let (mx, my) = (Approx::exact(s0.x + t0.x) * 0.5, Approx::exact(s0.y + t0.y) * 0.5);
@@ -391,7 +391,7 @@ fn pss(p: &Site, s: &Site, t: &Site, point_place: u8, base: Option<i64>) -> Opti
         let dot = Approx::rounded(u.dot(v));
         let lengths = us * vs;
         let a = if dot.v >= 0.0 { dot + lengths } else { turn * turn / (lengths - dot) };
-        // The lines cross at (ix, iy); the centre is on their bisector (bx, by).
+        // The lines cross at (ix, iy); the center is on their bisector (bx, by).
         let (ix, iy) = ((vx * hs + ux * ht) / turn, (uy * ht + vy * hs) / turn);
         let (bx, by) = (ux * vs + vx * us, uy * vs + vy * us);
         let root = (a * hs * ht * 2.0).sqrt();
@@ -475,7 +475,7 @@ fn sss(s1: &Site, s2: &Site, s3: &Site, base: Option<i64>) -> Option<Circle> {
     if s1.index == s2.index || s2.index == s3.index {
         return None;
     }
-    // An end shared with a neighbour makes the best origin: it makes offsets vanish.
+    // An end shared with a neighbor makes the best origin: it makes offsets vanish.
     let shared = |p| s1.has_end(p) || s3.has_end(p);
     let origin = if shared(s2.b) { s2.b } else { s2.a };
     let d = [s1, s2, s3].map(|s| s.direction());

@@ -7,7 +7,7 @@ use rslicer_presets::{
 };
 
 /// A file as people write it, with things that this version does not know.
-const FILE: &str = r#"# My favourite.
+const FILE: &str = r#"# My favorite.
 schema = 1
 kind = "filament"   # not a printer
 id = "acme/pla"

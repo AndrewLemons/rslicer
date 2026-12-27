@@ -115,7 +115,7 @@ pub fn cover(outline: &MultiPolygon, hull: &Polygon, limit: usize) -> Vec<Vec<Po
     vec![simpler_hull(hull)]
 }
 
-/// Leaves out edges of a convex polygon by extending their neighbours until they meet.
+/// Leaves out edges of a convex polygon by extending their neighbors until they meet.
 fn simpler_hull(hull: &Polygon) -> Vec<Point> {
     let mut points: Vec<DVec2> = hull.iter().map(|p| p.as_f64()).collect();
     while points.len() > 4 {

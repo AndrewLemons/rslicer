@@ -60,7 +60,7 @@ pub enum PackageError {
     Format(#[from] FormatError),
 }
 
-/// Writes a package for a printer. If that fails or is cancelled, what was there before stays.
+/// Writes a package for a printer. If that fails or is canceled, what was there before stays.
 pub fn save_package(
     document: &Document,
     plates: Vec<PackedPlate>,

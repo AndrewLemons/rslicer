@@ -135,7 +135,7 @@ impl<'a> Export<'a> {
         }
     }
 
-    /// Writes a file. If that fails or is cancelled, what was there before stays.
+    /// Writes a file. If that fails or is canceled, what was there before stays.
     pub fn save(self, path: &Path) -> Result<()> {
         let name = path.file_name().unwrap_or_default().to_string_lossy();
         let temporary = path.with_file_name(format!(".{name}.{}.part", std::process::id()));
@@ -266,7 +266,7 @@ struct Hashed<'a, R> {
 impl<R: Read> Read for Hashed<'_, R> {
     fn read(&mut self, out: &mut [u8]) -> std::io::Result<usize> {
         if check(self.monitor).is_err() {
-            return Err(std::io::Error::other("cancelled"));
+            return Err(std::io::Error::other("canceled"));
         }
         let count = self.source.read(out)?;
         self.hash.update(&out[..count]);

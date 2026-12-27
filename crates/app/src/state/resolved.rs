@@ -11,7 +11,7 @@ use rslicer_presets::{
     PresetKey,
 };
 
-use super::catalogue::{self, Scope, Variant};
+use super::catalog::{self, Scope, Variant};
 
 /// The settings of a preset without the changes, once somebody asked.
 type Saved = OnceLock<DynamicConfig>;
@@ -117,13 +117,13 @@ impl Resolved {
     pub fn text(&self, id: OptionId, value: Option<&rslicer_config::Value>) -> String {
         let scope = Scope::of(id).unwrap_or(Scope::Print);
         let value = value.unwrap_or_else(|| id.default_value());
-        catalogue::read(id.def(), value, self.variant(scope, 0, 0))
+        catalog::read(id.def(), value, self.variant(scope, 0, 0))
     }
 
     /// A setting of the filament in a slot, as text.
     pub fn filament_text(&self, slot: usize, id: OptionId) -> Option<String> {
         let part = self.part(Scope::Filament, slot)?;
-        Some(catalogue::read(id.def(), part.settings.value(id)?, self.variant(Scope::Filament, slot, 0)))
+        Some(catalog::read(id.def(), part.settings.value(id)?, self.variant(Scope::Filament, slot, 0)))
     }
 
     /// Which element of the whole configuration belongs to a nozzle, for [`Composition::trace`].
@@ -203,7 +203,7 @@ fn in_plain_words(error: &ComposeError, libraries: &Libraries) -> String {
         }
         ComposeError::Slots { id, .. } => format!(
             "Your change to “{}” is for another number of nozzles. Revert it and set it again.",
-            super::catalogue::catalogue().find(*id).map_or(id.name(), |setting| &setting.title)
+            super::catalog::catalog().find(*id).map_or(id.name(), |setting| &setting.title)
         ),
         error => format!("The presets cannot be used: {error}"),
     }

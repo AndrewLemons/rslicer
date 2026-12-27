@@ -24,7 +24,7 @@ pub(super) struct Placed<'m> {
     pub mesh: &'m Mesh,
     pub transform: DAffine3,
     pub vertices: Vec<GridVertex>,
-    /// The transform turns the mesh inside out, so triangles must be read backwards.
+    /// The transform turns the mesh inside out, so triangles must be read backward.
     pub mirrored: bool,
 }
 

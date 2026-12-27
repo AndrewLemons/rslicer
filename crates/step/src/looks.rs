@@ -1,11 +1,11 @@
-//! Colours of solids and faces.
+//! Colors of solids and faces.
 
 use rustc_hash::FxHashMap;
 
 use crate::model::Color;
 use crate::p21::{Args, File, Id, Kind};
 
-/// The colours of instances that have one of their own.
+/// The colors of instances that have one of their own.
 pub fn read(file: &File) -> FxHashMap<Id, Color> {
     let mut colors = FxHashMap::default();
     let mut styles: FxHashMap<Id, Option<Color>> = FxHashMap::default();
@@ -31,7 +31,7 @@ pub fn read(file: &File) -> FxHashMap<Id, Color> {
     colors
 }
 
-/// The first colour of a surface in a style. Those of lines and points do not count.
+/// The first color of a surface in a style. Those of lines and points do not count.
 fn color(file: &File, id: Id, left: &mut u32) -> Option<Color> {
     *left = left.checked_sub(1)?;
     let args = file.args(id).ok()?;

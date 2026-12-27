@@ -168,7 +168,7 @@ impl<S: Stream> Mqtt<S> {
         let _ = timeout(std::time::Duration::from_secs(1), self.stream.shutdown()).await;
     }
 
-    /// The next packet. Can be cancelled without losing data.
+    /// The next packet. Can be canceled without losing data.
     pub async fn next(&mut self) -> Result<Packet> {
         self.pace.wait().await;
         loop {

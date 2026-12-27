@@ -75,7 +75,7 @@ impl ZoneKind {
 
 pub(super) fn mesh_error(error: MeshError) -> SliceError {
     match error {
-        MeshError::Cancelled => SliceError::Cancelled,
+        MeshError::Canceled => SliceError::Canceled,
         error => SliceError::Step { step: Step::Gcode, layer: None, reason: error.to_string() },
     }
 }
@@ -199,7 +199,7 @@ impl Ray<'_> {
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Crossing {
     pub at: DVec2,
-    /// Towards the paint.
+    /// Toward the paint.
     pub inward: DVec2,
 }
 

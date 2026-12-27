@@ -498,7 +498,7 @@ fn close(rings: &[Vec<Corner>], scale: DVec2) -> Option<Vec<[u32; 3]>> {
         }
         around.remove(i);
     }
-    // The outline runs backwards, and so do the triangles that were cut from it.
+    // The outline runs backward, and so do the triangles that were cut from it.
     if is_reversed {
         triangles.iter_mut().for_each(|t| t.swap(1, 2));
     }

@@ -97,7 +97,7 @@ impl Organic<'_> {
             parts.push(grown(&beside, radius + gap));
         }
         for i in 1..=self.levels_above {
-            // The gap narrows towards the overhang.
+            // The gap narrows toward the overhang.
             let near = if self.levels_above == 1 { 0.5 } else { i as f64 };
             if let Some(above) = at(level + i) {
                 parts.push(grown(&[above], radius + gap - near * gap / self.levels_above as f64));
@@ -144,7 +144,7 @@ impl<'a> Obstacles<'a> {
         let delta = organic.gap - organic.narrow_gap;
         let largest = organic.radius(highest, 0.0).max(organic.foot_radius(0)) + delta + organic.foot_growth;
         let radii = steps(organic.tip_radius, organic.branch_radius + delta, largest);
-        // Branches only get thicker downwards.
+        // Branches only get thicker downward.
         let level_of = |radius: f64| {
             let from_tip = (0..=highest).rev().find(|&l| organic.radius(highest - l, 1.0) + delta >= radius);
             let from_foot = (0..=highest).rev().find(|&l| organic.foot_radius(l) + delta >= radius);

@@ -8,7 +8,7 @@ use rslicer_config::keys::*;
 use rslicer_config::{DynamicConfig, Lookup, OptionId};
 use rslicer_model::Object;
 
-use crate::state::catalogue::{self, Scope, Setting};
+use crate::state::catalog::{self, Scope, Setting};
 use crate::state::settings_list::{Editor, Target};
 
 /// The values that conditions ask for.
@@ -20,7 +20,7 @@ struct Look<'a> {
 impl Look<'_> {
     fn text(&self, id: OptionId) -> String {
         if Scope::of(id) == Some(Scope::Print) {
-            return catalogue::read(
+            return catalog::read(
                 id.def(),
                 self.editor.value(self.target, id),
                 self.editor.variant(self.target),
@@ -31,11 +31,11 @@ impl Look<'_> {
     }
 
     fn number(&self, id: impl Into<OptionId>) -> f64 {
-        catalogue::number(&self.text(id.into())).unwrap_or(0.0)
+        catalog::number(&self.text(id.into())).unwrap_or(0.0)
     }
 
     fn is_on(&self, id: impl Into<OptionId>) -> bool {
-        catalogue::is_on(&self.text(id.into()))
+        catalog::is_on(&self.text(id.into()))
     }
 
     fn is(&self, id: impl Into<OptionId>, values: &[&str]) -> bool {
@@ -610,7 +610,7 @@ const SWITCHES: &[&str] = &["support.enabled"];
 /// Which rules could explain a setting.
 static RULES_OF: LazyLock<HashMap<OptionId, Vec<usize>>> = LazyLock::new(|| {
     let mut rules_of: HashMap<OptionId, Vec<usize>> = HashMap::new();
-    let settings = catalogue::catalogue().settings.iter().filter(|setting| setting.scope == Scope::Print);
+    let settings = catalog::catalog().settings.iter().filter(|setting| setting.scope == Scope::Print);
     for setting in settings.filter(|setting| !SWITCHES.contains(&setting.name)) {
         let is_named = |pattern: &&'static str| match pattern.strip_suffix('*') {
             Some(start) => setting.name.starts_with(start),
@@ -701,7 +701,7 @@ mod tests {
     use crate::state::workspace::tests::workspace;
 
     fn why(w: &Workspace, target: &Target, name: &str) -> Option<&'static str> {
-        w.editor().idle(target).why(w.catalogue.get(name).unwrap())
+        w.editor().idle(target).why(w.catalog.get(name).unwrap())
     }
 
     #[test]
@@ -712,7 +712,7 @@ mod tests {
                     Some(start) => setting.name.starts_with(start),
                     None => setting.name == *name,
                 };
-                let found = catalogue::catalogue().settings.iter().filter(|s| s.scope == Scope::Print);
+                let found = catalog::catalog().settings.iter().filter(|s| s.scope == Scope::Print);
                 assert!(found.clone().any(|setting| is_there(&setting)), "{name}");
             }
         }

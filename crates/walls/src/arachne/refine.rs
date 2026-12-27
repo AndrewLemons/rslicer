@@ -31,8 +31,8 @@ pub fn stitch(mut lines: Vec<Bead>, reach: f64) -> Vec<Bead> {
         used[start] = true;
         let mut chain = std::mem::take(&mut lines[start]);
         // First on from its end, then on from its start.
-        for backwards in [false, true] {
-            if backwards {
+        for backward in [false, true] {
+            if backward {
                 chain.reverse();
             }
             let mut length = chain.length();
@@ -49,7 +49,7 @@ pub fn stitch(mut lines: Vec<Bead>, reach: f64) -> Vec<Bead> {
                     // double back.
                     .filter(|(p, _)| p.distance(chain.points[0]) >= TEN_MICRONS)
                     .filter(|&(_, &(i, at_end))| {
-                        !used[i] && lines[i].odd == chain.odd && (chain.odd || at_end == backwards)
+                        !used[i] && lines[i].odd == chain.odd && (chain.odd || at_end == backward)
                     })
                     .map(|(p, &(i, at_end))| (from.distance(p), i, at_end))
                     .min_by(|a, b| a.0.total_cmp(&b.0).then((a.1, a.2).cmp(&(b.1, b.2))));
@@ -69,7 +69,7 @@ pub fn stitch(mut lines: Vec<Bead>, reach: f64) -> Vec<Bead> {
                 chain.widths.extend_from_slice(&line.widths[skip..]);
             }
             if chain.closed {
-                if backwards {
+                if backward {
                     chain.reverse();
                 }
                 break;
@@ -160,7 +160,7 @@ pub fn simplify(
             if current.distance(next) <= 2.0 * resolution {
                 break 'keep false;
             }
-            // Removing this point would tilt a long segment. Extend its neighbours to a common corner instead.
+            // Removing this point would tilt a long segment. Extend its neighbors to a common corner instead.
             let corner = Segment::new(before, previous).line_intersection(Segment::new(current, next));
             let corner = corner.map(Point::from_f64).filter(|&corner| {
                 Segment::new(previous, current).line_distance(corner) <= deviation

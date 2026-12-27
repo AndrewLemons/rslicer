@@ -18,11 +18,11 @@ pub enum Feature {
     Edge {
         ends: [DVec3; 2],
         /// Of the regular polygon that this is a side of.
-        centre: Option<DVec3>,
+        center: Option<DVec3>,
     },
     /// Also stands for arcs.
     Circle {
-        centre: DVec3,
+        center: DVec3,
         normal: DVec3,
         radius: f64,
     },
@@ -187,13 +187,13 @@ fn outline_features(border: &[DVec3], normal: DVec3, out: &mut Vec<Feature>) {
 
     if n > 4
         && (0..n).all(|i| alike(lengths[i], lengths[(i + 1) % n]))
-        && let Some((centre, radius, error)) = fit_circle(border, normal)
+        && let Some((center, radius, error)) = fit_circle(border, normal)
         && error < ROUND
     {
         if n > 8 {
-            out.push(Feature::Circle { centre, normal, radius });
+            out.push(Feature::Circle { center, normal, radius });
         } else {
-            out.extend((0..n).map(|i| Feature::Edge { ends: [at(i), at(i + 1)], centre: Some(centre) }));
+            out.extend((0..n).map(|i| Feature::Edge { ends: [at(i), at(i + 1)], center: Some(center) }));
         }
         return;
     }
@@ -222,11 +222,11 @@ fn outline_features(border: &[DVec3], normal: DVec3, out: &mut Vec<Feature>) {
         let points: Vec<DVec3> = (0..run + 2).map(|i| at(first + n - 1 + i)).collect();
         let edges = (0..=run).map(|i| (first + n - 1 + i) % n);
         let length: f64 = edges.clone().map(|i| lengths[i]).sum();
-        if let Some((centre, radius, error)) = fit_circle(&points, normal)
+        if let Some((center, radius, error)) = fit_circle(&points, normal)
             && error < ROUND
             && length / radius > 0.9 * FRAC_PI_2
         {
-            out.push(Feature::Circle { centre, normal, radius });
+            out.push(Feature::Circle { center, normal, radius });
             edges.for_each(|i| in_arc[i] = true);
         }
     }
@@ -242,7 +242,7 @@ fn outline_features(border: &[DVec3], normal: DVec3, out: &mut Vec<Feature>) {
         while !in_arc[last % n] && !begins(last % n) {
             last += 1;
         }
-        out.push(Feature::Edge { ends: [at(first), at(last)], centre: None });
+        out.push(Feature::Edge { ends: [at(first), at(last)], center: None });
     }
 }
 
@@ -252,11 +252,11 @@ impl Feature {
         let turn = |normal: DVec3| (normal_matrix(by) * normal).normalize_or(normal);
         match self {
             &Self::Point(p) => Self::Point(place(p)),
-            &Self::Edge { ends, centre } => Self::Edge { ends: ends.map(place), centre: centre.map(place) },
-            &Self::Circle { centre, normal, radius } => {
+            &Self::Edge { ends, center } => Self::Edge { ends: ends.map(place), center: center.map(place) },
+            &Self::Circle { center, normal, radius } => {
                 let (x, y) = Plane { normal, offset: 0.0 }.axes();
                 let scale = 0.5 * (by.transform_vector3(x).length() + by.transform_vector3(y).length());
-                Self::Circle { centre: place(centre), normal: turn(normal), radius: radius * scale }
+                Self::Circle { center: place(center), normal: turn(normal), radius: radius * scale }
             }
             Self::Face { normal, point, edges } => Self::Face {
                 normal: turn(*normal),
@@ -267,11 +267,11 @@ impl Feature {
     }
 
     /// The point that stands for the feature when measuring to its middle.
-    pub fn centre(&self) -> DVec3 {
+    pub fn center(&self) -> DVec3 {
         match *self {
             Self::Point(p) => p,
-            Self::Edge { ends, centre } => centre.unwrap_or((ends[0] + ends[1]) * 0.5),
-            Self::Circle { centre, .. } => centre,
+            Self::Edge { ends, center } => center.unwrap_or((ends[0] + ends[1]) * 0.5),
+            Self::Circle { center, .. } => center,
             Self::Face { point, .. } => point,
         }
     }
@@ -283,7 +283,7 @@ fn parallel(a: DVec3, b: DVec3) -> bool {
 
 /// Measures from one feature to another.
 ///
-/// Circles count as lines, not as discs; to measure from the middle, pass [`Feature::centre`] as a point.
+/// Circles count as lines, not as discs; to measure from the middle, pass [`Feature::center`] as a point.
 // Orca: Measure.cpp::get_measurement
 pub fn measure(from: &Feature, to: &Feature) -> Measurement {
     use Feature::*;
@@ -297,8 +297,8 @@ pub fn measure(from: &Feature, to: &Feature) -> Measurement {
                 angle: None,
             }
         }
-        (&Point(p), &Circle { centre, normal, radius }) => {
-            nearest(Span { from: p, to: on_circle(centre, normal, radius, p) })
+        (&Point(p), &Circle { center, normal, radius }) => {
+            nearest(Span { from: p, to: on_circle(center, normal, radius, p) })
         }
         (&Point(p), &Face { normal, point, .. }) => {
             Measurement { perpendicular: Some(onto_plane(p, normal, point)), ..Default::default() }
@@ -307,8 +307,8 @@ pub fn measure(from: &Feature, to: &Feature) -> Measurement {
             let [from, to] = closest_between_segments(*a, *b);
             Measurement { angle: angle_between(*a, *b), ..nearest(Span { from, to }) }
         }
-        (Edge { ends: [a, b], .. }, &Circle { centre, normal, radius }) => {
-            nearest(closest_to_circle(centre, normal, radius, |p| closest_on_segment(*a, *b, p)).reversed())
+        (Edge { ends: [a, b], .. }, &Circle { center, normal, radius }) => {
+            nearest(closest_to_circle(center, normal, radius, |p| closest_on_segment(*a, *b, p)).reversed())
         }
         (Edge { ends, .. }, Face { normal, point, edges }) => {
             let [a, b] = *ends;
@@ -331,16 +331,16 @@ pub fn measure(from: &Feature, to: &Feature) -> Measurement {
                 angle: Some(angle_to_plane(*ends, *normal, *point)),
             }
         }
-        (&Circle { centre, normal, radius }, &Circle { centre: c, normal: n, radius: r }) => {
-            nearest(closest_to_circle(centre, normal, radius, |p| on_circle(c, n, r, p)))
+        (&Circle { center, normal, radius }, &Circle { center: c, normal: n, radius: r }) => {
+            nearest(closest_to_circle(center, normal, radius, |p| on_circle(c, n, r, p)))
         }
-        (&Circle { centre, normal, radius }, Face { normal: n, point, edges }) => {
+        (&Circle { center, normal, radius }, Face { normal: n, point, edges }) => {
             let spans = edges
                 .iter()
-                .map(|&[a, b]| closest_to_circle(centre, normal, radius, |p| closest_on_segment(a, b, p)));
+                .map(|&[a, b]| closest_to_circle(center, normal, radius, |p| closest_on_segment(a, b, p)));
             Measurement {
                 nearest: spans.reduce(Span::shorter),
-                perpendicular: parallel(normal, *n).then(|| onto_plane(centre, *n, *point)),
+                perpendicular: parallel(normal, *n).then(|| onto_plane(center, *n, *point)),
                 angle: None,
             }
         }
@@ -397,20 +397,20 @@ fn onto_plane(p: DVec3, normal: DVec3, point: DVec3) -> Span {
     Span { from: p, to: p - normal * (p - point).dot(normal) }
 }
 
-fn on_circle(centre: DVec3, normal: DVec3, radius: f64, p: DVec3) -> DVec3 {
-    let out = p - centre;
+fn on_circle(center: DVec3, normal: DVec3, radius: f64, p: DVec3) -> DVec3 {
+    let out = p - center;
     let flat = out - normal * out.dot(normal);
     // From the axis all points are equally far.
     let flat =
         if flat.length() > 1e-9 * radius { flat.normalize() } else { Plane { normal, offset: 0.0 }.axes().0 };
-    centre + flat * radius
+    center + flat * radius
 }
 
 /// From the point of a circle that is closest to something, given how to find the point of that closest to another.
-fn closest_to_circle(centre: DVec3, normal: DVec3, radius: f64, other: impl Fn(DVec3) -> DVec3) -> Span {
+fn closest_to_circle(center: DVec3, normal: DVec3, radius: f64, other: impl Fn(DVec3) -> DVec3) -> Span {
     let (x, y) = Plane { normal, offset: 0.0 }.axes();
     let span = |angle: f64| {
-        let from = centre + (x * angle.cos() + y * angle.sin()) * radius;
+        let from = center + (x * angle.cos() + y * angle.sin()) * radius;
         Span { from, to: other(from) }
     };
     // There are at most a few minima. Finds them by sampling, then narrows them down.

@@ -45,7 +45,7 @@ pub struct Plate {
 
 /// An object that is sliced once. Copies turned or scaled differently are objects of their own.
 ///
-/// It is sliced in a frame whose origin is the centre of the object, seen from above, at the height of the bed.
+/// It is sliced in a frame whose origin is the center of the object, seen from above, at the height of the bed.
 #[derive(Clone, Debug)]
 pub struct PrintObject {
     pub id: ObjectId,

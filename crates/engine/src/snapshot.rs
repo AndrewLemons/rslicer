@@ -181,7 +181,7 @@ pub(crate) fn same<T: PartialEq + ?Sized>(a: &Arc<T>, b: &Arc<T>) -> bool {
 /// What differs between two versions of a part, settings aside.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct PartChanges {
-    /// Shape, kind, colours or fuzzy skin: the slices.
+    /// Shape, kind, colors or fuzzy skin: the slices.
     pub shape: bool,
     pub supports: bool,
     pub seams: bool,

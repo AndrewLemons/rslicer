@@ -19,7 +19,7 @@ setting = "skirt.type"
 map = { joined = "combined", false = "none" }   # what is not listed stays as it is
 
 [[remove]]                              # then these
-setting = "skirt.colour"
+setting = "skirt.color"
 reason = "skirts have the color of the first filament"
 
 [[hook]]                                # at last, for the rare case that needs code: a function in src/schema.rs

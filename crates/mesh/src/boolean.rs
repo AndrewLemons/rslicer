@@ -80,7 +80,7 @@ impl Solid {
         })?;
         match result.status() {
             KernelError::NoError => Ok(Self(result)),
-            KernelError::Cancelled => Err(MeshError::Cancelled),
+            KernelError::Cancelled => Err(MeshError::Canceled),
             other => Err(MeshError::Boolean(other.to_str())),
         }
     }
@@ -107,7 +107,7 @@ pub fn boolean(op: BooleanOp, first: &Mesh, second: &Mesh, monitor: Monitor) -> 
 }
 
 /// Like [`boolean`], and also tells which triangle each triangle of the result is a piece of, to carry over painting and
-/// colours. The result has more triangles, since pieces of different triangles are not merged.
+/// colors. The result has more triangles, since pieces of different triangles are not merged.
 pub fn boolean_traced(
     op: BooleanOp,
     first: &Mesh,
@@ -174,19 +174,19 @@ fn guarded<T>(work: impl FnOnce() -> T) -> Result<T, MeshError> {
     catch_unwind(AssertUnwindSafe(work)).map_err(|_| MeshError::Boolean("the kernel failed on this input"))
 }
 
-/// Runs `work` with a token that is cancelled when the monitor asks for it.
+/// Runs `work` with a token that is canceled when the monitor asks for it.
 fn with_token<T>(
     monitor: Monitor,
     work: impl FnOnce(Option<&CancelToken>) -> Result<T, MeshError>,
 ) -> Result<T, MeshError> {
-    let Some(cancelled) = monitor.cancelled else { return work(None) };
+    let Some(canceled) = monitor.canceled else { return work(None) };
     monitor.check()?;
     let token = CancelToken::new();
     let done = AtomicBool::new(false);
     std::thread::scope(|scope| {
         let watcher = scope.spawn(|| {
             while !done.load(Ordering::Acquire) {
-                if cancelled() {
+                if canceled() {
                     token.cancel();
                     return;
                 }

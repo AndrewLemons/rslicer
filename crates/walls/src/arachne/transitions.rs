@@ -94,7 +94,7 @@ fn close_gaps(graph: &mut Graph, beading: &Beading) {
         let beads = graph.to(start).beads;
         way.clear();
         let mut at = start;
-        let mut travelled = 0.0;
+        let mut traveled = 0.0;
         let closes = loop {
             let radius = graph.to(at).radius;
             let next = graph
@@ -102,10 +102,10 @@ fn close_gaps(graph: &mut Graph, beading: &Beading) {
                 .find(|&e| graph.to(e).radius >= radius || graph.length(e) < 0.01 * UNITS_PER_MM);
             let Some(next) = next.filter(|_| way.len() < graph.edges.len()) else { break false };
             way.push(next);
-            travelled += graph.length(next);
+            traveled += graph.length(next);
             match graph.to(next).beads {
                 n if n == beads => break true,
-                n if n >= 0 => break travelled < GAP && (n - beads).abs() == 1,
+                n if n >= 0 => break traveled < GAP && (n - beads).abs() == 1,
                 _ => at = next,
             }
         };
@@ -166,10 +166,10 @@ impl Pass<'_> {
         let mut found = Vec::new();
         for edge in self.graph.edge_ids() {
             if let Some(last) = self.last_middle(edge) {
-                self.drop_with_neighbours(edge, edge, last, true, &mut found);
+                self.drop_with_neighbors(edge, edge, last, true, &mut found);
             }
             if let Some(first) = self.first_middle(edge) {
-                self.drop_with_neighbours(
+                self.drop_with_neighbors(
                     edge,
                     self.graph.edges[edge as usize].twin,
                     first,
@@ -180,11 +180,11 @@ impl Pass<'_> {
         }
     }
 
-    /// Drops a transition on `edge` if, on from the end of `towards`, others undo it or the skeleton ends soon.
-    fn drop_with_neighbours(
+    /// Drops a transition on `edge` if, on from the end of `toward`, others undo it or the skeleton ends soon.
+    fn drop_with_neighbors(
         &mut self,
         edge: u32,
-        towards: u32,
+        toward: u32,
         index: usize,
         up: bool,
         found: &mut Vec<usize>,
@@ -192,12 +192,12 @@ impl Pass<'_> {
         let middle = self.t.middles[index];
         let rest = if up { self.graph.length(edge) - middle.at } else { middle.at };
         found.clear();
-        self.neighbours(towards, &middle, rest, up, found);
+        self.neighbors(toward, &middle, rest, up, found);
         let mut dropped = !found.is_empty();
         let (stays, goes) =
             if up { (middle.lower, middle.lower + 1) } else { (middle.lower + 1, middle.lower) };
         if dropped {
-            self.replace_count(towards, goes, stays);
+            self.replace_count(toward, goes, stays);
             for &i in &*found {
                 self.t.middles[i].dropped = true;
             }
@@ -205,7 +205,7 @@ impl Pass<'_> {
         let anchor = self.beading.transition_anchor(middle.lower);
         let share = if up { 1.0 - anchor } else { anchor };
         let half = share * self.beading.transition_length(middle.lower);
-        dropped |= self.ends_within(towards, rest, half, stays);
+        dropped |= self.ends_within(toward, rest, half, stays);
         if dropped {
             self.t.middles[index].dropped = true;
         }
@@ -213,9 +213,9 @@ impl Pass<'_> {
 
     /// Finds the transitions in every direction that cancel out with `origin`. All directions need one.
     // Orca: SkeletalTrapezoidation.cpp::dissolveNearbyTransitions
-    fn neighbours(&self, start: u32, origin: &Middle, travelled: f64, up: bool, found: &mut Vec<usize>) {
+    fn neighbors(&self, start: u32, origin: &Middle, traveled: f64, up: bool, found: &mut Vec<usize>) {
         let before = found.len();
-        if travelled > NEARBY {
+        if traveled > NEARBY {
             return;
         }
         for edge in self.graph.onward(start).filter(|&e| self.graph.is_central(e)) {
@@ -233,12 +233,12 @@ impl Pass<'_> {
             for i in self.middles(aligned) {
                 let middle = self.t.middles[i];
                 let at = if upward { middle.at } else { length - middle.at };
-                if !middle.dropped && middle.lower == origin.lower && travelled + at < NEARBY {
+                if !middle.dropped && middle.lower == origin.lower && traveled + at < NEARBY {
                     found.push(i);
                 }
             }
             if found.len() == here {
-                self.neighbours(edge, origin, travelled + length, up, found);
+                self.neighbors(edge, origin, traveled + length, up, found);
                 if found.len() == here {
                     found.truncate(before);
                     return;
@@ -261,14 +261,14 @@ impl Pass<'_> {
 
     /// Whether the skeleton ends within `limit`. If so, sets the number of beads on the way there.
     // Orca: SkeletalTrapezoidation.cpp::filterEndOfCentralTransition
-    fn ends_within(&mut self, start: u32, travelled: f64, limit: f64, beads: i32) -> bool {
-        if travelled > limit {
+    fn ends_within(&mut self, start: u32, traveled: f64, limit: f64, beads: i32) -> bool {
+        if traveled > limit {
             return false;
         }
         let onward: Vec<u32> = self.graph.onward(start).filter(|&e| self.graph.is_central(e)).collect();
-        let mut ends = onward.is_empty() && travelled < limit;
+        let mut ends = onward.is_empty() && traveled < limit;
         for edge in onward {
-            ends |= self.ends_within(edge, travelled + self.graph.length(edge), limit, beads);
+            ends |= self.ends_within(edge, traveled + self.graph.length(edge), limit, beads);
         }
         if ends {
             self.graph.to_mut(start).beads = beads;
@@ -341,7 +341,7 @@ impl Pass<'_> {
 
     /// Whether the number of beads falls to `lower` that way.
     // Orca: SkeletalTrapezoidation.cpp::isGoingDown
-    fn goes_down(&self, edge: u32, travelled: f64, limit: f64, lower: i32) -> bool {
+    fn goes_down(&self, edge: u32, traveled: f64, limit: f64, lower: i32) -> bool {
         let to = self.graph.to(edge);
         if to.radius == 0 {
             return true;
@@ -355,18 +355,18 @@ impl Pass<'_> {
             if up { self.first_middle(edge) } else { self.last_middle(self.graph.edges[edge as usize].twin) };
         if let Some(middle) = middle.map(|i| self.t.middles[i]) {
             let at = if up { middle.at } else { length - middle.at };
-            if middle.lower == lower && travelled + at < limit {
+            if middle.lower == lower && traveled + at < limit {
                 return true;
             }
         }
-        if travelled + length > limit {
+        if traveled + length > limit {
             return false;
         }
         if to.beads < lower || (to.beads == lower && to.transition <= 0.0) {
             return true;
         }
         let mut onward = self.graph.onward(edge).filter(|&e| self.graph.is_central(e)).peekable();
-        onward.peek().is_some() && onward.all(|e| self.goes_down(e, travelled + length, limit, lower))
+        onward.peek().is_some() && onward.all(|e| self.goes_down(e, traveled + length, limit, lower))
     }
 
     // Orca: SkeletalTrapezoidation.cpp::applyTransitions

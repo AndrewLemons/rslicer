@@ -54,7 +54,7 @@ pub enum Placement {
 const SLACK: f64 = 1e-4;
 
 impl Outline {
-    /// Recognises rectangles and circles among the points of a printer profile.
+    /// Recognizes rectangles and circles among the points of a printer profile.
     // Orca: BuildVolume.cpp::BuildVolume::BuildVolume
     pub fn new(points: &[DVec2]) -> Self {
         let polygon: Polygon = points.iter().map(|p| Point::from_mm(*p)).collect();
@@ -63,7 +63,7 @@ impl Outline {
         if size.x > 0.0 && size.y > 0.0 && (area - size.x * size.y).abs() < 1e-3 * size.x.max(size.y) {
             return Self::Rectangle(bounds);
         }
-        // The bounds of the corners of a regular polygon are not centred, so the circle is fitted.
+        // The bounds of the corners of a regular polygon are not centered, so the circle is fitted.
         if points.len() > 7
             && let Some((center, radius)) = fit_circle(points)
         {

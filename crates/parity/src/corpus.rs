@@ -235,7 +235,7 @@ impl Corpus {
                 args.extend(["--set".into(), format!("{key}={value}")]);
             }
             // The official app moves towers that have no room, and not always to the closest place. Its command line gives
-            // filaments another colour than its window.
+            // filaments another color than its window.
             for key in ["wipe_tower_x", "wipe_tower_y", "filament_colour"] {
                 if let Some(value) = self.reference_setting(case, key) {
                     args.extend(["--set".into(), format!("{key}={value}")]);

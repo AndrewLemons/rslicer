@@ -196,7 +196,7 @@ impl Shell {
     }
 }
 
-/// A menu that opens upwards.
+/// A menu that opens upward.
 fn above(button: &Response, align: RectAlign, content: impl FnOnce(&mut Ui)) {
     rslicer_ui::menu(button).align(align).gap(space::M).show(content);
 }

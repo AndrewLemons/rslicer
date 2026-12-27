@@ -198,7 +198,7 @@ fn a_question_is_answered_with_the_keyboard() {
         harness.query_by(is_it).and_then(|node| node.accesskit_node().label()).unwrap_or_default()
     };
     assert_eq!(focus(&harness), "Save and start new", "the safe way");
-    // Backwards past "Cancel" to the one that loses something.
+    // Backward past "Cancel" to the one that loses something.
     for _ in 0..6 {
         if focus(&harness) != "Start without saving" {
             press(&mut harness, Modifiers::NONE, Key::Tab);

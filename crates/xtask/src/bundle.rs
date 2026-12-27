@@ -1,4 +1,4 @@
-//! Makes `rslicer.app` for macOS. See docs/PACKAGING.md.
+//! Makes `rslicer.app` for macOS. See docs/RELEASING.md.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;

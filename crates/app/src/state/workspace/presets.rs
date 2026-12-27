@@ -282,7 +282,7 @@ impl Workspace {
         // What objects say for themselves goes before all presets.
         let mut add = |what: &str, value: Option<&rslicer_config::Value>| {
             if let Some(value) = value {
-                let value = catalogue::read(id.def(), value, Default::default());
+                let value = catalog::read(id.def(), value, Default::default());
                 origins.insert(0, Origin { what: what.into(), when: String::new(), value, file: None });
             }
         };
@@ -559,7 +559,7 @@ impl Workspace {
             self.note(NoteKind::Info, text, Some(NoteAction::Undo));
         }
         let title =
-            |id: OptionId| self.catalogue.find(id).map_or(id.name(), |setting| &setting.title).to_owned();
+            |id: OptionId| self.catalog.find(id).map_or(id.name(), |setting| &setting.title).to_owned();
         let mut dropped: Vec<_> = adapted.dropped.iter().map(|one| title(one.id)).collect();
         dropped.sort();
         dropped.dedup();
@@ -734,7 +734,7 @@ impl Workspace {
 
     /// Changes a setting, or reverts it. Text that is no value of the setting is refused.
     pub fn set_option(&mut self, target: &Target, id: OptionId, value: Option<&str>, tag: Option<u64>) {
-        let title = self.catalogue.find(id).map_or(id.name(), |s| s.title.as_str()).to_owned();
+        let title = self.catalog.find(id).map_or(id.name(), |s| s.title.as_str()).to_owned();
         let label = match value {
             Some(_) => format!("Change {}", lower_first(&title)),
             None => format!("Revert {}", lower_first(&title)),
@@ -764,7 +764,7 @@ impl Workspace {
     pub fn reset_dial(&mut self, dial: Dial) {
         let target = self.print_target();
         let settings: Vec<OptionId> =
-            dial.all_settings().iter().map(|i| self.catalogue.settings[*i].id).collect();
+            dial.all_settings().iter().map(|i| self.catalog.settings[*i].id).collect();
         self.reset_settings(&format!("Reset {}", dial.label().to_lowercase()), &target, &settings);
     }
 
@@ -790,7 +790,7 @@ impl Workspace {
     /// In one step.
     pub(in crate::state) fn revert_targets(&mut self, label: &str, targets: &[Target]) {
         // What the panel does not list, such as the filament, is no setting to the user.
-        let stays = |id: OptionId| catalogue::catalogue().find(id).is_none();
+        let stays = |id: OptionId| catalog::catalog().find(id).is_none();
         let revert = |document: &mut Document, target: &Target| match target {
             Target::Objects(ids) => ids.iter().for_each(|id| {
                 if let Some(object) = document.object_mut(*id) {

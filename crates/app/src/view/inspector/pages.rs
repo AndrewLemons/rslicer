@@ -10,7 +10,7 @@ use rslicer_ui::{
 };
 
 use super::{footed, padded, scrolled};
-use crate::state::catalogue::{Scope, Setting, ValueKind};
+use crate::state::catalog::{Scope, Setting, ValueKind};
 use crate::state::placeholders::placeholders;
 use crate::state::points::{next_point, points, points_text};
 use crate::state::settings_list::Target;
@@ -70,7 +70,7 @@ impl Shell {
 
     /// Long text takes the whole panel instead of a dialog.
     pub(super) fn text_page(&mut self, ui: &mut Ui, target: &Target, id: OptionId) {
-        let Some(setting) = self.workspace.catalogue.find(id) else { return };
+        let Some(setting) = self.workspace.catalog.find(id) else { return };
         if self.settings.text.as_ref().is_none_or(|(of, known, _)| (of, *known) != (target, id)) {
             self.settings.text = Some((target.clone(), id, self.workspace.setting_text(target, id)));
         }
@@ -131,7 +131,7 @@ impl Shell {
     /// The G-code of the page below, with room for its lines and with what it can refer to.
     pub(in crate::view) fn code_sheet(&mut self, ui: &mut Ui) {
         const NAMES: f32 = 248.0;
-        let known = self.settings.text.as_ref().and_then(|(_, id, _)| self.workspace.catalogue.find(*id));
+        let known = self.settings.text.as_ref().and_then(|(_, id, _)| self.workspace.catalog.find(*id));
         let Some(setting) = known else {
             self.workspace.close_sheet();
             return;

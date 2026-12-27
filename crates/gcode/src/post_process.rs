@@ -147,7 +147,7 @@ impl Approval {
 
 /// Runs the scripts of `output.post_processing_scripts` on the file at `path`, one after another, if `approval`
 /// covers them. They change it in place, so it should be a temporary file that is moved to its destination
-/// afterwards.
+/// afterward.
 ///
 /// Scripts get the path as their last argument. They find all settings but those about the connection to a printer in
 /// environment variables, and the destination in `RSLICER_PP_HOST` and `RSLICER_PP_OUTPUT_NAME`.

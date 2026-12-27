@@ -33,7 +33,7 @@ impl Pace {
         Self { left: Self::BURST, since: Instant::now() }
     }
 
-    /// Waits until another message may be read. Nothing is lost if this is cancelled.
+    /// Waits until another message may be read. Nothing is lost if this is canceled.
     pub async fn wait(&self) {
         if self.left < 0.0 {
             tokio::time::sleep_until(self.since + Duration::from_secs_f64(-self.left / Self::RATE)).await;

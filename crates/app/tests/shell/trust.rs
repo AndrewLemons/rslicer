@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use rslicer_app::state::catalogue::Scope;
+use rslicer_app::state::catalog::Scope;
 use rslicer_app::state::settings_list::Target;
 use rslicer_app::state::workspace::Offered;
 use rslicer_config::{Lookup, keys};
@@ -304,6 +304,7 @@ fn crowded(change: impl FnOnce(&mut rslicer_model::Object)) -> Duration {
 }
 
 #[test]
+#[cfg_attr(target_os = "linux", ignore = "CI has no graphics card, and draws 90,000 cubes for minutes")]
 fn only_rows_in_view_are_drawn() {
     let ranges = crowded(|object| {
         let mut settings = rslicer_config::DynamicConfig::new();

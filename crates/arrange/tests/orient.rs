@@ -2,7 +2,7 @@ use std::f64::consts::PI;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use rslicer_arrange::orient::{OrientOptions, Oriented, Prefer, orient};
-use rslicer_arrange::{Cancelled, Monitor};
+use rslicer_arrange::{Canceled, Monitor};
 use rslicer_geometry::glam::{DAffine3, DQuat, DVec2, DVec3, EulerRot, Vec3};
 use rslicer_mesh::Mesh;
 
@@ -147,7 +147,7 @@ fn reports_progress_and_stops() {
     let monitor = Monitor { progress: Some(&progress), ..Monitor::NONE };
     orient(&mushroom(), None, &OrientOptions::default(), monitor).unwrap();
     assert!(done.load(Ordering::Relaxed));
-    let cancelled = || true;
-    let monitor = Monitor { cancelled: Some(&cancelled), ..Monitor::NONE };
-    assert_eq!(orient(&mushroom(), None, &OrientOptions::default(), monitor), Err(Cancelled));
+    let canceled = || true;
+    let monitor = Monitor { canceled: Some(&canceled), ..Monitor::NONE };
+    assert_eq!(orient(&mushroom(), None, &OrientOptions::default(), monitor), Err(Canceled));
 }

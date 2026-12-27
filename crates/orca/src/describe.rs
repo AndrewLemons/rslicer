@@ -223,25 +223,6 @@ fn with_project(part: &Part, slot: usize, composition: &Composition, touched: &[
     settings
 }
 
-/// One preset as a JSON file for OrcaSlicer or Bambu Studio, with the values that it has where the facts hold. `facts` has one
-/// for each slot, as from [`Part::facts`](rslicer_presets::Part::facts).
-///
-// Orca: Preset.cpp::Preset::save
-pub fn preset_json(
-    libraries: &Libraries,
-    kind: Kind,
-    key: &PresetKey,
-    facts: &[Facts],
-) -> Result<String, ChainError> {
-    let first = facts.first().cloned().unwrap_or_default();
-    let identity = identity(libraries, kind, key, &first)?;
-    let base = match &identity.base {
-        Some((_, key)) => Some(lists(&libraries.chain(kind, key)?, kind, facts)),
-        None => None,
-    };
-    to_json(libraries, kind, key, facts, &identity, base.as_ref(), "User")
-}
-
 /// What Orca calls a preset for the printer that the facts are of.
 fn identity(
     libraries: &Libraries,

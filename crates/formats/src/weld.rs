@@ -134,7 +134,7 @@ mod tests {
             assert_eq!(Mesh::new(vertices, triangles).unwrap(), Mesh::from_soup(corners).unwrap());
         };
         check(&corners);
-        // Neighbours in different pieces.
+        // Neighbors in different pieces.
         let count = corners.len();
         corners = (0..count).map(|i| corners[i * 7919 % count]).collect();
         check(&corners);

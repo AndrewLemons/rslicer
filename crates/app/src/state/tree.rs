@@ -7,7 +7,7 @@ use rslicer_config::DynamicConfig;
 use rslicer_model::{Document, InstanceId, Object, ObjectId, PartId, PartKind, PlateId};
 use rslicer_ui::{Icon, fuzzy};
 
-use super::catalogue::catalogue;
+use super::catalog::catalog;
 use super::menus::part_icon;
 use super::settings_list::Target;
 use super::stage::{InspectorPage, Side, Surface};
@@ -158,7 +158,7 @@ fn rows_below(object: &Object, plate: Option<PlateId>) -> usize {
 
 /// How many settings are listed for what has these for itself.
 fn own_in(settings: &DynamicConfig) -> usize {
-    settings.ids().filter(|id| catalogue().index_of(*id).is_some()).count()
+    settings.ids().filter(|id| catalog().index_of(*id).is_some()).count()
 }
 
 /// Adds the rows of an object. A query leaves only what it finds, and shows it wherever it is.
@@ -425,7 +425,7 @@ impl Workspace {
         let target = Target::Part(part);
         let editor = self.editor();
         let &[index] = editor.changed(&target).as_slice() else { return None };
-        let setting = &self.catalogue.settings[index];
+        let setting = &self.catalog.settings[index];
         let value = setting.display(&editor.row(&target, setting).value);
         match setting.name {
             "sparse_infill.density" => Some(format!("{value} infill")),

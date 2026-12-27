@@ -28,11 +28,11 @@ fn turn(center: Point, a: Point, b: Point) -> f64 {
 }
 
 /// The point `distance` units along a chain, or its end.
-fn along(buf: &ChainBuf, distance: f64, backwards: bool) -> Point {
+fn along(buf: &ChainBuf, distance: f64, backward: bool) -> Point {
     let chain = buf.chain();
     let points = chain.points();
-    let at = if backwards { chain.length() - distance } else { distance };
-    let otherwise = if backwards { points[0] } else { points[points.len() - 1] };
+    let at = if backward { chain.length() - distance } else { distance };
+    let otherwise = if backward { points[0] } else { points[points.len() - 1] };
     buf.at_length(at).map_or(otherwise, |p| p.point)
 }
 
@@ -58,13 +58,13 @@ fn inside_seam(buf: &ChainBuf, nozzle: f64, hole: bool, ccw: bool) -> Option<Poi
 }
 
 /// The walls of the same region and island.
-pub struct Neighbours<'a> {
+pub struct Neighbors<'a> {
     walls: Vec<ChainRef<'a>>,
     /// Their lines, made when first needed. An island can have a wall around each of thousands of holes.
     lines: OnceCell<SegmentTree>,
 }
 
-impl<'a> Neighbours<'a> {
+impl<'a> Neighbors<'a> {
     pub fn new(walls: Vec<ChainRef<'a>>) -> Self {
         Self { walls, lines: OnceCell::new() }
     }
@@ -84,7 +84,7 @@ impl<'a> Neighbours<'a> {
 
 /// A place next to the start of an outer wall, over the wall inside of it, where a blob does not show.
 // Orca: GCode.cpp::GCode::extrude_loop
-fn beside_start(buf: &ChainBuf, nozzle: f64, walls: &Neighbours<'_>, hole: bool, ccw: bool) -> Option<Point> {
+fn beside_start(buf: &ChainBuf, nozzle: f64, walls: &Neighbors<'_>, hole: bool, ccw: bool) -> Option<Point> {
     let chain = buf.chain();
     let points = chain.points();
     let width = f64::from(chain.path_at(0).style().width) * UNITS_PER_MM;
@@ -111,7 +111,7 @@ fn beside_start(buf: &ChainBuf, nozzle: f64, walls: &Neighbours<'_>, hole: bool,
 // Orca: WipePathHelpers.cpp::offset_wipe_path_toward_support
 fn inward_wipe(
     buf: &ChainBuf,
-    walls: &Neighbours<'_>,
+    walls: &Neighbors<'_>,
     offset: f64,
     reach: f64,
     hole: bool,
@@ -141,7 +141,7 @@ fn inward_wipe(
     });
     let (ring, i, start) =
         closest.min_by(|(_, _, a), (_, _, b)| a.distance(end).total_cmp(&b.distance(end)))?;
-    // At sharp corners the way inside is longer, but not by much, and it leads towards the inner wall.
+    // At sharp corners the way inside is longer, but not by much, and it leads toward the inner wall.
     if start.distance(end) > 3.0 * offset || nearest(start, reach).is_none() {
         return None;
     }
@@ -163,7 +163,7 @@ pub(super) struct RingPlan<'a> {
     /// Lies fully on the layer below.
     pub supported: bool,
     /// All walls of the region and island.
-    pub walls: Option<&'a Neighbours<'a>>,
+    pub walls: Option<&'a Neighbors<'a>>,
     /// mm/s, instead of that of the settings.
     pub speed: Option<f64>,
     /// Near which it starts, if that is not up to the nozzle or a seam.
@@ -261,7 +261,7 @@ impl Writer<'_> {
         index: usize,
         reversed: bool,
         source: Source,
-        walls: Option<&Neighbours<'_>>,
+        walls: Option<&Neighbors<'_>>,
         site: &Site<'_>,
     ) -> Result<(), SliceError> {
         let chain = toolpaths.chain_at(index);
@@ -525,7 +525,7 @@ mod tests {
         }
         buf.start_at(buf.nearest(Point::from_mm((0.0, -10.0).into()), true).unwrap(), 10.0);
         buf.clip_end(0.05 * UNITS_PER_MM);
-        inward_wipe(&buf, &Neighbours::new(chains), 0.2 * UNITS_PER_MM, 0.45 * UNITS_PER_MM, hole, !reversed)
+        inward_wipe(&buf, &Neighbors::new(chains), 0.2 * UNITS_PER_MM, 0.45 * UNITS_PER_MM, hole, !reversed)
     }
 
     #[test]

@@ -26,7 +26,7 @@ pub fn placeholders(template: OptionId, query: &str) -> Vec<Known> {
     if query.is_empty() {
         return own.collect();
     }
-    let settings = super::catalogue::catalogue().settings.iter().map(|setting| Known {
+    let settings = super::catalog::catalog().settings.iter().map(|setting| Known {
         name: setting.name,
         about: if setting.tip.is_empty() { setting.title.clone() } else { setting.tip.to_owned() },
     });
@@ -44,7 +44,7 @@ mod tests {
     #[test]
     fn those_of_the_occasion_come_first() {
         let template = |name: &str| OptionId::from_name(name).unwrap();
-        let change = super::super::catalogue::catalogue()
+        let change = super::super::catalog::catalog()
             .settings
             .iter()
             .find(|one| Placeholder::in_template(one.id).any(|two| two.group == PlaceholderGroup::Event))

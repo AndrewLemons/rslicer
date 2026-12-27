@@ -8,7 +8,7 @@ use rslicer_config::{Lookup, OptionId};
 
 use rslicer_model::PlateId;
 
-use crate::state::catalogue::{self, Scope, Setting};
+use crate::state::catalog::{self, Scope, Setting};
 use crate::state::resolved::Resolved;
 use crate::state::workspace::{Workspace, listed};
 
@@ -72,7 +72,7 @@ fn text(presets: &Resolved, id: impl Into<OptionId>) -> String {
 }
 
 fn is_on(presets: &Resolved, id: impl Into<OptionId>) -> bool {
-    catalogue::is_on(&text(presets, id))
+    catalog::is_on(&text(presets, id))
 }
 
 static RULE_OF: LazyLock<HashMap<OptionId, usize>> = LazyLock::new(|| {
@@ -80,7 +80,7 @@ static RULE_OF: LazyLock<HashMap<OptionId, usize>> = LazyLock::new(|| {
         Some(start) => name.starts_with(start),
         None => name == pattern,
     };
-    let settings = catalogue::catalogue().settings.iter();
+    let settings = catalog::catalog().settings.iter();
     let rule = |setting: &Setting| {
         RULES.iter().position(|rule| rule.names.iter().any(|pattern| suits(setting.name, pattern)))
     };
@@ -140,7 +140,7 @@ mod tests {
             let is_there = |setting: &Setting| {
                 setting.name == *name || (start != *name && setting.name.starts_with(start))
             };
-            assert!(catalogue::catalogue().settings.iter().any(is_there), "{name}");
+            assert!(catalog::catalog().settings.iter().any(is_there), "{name}");
         }
     }
 
@@ -148,7 +148,7 @@ mod tests {
     fn a_common_printer_has_no_belt_and_one_nozzle() {
         let w = workspace();
         let missing = Missing::of(w.presets());
-        let is_for_others = |name| missing.has(w.catalogue.get(name).unwrap());
+        let is_for_others = |name| missing.has(w.catalog.get(name).unwrap());
         assert!(is_for_others("belt.tilt_angle") && is_for_others("ooze_prevention.enabled"));
         assert!(!is_for_others("wall.loops") && !is_for_others("retraction.length"));
     }

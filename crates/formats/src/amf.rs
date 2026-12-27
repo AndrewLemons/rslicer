@@ -1,4 +1,4 @@
-//! AMF: XML with solids that share vertices, copies and simple colours. Can be in a ZIP archive.
+//! AMF: XML with solids that share vertices, copies and simple colors. Can be in a ZIP archive.
 
 use std::borrow::Cow;
 use std::collections::BTreeMap;
@@ -37,7 +37,7 @@ enum Kind {
     Triangle,
     Constellation,
     Instance,
-    /// Has a value: a letter for a coordinate or colour, a digit for a corner, or an index into [`PLACE`].
+    /// Has a value: a letter for a coordinate or color, a digit for a corner, or an index into [`PLACE`].
     Value(u8),
 }
 

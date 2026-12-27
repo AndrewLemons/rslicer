@@ -1,4 +1,4 @@
-//! Step 5 of `docs/P1S-TEST.md`: switches the chamber light off and on again, and waits for the printer to report both.
+//! Step 5 of `docs/HARDWARE-TESTS.md`: switches the chamber light off and on again, and waits for the printer to report both.
 //! Sends no other command, and none at all while the printer is busy.
 //!
 //! `BAMBU_HOST=… BAMBU_SERIAL=… BAMBU_CODE=… cargo run -p rslicer-device --example bambu-light`

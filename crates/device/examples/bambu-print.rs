@@ -1,4 +1,4 @@
-//! Step 9 of `docs/P1S-TEST.md`: prints a file that is already on a Bambu Lab printer, from the AMS slot given, and
+//! Step 9 of `docs/HARDWARE-TESTS.md`: prints a file that is already on a Bambu Lab printer, from the AMS slot given, and
 //! watches it to the end. Only with someone at the printer. Stops the print by itself on a serious fault or when a
 //! temperature leaves the range this small PLA print needs. Losing the connection does NOT stop the print.
 //!

@@ -26,7 +26,7 @@ pub fn cube(size: f64) -> Mesh {
     shapes::cuboid(size, size, size)
 }
 
-/// Gives a project settings for as many filaments as they have colours. The presets are nowhere.
+/// Gives a project settings for as many filaments as they have colors. The presets are nowhere.
 pub fn set_up(document: &mut Document, project: DynamicConfig) {
     let filaments = project.get(keys::PROJECT_FILAMENT_COLORS).map_or(1, |colors| colors.len());
     let key = |text: &str| text.parse::<Reference>().unwrap().within(&LibraryId::new("rslicer").unwrap());

@@ -133,7 +133,7 @@ impl ScrollArea {
         show: impl FnOnce(egui::ScrollArea, &mut Ui, &mut Option<egui::layers::ShapeIdx>) -> ScrollAreaOutput<R>,
     ) -> ScrollAreaOutput<R> {
         let ground = Ground::of(ui);
-        // How large it is, is known afterwards. Last time it was as large as now, or else the bar is right a frame later.
+        // How large it is, is known afterward. Last time it was as large as now, or else the bar is right a frame later.
         let id = ui.auto_id_with("size of a list");
         let room = ui.available_rect_before_wrap();
         let size = room.size().min(vec2(f32::INFINITY, self.most));

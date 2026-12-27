@@ -237,7 +237,7 @@ config_enums! {
         Moonraker = "moonraker",
     }
 
-    /// Colours of the IMEX zones.
+    /// Colors of the IMEX zones.
     ZoneColors {
         Standard = "standard",
         Deuteranopia = "deuteranopia",
@@ -435,7 +435,7 @@ config_enums! {
         Random = "random",
     }
 
-    /// Whether a tool order was customised.
+    /// Whether a tool order was customized.
     SequenceChoice {
         Auto = "Auto" => "auto",
         Custom = "Customize" => "custom",
@@ -493,14 +493,14 @@ config_enums! {
         TreeManual = "tree(manual)" => "tree_manual",
     }
 
-    /// What centred surface patterns are centred on.
+    /// What centered surface patterns are centered on.
     SurfaceCenter {
         EachSurface = "each_surface",
         EachModel = "each_model",
         EachAssembly = "each_assembly",
     }
 
-    /// Direction in which centred patterns are printed.
+    /// Direction in which centered patterns are printed.
     SurfaceFillOrder {
         Default = "default",
         Outward = "outward",

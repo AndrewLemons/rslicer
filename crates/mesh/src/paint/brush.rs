@@ -100,9 +100,9 @@ impl Tool {
         let corners = corners.map(Vec3::as_dvec3);
         let [a, b, c] = corners;
         let normal = (b - a).cross(c - a).try_normalize()?;
-        let centre = (a + b + c) / 3.0;
+        let center = (a + b + c) / 3.0;
         let edges = [(a, b), (b, c), (c, a)];
-        let inner = edges.iter().map(|&(a, b)| (centre - a).cross((b - a).normalize_or_zero()).length());
+        let inner = edges.iter().map(|&(a, b)| (center - a).cross((b - a).normalize_or_zero()).length());
         let radius = inner.fold(f64::INFINITY, f64::min).max(0.1);
         Some(Self {
             shape: Shape::Triangle(FlatTriangle { corners, normal }),
@@ -256,11 +256,11 @@ impl FlatTriangle {
             let out = (own[(i + 1) % 3] - own[i]).cross(self.normal).normalize_or_zero();
             near.iter().all(|p| (*p - own[i]).dot(out) > -slack)
         });
-        let centre = near.iter().sum::<DVec3>() / near.len() as f64;
+        let center = near.iter().sum::<DVec3>() / near.len() as f64;
         let apart_from_other = (0..near.len()).any(|i| {
             let (p, q) = (near[i], near[(i + 1) % near.len()]);
             let Some(out) = (q - p).cross(self.normal).try_normalize() else { return false };
-            let out = if (p - centre).dot(out) < 0.0 { -out } else { out };
+            let out = if (p - center).dot(out) < 0.0 { -out } else { out };
             own.iter().all(|c| (*c - p).dot(out) > -slack)
         });
         !apart_from_own && !apart_from_other

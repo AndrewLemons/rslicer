@@ -117,7 +117,7 @@ pub fn short(text: &str) -> String {
 /// A value as a person reads it. Of a list that says different things for each nozzle or filament, all of it: the first
 /// alone would hide the others.
 pub(super) fn value_text(id: OptionId, value: &Value) -> String {
-    let setting = catalogue::catalogue().find(id);
+    let setting = catalog::catalog().find(id);
     // Outlines are told in full too, not by how many corners they have.
     let setting = setting.filter(|setting| !setting.is_outline());
     let display = |value: &str| setting.map_or_else(|| value.to_owned(), |setting| setting.display(value));
@@ -129,10 +129,10 @@ pub(super) fn value_text(id: OptionId, value: &Value) -> String {
         return short(&display(&text));
     };
     items.dedup();
-    let numbers: Vec<f64> = items.iter().filter_map(|item| catalogue::number(item)).collect();
+    let numbers: Vec<f64> = items.iter().filter_map(|item| catalog::number(item)).collect();
     if items.len() > 1 && numbers.len() == items.len() && !matches!(value, Value::Points(_)) {
         let by_size = |a: &&String, b: &&String| {
-            let number = |text: &str| catalogue::number(text).unwrap_or_default();
+            let number = |text: &str| catalog::number(text).unwrap_or_default();
             number(a).total_cmp(&number(b))
         };
         let (low, high) = (items.iter().min_by(by_size), items.iter().max_by(by_size));
@@ -145,7 +145,7 @@ pub(super) fn value_text(id: OptionId, value: &Value) -> String {
 
 /// A setting by a name that stands on its own.
 pub(super) fn label(id: OptionId) -> Cow<'static, str> {
-    let Some(setting) = catalogue::catalogue().find(id).filter(|setting| !setting.label.is_empty()) else {
+    let Some(setting) = catalog::catalog().find(id).filter(|setting| !setting.label.is_empty()) else {
         // "nozzle.height" is in no list, but files can have it.
         return sentence(id.name().replace(['.', '_'], " ")).into();
     };

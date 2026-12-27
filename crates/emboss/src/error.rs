@@ -33,7 +33,7 @@ pub enum EmbossError {
 
 impl EmbossError {
     /// Whether the caller stopped the work, so that there is nothing to tell the user.
-    pub fn is_cancelled(&self) -> bool {
-        matches!(self, Self::Mesh(MeshError::Cancelled))
+    pub fn is_canceled(&self) -> bool {
+        matches!(self, Self::Mesh(MeshError::Canceled))
     }
 }

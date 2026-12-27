@@ -144,7 +144,7 @@ impl Default for Camera {
 }
 
 impl Camera {
-    /// Unit vector from the target towards the eye.
+    /// Unit vector from the target toward the eye.
     pub fn backward(&self) -> Vec3 {
         let (sy, cy) = self.yaw.sin_cos();
         let (sp, cp) = self.pitch.sin_cos();

@@ -1,7 +1,7 @@
 //! The Tab key goes through controls as they are read.
 //!
 //! egui takes the order in which controls are drawn. Rows that are filled from their right end, so that what is at the left
-//! gets the rest of the room, would be gone through backwards. Here every run of controls beside each other goes from left to
+//! gets the rest of the room, would be gone through backward. Here every run of controls beside each other goes from left to
 //! right, and everything else stays as it is drawn.
 
 use egui::{Id, Key, Rect, Ui};
@@ -102,7 +102,7 @@ mod tests {
         frame(&ctx, Some(Modifiers::NONE));
         for expected in ["b", "e"] {
             frame(&ctx, Some(Modifiers::SHIFT));
-            assert_eq!(frame(&ctx, None), Some(Id::unique(expected)), "backwards");
+            assert_eq!(frame(&ctx, None), Some(Id::unique(expected)), "backward");
         }
     }
 }

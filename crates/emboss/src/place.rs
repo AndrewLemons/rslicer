@@ -4,14 +4,14 @@
 //!
 //! All functions keep the size, the proportions and the mirroring of a drawing. Do the calculations in world coordinates
 //! when the object is turned, so that "up" is what the user sees as up: multiply by the transform of the instance first and
-//! by its inverse afterwards.
+//! by its inverse afterward.
 
 use rslicer_geometry::TransformExt;
 use rslicer_geometry::glam::{DAffine3, DMat3, DQuat, DVec3};
 
 use crate::{Surface, SurfacePoint};
 
-/// On surfaces steeper than this towards the plate, the drawing stands upright; on flatter ones its top points to the back
+/// On surfaces steeper than this toward the plate, the drawing stands upright; on flatter ones its top points to the back
 /// of the plate. The Z of the normal.
 // Orca: GLGizmoEmboss.cpp, UP_LIMIT
 pub const UP_LIMIT: f64 = 0.9;
@@ -53,7 +53,7 @@ pub fn raised(placement: &DAffine3, distance: f64) -> DAffine3 {
     moved
 }
 
-/// Moves a drawing to another point, turns it to face `towards`, and keeps its angle to upright.
+/// Moves a drawing to another point, turns it to face `toward`, and keeps its angle to upright.
 ///
 /// Call it with the placement from the start of a drag every time, or rounding adds up. If the drawing floated above the
 /// surface, [`raised`] by the [`distance`] from the start brings it back there.
@@ -75,10 +75,10 @@ pub fn moved(from: &DAffine3, to: &SurfacePoint) -> DAffine3 {
     turned
 }
 
-/// Turns the drawing about its origin so that its front faces the viewer. `towards` points from the drawing to the camera.
+/// Turns the drawing about its origin so that its front faces the viewer. `toward` points from the drawing to the camera.
 // Orca: SurfaceDrag.cpp::face_selected_volume_to_camera
-pub fn facing(placement: &DAffine3, towards: DVec3) -> DAffine3 {
-    moved(placement, &SurfacePoint { point: placement.translation, normal: towards })
+pub fn facing(placement: &DAffine3, toward: DVec3) -> DAffine3 {
+    moved(placement, &SurfacePoint { point: placement.translation, normal: toward })
 }
 
 /// Swaps left and right of the drawing, or top and bottom.

@@ -245,7 +245,7 @@ impl Graph {
     ) -> u32 {
         let twin = self.pieces[edge.undirected()];
         if twin != NONE {
-            // The other side is there already: follow it backwards.
+            // The other side is there already: follow it backward.
             let end = diagram.target(edge).map_or(NONE, |v| self.vertices[v.index()]);
             let mut twin = twin;
             loop {
@@ -476,9 +476,9 @@ impl Graph {
             loop {
                 let Edge { to, twin, .. } = self.edges[edge as usize];
                 let climb = climb + (self.length(edge).round() as i64).max(1);
-                let neighbour = &mut self.nodes[to as usize];
-                if neighbour.radius == radius && (climb as f64) < neighbour.climb {
-                    neighbour.climb = climb as f64;
+                let neighbor = &mut self.nodes[to as usize];
+                if neighbor.radius == radius && (climb as f64) < neighbor.climb {
+                    neighbor.climb = climb as f64;
                     open.push((std::cmp::Reverse(climb), to));
                 }
                 edge = self.edges[twin as usize].next;

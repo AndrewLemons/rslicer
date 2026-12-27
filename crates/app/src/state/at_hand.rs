@@ -169,7 +169,7 @@ impl Workspace {
                 let at = place.transform_point3(at.as_dvec3()).as_vec3();
                 let side = (at.truncate() - middle).to_angle() / std::f32::consts::TAU;
                 let side = (side.rem_euclid(1.0) * SIDES as f32) as usize % SIDES;
-                // As if everything rose a little towards the middle.
+                // As if everything rose a little toward the middle.
                 let rank = |at: Vec3| at.z - at.truncate().distance(middle) * 0.02;
                 if sides[side].is_none_or(|known| rank(known) < rank(at)) {
                     sides[side] = Some(at);

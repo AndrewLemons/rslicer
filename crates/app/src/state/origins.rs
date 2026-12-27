@@ -7,7 +7,7 @@ use rslicer_presets::{
     Conditions, Kind, Layer, Libraries, LibraryId, OwnLibrary, PresetKey, Reference, Scope as Table, Source,
 };
 
-use super::catalogue::{self, Scope, Variant};
+use super::catalog::{self, Scope, Variant};
 use super::resolved::{Resolved, is_foreign, name_of};
 
 /// One of the places that say what a setting is.
@@ -40,7 +40,7 @@ pub fn origins(presets: &Resolved, id: OptionId, scope: Scope, slot: usize, tool
     let Some(trace) = composition.trace(id, presets.index(id, scope, slot, tool)) else { return Vec::new() };
     let libraries = &presets.libraries;
     let origin = |layer: &Layer| {
-        let value = catalogue::read(id.def(), &layer.value, Variant::default());
+        let value = catalog::read(id.def(), &layer.value, Variant::default());
         let said =
             |what: &str| Origin { what: what.into(), when: String::new(), value: value.clone(), file: None };
         match &layer.source {

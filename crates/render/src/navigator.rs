@@ -54,7 +54,7 @@ pub fn navigator(
         let response = ui.interact(hit, id.with(view as usize), Sense::click() - Sense::FOCUSABLE);
         let spoken = format!("View from {}", described(view));
         response.widget_info(|| WidgetInfo::labeled(Role::Button, true, &spoken));
-        // Ends that point away recede towards the backdrop.
+        // Ends that point away recede toward the backdrop.
         let tint = style.axes[color].gamma_multiply(if depth < -0.2 { 0.5 } else { 1.0 });
         let is_hovered = response.hovered();
         if name.is_empty() {

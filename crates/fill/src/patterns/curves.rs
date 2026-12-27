@@ -95,7 +95,7 @@ pub(super) fn honeycomb(request: &Request<'_>, scratch: &mut Scratch, out: &mut 
     let distance = request.distance();
     let side = 2.0 * distance / 3_f64.sqrt();
     let rise = distance / 3_f64.sqrt();
-    // Walls of neighbouring cells lie side by side.
+    // Walls of neighboring cells lie side by side.
     let (near, far) = (width / 2.0, distance - width / 2.0);
     let bend = width / 2.0 / 3_f64.sqrt();
     // The pattern turns about the center of a cell.
@@ -185,7 +185,7 @@ fn gyroid_wave(x: f64, sin: f64, cos: f64, upright: bool, flip: bool) -> f64 {
     sum + if upright { PI } else { FRAC_PI_2 }
 }
 
-/// Lines of a pattern that gets sparser towards the middle of the object. `frequency` gives the radians per unit of the
+/// Lines of a pattern that gets sparser toward the middle of the object. `frequency` gives the radians per unit of the
 /// function for a density.
 // Orca: AdaptiveInfillField.cpp::make_adaptive_tpms
 fn graded(
@@ -493,7 +493,7 @@ fn triangle_wave(x: f64, grid: f64) -> f64 {
     (2.0 - (8.0 * t - 4.0).abs()) * grid / 4.0
 }
 
-/// Slightly slanted lines that are joined where neighbours come close.
+/// Slightly slanted lines that are joined where neighbors come close.
 // Orca: FillLine.cpp
 pub(super) fn line(request: &Request<'_>, scratch: &mut Scratch, out: &mut Lines) -> f64 {
     let rotation = Rotation::new(request.direction());

@@ -1,4 +1,4 @@
-//! How much filament to purge when the nozzle changes colour.
+//! How much filament to purge when the nozzle changes color.
 
 use std::sync::OnceLock;
 
@@ -7,7 +7,7 @@ use rslicer_config::enums::{ExtruderType, NozzleFlow};
 use rslicer_config::variants::{Columns, Table, variant_name};
 use rslicer_config::{List, Lookup, MAX_FILAMENTS, keys};
 
-/// Supports must not take on the colour, or weaken, what they were printed after.
+/// Supports must not take on the color, or weaken, what they were printed after.
 const TO_SUPPORT: i32 = 230;
 const FROM_SUPPORT: i32 = 700;
 const MAX: i32 = 20_000;
@@ -100,7 +100,7 @@ fn residue(config: &impl Lookup, slot: usize, filament: usize) -> i32 {
     (nozzle - std::f64::consts::PI * 1.75 * 1.75 / 4.0 * retraction.trunc()) as i32
 }
 
-/// The colours of each filament, of which some have several.
+/// The colors of each filament, of which some have several.
 struct Colors(Vec<Vec<Rgb>>);
 
 impl Colors {
@@ -141,7 +141,7 @@ impl Dataset {
         &sets[usize::try_from(id).map_or(3, |id| id.min(3))]
     }
 
-    /// Two headings, each followed by its data: the colours, and triples of from, to and volume.
+    /// Two headings, each followed by its data: the colors, and triples of from, to and volume.
     fn parse(id: i32, text: &str) -> Self {
         let mut lines = text.lines().skip(1);
         let colors = lines.next().unwrap_or_default().split_ascii_whitespace().map(parse_color);
@@ -155,7 +155,7 @@ impl Dataset {
     }
 
     fn measured(&self, from: Rgb, to: Rgb) -> Option<f32> {
-        /// Colours closer than this look the same.
+        /// Colors closer than this look the same.
         const TOLERANCE: f32 = 5.0;
         let similar = |color: Rgb| {
             let lab = Lab::new(color);
@@ -184,7 +184,7 @@ fn luminance([r, g, b]: [f32; 3]) -> f32 {
     (f64::from(r) * 0.3 + f64::from(g) * 0.59 + f64::from(b) * 0.11) as f32
 }
 
-/// The volume for colours without measurements.
+/// The volume for colors without measurements.
 ///
 /// Orca: FlushVolCalc.cpp::FlushVolCalculator::calc_flush_vol_rgb
 fn estimate(from: Rgb, to: Rgb) -> f32 {

@@ -10,7 +10,7 @@ use rslicer_model::{Object, ObjectId, Placement, SequentialClearance, overlaps, 
 
 use super::slice::{snapshot, snapshot_objects};
 use super::{Fix, Problem, ProblemKind as Kind, Severity, SliceRequest};
-use crate::state::catalogue::catalogue;
+use crate::state::catalog::catalog;
 use crate::state::workspace::unusable;
 
 /// Unsupported area worth a warning, mm².
@@ -277,7 +277,7 @@ pub(super) fn problem(
             )
         }
         (Reason::Setting(reason), Some(id)) => {
-            let title = catalogue().find(id).map_or(id.name(), |s| s.title.as_str());
+            let title = catalog().find(id).map_or(id.name(), |s| s.title.as_str());
             unusable(title, reason)
         }
         (reason, _) => about(name, &reason.to_string()),

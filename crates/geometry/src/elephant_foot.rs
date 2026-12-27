@@ -168,7 +168,7 @@ fn sees(ring: &Ring, i: usize, t: f64, p: Point) -> bool {
     }
 }
 
-/// Evens out offsets along the ring, only ever towards less compensation.
+/// Evens out offsets along the ring, only ever toward less compensation.
 // Orca: ElephantFootCompensation.cpp::smooth_compensation_banded
 fn smooth(points: &[Point], band: f64, offsets: &mut Vec<f64>) {
     const PASSES: usize = 3;

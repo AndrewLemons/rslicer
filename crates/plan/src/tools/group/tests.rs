@@ -159,7 +159,7 @@ fn matches_the_score_of_the_reference() {
         }
         let (score, expected) = (grouping.seconds(&map), case["score"].as_f64().unwrap());
         println!("{name}: {score:.0}, reference {expected:.0}");
-        // One case follows a colour that the reference took for equally distant when the scores were made.
+        // One case follows a color that the reference took for equally distant when the scores were made.
         if name != "A_mode_match_150" {
             // The scores of the reference count some of the loading as done in parallel.
             assert!(score <= expected + 30.0, "{name}: {score} > {expected}");

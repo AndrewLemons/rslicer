@@ -3,7 +3,7 @@
 
 use rayon::prelude::*;
 
-/// Neighbouring cells in a column, both ends included.
+/// Neighboring cells in a column, both ends included.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Run {
     pub column: i32,
@@ -228,7 +228,7 @@ mod tests {
     }
 
     #[test]
-    fn cells_grow_as_with_a_list_of_their_neighbours() {
+    fn cells_grow_as_with_a_list_of_their_neighbors() {
         for size in 1..=9 {
             let cells = some_cells(size, 40);
             let kernel = plain_kernel(size as i32);

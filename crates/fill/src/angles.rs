@@ -72,7 +72,7 @@ struct Instruction {
     repeats: i64,
     /// How the angle changes along the way. Without one, it changes at once.
     joint: Option<char>,
-    backwards: bool,
+    backward: bool,
     extent: Extent,
     once: bool,
 }
@@ -99,7 +99,7 @@ impl Instruction {
             relative,
             repeats,
             joint: None,
-            backwards: false,
+            backward: false,
             extent: Extent::One,
             once: token.contains('!'),
         };
@@ -111,7 +111,7 @@ impl Instruction {
                 if out.joint.is_some() {
                     rest = &rest[1..];
                 }
-                out.backwards = rest.starts_with('-');
+                out.backward = rest.starts_with('-');
                 let amount = take_number(&mut rest).abs();
                 out.extent = match rest.as_bytes() {
                     _ if amount == 0.0 => Extent::One,
@@ -154,7 +154,7 @@ impl Instruction {
             Some('~') => f64::from(random.unit()),
             Some('^') => t + f64::from(random.unit()) - 0.5,
             Some('|') => 0.5,
-            Some(_) => f64::from(u8::from(!self.backwards)),
+            Some(_) => f64::from(u8::from(!self.backward)),
         }
     }
 }
@@ -222,8 +222,8 @@ fn run(instructions: &[Instruction], plan: &LayerPlan, layer_height: f64) -> Vec
             }
             from = bottom;
         }
-        let backwards = current.is_some_and(|c| c.backwards);
-        let passed = if backwards { to - layer.print_z } else { layer.print_z - from };
+        let backward = current.is_some_and(|c| c.backward);
+        let passed = if backward { to - layer.print_z } else { layer.print_z - from };
         let t = if to > from { passed / (to - from) } else { 1.0 };
         out.push(base + change * current.map_or(t, |c| c.progress(t, &mut random)));
     }

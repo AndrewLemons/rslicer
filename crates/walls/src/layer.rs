@@ -87,7 +87,7 @@ pub fn layer(
         }
 
         if let [only] = group[..] {
-            // Infill of neighbours may overlap.
+            // Infill of neighbors may overlap.
             fill[only.index()] = group_fill.merged();
             without_overlap[only.index()] = group_clean.merged();
             continue;

@@ -8,7 +8,7 @@ use rslicer_model::{Document, ObjectId};
 use rslicer_presets::PresetKey;
 use serde::{Deserialize, Serialize};
 
-use super::catalogue::{Scope, Setting, ValueKind, catalogue};
+use super::catalog::{Scope, Setting, ValueKind, catalog};
 use super::guide::dials::{Dial, Reading};
 use super::guide::hardware::Missing;
 use super::guide::idle::Idle;
@@ -42,7 +42,7 @@ impl Tier {
     }
 }
 
-/// A page of settings, or a group on it. By position in the catalogue.
+/// A page of settings, or a group on it. By position in the catalog.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub struct Section {
     pub page: usize,
@@ -52,7 +52,7 @@ pub struct Section {
 impl Section {
     /// Stays the same between versions, unlike the position.
     fn name(self) -> String {
-        let page = &catalogue().pages[self.page];
+        let page = &catalog().pages[self.page];
         match self.group.and_then(|group| page.groups.get(group)) {
             Some(group) => format!("{}/{}/{}", page.scope.key(), page.title, group.title),
             None => format!("{}/{}", page.scope.key(), page.title),
@@ -95,7 +95,7 @@ pub enum Line {
     /// An answer to a problem that somebody described.
     Diagnosis(&'static Topic),
     Setting {
-        /// Into [`Catalogue::settings`](super::catalogue::Catalogue::settings).
+        /// Into [`Catalog::settings`](super::catalog::Catalog::settings).
         index: usize,
         /// Whose value it is, which can be another than that of the list around it.
         target: Target,
@@ -336,12 +336,12 @@ impl Workspace {
     /// Takes back the changes of a page or a group.
     pub fn reset_section(&mut self, section: Section) {
         let target = self.settings_target();
-        let page = &self.catalogue.pages[section.page];
+        let page = &self.catalog.pages[section.page];
         let groups = page.groups.iter().enumerate();
         let groups = groups.filter(|(at, _)| section.group.is_none_or(|group| group == *at));
         let listed: BTreeSet<usize> = groups.flat_map(|(_, group)| group.settings.iter().copied()).collect();
         let changed = self.editor().changed(&target).into_iter().filter(|index| listed.contains(index));
-        let ids: Vec<OptionId> = changed.map(|index| self.catalogue.settings[index].id).collect();
+        let ids: Vec<OptionId> = changed.map(|index| self.catalog.settings[index].id).collect();
         let title = section.group.map_or(page.title, |group| page.groups[group].title);
         self.reset_settings(&format!("Reset {}", lower_first(title)), &target, &ids);
         self.note(NoteKind::Info, format!("{title} reset"), Some(NoteAction::Undo));
@@ -377,7 +377,7 @@ impl Workspace {
         let &[from] = from.as_slice() else { return };
         let Some(own) = self.document().object(from).map(|object| object.settings.clone()) else { return };
         let listed = self.editor().changed(&Target::Objects(vec![from]));
-        let ids: Vec<OptionId> = listed.into_iter().map(|index| self.catalogue.settings[index].id).collect();
+        let ids: Vec<OptionId> = listed.into_iter().map(|index| self.catalog.settings[index].id).collect();
         self.edit("Copy settings to objects", None, |document| {
             for id in to.iter().filter(|id| **id != from) {
                 let Some(object) = document.object_mut(*id) else { continue };
@@ -439,11 +439,11 @@ impl Workspace {
             .into_iter()
             .collect();
         let found = editor.search(query).into_iter().map(|(index, _)| {
-            let target = self.target_of(&self.catalogue.settings[index]);
+            let target = self.target_of(&self.catalog.settings[index]);
             (index, target)
         });
         let is_wanted = |(index, target): &(usize, Target)| {
-            !self.settings.changed_only || editor.row(target, &self.catalogue.settings[*index]).changed
+            !self.settings.changed_only || editor.row(target, &self.catalog.settings[*index]).changed
         };
         let found = found.filter(is_wanted).take(MOST_FOUND);
         lines.extend(found.map(|(index, target)| Line::Setting { index, target, is_alone: true }));
@@ -531,7 +531,7 @@ impl Workspace {
 
     /// Takes over the value of what is compared with, or that of the preset.
     pub fn take_back(&mut self, target: &Target, id: OptionId) {
-        let there = self.catalogue.find(id).filter(|setting| setting.scope == Scope::Print);
+        let there = self.catalog.find(id).filter(|setting| setting.scope == Scope::Print);
         let there = there.and_then(|setting| Some(self.value_there(self.rival()?, setting)));
         self.set_option(target, id, there.as_deref(), None);
     }
@@ -539,7 +539,7 @@ impl Workspace {
     pub fn changed_lines(&self) -> Vec<Line> {
         if self.rival().is_some() {
             let target = self.print_target();
-            let settings = self.catalogue.settings.iter().enumerate();
+            let settings = self.catalog.settings.iter().enumerate();
             let settings = settings.filter(|(_, s)| s.scope == Scope::Print && self.is_offered(s));
             let differing = settings.filter(|(_, setting)| self.row_of(&target, setting).changed);
             let line = |(index, _)| Line::Setting { index, target: target.clone(), is_alone: true };
@@ -582,7 +582,7 @@ impl Workspace {
     }
 
     fn line_of(&self, setting: &Setting) -> Option<Line> {
-        let index = self.catalogue.index_of(setting.id)?;
+        let index = self.catalog.index_of(setting.id)?;
         Some(Line::Setting { index, target: self.target_of(setting), is_alone: true })
     }
 
@@ -610,10 +610,10 @@ impl Workspace {
 
     /// What a dial opens into.
     pub fn dial_lines(&self, dial: Dial) -> Vec<Line> {
-        let settings = dial.settings().iter().filter_map(|id| self.catalogue.find(*id));
+        let settings = dial.settings().iter().filter_map(|id| self.catalog.find(*id));
         let settings = settings.filter(|setting| self.is_offered(setting));
         let mut lines: Vec<Line> = settings.filter_map(|setting| self.line_of(setting)).collect();
-        let all = dial.all_settings().into_iter().map(|index| &self.catalogue.settings[index]);
+        let all = dial.all_settings().into_iter().map(|index| &self.catalog.settings[index]);
         lines.push(Line::MoreOf { dial, count: all.filter(|setting| self.is_offered(setting)).count() });
         lines
     }
@@ -655,15 +655,14 @@ impl Workspace {
             |section: Section| !self.prefs.folded.is_empty() && self.prefs.folded.contains(&section.name());
         let missing = Missing::of(self.presets());
         let mut lines = Vec::new();
-        for (page, of_page) in self.catalogue.pages.iter().enumerate() {
+        for (page, of_page) in self.catalog.pages.iter().enumerate() {
             if of_page.scope != target.scope() {
                 continue;
             }
-            let offered =
-                |index: &&usize| !target.is_override() || self.catalogue.settings[**index].per_object;
+            let offered = |index: &&usize| !target.is_override() || self.catalog.settings[**index].per_object;
             // What somebody changed stays where they look for it.
             let is_other = |index: &usize| {
-                missing.has(&self.catalogue.settings[*index]) && changed.binary_search(index).is_err()
+                missing.has(&self.catalog.settings[*index]) && changed.binary_search(index).is_err()
             };
             let mut others: Vec<usize> = Vec::new();
             let groups = of_page.groups.iter().enumerate();
@@ -746,7 +745,7 @@ impl Workspace {
     }
 
     fn remedied(&self, remedy: &Remedy) -> Option<(&'static Setting, String)> {
-        let setting = self.catalogue.get(remedy.setting)?;
+        let setting = self.catalog.get(remedy.setting)?;
         let row = self.editor().row(&self.target_of(setting), setting);
         let value = remedy.value(&row.value, setting)?;
         Some((setting, value))
@@ -783,7 +782,7 @@ impl Workspace {
 
     /// Lists a setting wherever it lives, and asks for it to be scrolled to.
     pub fn show_setting(&mut self, id: OptionId) {
-        let Some(setting) = self.catalogue.find(id) else { return };
+        let Some(setting) = self.catalog.find(id) else { return };
         let ((page, group), scope) = (setting.place, setting.scope);
         self.show(Surface::Page(InspectorPage::Settings));
         self.settings.query.clear();
@@ -817,8 +816,8 @@ impl Workspace {
         self.prefs.tier = Tier::All;
         self.settings.scope = Scope::Print;
         groups.iter().for_each(|(page, group)| self.unfold(*page, *group));
-        let first = catalogue().pages[page].groups[group].settings.first();
-        self.settings.wanted = first.map(|index| self.catalogue.settings[*index].id);
+        let first = catalog().pages[page].groups[group].settings.first();
+        self.settings.wanted = first.map(|index| self.catalog.settings[*index].id);
     }
 
     /// The setting to scroll to and to draw attention to, once.
@@ -855,14 +854,14 @@ impl Workspace {
 
     /// Stops following the printer: the filament begins with what it has from it now.
     pub fn give_own_value(&mut self, target: &Target, id: OptionId) {
-        let of_printer = id.def().overrides.and_then(|id| self.catalogue.find(id));
+        let of_printer = id.def().overrides.and_then(|id| self.catalog.find(id));
         let value = of_printer.map(|setting| self.editor().row(&Target::Printer, setting).value);
         self.set_option(target, id, Some(value.as_deref().unwrap_or("0")), None);
     }
 
     /// The value of a setting as it is typed.
     pub fn setting_text(&self, target: &Target, id: OptionId) -> String {
-        let setting = self.catalogue.find(id);
+        let setting = self.catalog.find(id);
         setting.map(|setting| self.editor().row(target, setting).value).unwrap_or_default()
     }
 
@@ -938,7 +937,7 @@ mod tests {
 
     fn names(w: &Workspace) -> Vec<&'static str> {
         let name = |line: &Line| match line {
-            Line::Setting { index, .. } => Some(w.catalogue.settings[*index].name),
+            Line::Setting { index, .. } => Some(w.catalog.settings[*index].name),
             _ => None,
         };
         w.settings_lines().iter().filter_map(name).collect()
@@ -972,7 +971,7 @@ mod tests {
         assert_eq!(names(&w).len(), Dial::Strength.settings().len());
         assert!(w.settings_lines().iter().any(|line| matches!(line, Line::MoreOf { count: 20.., .. })));
         for name in ["temperature.nozzle", "sequence.mode"] {
-            w.prefs.pins.toggle(w.catalogue.get(name).unwrap());
+            w.prefs.pins.toggle(w.catalog.get(name).unwrap());
         }
         assert_eq!(names(&w)[..2], ["temperature.nozzle", "sequence.mode"], "in the order of the user");
         assert_eq!(w.settings_lines()[0], Line::Pinned);
@@ -985,8 +984,8 @@ mod tests {
     #[test]
     fn pins_move_past_what_is_in_view() {
         let mut w = workspace();
-        let [walls, order, infill] = ["wall.loops", "sequence.mode", "sparse_infill.density"]
-            .map(|name| w.catalogue.get(name).unwrap());
+        let [walls, order, infill] =
+            ["wall.loops", "sequence.mode", "sparse_infill.density"].map(|name| w.catalog.get(name).unwrap());
         [walls, order, infill].into_iter().for_each(|setting| w.toggle_pinned(setting));
         let pinned = |w: &Workspace| names(w).into_iter().take(3).collect::<Vec<_>>();
         w.nudge_pin(infill, true);
@@ -1009,11 +1008,11 @@ mod tests {
     fn filaments_are_chosen_by_name() {
         let mut w = workspace();
         w.add_filament();
-        let setting = w.catalogue.get("filament_for.support").unwrap();
+        let setting = w.catalog.get("filament_for.support").unwrap();
         let choices = w.filament_choices(setting).unwrap();
         assert_eq!(choices.len(), 3);
         assert!(choices[0].0 == "0" && choices[2].1.starts_with("2 "));
-        assert!(w.filament_choices(w.catalogue.get("wall.loops").unwrap()).is_none());
+        assert!(w.filament_choices(w.catalog.get("wall.loops").unwrap()).is_none());
     }
 
     #[test]
@@ -1037,7 +1036,7 @@ mod tests {
         );
         assert_eq!(sections(&w)[1], ("Strength", 1, false));
         let all = names(&w).len();
-        let page = w.catalogue.get("wall.loops").unwrap().place.0;
+        let page = w.catalog.get("wall.loops").unwrap().place.0;
         w.toggle_section(Section { page, group: None });
         assert_eq!(sections(&w)[1], ("Strength", 1, true), "the count stays in view");
         assert!(names(&w).len() < all && !names(&w).contains(&"wall.loops"));
@@ -1076,7 +1075,7 @@ mod tests {
         w.set_setting(&Target::Print, "wall.loops", Some("5"), None);
         w.set_setting(&Target::Print, "sparse_infill.density", Some("33%"), None);
         w.set_setting(&Target::Print, "layer.height", Some("0.16"), None);
-        let page = w.catalogue.get("wall.loops").unwrap().place.0;
+        let page = w.catalog.get("wall.loops").unwrap().place.0;
         w.reset_section(Section { page, group: None });
         assert_eq!(w.changes_in(Scope::Print), 1, "only the layer height is left");
         w.run(Command::Undo);
@@ -1098,7 +1097,7 @@ mod tests {
         assert_eq!(rivals.len(), 1);
         w.compare_with(rivals.into_iter().next());
         assert_eq!(names(&w), ["wall.loops", "top_shell.layers"]);
-        let walls = w.catalogue.get("wall.loops").unwrap();
+        let walls = w.catalog.get("wall.loops").unwrap();
         let row = w.row_of(&one, walls);
         assert_eq!((row.value.as_str(), row.base.as_str()), ("5", "7"));
         assert_eq!(w.difference(&one, walls, &row), "there: 7");
@@ -1122,11 +1121,11 @@ mod tests {
     fn a_diagnosis_offers_what_helps() {
         let mut w = workspace();
         let topic = diagnosis("stringing").unwrap();
-        let before = w.editor().row(&Target::Filament(0), w.catalogue.get("temperature.nozzle").unwrap());
+        let before = w.editor().row(&Target::Filament(0), w.catalog.get("temperature.nozzle").unwrap());
         let cooler = topic.remedies.iter().find(|remedy| remedy.setting == "temperature.nozzle").unwrap();
         assert!(w.is_remedy(cooler));
         w.apply_remedy(cooler);
-        let after = w.editor().row(&Target::Filament(0), w.catalogue.get("temperature.nozzle").unwrap());
+        let after = w.editor().row(&Target::Filament(0), w.catalog.get("temperature.nozzle").unwrap());
         let number = |text: &str| text.parse::<f64>().unwrap();
         assert_eq!(number(&after.value), number(&before.value) - 5.0);
     }

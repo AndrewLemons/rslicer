@@ -17,7 +17,7 @@ use crate::weld::{Piece, join, weld};
 #[derive(Clone, Debug, Default)]
 pub struct Scene {
     pub objects: Vec<Object>,
-    /// The looks of parts that have colours. [`Scene::palette`] turns them into filaments.
+    /// The looks of parts that have colors. [`Scene::palette`] turns them into filaments.
     pub surfaces: Vec<Surface>,
     /// What is not as it is in the file, or as it should be for a print. Users have to be told.
     pub problems: Vec<Problem>,
@@ -82,7 +82,7 @@ impl Notes {
     }
 }
 
-/// The colours of a part.
+/// The colors of a part.
 #[derive(Clone, Debug, Default)]
 pub struct Surface {
     /// Index of the object in the scene, and of the part in the object.
@@ -91,7 +91,7 @@ pub struct Surface {
     pub looks: Arc<Looks>,
 }
 
-/// The colours of the triangles of a mesh.
+/// The colors of the triangles of a mesh.
 #[derive(Clone, Debug, Default)]
 pub struct Looks {
     pub materials: Vec<Material>,
@@ -100,7 +100,7 @@ pub struct Looks {
     /// Where the corners of each triangle are in the images, from the top left corner at (0, 0) to (1, 1). Images repeat
     /// outside of that. Empty if there are no images.
     pub uvs: Vec<[Vec2; 3]>,
-    /// The colours of the corners of each triangle, from 0 to 1. They take the place of materials unless empty.
+    /// The colors of the corners of each triangle, from 0 to 1. They take the place of materials unless empty.
     pub corner_colors: Vec<[Vec3; 3]>,
 }
 
@@ -191,7 +191,7 @@ fn keep<T>(items: &mut Vec<T>, triangles: &[[u32; 3]], is_good: impl Fn(&[u32; 3
 }
 
 impl Looks {
-    /// Whether there are any colours but white.
+    /// Whether there are any colors but white.
     pub fn is_plain(&self) -> bool {
         self.corner_colors.is_empty()
             && self.materials.iter().all(|m| m.image.is_none() && m.color == Color::rgb(255, 255, 255))
@@ -267,7 +267,7 @@ impl Scene {
         Self::of_mesh(solid.build()?, name)
     }
 
-    /// A solid without colours.
+    /// A solid without colors.
     pub(crate) fn of_pieces(pieces: Vec<Piece>, name: &str) -> Result<Self> {
         Self::of_mesh(Solid::finish(join(pieces)?, Looks::default())?, name)
     }

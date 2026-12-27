@@ -82,7 +82,7 @@ pub struct Deed<'a> {
     /// Some printers know commands in small letters, others pass over them. A file that has any is read both ways at the same time,
     /// and this tells which one it is, 0 or 1.
     pub reading: usize,
-    /// By how much heights are shifted downwards at most, in mm. Never up, as not every printer does that.
+    /// By how much heights are shifted downward at most, in mm. Never up, as not every printer does that.
     pub shift: f64,
 }
 

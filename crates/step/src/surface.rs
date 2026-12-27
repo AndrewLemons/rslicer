@@ -247,7 +247,7 @@ impl Surface {
                 let at = |u: f64, v: f64| base.eval(u, v).0 + base.normal(u, v) * *distance;
                 let p = at(u, v);
                 let [a, b] = base.steps(u, v);
-                // Towards the inside at the ends of splines.
+                // Toward the inside at the ends of splines.
                 let slope = |i: usize, step: f64| {
                     let [low, high] = base.domain()[i].unwrap_or([f64::NEG_INFINITY, f64::INFINITY]);
                     let now = [u, v][i];
@@ -583,7 +583,7 @@ fn axis_crossings(curve: &Curve, frame: &Frame, domain: [f64; 2]) -> Vec<f64> {
         if out(places[i]) > out(low) || out(places[i]) > out(high) {
             continue;
         }
-        // The distance falls and rises again between the neighbours.
+        // The distance falls and rises again between the neighbors.
         let (mut a, mut b) = (low, high);
         for _ in 0..100 {
             let (c, d) = (a + (b - a) / 3.0, b - (b - a) / 3.0);

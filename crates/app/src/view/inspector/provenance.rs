@@ -8,7 +8,7 @@ use rslicer_presets::OwnLibrary;
 use rslicer_ui::theme::{Type, colors, size, space};
 use rslicer_ui::{Icon, icon_button, label, label_color, truncated};
 
-use crate::state::catalogue::Setting;
+use crate::state::catalog::Setting;
 use crate::state::origins::Origin;
 use crate::state::settings_list::Target;
 use crate::state::workspace::{open_text, reveal};
@@ -17,7 +17,7 @@ use crate::view::Shell;
 impl Shell {
     pub(super) fn provenance(&mut self, ui: &mut Ui, target: &Target, id: OptionId) {
         let w = &self.workspace;
-        let Some(setting) = w.catalogue.find(id) else { return };
+        let Some(setting) = w.catalog.find(id) else { return };
         ui.spacing_mut().item_spacing.y = 0.0;
         label(ui, &setting.title, Type::Strong);
         label_color(ui, &setting.place_text(), Type::Small, colors(ui).ink_2);

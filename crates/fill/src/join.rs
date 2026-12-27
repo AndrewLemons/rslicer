@@ -49,8 +49,8 @@ pub(crate) fn join_close_ends(lines: &mut Lines, max_gap: f64, turn: bool) {
     let is_trailing = |end: u32| {
         let i = end as usize & !1;
         let d = ends[i + 1] - ends[i];
-        let backwards = if d.x.abs() >= d.y.abs() { d.x < 0 } else { d.y < 0 };
-        (end % 2 == 1) != backwards
+        let backward = if d.x.abs() >= d.y.abs() { d.x < 0 } else { d.y < 0 };
+        (end % 2 == 1) != backward
     };
     let mut gaps: Vec<(bool, bool, f64, u32, u32)> = Vec::new();
     for (a, p) in ends.iter().enumerate() {

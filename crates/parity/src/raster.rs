@@ -92,7 +92,7 @@ impl Bitmap {
     }
 
     /// Those that share an edge with a pixel.
-    pub fn neighbours(&self, x: usize, y: usize) -> impl Iterator<Item = (usize, usize)> + use<> {
+    pub fn neighbors(&self, x: usize, y: usize) -> impl Iterator<Item = (usize, usize)> + use<> {
         let (width, height) = (self.width, self.height);
         [(x.wrapping_sub(1), y), (x + 1, y), (x, y.wrapping_sub(1)), (x, y + 1)]
             .into_iter()
@@ -115,7 +115,7 @@ impl Bitmap {
         self.words.iter().map(|w| u64::from(w.count_ones())).sum()
     }
 
-    /// Marks pixels whose centre lies within half a line width of the segment.
+    /// Marks pixels whose center lies within half a line width of the segment.
     pub fn draw(&mut self, e: &Extrusion) {
         let r = e.width / 2.0;
         let (a, b) = (e.from, e.to);

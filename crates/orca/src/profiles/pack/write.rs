@@ -522,7 +522,7 @@ fn pack_assets(
     Ok((assets::pack(files.items), ids))
 }
 
-/// Reduces a picture to 256 colours, which halves it without a visible difference. `None` if that is of no use.
+/// Reduces a picture to 256 colors, which halves it without a visible difference. `None` if that is of no use.
 fn shrink_png(data: &[u8]) -> Option<Vec<u8>> {
     let mut decoder = png::Decoder::new(std::io::Cursor::new(data));
     decoder.set_transformations(png::Transformations::normalize_to_color8() | png::Transformations::ALPHA);
@@ -536,7 +536,7 @@ fn shrink_png(data: &[u8]) -> Option<Vec<u8>> {
     if info.color_type == png::ColorType::GrayscaleAlpha {
         pixels = pixels.as_chunks::<2>().0.iter().flat_map(|p| [p[0], p[0], p[0], p[1]]).collect();
     }
-    // The colour of invisible pixels only costs space.
+    // The color of invisible pixels only costs space.
     pixels.as_chunks_mut::<4>().0.iter_mut().filter(|p| p[3] == 0).for_each(|p| p.fill(0));
 
     /// From 1, the best, to 30.

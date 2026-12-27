@@ -793,13 +793,13 @@ fn projects_have_no_way_to_a_printer() {
 }
 
 #[test]
-fn saving_can_be_cancelled_and_leaves_the_old_file() {
-    let path = std::env::temp_dir().join(format!("rslicer-cancelled-{}.3mf", std::process::id()));
+fn saving_can_be_canceled_and_leaves_the_old_file() {
+    let path = std::env::temp_dir().join(format!("rslicer-canceled-{}.3mf", std::process::id()));
     std::fs::write(&path, "old").unwrap();
     let document = painted_cube();
     let mut export = Export::new(&document, None);
-    export.monitor.cancelled = Some(&|| true);
-    assert!(matches!(export.save(&path), Err(FormatError::Cancelled)));
+    export.monitor.canceled = Some(&|| true);
+    assert!(matches!(export.save(&path), Err(FormatError::Canceled)));
     assert_eq!(std::fs::read(&path).unwrap(), b"old");
     Export::new(&document, None).save(&path).unwrap();
     assert_eq!(Package::open(&path).unwrap().project(Options::default()).unwrap().document.objects.len(), 1);

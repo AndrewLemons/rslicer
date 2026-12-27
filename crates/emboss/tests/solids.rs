@@ -221,10 +221,10 @@ fn turns_down_impossible_requests() {
     let empty = emboss(&drawing(&[]), &RAISED, None, Monitor::NONE);
     assert!(matches!(empty, Err(EmbossError::Empty)));
     let stop = || true;
-    let cancelled = Monitor { cancelled: Some(&stop), ..Monitor::NONE };
-    let result = emboss(&shape, &RAISED, Some((&block, &DAffine3::IDENTITY)), cancelled);
-    assert!(matches!(result, Err(EmbossError::Mesh(MeshError::Cancelled))));
-    assert!(result.unwrap_err().is_cancelled());
+    let canceled = Monitor { canceled: Some(&stop), ..Monitor::NONE };
+    let result = emboss(&shape, &RAISED, Some((&block, &DAffine3::IDENTITY)), canceled);
+    assert!(matches!(result, Err(EmbossError::Mesh(MeshError::Canceled))));
+    assert!(result.unwrap_err().is_canceled());
 }
 
 #[test]

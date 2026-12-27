@@ -96,7 +96,7 @@ pub struct Wait {
 pub struct Stop {
     /// Printed with the old filament, before it is changed.
     pub before: Option<Script>,
-    /// `before` pulls the filament out, so it must not be retracted for the change. Neither is it retracted afterwards:
+    /// `before` pulls the filament out, so it must not be retracted for the change. Neither is it retracted afterward:
     /// `after` pushes in the new one.
     pub swaps: bool,
     /// Where to go for the change if there is nothing to print before it.

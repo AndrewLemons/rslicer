@@ -63,7 +63,7 @@ pub(crate) fn read(data: &[u8], notes: &mut Notes, monitor: Monitor) -> Result<G
         check(monitor)?;
         match emboss(&Drawing { pieces: vec![piece], lines: Vec::new() }, &how, None, monitor) {
             Ok(mesh) => group.bodies.push(Body::new(format!("part_{}", index + 1), mesh)),
-            Err(EmbossError::Mesh(MeshError::Cancelled)) => return Err(FormatError::Cancelled),
+            Err(EmbossError::Mesh(MeshError::Canceled)) => return Err(FormatError::Canceled),
             Err(error) => return Err(bad(error)),
         }
     }

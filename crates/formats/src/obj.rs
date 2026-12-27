@@ -1,4 +1,4 @@
-//! OBJ: polygons as text, with colours of vertices or in a material library next to the file.
+//! OBJ: polygons as text, with colors of vertices or in a material library next to the file.
 
 use std::fmt::Write as _;
 use std::io::Write;

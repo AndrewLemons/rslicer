@@ -12,13 +12,13 @@ use crate::error::{FormatError, Result, check};
 use crate::number;
 use crate::xml::{Attributes, Chunks, Tag, Token, Tokens, in_order, local, unescape};
 
-/// Supports, seam, colour, fuzzy skin.
+/// Supports, seam, color, fuzzy skin.
 pub(super) const PAINTS: usize = 4;
 /// Paint of texture displacement: a file has at most this many layers of it.
 pub(super) const MASKS: usize = 8;
 
 const MAX_DEPTH: usize = 64;
-/// Elements of a file other than vertices, triangles and colours.
+/// Elements of a file other than vertices, triangles and colors.
 const MAX_ELEMENTS: usize = 1 << 20;
 
 /// What a `.model` file says, not yet put together.
@@ -27,7 +27,7 @@ pub(super) struct ModelFile {
     pub metadata: Vec<(String, String)>,
     pub objects: FxHashMap<u32, RawObject>,
     pub items: Vec<Item>,
-    /// Colours by the id of their group.
+    /// Colors by the id of their group.
     pub colors: FxHashMap<u32, Vec<Color>>,
 }
 
@@ -36,7 +36,7 @@ pub(super) struct RawObject {
     pub name: String,
     /// `model`, or something that is not printed.
     pub kind: String,
-    /// Group and index of the colour of triangles without one.
+    /// Group and index of the color of triangles without one.
     pub color: Option<(u32, u32)>,
     pub mesh: Option<RawMesh>,
     pub components: Vec<Component>,
@@ -46,7 +46,7 @@ pub(super) struct RawMesh {
     pub mesh: Mesh,
     pub paint: [Paint; PAINTS],
     pub masks: Vec<Paint>,
-    /// Triangles that have a colour of their own: triangle, group and index.
+    /// Triangles that have a color of their own: triangle, group and index.
     pub colors: Vec<(u32, Option<u32>, u32)>,
     /// How many triangles had paint that makes no sense.
     pub damaged: usize,

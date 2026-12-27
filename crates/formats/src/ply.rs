@@ -1,4 +1,4 @@
-//! PLY: polygons in text or binary, often from scanners, with colours of vertices or faces.
+//! PLY: polygons in text or binary, often from scanners, with colors of vertices or faces.
 
 use rslicer_geometry::glam::Vec3;
 use rslicer_mesh::Monitor;

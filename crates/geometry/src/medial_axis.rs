@@ -8,7 +8,7 @@ use crate::{
     Area, AreaOps, EPSILON, ExPolygonRef, Point, Segment, SegmentTree, ThickPolyline, discretize_parabola,
 };
 
-/// The centre lines of the parts of an area whose width lies between `min_width` and `max_width`, with the local width at
+/// The center lines of the parts of an area whose width lies between `min_width` and `max_width`, with the local width at
 /// every point. Used where one extrusion of varying width should fill a thin wall or a gap.
 ///
 /// Dead ends are extended to the outline. Branches shorter than twice the greatest width found are dropped, since they only
@@ -27,7 +27,7 @@ pub fn medial_axis(area: ExPolygonRef<'_>, min_width: f64, max_width: f64) -> Ve
             match build(&mut builder, &outlines) {
                 Ok(diagram) => diagram,
                 Err(error) => {
-                    tracing::warn!(%error, "no centre lines for an area");
+                    tracing::warn!(%error, "no center lines for an area");
                     return Vec::new();
                 }
             }
@@ -135,7 +135,7 @@ impl Skeleton<'_> {
                 continue;
             }
             let mut line = ThickPolyline::default();
-            // Backwards from the start of the edge, then turn around.
+            // Backward from the start of the edge, then turn around.
             let start = self.diagram.origin(edge).expect("center lines are bounded");
             self.push(self.diagram.position(start), edge, &mut line);
             line.free_end = self.grow(edge.twin(), &mut unused, &mut line);

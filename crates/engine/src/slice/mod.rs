@@ -93,7 +93,7 @@ pub fn slice(
     let is_colored = !painted_colors(&object.object.parts, context.tools.filament_count()).is_empty();
     let layers = paint::apply_colors(&phases, &context, object, layers)?;
     let (layers, is_fuzzy) = paint::apply_fuzzy_skin(&phases, &context, object, layers)?;
-    // Painting divides the outlines as they are in the model. Moving them afterwards would leave gaps.
+    // Painting divides the outlines as they are in the model. Moving them afterward would leave gaps.
     for (_, painted) in
         [(is_colored, Painted::Colors), (is_fuzzy, Painted::FuzzySkin)].iter().filter(|(is, _)| *is)
     {
@@ -169,10 +169,10 @@ impl<'a> Phases<'a> {
         percent: Range<usize>,
         run: impl FnOnce(Monitor) -> Result<T, MeshError>,
     ) -> Result<T, SliceError> {
-        let cancelled = || self.job.check().is_err();
+        let canceled = || self.job.check().is_err();
         let progress = |part: f32| self.report(percent.clone(), part.into());
-        match run(Monitor { cancelled: Some(&cancelled), progress: Some(&progress) }) {
-            Err(MeshError::Cancelled) => Err(SliceError::Cancelled),
+        match run(Monitor { canceled: Some(&canceled), progress: Some(&progress) }) {
+            Err(MeshError::Canceled) => Err(SliceError::Canceled),
             other => other.map_err(|e| failed(None, e)),
         }
     }

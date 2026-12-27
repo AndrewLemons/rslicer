@@ -27,6 +27,6 @@ pub mod orient;
 mod pack;
 mod shape;
 
-pub use arrange::{Cancelled, arrange, fill_plate};
+pub use arrange::{Canceled, arrange, fill_plate};
 pub use input::*;
 pub use rslicer_mesh::Monitor;

@@ -400,7 +400,7 @@ fn files_tell_what_is_in_them() {
     assert!(!file(&[("gcode_skip_config_block", "1")], &[layer(&cmds)], &[]).contains("CONFIG_BLOCK"));
 }
 
-/// Custom G-code is written as it is, and what it does is known afterwards.
+/// Custom G-code is written as it is, and what it does is known afterward.
 #[test]
 fn raw_text_changes_the_state() {
     let config = common::config(&[("use_relative_e_distances", "0")]);

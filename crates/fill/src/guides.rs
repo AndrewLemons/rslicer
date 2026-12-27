@@ -223,7 +223,7 @@ fn depths(
     fields.filter_map(Result::transpose).collect()
 }
 
-/// Whether the pattern can get sparser towards the middle of the object.
+/// Whether the pattern can get sparser toward the middle of the object.
 // Orca: PrintConfig.hpp::is_adaptive_infill_pattern
 pub(crate) fn is_gradable(pattern: InfillPattern) -> bool {
     matches!(pattern, InfillPattern::Gyroid | InfillPattern::TpmsD | InfillPattern::TpmsFk)

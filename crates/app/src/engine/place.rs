@@ -12,7 +12,7 @@ use rslicer_geometry::{AreaOps, MultiPolygon, Point, Polygon};
 use rslicer_mesh::{Mesh, project};
 use rslicer_model::{BuildVolume, Instance, InstanceId, Object, ObjectId, Reach, SequentialClearance};
 
-use super::{Cancelled, EngineError, JobCtx, SliceRequest, with_monitor};
+use super::{Canceled, EngineError, JobCtx, SliceRequest, with_monitor};
 use crate::state::workspace::Spread;
 
 /// New transforms for the copies on a plate; those that do not fit are left out.
@@ -27,7 +27,7 @@ pub fn arrange(
     let plate = plate(&job.volume);
     let options = options(job, spread);
     let result = with_monitor(ctx, |monitor| arrange::arrange(&[plate], None, 1, &items, &options, monitor));
-    let result = result.map_err(|_| Cancelled)?;
+    let result = result.map_err(|_| Canceled)?;
     ctx.check()?;
     let places = copies.iter().zip(&result.placements).filter_map(|((_, copy), place)| {
         let pose = place.as_ref().ok()?.pose;
@@ -61,7 +61,7 @@ pub fn fill(
     let options = options(job, spread);
     let poses =
         with_monitor(ctx, |monitor| arrange::fill_plate(&plate, &items[index], &options, most, monitor));
-    let poses = poses.map_err(|_| Cancelled)?;
+    let poses = poses.map_err(|_| Canceled)?;
     // It may end with what it has.
     ctx.check()?;
     Ok(poses.iter().map(|pose| placed(pose, &like)).collect())
@@ -192,5 +192,5 @@ pub fn orient(
     let options =
         orient::OrientOptions { support_angle: if angle > 0.0 { angle } else { 30.0 }, cooling, prefer };
     let best = with_monitor(ctx, |monitor| orient::orient(&mesh, None, &options, monitor));
-    Ok(best.map_err(|_| Cancelled)?.rotation)
+    Ok(best.map_err(|_| Canceled)?.rotation)
 }

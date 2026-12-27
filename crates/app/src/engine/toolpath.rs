@@ -7,7 +7,7 @@ use rslicer_gcode::{Detail, Feature as F, Layer, LayerTimes, PreviewKind, Previe
 
 use rslicer_render::{Feature, Kind, Move, ToolState, Toolpath, ToolpathBuilder};
 
-use super::{Cancelled, JobCtx};
+use super::{Canceled, JobCtx};
 
 /// Which layers of the stream belong to each layer of the toolpath: what comes before the first and after the last layer is
 /// shown with those.
@@ -25,7 +25,7 @@ pub struct Built {
     pub infill: Vec<f32>,
 }
 
-pub fn build(layers: &[Layer], times: &[LayerTimes], ctx: &JobCtx) -> Result<Built, Cancelled> {
+pub fn build(layers: &[Layer], times: &[LayerTimes], ctx: &JobCtx) -> Result<Built, Canceled> {
     let parts = parts(layers);
     let mut builder = ToolpathBuilder::default();
     let (mut seconds, mut infill) = (Vec::with_capacity(parts.len()), Vec::with_capacity(parts.len()));

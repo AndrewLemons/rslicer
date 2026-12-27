@@ -3,7 +3,7 @@
 use rslicer_ui::Icon;
 use serde::{Deserialize, Serialize};
 
-use super::catalogue::{Scope, Setting, catalogue};
+use super::catalog::{Scope, Setting, catalog};
 use super::command::Command;
 use super::units::Clock;
 use super::workspace::{Tool, Workspace};
@@ -87,7 +87,7 @@ impl Pins {
     }
 
     pub fn settings(&self) -> impl Iterator<Item = &'static Setting> + '_ {
-        let c = catalogue();
+        let c = catalog();
         self.0.iter().filter_map(move |pin| {
             let (scope, name) = pin.split_once('/')?;
             let scope = Scope::ALL.into_iter().find(|one| one.key() == scope)?;
@@ -334,7 +334,7 @@ mod tests {
 
     #[test]
     fn pins_keep_the_order_of_the_user_across_scopes() {
-        let c = catalogue();
+        let c = catalog();
         let [walls, infill, price] =
             ["wall.loops", "sparse_infill.density", "material.price"].map(|name| c.get(name).unwrap());
         let mut pins: Pins = serde_json::from_str(r#"["Process/from.another.version", "odd"]"#).unwrap();

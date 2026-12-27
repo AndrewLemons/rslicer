@@ -37,7 +37,7 @@ pub fn cuboid(x: f64, y: f64, z: f64) -> Mesh {
     )
 }
 
-/// A roof with its ridge along Y, centred on the origin and standing on it.
+/// A roof with its ridge along Y, centered on the origin and standing on it.
 // Orca: TriangleMesh.cpp::its_make_prism
 pub fn prism(width: f64, length: f64, height: f64) -> Mesh {
     let (x, y, z) = (width as f32 / 2.0, length as f32 / 2.0, height as f32);
@@ -49,7 +49,7 @@ pub fn prism(width: f64, length: f64, height: f64) -> Mesh {
     )
 }
 
-/// Four-sided pyramid centred on the origin and standing on it.
+/// Four-sided pyramid centered on the origin and standing on it.
 pub fn pyramid(base: f64, height: f64) -> Mesh {
     let a = base as f32 / 2.0;
     Mesh::from_valid(
@@ -76,13 +76,13 @@ pub fn cone(radius: f64, height: f64, sides: usize) -> Mesh {
     revolve(&[(0.0, 0.0), (radius, 0.0), (0.0, height)], sides, 0.0)
 }
 
-/// Two cones joined at their base, centred on the origin and `2 * height` tall: a dowel that fits from both sides.
+/// Two cones joined at their base, centered on the origin and `2 * height` tall: a dowel that fits from both sides.
 // Orca: TriangleMesh.cpp::its_make_frustum_dowel
 pub fn double_cone(radius: f64, height: f64, sides: usize) -> Mesh {
     revolve(&[(0.0, -height), (radius, 0.0), (0.0, height)], sides, FRAC_PI_4)
 }
 
-/// Centred on the origin.
+/// Centered on the origin.
 pub fn sphere(radius: f64, sides: usize) -> Mesh {
     let stacks = sides.div_ceil(2).max(2);
     let profile: Vec<_> = (0..=stacks)
@@ -97,7 +97,7 @@ pub fn sphere(radius: f64, sides: usize) -> Mesh {
     revolve(&profile, sides, 0.0)
 }
 
-/// Lies in the XY plane, centred on the origin.
+/// Lies in the XY plane, centered on the origin.
 pub fn torus(radius: f64, tube_radius: f64, sides: usize, tube_sides: usize) -> Mesh {
     let (n, m) = (sides.max(3), tube_sides.max(3));
     let mut vertices = Vec::with_capacity(n * m);

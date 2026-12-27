@@ -33,15 +33,15 @@ pub use self::calibration::{Calibrated, Wish, about, is_bowden, step_of, value_t
 pub use self::gcode::{Gcode, LayerText, Scripting};
 pub use self::layering::layering;
 pub use self::open::{Coloring, Models, Opened, Tint, View};
-pub use crate::jobs::{Cancelled, JobCtx};
-use crate::state::catalogue::{self, Scope, catalogue};
+pub use crate::jobs::{Canceled, JobCtx};
+use crate::state::catalog::{self, Scope, catalog};
 use crate::state::resolved::Resolved;
 use crate::state::workspace::lower_first;
 
 #[derive(Debug, thiserror::Error)]
 pub enum EngineError {
     #[error(transparent)]
-    Cancelled(#[from] Cancelled),
+    Canceled(#[from] Canceled),
     #[error("Could not read {}: {source}", name(path))]
     Read { path: PathBuf, source: std::io::Error },
     #[error("Could not write {}: {source}", name(path))]
@@ -212,15 +212,15 @@ impl SliceRequest {
         let layers = [own, &*self.config];
         let layers = Layers(&layers);
         let variant = Scope::of(id).map(|scope| self.presets.variant(scope, 0, 0)).unwrap_or_default();
-        catalogue::read(id.def(), layers.value(id).unwrap_or_else(|| id.default_value()), variant)
+        catalog::read(id.def(), layers.value(id).unwrap_or_else(|| id.default_value()), variant)
     }
 
     pub fn number(&self, object: Option<&Object>, id: impl Into<OptionId>) -> f64 {
-        catalogue::number(&self.text(object, id)).unwrap_or(0.0)
+        catalog::number(&self.text(object, id)).unwrap_or(0.0)
     }
 
     pub fn is_on(&self, object: Option<&Object>, id: impl Into<OptionId>) -> bool {
-        catalogue::is_on(&self.text(object, id))
+        catalog::is_on(&self.text(object, id))
     }
 
     /// Whether objects are printed one after the other, each from the plate up.
@@ -236,7 +236,7 @@ impl SliceRequest {
 
     /// A setting of the filament in a slot.
     pub fn filament(&self, slot: usize, id: OptionId) -> f64 {
-        self.presets.filament_text(slot, id).and_then(|text| catalogue::number(&text)).unwrap_or(0.0)
+        self.presets.filament_text(slot, id).and_then(|text| catalog::number(&text)).unwrap_or(0.0)
     }
 }
 
@@ -280,8 +280,8 @@ impl Shape {
 
 /// Runs mesh operations with the cancellation of a job.
 pub fn with_monitor<R>(ctx: &JobCtx, run: impl FnOnce(Monitor) -> R) -> R {
-    let cancelled = || ctx.check().is_err();
-    run(Monitor { cancelled: Some(&cancelled), progress: None })
+    let canceled = || ctx.check().is_err();
+    run(Monitor { canceled: Some(&canceled), progress: None })
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
@@ -360,7 +360,7 @@ impl Fix {
             Self::TurnOn(id) if id == keys::SUPPORT_ENABLED.id => "Turn on supports".into(),
             Self::TurnOn(_) => "Turn on".into(),
             Self::Reset(id) => {
-                let title = catalogue().find(id).map_or(id.name(), |setting| setting.title.as_str());
+                let title = catalog().find(id).map_or(id.name(), |setting| setting.title.as_str());
                 format!("Reset {}", lower_first(title))
             }
         }
@@ -486,9 +486,9 @@ pub(crate) mod tests {
             }
         };
         assert!(matches!(engine.guarded(&JobCtx::detached(), wait), Err(EngineError::Memory(_))));
-        let (cancelled, cancel) = JobCtx::detached().stoppable();
+        let (canceled, cancel) = JobCtx::detached().stoppable();
         cancel();
-        assert!(matches!(engine.guarded(&cancelled, wait), Err(EngineError::Cancelled(_))));
+        assert!(matches!(engine.guarded(&canceled, wait), Err(EngineError::Canceled(_))));
     }
 
     #[test]

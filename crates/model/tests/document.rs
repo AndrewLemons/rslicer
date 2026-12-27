@@ -12,7 +12,7 @@ use rslicer_model::*;
 use rslicer_presets::{Libraries, Library, MANIFEST, PresetKey};
 
 #[test]
-fn objects_stand_centred_on_their_position() {
+fn objects_stand_centered_on_their_position() {
     let (document, plate, _) = project(1);
     let (object, instance) = document.on_plate(plate).next().unwrap();
     let bounds = object.bounds(&instance.transform);

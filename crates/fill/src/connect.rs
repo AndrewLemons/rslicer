@@ -45,11 +45,11 @@ struct End {
     segment: u32,
     /// Distance along the ring from its first point.
     at: f64,
-    /// The ends next to it on the ring. An end that is alone is its own neighbour.
+    /// The ends next to it on the ring. An end that is alone is its own neighbor.
     next: [u32; 2],
     /// How far the boundary is free of other lines.
     free: [f64; 2],
-    /// Something lies between here and the neighbour.
+    /// Something lies between here and the neighbor.
     trimmed: [bool; 2],
     /// Already joined or hooked, or covered by a line passing by.
     used: bool,
@@ -263,7 +263,7 @@ impl<'a> Connector<'a> {
         self.ends[high as usize].trim(BACK, after);
     }
 
-    /// Whether the boundary between an end and its neighbour is free.
+    /// Whether the boundary between an end and its neighbor is free.
     fn can_join(&self, end: u32, direction: usize) -> bool {
         let own = &self.ends[end as usize];
         let other = &self.ends[own.next[direction] as usize];
@@ -280,7 +280,7 @@ impl<'a> Connector<'a> {
         if anchor > SLACK { max.max(2.0 * anchor + spacing) } else { max }
     }
 
-    /// Joins neighbours on the boundary, or hooks both if they are too far apart. The nearest go first.
+    /// Joins neighbors on the boundary, or hooks both if they are too far apart. The nearest go first.
     fn join_near_ends(&mut self) {
         let mut arcs: Vec<(f64, u32)> = (0..self.ends.len() as u32)
             .filter(|&e| self.ends[e as usize].ring != NONE && self.can_join(e, FORWARD))
@@ -298,7 +298,7 @@ impl<'a> Connector<'a> {
                 let length = self.along[self.starts[ring] as usize + self.rings[ring].len()];
                 (end.at - length * f64::from(start) / f64::from(STARTS)).rem_euclid(length)
             };
-            for backwards in [false, true] {
+            for backward in [false, true] {
                 let mut ordered = arcs.clone();
                 ordered.sort_by(|a, b| {
                     let (x, y) = (&self.ends[a.1 as usize], &self.ends[b.1 as usize]);
@@ -306,7 +306,7 @@ impl<'a> Connector<'a> {
                     bucket(a.0)
                         .cmp(&bucket(b.0))
                         .then(x.ring.cmp(&y.ring))
-                        .then(if backwards { along.reverse() } else { along })
+                        .then(if backward { along.reverse() } else { along })
                         .then(a.1.cmp(&b.1))
                 });
                 let count = self.count_joins(&ordered);
@@ -444,7 +444,7 @@ impl<'a> Connector<'a> {
             if joined || self.links.anchor <= SLACK {
                 continue;
             }
-            // A hook towards another open end shortens the way there. If both are as far, the one with more room holds
+            // A hook toward another open end shortens the way there. If both are as far, the one with more room holds
             // better.
             let free = self.ends[end as usize].free;
             let open = [BACK, FORWARD].map(|direction| self.distance_to_open_end(end, direction));

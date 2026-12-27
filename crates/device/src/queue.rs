@@ -20,12 +20,12 @@ pub enum JobState {
     Sending,
     Done(Uploaded),
     Failed(Arc<Error>),
-    Cancelled,
+    Canceled,
 }
 
 impl JobState {
     pub fn is_over(&self) -> bool {
-        matches!(self, Self::Done(_) | Self::Failed(_) | Self::Cancelled)
+        matches!(self, Self::Done(_) | Self::Failed(_) | Self::Canceled)
     }
 }
 
@@ -102,12 +102,12 @@ impl UploadQueue {
         id
     }
 
-    /// Puts a failed or cancelled job back into the queue. Must be called inside a tokio runtime.
+    /// Puts a failed or canceled job back into the queue. Must be called inside a tokio runtime.
     pub fn retry(&self, id: JobId) {
         let mut jobs = crate::lock(&self.0.jobs);
         let entry = jobs.entries.iter_mut().find(|entry| entry.id == id);
         let Some(entry) =
-            entry.filter(|entry| matches!(entry.state, JobState::Failed(_) | JobState::Cancelled))
+            entry.filter(|entry| matches!(entry.state, JobState::Failed(_) | JobState::Canceled))
         else {
             return;
         };
@@ -121,7 +121,7 @@ impl UploadQueue {
         if let Some(entry) = jobs.entries.iter_mut().find(|entry| entry.id == id && !entry.state.is_over()) {
             entry.transfer.cancel();
             if matches!(entry.state, JobState::Waiting) {
-                entry.state = JobState::Cancelled;
+                entry.state = JobState::Canceled;
             }
         }
         drop(jobs);
@@ -196,10 +196,10 @@ impl Shared {
 async fn work(shared: Arc<Shared>, printer_id: String) {
     while let Some((id, printer, job, transfer)) = shared.take(&printer_id) {
         shared.bump();
-        // Uploads end by themselves when cancelled, after removing the incomplete file from the printer.
+        // Uploads end by themselves when canceled, after removing the incomplete file from the printer.
         let state = match printer.upload(&job, &transfer).await {
             Ok(uploaded) => JobState::Done(uploaded),
-            Err(Error::Cancelled) => JobState::Cancelled,
+            Err(Error::Canceled) => JobState::Canceled,
             Err(error) => JobState::Failed(Arc::new(error)),
         };
         if let Some(entry) = crate::lock(&shared.jobs).entries.iter_mut().find(|entry| entry.id == id) {
@@ -279,7 +279,7 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn jobs_can_be_cancelled_and_repeated() {
+    async fn jobs_can_be_canceled_and_repeated() {
         let (queue, printer) = (UploadQueue::new(), Arc::new(Slow::default()));
         let ids = ["1", "2", "bad", "4"].map(|name| queue.add("a", printer.clone(), job(name)));
         tokio::time::sleep(Duration::from_millis(500)).await;
@@ -290,7 +290,7 @@ mod tests {
         let states: Vec<_> = queue.jobs().into_iter().map(|job| job.state).collect();
         assert!(matches!(
             states[..],
-            [JobState::Cancelled, JobState::Cancelled, JobState::Failed(_), JobState::Done(_)]
+            [JobState::Canceled, JobState::Canceled, JobState::Failed(_), JobState::Done(_)]
         ));
         queue.retry(ids[1]);
         queue.retry(ids[3]);

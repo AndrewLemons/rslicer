@@ -254,7 +254,7 @@ mod tests {
     }
 
     #[test]
-    fn neighbouring_boundaries_stay_apart() {
+    fn neighboring_boundaries_stay_apart() {
         let sources = areas(&[rect(0, 0, 10, 10), rect(40, 0, 50, 10)]);
         let boundary = areas(&[rect(10, 0, 20, 5), rect(10, 5, 20, 10)]);
         let grown = expand(&sources, &boundary, steps(1.0, 2));

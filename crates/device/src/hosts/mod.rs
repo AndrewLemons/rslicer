@@ -87,13 +87,13 @@ pub(crate) async fn prepare(job: &UploadJob, transfer: &Transfer) -> Result<File
     job.validate()?;
     let file = FileSlice::whole(&job.file).await?;
     transfer.begin(file.total());
-    if transfer.is_cancelled() { Err(Error::Cancelled) } else { Ok(file) }
+    if transfer.is_canceled() { Err(Error::Canceled) } else { Ok(file) }
 }
 
 /// Wraps the failure of a start that follows a successful upload.
 pub(crate) fn not_started(error: Error) -> Error {
     match error {
-        Error::Cancelled => Error::Cancelled,
+        Error::Canceled => Error::Canceled,
         error => Error::NotStarted(Box::new(error)),
     }
 }

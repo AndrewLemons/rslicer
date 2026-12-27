@@ -252,7 +252,7 @@ fn bounds<'a>(rings: impl Iterator<Item = &'a [Point]>) -> Rect {
 
 /// Drops vertices far from `window` without changing the winding number of any point in it.
 ///
-/// A vertex may go when it and both its neighbours lie beyond the same side of the window: the shortcut then stays beyond
+/// A vertex may go when it and both its neighbors lie beyond the same side of the window: the shortcut then stays beyond
 /// that side too. Orca: ClipperUtils.cpp::clip_clipper_polygon_with_subject_bbox
 fn clip_to_window(ring: &[Point], window: Rect, out: &mut Vec<Point>) {
     let side = |p: Point| {
@@ -372,7 +372,7 @@ mod tests {
 
     #[test]
     fn many_crossings_do_not_stay_in_memory() {
-        // Slanted triangles that grow over a dozen of their neighbours each.
+        // Slanted triangles that grow over a dozen of their neighbors each.
         let triangle = |i: i32| {
             let (x, y) = (i % 60 * 1000 + i * 7 % 13, i / 60 * 1000 + i * 5 % 11);
             [(x, y), (x + 501, y + 37), (x + 203, y + 604)].map(Point::from)

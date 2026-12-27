@@ -68,7 +68,7 @@ fn input(case: &Case) -> SupportInput<'_> {
 
 const MM2: f64 = 1e10;
 
-/// Draws areas over each other, for looking at what differs: ours red, theirs blue, the object grey.
+/// Draws areas over each other, for looking at what differs: ours red, theirs blue, the object gray.
 fn draw(path: &str, layers: [&MultiPolygon; 3]) -> Result<()> {
     use std::fmt::Write as _;
     let bounds = layers.iter().filter(|a| !a.is_empty()).fold(Rect::EMPTY, |r, a| r.union(a.bounds()));

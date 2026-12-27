@@ -4,13 +4,13 @@ use rslicer_geometry::{Path, Point, PointGrid, PointPool, Rect, RectIndex, Segme
 
 use crate::context::Wall;
 
-/// How far apart, in multiples of their spacing, the vertices of neighbours may be, as at corners.
+/// How far apart, in multiples of their spacing, the vertices of neighbors may be, as at corners.
 const DIAGONAL: f64 = 1.9;
 
-/// Puts walls of variable width in an order in which each comes after its neighbour on the inside, or with `outer_first`
+/// Puts walls of variable width in an order in which each comes after its neighbor on the inside, or with `outer_first`
 /// on the outside, with short ways in between.
 // Orca: PerimeterGenerator.cpp::process_arachne and Arachne/WallToolPaths.cpp::getRegionOrder
-pub fn by_neighbours(mut walls: Vec<Wall>, outer_first: bool) -> Vec<Wall> {
+pub fn by_neighbors(mut walls: Vec<Wall>, outer_first: bool) -> Vec<Wall> {
     walls.sort_by_key(|wall| if outer_first { i64::from(wall.inset) } else { -i64::from(wall.inset) });
     // Open lines win ties, so they come first.
     let Some(mut at) = walls.first().map(|wall| wall.points[0]) else { return walls };
@@ -140,7 +140,7 @@ pub fn by_proximity(mut walls: Vec<Wall>, reach: [f64; 2]) -> Vec<Wall> {
         if walls[first].inset != 0 || done[first] {
             continue;
         }
-        // Outer walls that share a neighbour belong together.
+        // Outer walls that share a neighbor belong together.
         let (mut outer, mut level) = (vec![first], Vec::new());
         in_group[first] = true;
         let mut next = 0;
@@ -183,7 +183,7 @@ pub fn by_proximity(mut walls: Vec<Wall>, reach: [f64; 2]) -> Vec<Wall> {
 }
 
 /// Counts the inset of walls from the outer walls instead of from the edge of a top surface that they run along. Those
-/// that lie as deep as their inset says keep it, and others lie one deeper than the deepest of their neighbours. `reach`
+/// that lie as deep as their inset says keep it, and others lie one deeper than the deepest of their neighbors. `reach`
 /// is as for [`by_proximity`].
 // Orca: PerimeterGenerator.cpp::renumber_inner_walls_by_depth
 pub fn number_by_depth(walls: &mut [Wall], reach: [f64; 2]) {
@@ -224,8 +224,8 @@ pub fn number_by_depth(walls: &mut [Wall], reach: [f64; 2]) {
         let next: Vec<(usize, u32)> = near
             .chunk_by(|a, b| a.0 == b.0)
             .filter_map(|same| {
-                let neighbours = same.iter().filter(|&&(i, f)| touch(f, i));
-                Some((same[0].0, neighbours.filter_map(|&(_, f)| depths[f]).max()? + 1))
+                let neighbors = same.iter().filter(|&&(i, f)| touch(f, i));
+                Some((same[0].0, neighbors.filter_map(|&(_, f)| depths[f]).max()? + 1))
             })
             .collect();
         next.iter().for_each(|&(i, depth)| depths[i] = Some(depth));
@@ -347,10 +347,10 @@ mod tests {
     }
 
     #[test]
-    fn neighbours_in_order() {
+    fn neighbors_in_order() {
         let list = vec![square(500_000, 0), square(420_000, 2), square(460_000, 1)];
-        assert_eq!(insets(&by_neighbours(list.clone(), true)), [0, 1, 2]);
-        assert_eq!(insets(&by_neighbours(list.clone(), false)), [2, 1, 0]);
+        assert_eq!(insets(&by_neighbors(list.clone(), true)), [0, 1, 2]);
+        assert_eq!(insets(&by_neighbors(list.clone(), false)), [2, 1, 0]);
         let mut far = list.clone();
         for wall in &mut far {
             wall.points.iter_mut().for_each(|p| p.x += 5_000_000);

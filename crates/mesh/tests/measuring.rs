@@ -19,18 +19,18 @@ fn all(features: &Features) -> Vec<Feature> {
 
 fn circles(mesh: Mesh) -> Vec<(DVec3, DVec3, f64)> {
     let circle = |f| {
-        if let Feature::Circle { centre, normal, radius } = f { Some((centre, normal, radius)) } else { None }
+        if let Feature::Circle { center, normal, radius } = f { Some((center, normal, radius)) } else { None }
     };
     all(&features(mesh)).into_iter().filter_map(circle).collect()
 }
 
 fn edge(a: [f64; 3], b: [f64; 3]) -> Feature {
-    Feature::Edge { ends: [DVec3::from_array(a), DVec3::from_array(b)], centre: None }
+    Feature::Edge { ends: [DVec3::from_array(a), DVec3::from_array(b)], center: None }
 }
 
-fn circle(centre: [f64; 3], normal: [f64; 3], radius: f64) -> Feature {
+fn circle(center: [f64; 3], normal: [f64; 3], radius: f64) -> Feature {
     let normal = DVec3::from_array(normal).normalize();
-    Feature::Circle { centre: DVec3::from_array(centre), normal, radius }
+    Feature::Circle { center: DVec3::from_array(center), normal, radius }
 }
 
 fn face(normal: DVec3, point: DVec3) -> Feature {
@@ -89,8 +89,8 @@ fn mirrored_meshes_keep_their_normals() {
     let mirror = DAffine3::from_scale(DVec3::new(-1.0, 1.0, 1.0));
     let found = circles(shapes::cylinder(10.0, 20.0, 180).transformed(&mirror).unwrap());
     assert_eq!(found.len(), 2);
-    for (centre, normal, _) in found {
-        assert!(normal.dot(centre - DVec3::Z * 10.0) > 0.0);
+    for (center, normal, _) in found {
+        assert!(normal.dot(center - DVec3::Z * 10.0) > 0.0);
     }
     for mesh in [shapes::pyramid(10.0, 10.0).transformed(&mirror).unwrap(), shapes::cuboid(10.0, 20.0, 30.0)]
     {
@@ -120,14 +120,14 @@ fn outlines_become_edges_arcs_and_polygons() {
         .find(|list| matches!(list.last(), Some(Feature::Face { normal, .. }) if normal.z > 0.9));
     let top = top.unwrap();
     let edges = |list: &[Feature]| list.iter().filter(|f| matches!(f, Feature::Edge { .. })).count();
-    let Feature::Circle { centre, radius, .. } = top[0] else { panic!("{top:?}") };
-    assert_near(centre.distance(DVec3::Z * 2.0), 0.0, 1e-3);
+    let Feature::Circle { center, radius, .. } = top[0] else { panic!("{top:?}") };
+    assert_near(center.distance(DVec3::Z * 2.0), 0.0, 1e-3);
     assert_near(radius, 5.0, 1e-3);
     assert!((3..=5).contains(&edges(&top)), "{top:?}");
 
     let hexagon = features(shapes::cylinder(5.0, 2.0, 6));
     let sides = all(&hexagon).into_iter().filter(
-        |f| matches!(f, Feature::Edge { centre: Some(c), .. } if c.x.abs() < 1e-5 && c.y.abs() < 1e-5),
+        |f| matches!(f, Feature::Edge { center: Some(c), .. } if c.x.abs() < 1e-5 && c.y.abs() < 1e-5),
     );
     assert_eq!(sides.count(), 12);
     // Edges of finely divided faces are whole.
@@ -280,7 +280,7 @@ fn resting_faces_are_found_by_position() {
         let faces = resting(&plate, &placement);
         let at = |p| resting_face_at(&faces, &placement, p, 0.01);
         for face in &faces {
-            assert!(std::ptr::eq(at(face.centre).unwrap(), face));
+            assert!(std::ptr::eq(at(face.center).unwrap(), face));
         }
         let bottom = at(DVec3::new(15.0, 15.0, 0.0)).unwrap();
         assert_near(bottom.normal.z, -1.0, 1e-6);

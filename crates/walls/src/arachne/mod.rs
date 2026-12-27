@@ -24,7 +24,7 @@ use beading::Beading;
 /// Settings in units, unless noted.
 #[derive(Clone, Debug)]
 pub struct Params {
-    /// Distance between the outer walls and their neighbours.
+    /// Distance between the outer walls and their neighbors.
     pub outer_spacing: f64,
     pub inner_spacing: f64,
     /// How far the outer wall is moved inwards.
@@ -49,7 +49,7 @@ pub struct Params {
 pub struct Bead {
     /// The first point is repeated at the end if it is closed.
     pub points: Vec<Point>,
-    /// One per point, in units: how far apart neighbours are, not how wide the line gets. See [`Flow::spacing`].
+    /// One per point, in units: how far apart neighbors are, not how wide the line gets. See [`Flow::spacing`].
     pub widths: Vec<f32>,
     /// The number of walls between this one and the outline.
     pub inset: u32,

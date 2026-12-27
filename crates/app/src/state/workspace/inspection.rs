@@ -160,8 +160,8 @@ impl Judge {
             // Nothing else may see it before it is written again.
             let raw = folder.path().join("raw");
             std::fs::copy(path, &raw).map_err(read)?;
-            let cancelled = || ctx.check().is_err();
-            write_anew(&raw, &file, Monitor { cancelled: Some(&cancelled), ..Monitor::default() })
+            let canceled = || ctx.check().is_err();
+            write_anew(&raw, &file, Monitor { canceled: Some(&canceled), ..Monitor::default() })
                 .map_err(unreadable)?;
             std::fs::remove_file(raw).map_err(read)?;
         } else {
@@ -178,7 +178,7 @@ impl Judge {
         let mut harms = Vec::new();
         let mut left = LONGEST;
         let unread = |error: InspectError| match error {
-            InspectError::Cancelled => EngineError::Cancelled(crate::jobs::Cancelled),
+            InspectError::Canceled => EngineError::Canceled(crate::jobs::Canceled),
             error => EngineError::Other(format!("The file cannot be checked: {error}")),
         };
         let is_wanted = || ctx.check().is_ok();

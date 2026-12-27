@@ -56,7 +56,7 @@ fn halves_are_closed_and_add_up() {
         [shapes::sphere(10.0, 60), shapes::torus(10.0, 3.0, 48, 24), shapes::cylinder(5.0, 12.0, 64), hollow];
     for mesh in &meshes {
         let bounds = mesh.bounds();
-        let centre = (bounds.min + bounds.max).as_dvec3() * 0.5;
+        let center = (bounds.min + bounds.max).as_dvec3() * 0.5;
         for normal in [
             DVec3::Z,
             DVec3::X,
@@ -66,7 +66,7 @@ fn halves_are_closed_and_add_up() {
             DVec3::new(-1.0, 0.1, 0.0),
         ] {
             for step in -4..=4 {
-                let plane = Plane::through(centre, normal).shifted(step as f64 * 1.25);
+                let plane = Plane::through(center, normal).shifted(step as f64 * 1.25);
                 check_halves(mesh, plane);
             }
         }
@@ -147,7 +147,7 @@ fn cuts_the_reference_models() {
         let mesh = common::model(name);
         let mesh = repair(&mesh, Monitor::NONE).unwrap().map_or(mesh, |r| r.mesh);
         let bounds = mesh.bounds();
-        let (centre, size) = ((bounds.min + bounds.max).as_dvec3() * 0.5, bounds.size().as_dvec3().length());
+        let (center, size) = ((bounds.min + bounds.max).as_dvec3() * 0.5, bounds.size().as_dvec3().length());
         for i in 0..150 {
             // Every third along an axis, where faces and edges lie in the plane.
             let normal = match i % 6 {
@@ -160,7 +160,7 @@ fn cuts_the_reference_models() {
             };
             let on_vertex = mesh.vertices()[i * 997 % mesh.vertices().len()].as_dvec3();
             let at =
-                if i % 4 < 2 { on_vertex } else { centre + DVec3::splat(size * (i as f64 / 1000.0 - 0.07)) };
+                if i % 4 < 2 { on_vertex } else { center + DVec3::splat(size * (i as f64 / 1000.0 - 0.07)) };
             check_halves(&mesh, Plane::through(at, normal));
             cuts += 1;
         }

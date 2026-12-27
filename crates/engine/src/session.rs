@@ -119,8 +119,8 @@ pub struct Timing {
 /// Why there is no result.
 #[derive(Clone, Debug, PartialEq, thiserror::Error)]
 pub enum Failure {
-    #[error("cancelled")]
-    Cancelled,
+    #[error("canceled")]
+    Canceled,
     /// Settings or objects that cannot be printed. At least one is an error.
     #[error("{}", first_error(.0))]
     Problems(Vec<Problem>),
@@ -140,7 +140,7 @@ pub enum Failure {
 impl From<SliceError> for Failure {
     fn from(error: SliceError) -> Self {
         match error {
-            SliceError::Cancelled => Self::Cancelled,
+            SliceError::Canceled => Self::Canceled,
             error => Self::Plate(error),
         }
     }
@@ -182,7 +182,7 @@ impl Session {
                 made.clear();
                 Err(Failure::Crashed(panic_text(&*panic)))
             });
-            if let (Err(Failure::Cancelled), Some(reason)) = (&result, run.watch.exceeded()) {
+            if let (Err(Failure::Canceled), Some(reason)) = (&result, run.watch.exceeded()) {
                 // Kept results would leave less for the next job.
                 made.clear();
                 release();
@@ -344,7 +344,7 @@ impl Run {
             let Err(error) = result else { continue };
             let object = &plate.objects[*leader];
             failure.get_or_insert(match error {
-                SliceError::Cancelled => Failure::Cancelled,
+                SliceError::Canceled => Failure::Canceled,
                 error => Failure::Object { object: object.source, name: object.object.name.clone(), error },
             });
         }

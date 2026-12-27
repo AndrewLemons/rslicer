@@ -7,11 +7,11 @@ use rslicer_geometry::TriangleTree;
 use rslicer_geometry::glam::{DVec3, Vec3};
 use rslicer_mesh::*;
 
-/// Largest and average distance of the vertices and triangle centres of `to` from the surface of `from`.
+/// Largest and average distance of the vertices and triangle centers of `to` from the surface of `from`.
 fn distances(from: &Mesh, to: &Mesh) -> (f64, f64) {
     let tree = TriangleTree::new(from.view());
-    let centres = (0..to.triangles().len()).map(|t| to.corners(t).iter().sum::<Vec3>() / 3.0);
-    let points: Vec<DVec3> = to.vertices().iter().copied().chain(centres).map(Vec3::as_dvec3).collect();
+    let centers = (0..to.triangles().len()).map(|t| to.corners(t).iter().sum::<Vec3>() / 3.0);
+    let points: Vec<DVec3> = to.vertices().iter().copied().chain(centers).map(Vec3::as_dvec3).collect();
     let far = points.iter().map(|&p| tree.nearest(from.view(), p).unwrap().distance);
     let (max, sum) = far.fold((0f64, 0.0), |(max, sum), d| (max.max(d), sum + d));
     (max, sum / points.len() as f64)

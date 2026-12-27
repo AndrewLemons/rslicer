@@ -145,7 +145,7 @@ impl<'a> Tracer<'a> {
         let whole = |wall: &mut Wall, overhang| {
             vec![Part { points: std::mem::take(&mut wall.points), widths: wall.widths.take(), overhang }]
         };
-        let backwards = wall.closed && Ring::new(&wall.points[1..]).is_ccw() != wall.ccw;
+        let backward = wall.closed && Ring::new(&wall.points[1..]).is_ccw() != wall.ccw;
         // Thin lines between classic walls print as usual, whatever is below.
         let thin = wall.widths.is_some() && !is_variable(&self.cx.object.config, self.cx.spiral);
         let mut parts = match self.supported.as_mut().filter(|_| !thin) {
@@ -170,7 +170,7 @@ impl<'a> Tracer<'a> {
                 }
             }
         };
-        if backwards {
+        if backward {
             reverse(&mut parts);
         }
         Some(Traced { wall, parts, after_infill: false })

@@ -112,7 +112,7 @@ harm = "none"
 tooltip = """
 Direction in which top surfaces are filled when using a center-based pattern (Concentric, Spiral Inset, \
 Archimedean Chords, Octagram Spiral).
-Outward starts at the center of the surface, so any excess material is pushed towards the edge where it is least \
+Outward starts at the center of the surface, so any excess material is pushed toward the edge where it is least \
 visible. Inward starts at the edge and ends with the tight curves at the center.
 Default uses shortest-path ordering, which may run in either direction."""
 

@@ -267,7 +267,7 @@ impl Raster {
         }
     }
 
-    /// Pixels with all their neighbours in the mask.
+    /// Pixels with all their neighbors in the mask.
     fn enclosed(&self, mask: &[bool]) -> Vec<bool> {
         let mut out = vec![false; mask.len()];
         for row in 1..self.rows - 1 {
@@ -292,13 +292,13 @@ impl Raster {
                 continue;
             }
             let (row, column) = (i / size, i % size);
-            let neighbours = [
+            let neighbors = [
                 (column > 0).then(|| i - 1),
                 (column + 1 < size).then_some(i + 1),
                 (row > 0).then(|| i - size),
                 (row + 1 < size).then_some(i + size),
             ];
-            for next in neighbours.into_iter().flatten() {
+            for next in neighbors.into_iter().flatten() {
                 if !self.filled[cell(next)] && !blocked[cell(next)] {
                     self.filled[cell(next)] = true;
                     open.push(next);

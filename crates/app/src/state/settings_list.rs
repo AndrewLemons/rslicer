@@ -5,7 +5,7 @@ use rslicer_config::{DynamicConfig, Lookup, OptionId, Value, keys};
 use rslicer_model::{Document, ObjectId, PartId, Setup};
 use rslicer_ui::fuzzy;
 
-use super::catalogue::{self, Catalogue, Scope, Setting, Variant};
+use super::catalog::{self, Catalog, Scope, Setting, Variant};
 use super::guide::{self, topics::topics};
 use super::resolved::Resolved;
 
@@ -59,7 +59,7 @@ pub struct Editor<'a> {
     pub presets: &'a Resolved,
     /// The nozzle to show where a preset has values for several, counted from zero.
     pub tool: usize,
-    pub catalogue: &'static Catalogue,
+    pub catalog: &'static Catalog,
 }
 
 impl<'a> Editor<'a> {
@@ -128,16 +128,16 @@ impl<'a> Editor<'a> {
         let any = own.iter().any(|config| config.value(id).is_some());
         let value = self.value(target, id);
         let variant = self.variant(target);
-        let read = |value| catalogue::read(def, value, variant);
+        let read = |value| catalog::read(def, value, variant);
         // With another nozzle on show, a change to the other one is no news here.
         let changed = any && (target.is_override() || mixed || read(value) != read(base));
-        Row { value: read(value), base: read(base), changed, mixed, varies: catalogue::varies(def, value) }
+        Row { value: read(value), base: read(base), changed, mixed, varies: catalog::varies(def, value) }
     }
 
     /// Settings with a value of the target's own.
     pub fn changed(&self, target: &Target) -> Vec<usize> {
         let ids = self.own(target).into_iter().flat_map(DynamicConfig::ids);
-        let mut result: Vec<usize> = ids.filter_map(|id| self.catalogue.index_of(id)).collect();
+        let mut result: Vec<usize> = ids.filter_map(|id| self.catalog.index_of(id)).collect();
         result.sort_unstable();
         result.dedup();
         result
@@ -151,8 +151,8 @@ impl<'a> Editor<'a> {
 
     /// Whether the nozzle variants differ in anything the panel lists for the target.
     pub fn any_varies(&self, target: &Target) -> bool {
-        let settings = self.catalogue.settings.iter().filter(|s| s.scope == target.scope());
-        settings.into_iter().any(|s| catalogue::varies(s.def(), self.value(target, s.id)))
+        let settings = self.catalog.settings.iter().filter(|s| s.scope == target.scope());
+        settings.into_iter().any(|s| catalog::varies(s.def(), self.value(target, s.id)))
     }
 
     /// Settings that match, best first. Knows labels, names, what OrcaSlicer calls them, explanations and everyday words.
@@ -163,7 +163,7 @@ impl<'a> Editor<'a> {
             .flat_map(|topic| topic.settings.iter().enumerate().map(|(i, name)| (*name, 990 - 10 * i as i32)))
             .collect();
         let mut found: Vec<(usize, i32)> = self
-            .catalogue
+            .catalog
             .settings
             .iter()
             .enumerate()
@@ -212,10 +212,10 @@ pub fn write(
     value: Option<&str>,
     tool: usize,
 ) -> bool {
-    let editor = Editor { document, presets, tool, catalogue: catalogue::catalogue() };
+    let editor = Editor { document, presets, tool, catalog: catalog::catalog() };
     let value = match value {
         Some(text) => {
-            match catalogue::write(id.def(), editor.value(target, id), editor.variant(target), text) {
+            match catalog::write(id.def(), editor.value(target, id), editor.variant(target), text) {
                 Some(value) => Some(value),
                 None => return false,
             }
@@ -307,7 +307,7 @@ mod tests {
         }
 
         fn editor(&self) -> Editor<'_> {
-            Editor { document: &self.0, presets: &self.1, tool: 0, catalogue: catalogue::catalogue() }
+            Editor { document: &self.0, presets: &self.1, tool: 0, catalog: catalog::catalog() }
         }
 
         fn write(&mut self, target: &Target, name: &str, value: Option<&str>) {
@@ -317,9 +317,9 @@ mod tests {
         }
 
         fn row(&self, target: &Target, name: &str) -> Row {
-            let catalogue = catalogue::catalogue();
-            let index = catalogue.index_in(target.scope(), name).unwrap();
-            self.editor().row(target, &catalogue.settings[index])
+            let catalog = catalog::catalog();
+            let index = catalog.index_in(target.scope(), name).unwrap();
+            self.editor().row(target, &catalog.settings[index])
         }
     }
 
@@ -346,7 +346,7 @@ mod tests {
         f.write(&target, "wall.loops", Some("6"));
         let row = f.row(&target, "wall.loops");
         assert_eq!((row.value.as_str(), row.base.as_str(), row.changed), ("6", "3", true));
-        let index = catalogue::catalogue().index_in(Scope::Print, "wall.loops").unwrap();
+        let index = catalog::catalog().index_in(Scope::Print, "wall.loops").unwrap();
         assert_eq!(f.editor().changed(&target), [index]);
     }
 
@@ -355,7 +355,7 @@ mod tests {
         let f = Fixture::new();
         let first = |query: &str| {
             let (index, _) = f.editor().search(query)[0];
-            catalogue::catalogue().settings[index].name
+            catalog::catalog().settings[index].name
         };
         assert_eq!(first("stringing"), "retraction.length");
         assert_eq!(first("stronger"), "wall.loops");

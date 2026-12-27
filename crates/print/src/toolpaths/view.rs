@@ -266,7 +266,7 @@ impl<'a> PathRef<'a> {
 pub enum StrokeWidth {
     /// The line itself.
     Line,
-    /// The room the line takes among its neighbours. A bit less than the line, or more for bridges.
+    /// The room the line takes among its neighbors. A bit less than the line, or more for bridges.
     Spacing,
 }
 

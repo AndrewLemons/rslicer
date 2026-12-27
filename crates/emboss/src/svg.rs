@@ -29,9 +29,9 @@ pub enum Ignored {
     Text,
     /// Left out.
     Image,
-    /// Extruded as if painted with one colour.
+    /// Extruded as if painted with one color.
     Gradient,
-    /// Extruded as if painted with one colour.
+    /// Extruded as if painted with one color.
     Pattern,
     /// Extruded like any other shape.
     Transparency,
@@ -106,8 +106,8 @@ impl Svg {
         let mut pieces = painter.pieces;
         let bounds = pieces.iter().map(|p| p.area.bounds()).fold(Rect::EMPTY, Rect::union);
         if !bounds.is_empty() {
-            let centre = bounds.center();
-            pieces.iter_mut().for_each(|p| p.area.translate(-(centre - rslicer_geometry::Point::ZERO)));
+            let center = bounds.center();
+            pieces.iter_mut().for_each(|p| p.area.translate(-(center - rslicer_geometry::Point::ZERO)));
         }
         Ok(Drawing { pieces, lines: Vec::new() })
     }

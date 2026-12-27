@@ -106,7 +106,7 @@ fn put_in_order(cx: &Context<'_>, walls: Vec<Wall>) -> Vec<Wall> {
     let on_bed = cx.number == 0;
     let outer_first = sequence == WallSequence::OuterInner
         || if on_bed { cx.outer_first_for_brim() } else { sequence == WallSequence::InnerOuterInner };
-    let mut walls = order::by_neighbours(walls, outer_first);
+    let mut walls = order::by_neighbors(walls, outer_first);
     if sequence == WallSequence::InnerOuterInner && !on_bed && walls.len() > 2 {
         walls = order::by_proximity(walls, reach(cx));
         order::sandwich(&mut walls, false);

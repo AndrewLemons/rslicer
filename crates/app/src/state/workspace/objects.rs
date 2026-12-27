@@ -349,9 +349,9 @@ impl Workspace {
     pub fn mate(&mut self, copy: InstanceId, part: Option<PartId>, face: &Feature, onto: &Feature) {
         let (Feature::Face { normal: a, .. }, Feature::Face { normal: b, .. }) = (face, onto) else { return };
         let turn = DQuat::from_rotation_arc(a.normalize(), -b.normalize());
-        let by = DAffine3::from_translation(onto.centre())
+        let by = DAffine3::from_translation(onto.center())
             * DAffine3::from_quat(turn)
-            * DAffine3::from_translation(-face.centre());
+            * DAffine3::from_translation(-face.center());
         let Some((_, instance)) = self.document().instance(copy) else { return };
         // From the world to where transforms of copies apply, or those of parts.
         let mut frame = self.placement(instance);

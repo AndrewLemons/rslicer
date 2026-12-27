@@ -99,7 +99,7 @@ fn parse_cfs(status: &Value) -> Vec<FilamentUnit> {
             _ => return None,
         })
     };
-    // Branded spools have other ids, which are named in `[id, colour, [slots], type]` entries.
+    // Branded spools have other ids, which are named in `[id, color, [slots], type]` entries.
     let named = |id: &str| {
         let entries = cfs.get("same_material")?.as_array()?;
         let entry = entries.iter().find(|entry| entry.get(0).and_then(Value::as_str) == Some(id))?;
@@ -115,7 +115,7 @@ fn parse_cfs(status: &Value) -> Vec<FilamentUnit> {
         for index in 0..4 {
             let id = text(tray.get("material_type").and_then(|ids| ids.get(index)));
             let material = generic(&id).or_else(|| named(&id)).map(device_text).unwrap_or_default();
-            // Six-digit colours have a leading zero.
+            // Six-digit colors have a leading zero.
             let color = text(tray.get("color_value").and_then(|colors| colors.get(index)));
             let color = if color.len() == 7 { color.strip_prefix('0').unwrap_or(&color) } else { &color };
             unit.slots.push(slot(index, material, color));
@@ -170,7 +170,7 @@ fn parse_snapmaker(status: &Value) -> Result<FilamentUnit> {
     Ok(unit)
 }
 
-/// The numbers Qidi's firmware uses for colours and materials.
+/// The numbers Qidi's firmware uses for colors and materials.
 #[derive(Default)]
 struct QidiTable {
     colors: HashMap<i64, String>,

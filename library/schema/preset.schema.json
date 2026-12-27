@@ -1255,7 +1255,7 @@
                 }
               ],
               "title": "Lowest working fan speed",
-              "description": "Some part-cooling fans cannot start spinning when commanded below a certain PWM duty cycle. When set above 0, any non-zero part-cooling fan command will be raised to at least this percentage so the fan reliably starts. A fan command of 0 (fan off) is always honoured exactly. This clamp is applied after every other fan calculation (first-layer ramp, layer-time interpolation, overhang/bridge/support-interface/ironing overrides), so scaling still operates within the range [this value, 100%].\nIf your firmware already disables the fan below a threshold (for example Klipper’s [fan] off_below: 0.10 shuts the fan off whenever the commanded duty cycle is below 10%), this option and the firmware threshold should ideally be set to the same value. Matching them (e.g. off_below: 0.10 in Klipper and 10% here) guarantees the slicer never emits a non-zero value that the firmware would silently drop, and the fan never receives a value below the one you know it can actually spool at.\nSet to 0 to deactivate.\n\nFrom 0 to 100 %.",
+              "description": "Some part-cooling fans cannot start spinning when commanded below a certain PWM duty cycle. When set above 0, any non-zero part-cooling fan command will be raised to at least this percentage so the fan reliably starts. A fan command of 0 (fan off) is always honored exactly. This clamp is applied after every other fan calculation (first-layer ramp, layer-time interpolation, overhang/bridge/support-interface/ironing overrides), so scaling still operates within the range [this value, 100%].\nIf your firmware already disables the fan below a threshold (for example Klipper’s [fan] off_below: 0.10 shuts the fan off whenever the commanded duty cycle is below 10%), this option and the firmware threshold should ideally be set to the same value. Matching them (e.g. off_below: 0.10 in Klipper and 10% here) guarantees the slicer never emits a non-zero value that the firmware would silently drop, and the fan never receives a value below the one you know it can actually spool at.\nSet to 0 to deactivate.\n\nFrom 0 to 100 %.",
               "default": 0
             },
             "speed_up_overhangs_only": {
@@ -3880,7 +3880,7 @@
               "minimum": 0,
               "maximum": 5000,
               "title": "Speed of the last cooling move",
-              "description": "Cooling moves are gradually accelerating towards this speed.\n\nFrom 0 to 5000 mm/s.",
+              "description": "Cooling moves are gradually accelerating toward this speed.\n\nFrom 0 to 5000 mm/s.",
               "default": 3.4
             },
             "cooling_moves": {
@@ -4157,14 +4157,14 @@
               "type": "integer",
               "minimum": 0,
               "maximum": 100000,
-              "title": "Adhesiveness category",
-              "description": "Filament category.\n\nFrom 0 to 100000.",
+              "title": "Adhesion group",
+              "description": "Filaments with the same number stick to each other. The prime tower keeps those of different groups apart.\n\nFrom 0 to 100000.",
               "default": 0
             },
             "color": {
               "type": "string",
-              "title": "Filament color",
-              "description": "Default filament color.\nRight click to reset value to system default.",
+              "title": "Default color",
+              "description": "The color that this filament has in a new project. The project can give it another one.",
               "default": ""
             },
             "density": {
@@ -4202,7 +4202,7 @@
               "minimum": 0,
               "maximum": 500,
               "title": "Minimum nozzle hardness",
-              "description": "How hard a nozzle has to be for this filament. Abrasive ones, such as those with carbon fibers, wear out brass. There is a warning if the nozzle of the printer is softer.\n\nFrom 0 to 500.",
+              "description": "How hard a nozzle has to be for this filament. Abrasive ones, such as those with carbon fibers, wear out brass. There is a warning if the nozzle of the printer is softer.\n\nFrom 0 to 500 HRC.",
               "default": 0
             },
             "price": {
@@ -5840,7 +5840,7 @@
                 "inward"
               ],
               "title": "Bottom fill order",
-              "description": "Direction in which bottom surfaces are filled when using a center-based pattern (Concentric, Spiral Inset, Archimedean Chords, Octagram Spiral).\nInward starts each surface with the wider outer curves, which improves first layer adhesion on build plates where the tight curves at the center may not stick. Outward starts at the center, pushing any excess material towards the edge.\nDefault uses shortest-path ordering, which may run in either direction.",
+              "description": "Direction in which bottom surfaces are filled when using a center-based pattern (Concentric, Spiral Inset, Archimedean Chords, Octagram Spiral).\nInward starts each surface with the wider outer curves, which improves first layer adhesion on build plates where the tight curves at the center may not stick. Outward starts at the center, pushing any excess material toward the edge.\nDefault uses shortest-path ordering, which may run in either direction.",
               "default": "default"
             },
             "pattern": {
@@ -5922,7 +5922,7 @@
                 "all"
               ],
               "title": "Extra bridge layers",
-              "description": "This option enables the generation of an extra bridge layer over internal and/or external bridges.\n\nExtra bridge layers help improve bridge appearance and reliability, as the solid infill is better supported. This is especially useful in fast printers, where the bridge and solid infill speeds vary greatly. The extra bridge layer results in reduced pillowing on top surfaces, as well as reduced separation of the external bridge layer from its surrounding walls.\n\nIt is generally recommended to set this to at least 'External bridge only', unless specific issues with the sliced model are found.\n\nOptions:\n1. Disabled - does not generate second bridge layers. This is the default and is set for compatibility purposes\n2. External bridge only - generates second bridge layers for external-facing bridges only. Please note that small bridges that are shorter or narrower than the set number of walls will be skipped as they would not benefit from a second bridge layer. If generated, the second bridge layer will be extruded parallel to the first bridge layer to reinforce the bridge strength\n3. Internal bridge only - generates second bridge layers for internal bridges over sparse infill only. Please note that the internal bridges count towards the top shell layer count of your model. The second internal bridge layer will be extruded as close to perpendicular to the first as possible. If multiple regions in the same island, with varying bridge angles are present, the last region of that island will be selected as the angle reference\n4. Apply to all - generates second bridge layers for both internal and external-facing bridges",
+              "description": "This option enables the generation of an extra bridge layer over internal and/or external bridges.\n\nExtra bridge layers help improve bridge appearance and reliability, as the solid infill is better supported. This is especially useful in fast printers, where the bridge and solid infill speeds vary greatly. The extra bridge layer results in reduced pillowing on top surfaces, as well as reduced separation of the external bridge layer from its surrounding walls.\n\nIt is generally recommended to set this to at least 'External bridge only', unless specific issues with the sliced model are found.\n\nOptions:\n1. Disabled - does not generate second bridge layers. This is the default and is set for compatibility purposes\n2. External bridge only - generates second bridge layers for external-facing bridges only. Please note that small bridges that are shorter or narrower than the set number of walls will be skipped as they would not benefit from a second bridge layer. If generated, the second bridge layer will be extruded parallel to the first bridge layer to reinforce the bridge strength\n3. Internal bridge only - generates second bridge layers for internal bridges over sparse infill only. Please note that the internal bridges count toward the top shell layer count of your model. The second internal bridge layer will be extruded as close to perpendicular to the first as possible. If multiple regions in the same island, with varying bridge angles are present, the last region of that island will be selected as the angle reference\n4. Apply to all - generates second bridge layers for both internal and external-facing bridges",
               "default": "disabled"
             },
             "relative_direction": {
@@ -6094,7 +6094,7 @@
             "outer_only": {
               "type": "boolean",
               "title": "Smooth outer features only",
-              "description": "Applies extrusion rate smoothing only on external walls and overhangs. This can help reduce artefacts due to sharp speed transitions on externally visible overhangs without impacting the print speed of features that will not be visible to the user.",
+              "description": "Applies extrusion rate smoothing only on external walls and overhangs. This can help reduce artifacts due to sharp speed transitions on externally visible overhangs without impacting the print speed of features that will not be visible to the user.",
               "default": false
             },
             "segment_length": {
@@ -8045,7 +8045,7 @@
                     "exponential"
                   ],
                   "title": "Adaptive gradient",
-                  "description": "How the density changes from the surface to the center of the object.\nLinear: the density changes at a constant rate.\nQuadratic: the density stays close to the sparse infill density near the surface and changes faster towards the center.\nExponential: the density changes quickly just below the surface and levels off towards the center.",
+                  "description": "How the density changes from the surface to the center of the object.\nLinear: the density changes at a constant rate.\nQuadratic: the density stays close to the sparse infill density near the surface and changes faster toward the center.\nExponential: the density changes quickly just below the surface and levels off toward the center.",
                   "default": "linear"
                 },
                 "interior_density": {
@@ -8068,7 +8068,7 @@
                     "normal_x"
                   ],
                   "title": "Adaptive infill density",
-                  "description": "Grades the Gyroid and TPMS infill inside the object: its cells grow from the surface of the object towards its center. The sparse infill density is used at the surface and the interior density at the center.\nDistance warp, Smooth blend and Stepped shells follow the distance to the nearest surface, including the top and bottom, with the interior density at the point farthest from it:\n - Distance warp: one continuous pattern, stretched and sheared where the distance changes across directions, as in plates and long parts.\n - Smooth blend: the patterns of neighboring densities blended into each other, with small loops where they meet.\n - Stepped shells: shells of the regular pattern at densities about 1.5 times apart, their lines joined along the shell boundaries.\n - Lobes: follows the 3D shape of the object, including its top and bottom. Every lobe, a part joined to the rest by a narrower neck, is graded towards its own center.\n - Normal Z, Y or X: follows the sections of the object normal to that axis, so the density does not change along it.",
+                  "description": "Grades the Gyroid and TPMS infill inside the object: its cells grow from the surface of the object toward its center. The sparse infill density is used at the surface and the interior density at the center.\nDistance warp, Smooth blend and Stepped shells follow the distance to the nearest surface, including the top and bottom, with the interior density at the point farthest from it:\n - Distance warp: one continuous pattern, stretched and sheared where the distance changes across directions, as in plates and long parts.\n - Smooth blend: the patterns of neighboring densities blended into each other, with small loops where they meet.\n - Stepped shells: shells of the regular pattern at densities about 1.5 times apart, their lines joined along the shell boundaries.\n - Lobes: follows the 3D shape of the object, including its top and bottom. Every lobe, a part joined to the rest by a narrower neck, is graded toward its own center.\n - Normal Z, Y or X: follows the sections of the object normal to that axis, so the density does not change along it.",
                   "default": "disabled"
                 }
               },
@@ -8973,7 +8973,7 @@
                   "minimum": 0,
                   "maximum": 15,
                   "title": "Organic support branch thickening",
-                  "description": "The angle of the branches' diameter as they gradually become thicker towards the bottom. An angle of 0 will cause the branches to have uniform thickness over their length. A bit of an angle can increase stability of the organic support.\n\nFrom 0 to 15 °.",
+                  "description": "The angle of the branches' diameter as they gradually become thicker toward the bottom. An angle of 0 will cause the branches to have uniform thickness over their length. A bit of an angle can increase stability of the organic support.\n\nFrom 0 to 15 °.",
                   "default": 5
                 },
                 "branch_distance": {
@@ -9267,7 +9267,7 @@
                 "inward"
               ],
               "title": "Top fill order",
-              "description": "Direction in which top surfaces are filled when using a center-based pattern (Concentric, Spiral Inset, Archimedean Chords, Octagram Spiral).\nOutward starts at the center of the surface, so any excess material is pushed towards the edge where it is least visible. Inward starts at the edge and ends with the tight curves at the center.\nDefault uses shortest-path ordering, which may run in either direction.",
+              "description": "Direction in which top surfaces are filled when using a center-based pattern (Concentric, Spiral Inset, Archimedean Chords, Octagram Spiral).\nOutward starts at the center of the surface, so any excess material is pushed toward the edge where it is least visible. Inward starts at the edge and ends with the tight curves at the center.\nDefault uses shortest-path ordering, which may run in either direction.",
               "default": "default"
             },
             "pattern": {

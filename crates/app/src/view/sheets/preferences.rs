@@ -13,7 +13,7 @@ use rslicer_ui::{
 
 use super::{beside_pages, is_rail, page_list, page_scroll, reaching_out};
 use crate::printers::open_page;
-use crate::state::catalogue::Setting;
+use crate::state::catalog::Setting;
 use crate::state::command::Command;
 use crate::state::customizing::{Accent, Contrast, Density, DockItem, SystemTaste, money};
 use crate::state::navigation::{Mouse, Scheme};

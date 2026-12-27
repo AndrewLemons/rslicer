@@ -167,7 +167,7 @@ impl OutlineUnion {
                     }
                     let (e, f) = (grid.edges[i as usize], grid.edges[j as usize]);
                     if e.ring == f.ring {
-                        // Neighbours share a point and nothing else, see `push_tidy`. Indices ascend within a cell.
+                        // Neighbors share a point and nothing else, see `push_tidy`. Indices ascend within a cell.
                         let start = if e.ring == 0 { 0 } else { ends[e.ring as usize - 1] };
                         if j == i + 1 || (i == start && j + 1 == ends[e.ring as usize]) {
                             continue;

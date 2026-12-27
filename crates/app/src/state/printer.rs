@@ -305,7 +305,7 @@ pub fn error_text(error: &Error) -> String {
             format!("The file is on the printer, but the print did not start. {}", error_text(why))
         }
         Error::SecretStore(_) => "The code could not be stored safely on this computer.".into(),
-        Error::Cancelled => "This was canceled.".into(),
+        Error::Canceled => "This was canceled.".into(),
         // These say it well themselves, some with the words of the printer.
         error => full_stop(&sentence(error.to_string())),
     }

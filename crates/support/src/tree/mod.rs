@@ -1,4 +1,4 @@
-//! Slim, strong and hybrid trees: points that move down layer by layer, towards each other and away from the object.
+//! Slim, strong and hybrid trees: points that move down layer by layer, toward each other and away from the object.
 
 mod areas;
 mod avoidance;

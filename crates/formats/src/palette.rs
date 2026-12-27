@@ -1,4 +1,4 @@
-//! Colours of a model as filaments: which few colours stand for all of them, and where each of these goes.
+//! Colors of a model as filaments: which few colors stand for all of them, and where each of these goes.
 
 use rayon::prelude::*;
 use rslicer_config::color::Lab;
@@ -10,23 +10,23 @@ use rslicer_model::{Color, Object, Shared};
 use crate::error::{FormatError, Result, check};
 use crate::scene::{Looks, Scene};
 
-/// Colours are grouped by this many bits of each channel.
+/// Colors are grouped by this many bits of each channel.
 const BITS: u32 = 6;
-/// Places to look at in order to choose the colours.
+/// Places to look at in order to choose the colors.
 const SAMPLES: f64 = 1e6;
-/// Leaves of all divided triangles together, before the detail is reduced. Most join others of the same colour, so there can
+/// Leaves of all divided triangles together, before the detail is reduced. Most join others of the same color, so there can
 /// be more than a project may have in the end.
 const MAX_LEAVES: u64 = 8 * MAX_PIECES as u64;
 /// Triangles of all parts together. Parts that share a mesh are painted one by one.
 const MAX_TRIANGLES: usize = 1 << 25;
 /// Triangles are never divided more often than this.
 const MAX_DEPTH: u32 = 10;
-/// Colours closer than this in the Oklab space count as the same.
+/// Colors closer than this in the Oklab space count as the same.
 const SAME: f32 = 0.05;
-/// How much of a surface with images can have quite another colour than the nearest one chosen. Edges in photos are blurred.
+/// How much of a surface with images can have quite another color than the nearest one chosen. Edges in photos are blurred.
 const BLURRED: f64 = 0.01;
 
-/// The colours chosen for a scene, and what is painted with them.
+/// The colors chosen for a scene, and what is painted with them.
 #[derive(Clone, Debug, Default)]
 pub struct Palette {
     pub colors: Vec<Color>,
@@ -37,13 +37,13 @@ pub struct Palette {
 struct PaintedPart {
     object: usize,
     part: usize,
-    /// State 1 is the first colour.
+    /// State 1 is the first color.
     paint: Paint,
-    /// The only colour of the whole part, if there is just one.
+    /// The only color of the whole part, if there is just one.
     only: Option<usize>,
 }
 
-/// A surface with what is needed to look up its colours.
+/// A surface with what is needed to look up its colors.
 struct Source<'a> {
     looks: &'a Looks,
     mesh: &'a Mesh,
@@ -55,7 +55,7 @@ impl Source<'_> {
         self.looks.material_of.get(triangle).map_or(0, |m| *m as usize)
     }
 
-    /// The colour at a point of a triangle, given by the weights of its corners.
+    /// The color at a point of a triangle, given by the weights of its corners.
     fn color(&self, triangle: usize, weights: Vec3) -> [u8; 3] {
         if let Some(corners) = self.looks.corner_colors.get(triangle) {
             let color = corners[0] * weights.x + corners[1] * weights.y + corners[2] * weights.z;
@@ -81,7 +81,7 @@ impl Source<'_> {
         self.mesh.corners(triangle).map(|corner| self.transform.transform_point3(corner.as_dvec3()).as_vec3())
     }
 
-    /// How often a triangle must be divided to show its colours to this detail in mm.
+    /// How often a triangle must be divided to show its colors to this detail in mm.
     fn depth(&self, triangle: usize, detail: f32) -> u32 {
         let longest = |[a, b, c]: [Vec3; 3]| a.distance(b).max(b.distance(c)).max(c.distance(a));
         let halvings = |ratio: f32| (ratio.log2().ceil().max(0.0) as u32).min(MAX_DEPTH);
@@ -117,7 +117,7 @@ fn oklab(color: [f32; 3]) -> Vec3 {
     )
 }
 
-/// All colours of a kind, with the area that they cover.
+/// All colors of a kind, with the area that they cover.
 #[derive(Clone, Copy)]
 struct Bin {
     weight: f64,
@@ -131,7 +131,7 @@ fn nearest(centers: &[Vec3], place: Vec3) -> (usize, f32) {
     (index, distance.sqrt())
 }
 
-/// Chooses colours one after the other, each where the ones before fit worst, until all is well.
+/// Chooses colors one after the other, each where the ones before fit worst, until all is well.
 fn choose(bins: &[Bin], most: usize, blurred: f64) -> Vec<Vec3> {
     let total: f64 = bins.iter().map(|bin| bin.weight).sum();
     let Some(first) = bins.iter().max_by(|a, b| a.weight.total_cmp(&b.weight)) else { return Vec::new() };
@@ -167,7 +167,7 @@ fn choose(bins: &[Bin], most: usize, blurred: f64) -> Vec<Vec3> {
     }
 }
 
-/// Divides a triangle until every piece has one colour. Returns the colour if there is just one for all, and writes the
+/// Divides a triangle until every piece has one color. Returns the color if there is just one for all, and writes the
 /// tree in the digits of 3MF files otherwise.
 fn divide(
     corners: [Vec3; 3],
@@ -203,8 +203,8 @@ fn divide(
 }
 
 impl Scene {
-    /// Finds the colours that stand for all in the scene, `most` at the most and fewer if these are enough, and paints the
-    /// surfaces with them. Small patches of colour are followed up to `detail` in mm.
+    /// Finds the colors that stand for all in the scene, `most` at the most and fewer if these are enough, and paints the
+    /// surfaces with them. Small patches of color are followed up to `detail` in mm.
     // Orca: TexturePainting.cpp::texture_to_painting, face_colors_to_painting
     pub fn palette(&self, most: usize, detail: f64, monitor: Monitor) -> Result<Palette> {
         let most = most.clamp(1, MAX_STATE as usize);
@@ -276,7 +276,7 @@ impl Scene {
         });
         let colors = colors.collect();
 
-        // The state for each kind of colour.
+        // The state for each kind of color.
         let middle =
             |bits: usize| ((bits & ((1 << BITS) - 1)) << (8 - BITS)) as f32 + (1 << (7 - BITS)) as f32;
         let states = (0..bins.len()).into_par_iter().map(|bin| {
@@ -366,7 +366,7 @@ fn repaint(paint: &Paint, slot: impl Fn(usize) -> usize) -> Paint {
 }
 
 impl Palette {
-    /// For each colour the filament that looks most like it.
+    /// For each color the filament that looks most like it.
     // Orca: TexturePainting.cpp::match_clusters_to_filaments
     pub fn nearest(&self, filaments: &[Color]) -> Vec<usize> {
         let lab = |color: &Color| Lab::new([color.0[0], color.0[1], color.0[2]]);
@@ -379,7 +379,7 @@ impl Palette {
         self.colors.iter().map(nearest).collect()
     }
 
-    /// Paints the scene that this palette was made for. `slots` has the filament slot of each colour, counted from zero.
+    /// Paints the scene that this palette was made for. `slots` has the filament slot of each color, counted from zero.
     // Orca: TexturePainting.cpp::apply_painted_mesh_to_volume
     pub fn apply(&self, scene: &mut Scene, slots: &[usize]) {
         let slot = |color: usize| slots.get(color).copied().unwrap_or(0);

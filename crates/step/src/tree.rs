@@ -24,7 +24,7 @@ pub struct Shape {
     pub id: Id,
     pub units: Units,
     pub kind: Kind,
-    /// The representation that lists it, which can have a colour.
+    /// The representation that lists it, which can have a color.
     pub of: Id,
 }
 

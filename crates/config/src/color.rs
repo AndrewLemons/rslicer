@@ -1,4 +1,4 @@
-//! Colours of filaments and how different they look.
+//! Colors of filaments and how different they look.
 
 /// Red, green and blue in sRGB.
 pub type Rgb = [u8; 3];
@@ -14,7 +14,7 @@ pub fn parse_color(text: &str) -> Rgb {
     }
 }
 
-/// A colour in the CIELAB space.
+/// A color in the CIELAB space.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Lab {
     l: f64,
@@ -37,7 +37,7 @@ impl Lab {
         Self { l: 116.0 * y - 16.0, a: 500.0 * (x - y), b: 200.0 * (y - z) }
     }
 
-    /// How different the colours look by CIEDE2000. Up to about 2 they are hard to tell apart.
+    /// How different the colors look by CIEDE2000. Up to about 2 they are hard to tell apart.
     pub fn distance(&self, other: &Self) -> f32 {
         use std::f64::consts::{PI, TAU};
         let pow_25_to_7 = 25f64.powi(7);

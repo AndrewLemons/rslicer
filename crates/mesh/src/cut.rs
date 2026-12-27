@@ -481,7 +481,7 @@ impl Dovetail {
 
 /// Cuts a closed mesh in two parts that slide together. The tongues belong to the upper part.
 ///
-/// The grooves run along the Y axis of `frame` and are centred on its XY plane.
+/// The grooves run along the Y axis of `frame` and are centered on its XY plane.
 // Orca: CutUtils.cpp::Cut::perform_with_groove
 pub fn cut_dovetail(
     mesh: &Mesh,
@@ -514,7 +514,7 @@ pub fn cut_dovetail(
         for i in 0..joint.count {
             let x = (i as f64 - 0.5 * (joint.count as f64 - 1.0)) * (joint.gap + outer_width);
             let mut tongue = block([depth_play - half_depth, half_depth])?;
-            // Neighbouring grooves share the space between them.
+            // Neighboring grooves share the space between them.
             let territory = 0.5 * (joint.gap + outer_width);
             let mut limits = Vec::new();
             if i > 0 {
@@ -564,7 +564,7 @@ pub enum ConnectorKind {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Connector {
     pub kind: ConnectorKind,
-    /// Narrows towards the ends.
+    /// Narrows toward the ends.
     pub tapered: bool,
     /// Of the cross-section: 3, 4, 6, or many for a circle.
     pub sides: usize,
@@ -598,7 +598,7 @@ impl Default for Connector {
 }
 
 impl Connector {
-    /// The connector itself, with the cut plane at Z = 0 and the upper part above it. A dowel is centred on the plane, the
+    /// The connector itself, with the cut plane at Z = 0 and the upper part above it. A dowel is centered on the plane, the
     /// others stand on it.
     pub fn body(&self) -> Mesh {
         match self.kind {

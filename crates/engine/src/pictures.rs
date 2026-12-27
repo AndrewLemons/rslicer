@@ -16,7 +16,7 @@ const MARGIN: f32 = 0.05;
 /// Where the light comes from, as the viewer sees it.
 const LIGHT: Vec3 = Vec3::new(-0.35, 0.6, 0.72);
 const AMBIENT: f32 = 0.35;
-/// The darkest colour, so that black can be seen on dark displays.
+/// The darkest color, so that black can be seen on dark displays.
 const DARKEST: f32 = 51.0;
 /// The sides of the pictures in packages, which are square.
 const SIDE: u32 = 512;
@@ -40,12 +40,12 @@ struct Body<'a> {
     number: u32,
 }
 
-/// How bodies are coloured.
+/// How bodies are colored.
 #[derive(Clone, Copy, PartialEq)]
 enum Shade {
     Lit,
     Plain,
-    /// The colour is the number of the copy.
+    /// The color is the number of the copy.
     Number,
 }
 
@@ -66,7 +66,7 @@ pub fn gcode_pictures(
 }
 
 /// The pictures that go in a package for a printer. Its display shows the first; the last lets the user pick objects to
-/// skip, each of which has the colour of its number.
+/// skip, each of which has the color of its number.
 // Orca: Plater.cpp::Plater::export_3mf, GLCanvas3D.cpp::GLCanvas3D::render_thumbnail_internal
 pub fn package_pictures(
     document: &Document,
@@ -150,7 +150,7 @@ fn draw(
         }
         [min, max]
     });
-    // Mixed colours would be other numbers.
+    // Mixed colors would be other numbers.
     let samples = if shade == Shade::Number { 1 } else { SAMPLES };
     let size = Vec2::new((width * samples) as f32, (height * samples) as f32);
     let scale = (size * (1.0 - 2.0 * margin) / (max - min).max(Vec2::splat(1e-3))).min_element();
@@ -176,7 +176,7 @@ fn draw(
 struct Canvas {
     width: usize,
     height: usize,
-    /// Colour and nearness of what is in front.
+    /// Color and nearness of what is in front.
     samples: Vec<([u8; 3], f32)>,
 }
 
@@ -258,7 +258,7 @@ mod tests {
 
         let frame = Some([Vec2::ZERO, Vec2::splat(20.0)]);
         let picture = draw(&bodies, view, frame, [40, 40], Shade::Number);
-        assert_eq!(*picture.get_pixel(1, 38), Rgba([6, 2, 3, 255]), "the number is the colour");
+        assert_eq!(*picture.get_pixel(1, 38), Rgba([6, 2, 3, 255]), "the number is the color");
         assert_eq!(*picture.get_pixel(1, 18), Rgba([0; 4]), "the frame stays");
         let others = picture.pixels().filter(|p| ![Rgba([6, 2, 3, 255]), Rgba([0; 4])].contains(p));
         assert_eq!(others.count(), 0, "edges are sharp");

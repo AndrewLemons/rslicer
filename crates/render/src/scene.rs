@@ -325,7 +325,7 @@ pub struct ToolpathView {
     pub palette: Arc<Vec<[u8; 3]>>,
     /// Grays out layers below the top one.
     pub focus_top: bool,
-    /// Fades towards the backdrop, for results that are out of date.
+    /// Fades toward the backdrop, for results that are out of date.
     pub fade: f32,
 }
 

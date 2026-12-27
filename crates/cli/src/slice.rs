@@ -294,7 +294,7 @@ fn now() -> Moment {
 pub struct Loaded {
     pub document: Document,
     pub chosen: Chosen,
-    /// The colours of the models with the filament for each, counted from zero.
+    /// The colors of the models with the filament for each, counted from zero.
     pub colors: Vec<(Color, usize)>,
     /// The objects are where [`place`] thought best.
     pub is_arranged: bool,
@@ -359,7 +359,7 @@ pub fn load(args: &Input, given: &Given, room: f64) -> Result<Loaded> {
             .iter()
             .map(|color| Color::parse(color).unwrap_or(Color::rgb(255, 255, 255)))
             .collect();
-        // Presets do not say which colour is loaded. If nobody does, filaments get the colours of the models.
+        // Presets do not say which color is loaded. If nobody does, filaments get the colors of the models.
         let is_chosen =
             given.sets(keys::PROJECT_FILAMENT_COLORS) || known.windows(2).any(|pair| pair[0] != pair[1]);
         let filaments = if is_chosen { Filaments::Colored(&known) } else { Filaments::Any(filaments) };
@@ -709,7 +709,7 @@ mod tests {
                 if start.elapsed() > Self::ENOUGH && !std::mem::replace(&mut is_late, true) {
                     job.cancel();
                 }
-                assert!(start.elapsed() < 4 * Self::ENOUGH, "cannot be cancelled");
+                assert!(start.elapsed() < 4 * Self::ENOUGH, "cannot be canceled");
                 std::thread::sleep(Duration::from_millis(1));
             }
         }
@@ -730,7 +730,7 @@ mod tests {
             let size =
                 |s: &Slicing| s.print.as_ref().map_or(0, |p| p.layers.iter().map(|l| l.ops.len()).sum());
             let trouble = match &result {
-                Err(failure @ (Failure::Crashed(_) | Failure::Cancelled)) => Some(failure.to_string()),
+                Err(failure @ (Failure::Crashed(_) | Failure::Canceled)) => Some(failure.to_string()),
                 Err(_) => {
                     self.refused += 1;
                     None

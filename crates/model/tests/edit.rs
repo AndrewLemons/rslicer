@@ -415,8 +415,8 @@ fn parts_move_as_seen_in_a_copy() {
 
 // ---- Cutting. Orca: test_cut_connectors.cpp ----
 
-/// A cube of 25 mm centred on the origin of the plate, with its copy turned and stretched in different ways.
-fn centred_cube(by: DAffine3) -> (Object, Instance) {
+/// A cube of 25 mm centered on the origin of the plate, with its copy turned and stretched in different ways.
+fn centered_cube(by: DAffine3) -> (Object, Instance) {
     let mut object = Object::new("Cube", [Part::new("Cube", cube(25.0, 25.0, 25.0))]);
     let mut instance = Instance::new(PlateId(1), by * DAffine3::from_translation(DVec3::Z * -12.5));
     instance.id = InstanceId(1);
@@ -455,7 +455,7 @@ fn connectors_fit_their_holes() {
     for (frame, by) in planes().into_iter().flat_map(|f| [(f, DAffine3::IDENTITY), (f, stretched)]) {
         for kind in [ConnectorKind::Plug, ConnectorKind::Snap, ConnectorKind::Dowel] {
             for tolerance in [0.0, 0.1, 1.0] {
-                let (object, instance) = centred_cube(by);
+                let (object, instance) = centered_cube(by);
                 let shape = Connector {
                     kind,
                     depth: 3.0,
@@ -517,7 +517,7 @@ fn a_cut_makes_two_objects_side_by_side() {
 
 #[test]
 fn sides_can_be_turned() {
-    let (object, instance) = centred_cube(DAffine3::IDENTITY);
+    let (object, instance) = centered_cube(DAffine3::IDENTITY);
     for frame in planes() {
         for (on_cut, flipped) in [(true, false), (false, true), (true, true)] {
             let options = Some(SideOptions { on_cut, flipped });
@@ -547,7 +547,7 @@ fn sides_can_be_turned() {
 
 #[test]
 fn dovetails_slide_together() {
-    let (object, instance) = centred_cube(DAffine3::from_rotation_z(0.4));
+    let (object, instance) = centered_cube(DAffine3::from_rotation_z(0.4));
     let options = Cut { dovetail: Some(Dovetail::default()), ..Cut::new(planes()[0]) };
     let pieces = cut(&object, &instance, &options, Monitor::NONE).unwrap();
     assert_eq!(pieces.len(), 2);
@@ -558,7 +558,7 @@ fn dovetails_slide_together() {
 
 #[test]
 fn a_plane_beside_the_object_is_refused() {
-    let (object, instance) = centred_cube(DAffine3::IDENTITY);
+    let (object, instance) = centered_cube(DAffine3::IDENTITY);
     let beside = Cut::new(DAffine3::from_translation(DVec3::Z * 50.0));
     assert_eq!(cut(&object, &instance, &beside, Monitor::NONE), Err(EditError::Missed));
     let flat = Instance { transform: DAffine3::from_scale(DVec3::new(1.0, 1.0, 0.0)), ..instance };

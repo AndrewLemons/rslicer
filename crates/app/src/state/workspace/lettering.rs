@@ -434,8 +434,8 @@ impl Workspace {
         self.jobs.start(JobKey::Letter, "Making the shape", move |ctx| {
             let shape = engine.guarded(ctx, |ctx| {
                 let shape = with_monitor(ctx, |m| make(&recipe, font.as_ref(), surface.as_deref(), m));
-                shape.map_err(|e| match e.is_cancelled() {
-                    true => crate::jobs::Cancelled.into(),
+                shape.map_err(|e| match e.is_canceled() {
+                    true => crate::jobs::Canceled.into(),
                     false => EngineError::Other(sentence(e.to_string())),
                 })
             });
@@ -472,7 +472,7 @@ impl Workspace {
                         lettering.trouble = (!missing.is_empty()).then_some(text);
                         self.write_lettering(mesh, record);
                     }
-                    Err(EngineError::Cancelled(_)) => {}
+                    Err(EngineError::Canceled(_)) => {}
                     Err(error) => lettering.trouble = Some(error.to_string()),
                 }
             }

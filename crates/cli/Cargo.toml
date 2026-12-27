@@ -5,6 +5,8 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
+repository.workspace = true
+publish = false
 
 [[bin]]
 name = "rslicer"
@@ -29,7 +31,6 @@ rslicer-print.workspace = true
 anyhow.workspace = true
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 clap = { version = "4", features = ["derive"] }
-directories.workspace = true
 serde_json.workspace = true
 toml_edit = "0.25"
 tracing-subscriber.workspace = true

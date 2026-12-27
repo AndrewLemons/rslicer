@@ -1,7 +1,7 @@
 //! Parallel lines, joined along the outline of the area they fill.
 //!
 //! This is the core of all rectilinear patterns. The area is turned so that the lines are upright, and two outlines are
-//! made of it: lines end at the outer one, but turn along the inner one to reach their neighbour. The [`Stroke`]s are what
+//! made of it: lines end at the outer one, but turn along the inner one to reach their neighbor. The [`Stroke`]s are what
 //! is between the outlines on each line; [`Hatch::zigzag`] and [`Hatch::monotonic`] join them.
 // Orca: FillRectilinear.cpp
 
@@ -208,7 +208,7 @@ impl Hatch {
         self.is_low(crossing) == (side == Side::Right)
     }
 
-    /// The next crossing when following the outline to one side. It is on a neighbouring line, or on the same one where the
+    /// The next crossing when following the outline to one side. It is on a neighboring line, or on the same one where the
     /// outline turns back.
     fn neighbor(&self, crossing: u32, side: Side) -> Option<u32> {
         let ring = &self.rings[self.crossings[crossing as usize].ring as usize];
@@ -284,7 +284,7 @@ impl Hatch {
         out.push_point(self.inner_point(to));
     }
 
-    /// Joins the lines into a zigzag, always going on with the nearest neighbour.
+    /// Joins the lines into a zigzag, always going on with the nearest neighbor.
     ///
     /// With `steady`, lines go up and down in turns and only join to the right, so that layers look alike.
     // Orca: FillRectilinear.cpp::traverse_graph_generate_polylines

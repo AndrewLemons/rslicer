@@ -8,7 +8,7 @@ use rslicer_ui::{
 };
 
 use super::search_id;
-use crate::state::catalogue::Scope;
+use crate::state::catalog::Scope;
 use crate::state::command::Command;
 use crate::state::project::color;
 use crate::state::settings_view::Tier;

@@ -232,7 +232,7 @@ pub fn fill(
     movable.extend(tower);
     let keep = arena.options.belt.map(|b| b.axis);
     arena.settle(&mut movable, keep);
-    // Measured from the target, so being off centre counts as well.
+    // Measured from the target, so being off center counts as well.
     let reach = movable.iter().map(|p| arena.bounds_of(p)).fold(DVec2::ZERO, |r, b| {
         r.max((b.max.as_f64() - arena.target).abs()).max((arena.target - b.min.as_f64()).abs())
     });

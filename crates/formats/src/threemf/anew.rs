@@ -317,7 +317,7 @@ mod tests {
         assert!(old == new);
         // Nobody waits for a file that is no longer wanted.
         std::fs::remove_file(&to).unwrap();
-        let monitor = Monitor { cancelled: Some(&|| true), ..Monitor::default() };
-        assert!(matches!(write_anew(&from, &to, monitor), Err(crate::FormatError::Cancelled)));
+        let monitor = Monitor { canceled: Some(&|| true), ..Monitor::default() };
+        assert!(matches!(write_anew(&from, &to, monitor), Err(crate::FormatError::Canceled)));
     }
 }

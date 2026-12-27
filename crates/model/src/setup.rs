@@ -1,4 +1,4 @@
-//! What the settings of a project say about its filaments: colours, flush volumes, and the slots that others refer to.
+//! What the settings of a project say about its filaments: colors, flush volumes, and the slots that others refer to.
 
 use std::fmt;
 use std::sync::Arc;
@@ -6,7 +6,7 @@ use std::sync::Arc;
 use rslicer_config::variants::resize_mixed_filaments;
 use rslicer_config::{DynamicConfig, Key, List, Lookup, OptionId, PresetKind, keys, mixed};
 
-/// An RGBA colour.
+/// An RGBA color.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Color(pub [u8; 4]);
 
@@ -40,18 +40,18 @@ impl fmt::Display for Color {
 /// Flush volume for a pair of filaments that nothing better is known about, in mm³.
 const FLUSH: f64 = 280.0;
 
-/// The colour of a filament slot.
+/// The color of a filament slot.
 pub(crate) fn color(project: &DynamicConfig, slot: usize) -> Option<Color> {
     Color::parse(project.get(keys::PROJECT_FILAMENT_COLORS)?.get(slot)?)
 }
 
-/// Gives one of `count` slots a single colour.
+/// Gives one of `count` slots a single color.
 pub(crate) fn set_color(project: &mut DynamicConfig, slot: usize, count: usize, color: Color) {
     let text = Arc::<str>::from(color.to_string());
     for key in [keys::PROJECT_FILAMENT_COLORS, keys::PROJECT_FILAMENT_MULTI_COLORS] {
         set_slot(project, key, slot, count, text.clone());
     }
-    // Orca: 1 is a plain colour, 0 a gradient of several.
+    // Orca: 1 is a plain color, 0 a gradient of several.
     set_slot(project, keys::PROJECT_FILAMENT_COLOR_TYPES, slot, count, "1".into());
 }
 

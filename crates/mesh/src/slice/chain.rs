@@ -83,7 +83,7 @@ impl<'m> Chainer<'m> {
         self.next.resize(segments.len(), NONE);
         self.used.clear();
         self.used.resize(segments.len(), false);
-        // Backwards, so that lists run in ascending order.
+        // Backward, so that lists run in ascending order.
         for (i, segment) in segments.iter().enumerate().rev() {
             let head = &mut self.heads[bucket(segment.a_key)];
             self.next[i] = *head;

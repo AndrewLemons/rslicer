@@ -43,10 +43,6 @@ impl PathStyle {
         }
     }
 
-    pub const fn with_role(self, role: Role) -> Self {
-        Self { role, ..self }
-    }
-
     /// Scales the volume and nothing else, as flow ratio settings do.
     pub fn with_flow_ratio(self, ratio: f64) -> Self {
         Self { flow: (f64::from(self.flow) * ratio) as f32, ..self }

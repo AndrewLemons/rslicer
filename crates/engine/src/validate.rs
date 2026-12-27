@@ -1148,7 +1148,7 @@ mod tests {
     }
 
     #[test]
-    fn neighbours_matter_more_when_printed_one_by_one() {
+    fn neighbors_matter_more_when_printed_one_by_one() {
         let cube = DVec3::splat(20.0);
         let near = snapshot(&[(DVec2::new(50.0, 50.0), cube), (DVec2::new(75.0, 50.0), cube)]);
         assert_eq!(reasons(&near), []);

@@ -16,7 +16,7 @@ use crate::scene::{Body, DETAILS, Group, Looks, Material, Problem, ProblemKind, 
 pub struct StepOptions {
     /// How far triangles may be from the exact shape, in mm. The reference offers 0.001 to 0.1.
     pub deflection: f64,
-    /// How much neighbouring triangles may turn, in radians. The reference offers 0.01 to 1.
+    /// How much neighboring triangles may turn, in radians. The reference offers 0.01 to 1.
     pub angle: f64,
     /// Makes a part of each solid instead of each product.
     pub split: bool,
@@ -197,7 +197,7 @@ fn merged(bodies: &[rslicer_step::Body]) -> Result<Option<Body>> {
     Ok(Some(Body { name: String::new(), mesh: mesh.into(), looks: Arc::new(looks) }))
 }
 
-/// Colours of the triangles of bodies one after another.
+/// Colors of the triangles of bodies one after another.
 fn looks(bodies: &[&rslicer_step::Body]) -> Looks {
     let mut colors: Vec<Color> = Vec::new();
     let mut material_of = Vec::new();
@@ -226,7 +226,7 @@ impl From<StepError> for FormatError {
     fn from(error: StepError) -> Self {
         match error {
             StepError::Empty => Self::Empty,
-            StepError::Cancelled => Self::Cancelled,
+            StepError::Canceled => Self::Canceled,
             StepError::Mesh(error) => Self::from(error),
             StepError::TooLarge(what) => Self::TooLarge(what.into()),
             error @ StepError::Elsewhere(_) => Self::Unsupported(error.to_string()),

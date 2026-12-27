@@ -54,7 +54,7 @@ const EXPLAINED: &[Explained] = &[
     e("fuzzy_skin.walls", "Roughens the outside so that it hides layer lines and grips better."),
     e(
         "support.enabled",
-        "Prints scaffolding under parts that would otherwise hang in the air. You break it off afterwards.",
+        "Prints scaffolding under parts that would otherwise hang in the air. You break it off afterward.",
     ),
     e(
         "support.type",
@@ -165,12 +165,12 @@ pub fn title(key: &str) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::state::catalogue::catalogue;
+    use crate::state::catalog::catalog;
 
     #[test]
     fn the_guide_only_mentions_settings_that_exist() {
         for explained in EXPLAINED {
-            assert!(catalogue().get(explained.name).is_some(), "{}", explained.name);
+            assert!(catalog().get(explained.name).is_some(), "{}", explained.name);
         }
     }
 }

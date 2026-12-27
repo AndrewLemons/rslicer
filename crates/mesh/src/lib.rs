@@ -13,7 +13,7 @@
 //! | combine solids | [`boolean`], or [`Solid`] for several steps in a row |
 //! | cut in two and join again | [`cut`], [`cut_dovetail`], [`Connector`] |
 //! | reduce triangles | [`simplify`], [`collapse_short_edges`], [`coarsened`] |
-//! | paint supports, seams and colours | [`Painter`] to edit, [`Paint`] to store, [`Facets`] to show |
+//! | paint supports, seams and colors | [`Painter`] to edit, [`Paint`] to store, [`Facets`] to show |
 //! | measure | [`Features`], [`measure`] |
 //! | lay an object flat | [`resting_faces`], [`lay_flat`] |
 //!

@@ -255,13 +255,13 @@ mod tests {
 
     #[test]
     fn what_cannot_be_used_is_told() {
-        let text = "settings.wall.colour = 5\nprinter = 3\n[settings.layer]\nheight = \"thick\"\n[filament.flow]\n\
+        let text = "settings.wall.color = 5\nprinter = 3\n[settings.layer]\nheight = \"thick\"\n[filament.flow]\n\
                     ratio = { each = [\"unchanged\", \"x\"] }\n";
         let document: DocumentMut = text.parse().unwrap();
         let mut report = LoadReport::default();
         let config = read_all(document.as_table(), 1, &mut report);
         assert!(config.is_empty());
-        assert_eq!(report.unknown, ["wall.colour", "printer"]);
+        assert_eq!(report.unknown, ["wall.color", "printer"]);
         assert_eq!(report.invalid.len(), 2, "{report:?}");
     }
 }

@@ -200,7 +200,7 @@ mod tests {
             Ok(DeviceInfo { firmware: "1.0".into(), ..DeviceInfo::default() })
         }
         async fn upload(&self, _: &UploadJob, _: &Transfer) -> Result<Uploaded> {
-            Err(Error::Cancelled)
+            Err(Error::Canceled)
         }
         async fn stream_status(&self, sink: &StatusSink) -> Result<()> {
             crate::lock(&self.attempts).push(Instant::now());

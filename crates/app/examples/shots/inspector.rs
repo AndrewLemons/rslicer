@@ -55,7 +55,7 @@ pub const SCREENS: &[Screen] = &[
         w.save_preset(Scope::Filament, 0, Some((name, Offered::Model)));
         w.notes.clear();
     }),
-    ("in-dials", TALL, false, dials),
+    ("in-dials", LARGE, false, dials),
     ("in-dials-dark", TALL, true, dials),
     ("in-dials-280", TALL, false, |app| {
         dials(app);
@@ -209,7 +209,7 @@ fn pinned(app: &mut App) {
     let w = &mut app.shell.workspace;
     w.toggle_dial(Dial::Surface);
     for name in ["temperature.nozzle", "wall.loops", "layer.height", "retraction.length"] {
-        w.toggle_pinned(rslicer_app::state::catalogue::catalogue().get(name).expect("a setting"));
+        w.toggle_pinned(rslicer_app::state::catalog::catalog().get(name).expect("a setting"));
     }
 }
 

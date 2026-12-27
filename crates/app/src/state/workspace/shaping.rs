@@ -83,8 +83,8 @@ fn triangles(object: &Object) -> usize {
 
 impl From<EditError> for EngineError {
     fn from(error: EditError) -> Self {
-        if let EditError::Mesh(rslicer_mesh::MeshError::Cancelled) = error {
-            return crate::jobs::Cancelled.into();
+        if let EditError::Mesh(rslicer_mesh::MeshError::Canceled) = error {
+            return crate::jobs::Canceled.into();
         }
         Self::Other(sentence(error.to_string()))
     }
@@ -122,7 +122,7 @@ impl Workspace {
     pub(super) fn shaped(&mut self, Shaped { label, tag, from, made }: Shaped) {
         let made = match made {
             Ok(made) => made,
-            Err(EngineError::Cancelled(_)) => return,
+            Err(EngineError::Canceled(_)) => return,
             Err(error) => return self.fail(error.to_string()),
         };
         let is_current =

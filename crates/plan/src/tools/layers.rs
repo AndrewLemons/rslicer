@@ -890,7 +890,7 @@ fn mark_skirt(layers: &mut [ToolLayer], max_height: f64) {
     }
 }
 
-/// Assigns pauses, colour changes and other insertions to layers. Of several that fall on the same layer, the last
+/// Assigns pauses, color changes and other insertions to layers. Of several that fall on the same layer, the last
 /// one counts.
 ///
 /// Orca: ToolOrdering.cpp::ToolOrdering::assign_custom_gcodes
@@ -904,7 +904,7 @@ fn assign_custom_gcode(request: &Request, layers: &mut [ToolLayer]) {
     };
     let made_for = custom.effective_mode();
     let fits = (mode == ToolMode::MultiExtruder) == (made_for == ToolMode::MultiExtruder);
-    // The highest layer of each filament: a change of colour above it has no effect.
+    // The highest layer of each filament: a change of color above it has no effect.
     let mut tops = vec![f64::NEG_INFINITY; count];
     for layer in layers.iter() {
         layer.visits.iter().for_each(|v| tops[v.filament.index()] = layer.z);

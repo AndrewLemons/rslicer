@@ -9,7 +9,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use rslicer_app::app::{App, Services};
 use rslicer_app::printers::pretend::Pretend;
-use rslicer_app::state::catalogue::Scope;
+use rslicer_app::state::catalog::Scope;
 use rslicer_app::state::prefs::Prefs;
 use rslicer_app::state::settings_list::Target;
 use rslicer_app::state::shelf::Shelf;

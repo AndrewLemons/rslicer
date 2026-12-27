@@ -12,7 +12,7 @@ use crate::limits;
 pub struct Quality {
     /// The largest distance in mm.
     pub deflection: f64,
-    /// The largest angle between neighbours, in radians.
+    /// The largest angle between neighbors, in radians.
     pub angle: f64,
 }
 

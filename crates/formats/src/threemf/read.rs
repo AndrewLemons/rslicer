@@ -110,7 +110,7 @@ pub struct Project {
     pub report: LoadReport,
     /// What else of the file is not in the document. Users have to be told.
     pub problems: Vec<Problem>,
-    /// For models of other programs: the colours that the filament numbers of parts and painting stand for.
+    /// For models of other programs: the colors that the filament numbers of parts and painting stand for.
     pub colors: Vec<Color>,
     /// The plates that the file has G-code of.
     pub sliced: Vec<SliceInfo>,
@@ -670,7 +670,7 @@ impl<'a> Reader<'a> {
         Ok(())
     }
 
-    /// Turns the colours of other programs into filaments.
+    /// Turns the colors of other programs into filaments.
     fn color(&mut self, part: &mut Part, leaf: Key, of_object: Option<(u32, u32)>) {
         let geometry = &self.geometry[&leaf];
         let file = &self.files[leaf.0];
@@ -707,7 +707,7 @@ impl<'a> Reader<'a> {
         else {
             return;
         };
-        // Triangles without a colour stay as they are if any have one.
+        // Triangles without a color stay as they are if any have one.
         let main =
             if base.is_none() && colored.len() < geometry.mesh.triangles().len() { None } else { Some(main) };
         part.set_filament(main);

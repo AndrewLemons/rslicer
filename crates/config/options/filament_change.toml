@@ -150,7 +150,7 @@ mode = "advanced"
 per = "filament"
 steps = ["tools"]
 harm = "limit"
-tooltip = "Cooling moves are gradually accelerating towards this speed."
+tooltip = "Cooling moves are gradually accelerating toward this speed."
 
 [filament_change.cooling_tube_position]
 orca = "cooling_tube_retraction"

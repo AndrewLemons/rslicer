@@ -11,7 +11,7 @@ use rslicer_ui::{
     menu_divider, tiles, truncated,
 };
 
-use crate::state::catalogue::Scope;
+use crate::state::catalog::Scope;
 use crate::state::project::color;
 use crate::state::units::layer_height;
 use crate::view::pickers::{Row, Rows, position};

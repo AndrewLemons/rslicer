@@ -175,7 +175,7 @@ fn shelves(z: f64) -> MultiPolygon {
     }
 }
 
-/// Branches that merge with far ones first leave some of their neighbours to stand alone, as thin as a single wall.
+/// Branches that merge with far ones first leave some of their neighbors to stand alone, as thin as a single wall.
 #[test]
 fn organic_trees_stand_on_thick_trunks() {
     let stack = Model::new(26.0, shelves, &STYLES[STYLES.len() - 1]).support();

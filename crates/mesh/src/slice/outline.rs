@@ -11,7 +11,7 @@ use crate::{Mesh, MeshError, Monitor};
 ///
 /// The same as [`slice_slabs`](super::slice_slabs) between planes above and below everything, except that outlines may be
 /// off by 1 µm and that anything smaller is left out. It takes far less memory: 24 bytes for each triangle at worst, and
-/// next to nothing for a mesh whose neighbouring triangles follow each other, as they usually do.
+/// next to nothing for a mesh whose neighboring triangles follow each other, as they usually do.
 // Orca: TriangleMeshSlicer.cpp::project_mesh
 pub fn project(mesh: &Mesh, transform: &DAffine3, monitor: Monitor) -> Result<[MultiPolygon; 2], MeshError> {
     let placed = Placed::without_vertices(mesh, transform);

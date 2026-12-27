@@ -561,7 +561,7 @@ impl<'a> Painter<'a> {
         pen.push(Cmd::Dwell(0.0));
     }
 
-    /// Feeds filament at some speed, while the nozzle goes towards `x` no faster than `max` mm/s.
+    /// Feeds filament at some speed, while the nozzle goes toward `x` no faster than `max` mm/s.
     // Orca: WipeTower2.cpp::WipeTowerWriter2::load_move_x_advanced
     fn feed_along(&self, pen: &mut Pen, x: f64, e: f64, speed: f64, max: f64) {
         if e.abs() < 1e-6 {

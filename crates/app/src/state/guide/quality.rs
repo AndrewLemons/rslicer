@@ -3,7 +3,7 @@
 use rslicer_config::{Lookup, keys};
 use rslicer_presets::{PresetKey, ProcessOffer};
 
-use crate::state::catalogue::{Scope, sentence_case};
+use crate::state::catalog::{Scope, sentence_case};
 use crate::state::settings_list::Target;
 use crate::state::workspace::Workspace;
 
@@ -78,7 +78,7 @@ impl Workspace {
             key,
         };
         let is_height_changed = self
-            .catalogue
+            .catalog
             .find(keys::LAYER_HEIGHT.id)
             .is_some_and(|height| self.editor().row(&Target::Print, height).changed);
         let mut tiles = around(in_use, &offers.processes);

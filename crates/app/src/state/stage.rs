@@ -4,7 +4,7 @@
 use rslicer_config::OptionId;
 use serde::{Deserialize, Serialize};
 
-use super::catalogue::Scope;
+use super::catalog::Scope;
 use super::command::Command;
 use super::section::Section;
 use super::settings_list::Target;
@@ -130,7 +130,7 @@ impl InspectorPage {
             Self::Tool => "Options",
             Self::SavePreset(..) => "Save as preset",
             Self::Provenance(..) => "Where this value is from",
-            Self::Text(_, id) => super::catalogue::catalogue().find(*id).map_or(id.name(), |s| &s.title),
+            Self::Text(_, id) => super::catalog::catalog().find(*id).map_or(id.name(), |s| &s.title),
         }
     }
 

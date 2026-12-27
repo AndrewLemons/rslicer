@@ -184,11 +184,6 @@ impl Nozzle {
         self.lifted > EPS && self.z > self.layer_z + EPS
     }
 
-    /// Whether the nozzle will rise with the next travel.
-    pub fn will_lift(&self) -> bool {
-        self.lift.is_some()
-    }
-
     pub fn has_to_rise(&self) -> bool {
         self.has_to_rise
     }

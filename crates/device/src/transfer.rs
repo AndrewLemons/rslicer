@@ -45,7 +45,7 @@ impl Transfer {
         self.cancel.cancel();
     }
 
-    pub fn is_cancelled(&self) -> bool {
+    pub fn is_canceled(&self) -> bool {
         self.cancel.is_cancelled()
     }
 
@@ -65,11 +65,11 @@ impl Transfer {
         self.progress.send_modify(|progress| progress.sent += bytes);
     }
 
-    /// Runs `work` until it ends or the transfer is cancelled.
+    /// Runs `work` until it ends or the transfer is canceled.
     pub(crate) async fn guard<T>(&self, work: impl Future<Output = Result<T>>) -> Result<T> {
         tokio::select! {
             biased;
-            () = self.cancel.cancelled() => Err(Error::Cancelled),
+            () = self.cancel.cancelled() => Err(Error::Canceled),
             outcome = work => outcome,
         }
     }

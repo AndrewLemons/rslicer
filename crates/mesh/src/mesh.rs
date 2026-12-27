@@ -29,7 +29,7 @@ pub struct Stats {
     pub area: f64,
     /// Number of bodies connected across edges.
     pub bodies: usize,
-    /// Triangle edges with no neighbour.
+    /// Triangle edges with no neighbor.
     pub open_edges: usize,
     /// Triangle edges shared by more than two triangles.
     pub crowded_edges: usize,
@@ -40,7 +40,7 @@ pub struct Stats {
 pub struct MassProperties {
     pub volume: f64,
     pub center: DVec3,
-    /// Covariance of the volume about its centre, in mm².
+    /// Covariance of the volume about its center, in mm².
     pub spread: DMat3,
 }
 
@@ -234,16 +234,6 @@ impl Mesh {
             center: origin + center,
             spread: second * (1.0 / (20.0 * volume)) - square(center),
         }
-    }
-
-    pub fn average_edge_length(&self) -> f64 {
-        let total: f64 = (0..self.triangles.len())
-            .map(|t| {
-                let [a, b, c] = self.corners(t).map(Vec3::as_dvec3);
-                a.distance(b) + b.distance(c) + c.distance(a)
-            })
-            .sum();
-        total / (3 * self.triangles.len()).max(1) as f64
     }
 
     /// Applies a transform. A mirroring one also flips the triangles, so that the outside stays outside.

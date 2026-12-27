@@ -53,7 +53,7 @@ impl Default for Smoothing {
 pub enum HeightEdit {
     Increase,
     Decrease,
-    /// Back towards the normal layer height.
+    /// Back toward the normal layer height.
     Reduce,
     Smooth,
 }

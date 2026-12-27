@@ -131,7 +131,7 @@ impl Bambu {
         let mut status = sink.subscribe();
         let (_orders, mut none) = mpsc::channel(1);
         let latest = tokio::select! {
-            ended = session.run(&sink, &mut none) => return Err(ended.err().unwrap_or(Error::Cancelled)),
+            ended = session.run(&sink, &mut none) => return Err(ended.err().unwrap_or(Error::Canceled)),
             // The first change is the complete state. The sink lives as long as this function.
             _ = status.changed() => sink.latest(),
         };
@@ -251,7 +251,7 @@ impl Printer for Bambu {
         } else {
             return Err(Error::Unsupported("printing a file other than .gcode.3mf"));
         };
-        // Asked again when the print starts, but nobody should wait for an upload that is refused afterwards.
+        // Asked again when the print starts, but nobody should wait for an upload that is refused afterward.
         if member.is_some() {
             safety::check_start(transfer.guard(self.status()).await?.activity)?;
         }
@@ -262,10 +262,10 @@ impl Printer for Bambu {
         ftp.quit().await;
         let started = member.is_some();
         if let Some(member) = member {
-            if transfer.is_cancelled() {
-                return Err(Error::Cancelled);
+            if transfer.is_canceled() {
+                return Err(Error::Canceled);
             }
-            // Not cancelled from here on: the printer may already be printing, which only a stop can end.
+            // Not canceled from here on: the printer may already be printing, which only a stop can end.
             self.print(&path, member, &job.options).await.map_err(not_started)?;
         }
         Ok(Uploaded { path, started, ..Uploaded::default() })

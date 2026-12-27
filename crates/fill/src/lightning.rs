@@ -496,12 +496,12 @@ impl Forest {
         }
     }
 
-    /// Moves nodes between two forks towards the straight line, and forks to where their branches pull.
+    /// Moves nodes between two forks toward the straight line, and forks to where their branches pull.
     // Orca: Lightning/TreeNode.cpp::Node::straighten
     fn straighten(&mut self, max_move: f64) {
         #[derive(Clone, Copy)]
         struct Way {
-            /// The fork towards the root, where it was before.
+            /// The fork toward the root, where it was before.
             above: Point,
             /// The length of the branch from there.
             length: f64,

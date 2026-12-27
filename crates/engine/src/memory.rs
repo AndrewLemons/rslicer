@@ -1,7 +1,7 @@
 //! Keeps a job from taking all memory of the computer.
 //!
 //! What a plate needs depends on its shapes, settings and number of layers together, so no limit on any of them alone is
-//! enough. A [`Watch`] looks at what the whole process uses and stops the job through its usual way to be cancelled. The
+//! enough. A [`Watch`] looks at what the whole process uses and stops the job through its usual way to be canceled. The
 //! caller then drops what was made and tells the user.
 
 use std::fmt;

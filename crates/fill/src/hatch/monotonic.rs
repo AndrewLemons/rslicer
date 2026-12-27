@@ -1,6 +1,6 @@
 //! Lines printed strictly from one side to the other, so that a surface reflects light evenly.
 //!
-//! Neighbouring lines form [`Block`]s that can be printed in one zigzag. A block has to wait for all blocks to its left. An
+//! Neighboring lines form [`Block`]s that can be printed in one zigzag. A block has to wait for all blocks to its left. An
 //! ant colony looks for the order and the starting corners with the least travel.
 
 use std::collections::HashMap;
@@ -310,7 +310,7 @@ struct Trail {
     next: u32,
 }
 
-/// Ant colony optimisation: many random walks, where links of short walks become more likely.
+/// Ant colony optimization: many random walks, where links of short walks become more likely.
 ///
 /// A plate with thousands of holes has as many blocks, and a table of all links between them would take gigabytes. But
 /// lengths are quick to compute, and pheromone only builds up on the few links that were part of a best way.
@@ -398,7 +398,7 @@ impl<'a> Colony<'a> {
         None
     }
 
-    /// Moves the pheromone of a link towards `goal`.
+    /// Moves the pheromone of a link toward `goal`.
     fn mark(&mut self, from: Visit, to: Visit, goal: f32, by: f32) {
         let at = self.trail(from, to).unwrap_or_else(|| {
             let first = &mut self.first_trail[slot(from)];

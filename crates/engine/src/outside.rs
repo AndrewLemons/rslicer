@@ -131,7 +131,7 @@ impl Space {
                     let found = if feature.is_some() {
                         self.printed(&span, from, tool)
                     } else {
-                        self.travelled(&span, from)
+                        self.traveled(&span, from)
                     };
                     if let Some((at, z, beyond)) = found
                         && worst.is_none_or(|w| beyond > w.beyond)
@@ -178,7 +178,7 @@ impl Space {
     }
 
     /// The same for a move without a line. Moves back from where custom G-code left the nozzle are fine.
-    fn travelled(&self, span: &Span, from: f64) -> Option<(DVec2, f64, f64)> {
+    fn traveled(&self, span: &Span, from: f64) -> Option<(DVec2, f64, f64)> {
         let at = span.to.to_mm();
         let to = from + f64::from(span.dz) * MM_PER_UNIT;
         let aside = beyond(&self.volume.outline, at);

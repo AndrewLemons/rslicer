@@ -3,7 +3,7 @@
 pub mod adding;
 pub mod at_hand;
 pub mod calibrating;
-pub mod catalogue;
+pub mod catalog;
 pub mod color_words;
 pub mod command;
 pub mod connecting;

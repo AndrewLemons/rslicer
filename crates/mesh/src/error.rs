@@ -15,8 +15,8 @@ pub enum MeshError {
     NotClosed { operand: Operand },
     #[error("the boolean operation failed: {0}")]
     Boolean(&'static str),
-    #[error("cancelled")]
-    Cancelled,
+    #[error("canceled")]
+    Canceled,
 }
 
 /// The side of a binary operation an error is about.
@@ -40,16 +40,16 @@ impl std::fmt::Display for Operand {
 /// Both functions may be called from any thread. Progress runs from 0 to 1 and never goes back.
 #[derive(Clone, Copy, Default)]
 pub struct Monitor<'a> {
-    pub cancelled: Option<&'a (dyn Fn() -> bool + Sync)>,
+    pub canceled: Option<&'a (dyn Fn() -> bool + Sync)>,
     pub progress: Option<&'a (dyn Fn(f32) + Sync)>,
 }
 
 impl Monitor<'_> {
-    pub const NONE: Self = Self { cancelled: None, progress: None };
+    pub const NONE: Self = Self { canceled: None, progress: None };
 
-    /// Fails with [`MeshError::Cancelled`] once the caller wants to stop.
+    /// Fails with [`MeshError::Canceled`] once the caller wants to stop.
     pub fn check(&self) -> Result<(), MeshError> {
-        if self.cancelled.is_some_and(|cancelled| cancelled()) { Err(MeshError::Cancelled) } else { Ok(()) }
+        if self.canceled.is_some_and(|canceled| canceled()) { Err(MeshError::Canceled) } else { Ok(()) }
     }
 
     pub(crate) fn report(&self, done: f32) -> Result<(), MeshError> {

@@ -153,7 +153,7 @@ impl Stretches {
         &self.items[self.range(line)]
     }
 
-    /// The stretches of `line` that lie next to `item` on a neighbouring one.
+    /// The stretches of `line` that lie next to `item` on a neighboring one.
     fn beside(&self, item: usize, line: usize) -> impl Iterator<Item = usize> + '_ {
         self.range(line).filter(move |&i| self.items[i].meets(&self.items[item]))
     }

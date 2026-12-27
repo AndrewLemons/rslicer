@@ -5,7 +5,7 @@ use std::cmp::Reverse;
 use rslicer_config::{Lookup, OptionId, keys};
 use rslicer_model::ObjectId;
 
-use super::catalogue::catalogue;
+use super::catalog::catalog;
 use super::command::Command;
 use super::settings_list::Target;
 use super::workspace::{Workspace, counted, listed, lower_first};
@@ -220,7 +220,7 @@ impl Workspace {
         let titles: Vec<String> = settings
             .iter()
             .filter(|id| **id != keys::LAYER_HEIGHT.id)
-            .filter_map(|id| catalogue().find(*id))
+            .filter_map(|id| catalog().find(*id))
             .map(|setting| lower_first(&setting.title))
             .collect();
         if first.kind == ProblemKind::ThickLayers && !titles.is_empty() {
@@ -247,7 +247,7 @@ impl Workspace {
         if !own.is_empty() {
             return vec![Target::Objects(own)];
         }
-        let Some(setting) = catalogue().find(id) else { return Vec::new() };
+        let Some(setting) = catalog().find(id) else { return Vec::new() };
         let target = match self.target_of(setting) {
             Target::Objects(_) | Target::Part(_) | Target::Range(..) => Target::Print,
             target => target,

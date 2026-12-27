@@ -189,7 +189,7 @@ impl Document {
         ProjectLayers(self)
     }
 
-    /// What the project sets for itself: colours, flush volumes, bed type and mixtures of filaments, and settings that go
+    /// What the project sets for itself: colors, flush volumes, bed type and mixtures of filaments, and settings that go
     /// before those of all presets. Nothing without a [`setup`](Self::setup).
     pub fn project(&self) -> &DynamicConfig {
         static NOTHING: LazyLock<DynamicConfig> = LazyLock::new(DynamicConfig::new);
@@ -305,10 +305,10 @@ impl Document {
     }
 
     /// Gives copies the numbers that a file has for them, because G-code and printers refer to those. Numbers that are
-    /// out of range or claimed more than once are ignored. Afterwards `wanted` has the new ids of the copies.
+    /// out of range or claimed more than once are ignored. Afterward `wanted` has the new ids of the copies.
     // Orca: Model.hpp::ModelInstance::loaded_id
     pub fn number_instances(&mut self, wanted: &mut [(u32, InstanceId)]) {
-        /// Pictures tell copies apart by a colour with the number in it.
+        /// Pictures tell copies apart by a color with the number in it.
         const LIMIT: u32 = 1 << 24;
         let mut claims: HashMap<u32, u32> = HashMap::new();
         for (number, _) in &*wanted {
@@ -406,12 +406,12 @@ impl Document {
         self.setup.as_ref().map_or(self.slots, |setup| setup.filaments.len())
     }
 
-    /// The colour of a filament slot.
+    /// The color of a filament slot.
     pub fn color(&self, slot: usize) -> Option<Color> {
         setup::color(self.project(), slot)
     }
 
-    /// Gives a filament slot a single colour. Without a [`setup`](Self::setup) there is no place for it.
+    /// Gives a filament slot a single color. Without a [`setup`](Self::setup) there is no place for it.
     pub fn set_color(&mut self, slot: usize, color: Color) {
         let count = self.filament_count();
         if let Some(project) = self.project_mut() {
@@ -460,7 +460,7 @@ impl Document {
 
         self.plates.edit_where(|_| true, |plate| plate.remap_filaments(slot, replacement));
         let number = slot as u8 + 1;
-        // Colour states count filaments from one. Without a replacement the paint is removed.
+        // Color states count filaments from one. Without a replacement the paint is removed.
         let new_state = |state: u8| match state {
             s if s > number => s - 1,
             s if s == number => replacement.map_or(0, |r| r as u8 + 1),

@@ -73,7 +73,7 @@ impl ArcFit {
     }
 }
 
-/// A run of points `first..=last` of a fitted path. Neighbouring runs share a point.
+/// A run of points `first..=last` of a fitted path. Neighboring runs share a point.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FittedRun {
     pub first: usize,
@@ -120,7 +120,7 @@ fn fit_arc(points: &[Point], fit: ArcFit) -> Option<Arc> {
     if half == 0.0 {
         return None;
     }
-    // In the frame of the chord the centre is (0, s), and a point (u, v) lies on the circle when u² + v² - half² = 2 v s.
+    // In the frame of the chord the center is (0, s), and a point (u, v) lies on the circle when u² + v² - half² = 2 v s.
     // Solve that for s over all points by least squares.
     let along = chord.normalized();
     let middle = start.as_f64().midpoint(end.as_f64());

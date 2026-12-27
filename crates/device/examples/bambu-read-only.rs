@@ -1,4 +1,4 @@
-//! Steps 1 to 4 of `docs/P1S-TEST.md` against a real printer. It only reads: no control command, no upload, no print.
+//! Steps 1 to 4 of `docs/HARDWARE-TESTS.md` against a real printer. It only reads: no control command, no upload, no print.
 //!
 //! `BAMBU_HOST=… BAMBU_SERIAL=… BAMBU_CODE=… cargo run -p rslicer-device --example bambu-read-only -- <picture.jpg>`
 
@@ -118,7 +118,7 @@ fn show(status: &PrinterStatus) {
         println!("   {:?} {}: humidity {:?}", unit.kind, unit.id, unit.humidity_percent);
         for slot in &unit.slots {
             println!(
-                "     slot {}: loaded {}, {} {}, colours {:02X?}",
+                "     slot {}: loaded {}, {} {}, colors {:02X?}",
                 slot.index, slot.loaded, slot.material, slot.brand, slot.colors
             );
         }

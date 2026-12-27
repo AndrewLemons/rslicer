@@ -44,9 +44,9 @@ pub fn pack(
         // One of them has the number of each copy as its color and must match the view of another exactly.
         pictures: None,
     };
-    let cancelled = || ctx.check().is_err();
+    let canceled = || ctx.check().is_err();
     let progress = |done: f32| ctx.progress(0.5 + done / 2.0, "Packing");
-    let monitor = Monitor { cancelled: Some(&cancelled), progress: Some(&progress) };
+    let monitor = Monitor { canceled: Some(&canceled), progress: Some(&progress) };
     save_package(document, vec![packed], &file, monitor).map_err(|error| match error {
         PackageError::Format(error) => open::failed(Path::new("the file for the printer"), error, true),
         error => EngineError::Other(error.to_string()),

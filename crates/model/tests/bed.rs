@@ -32,7 +32,7 @@ fn nozzles_without_a_height_reach_as_high_as_the_bed() {
 }
 
 #[test]
-fn outlines_are_recognised() {
+fn outlines_are_recognized() {
     assert!(matches!(Outline::new(&rectangle(256.0, 200.0)), Outline::Rectangle(_)));
     let circle: Vec<_> = (0..72).map(|i| DVec2::from_angle(f64::from(i * 5).to_radians()) * 100.0).collect();
     let Outline::Circle { center, radius } = Outline::new(&circle) else { panic!() };

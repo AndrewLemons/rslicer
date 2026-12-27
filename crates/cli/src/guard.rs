@@ -46,10 +46,10 @@ pub fn allowed() -> Budget {
 
 /// For all that can take long.
 pub fn monitor() -> Monitor<'static> {
-    Monitor { cancelled: Some(&|| IS_OVER.load(Ordering::Relaxed)), progress: None }
+    Monitor { canceled: Some(&|| IS_OVER.load(Ordering::Relaxed)), progress: None }
 }
 
-/// Why something was cancelled, as nobody else cancels here.
+/// Why something was canceled, as nobody else cancels here.
 pub fn explained(error: anyhow::Error) -> anyhow::Error {
     if IS_OVER.load(Ordering::Relaxed) { too_much() } else { error }
 }

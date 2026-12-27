@@ -69,8 +69,8 @@ pub enum Error {
     /// A profile names a kind of connection that rslicer does not have.
     #[error("rslicer does not support connections to {0}")]
     UnsupportedHost(String),
-    #[error("cancelled")]
-    Cancelled,
+    #[error("canceled")]
+    Canceled,
     #[error("the system credential store failed: {0}")]
     SecretStore(String),
 }

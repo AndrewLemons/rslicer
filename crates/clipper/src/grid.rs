@@ -69,7 +69,7 @@ impl Grid {
         self.columns = ((size.x >> self.shift) + 1) as usize;
         self.rows = ((size.y >> self.shift) + 1) as usize;
 
-        // Counting sort: count per cell, turn counts into ends, then fill each cell backwards.
+        // Counting sort: count per cell, turn counts into ends, then fill each cell backward.
         let mut starts = std::mem::take(&mut self.starts);
         starts.clear();
         starts.resize(self.columns * self.rows + 1, 0);
@@ -155,7 +155,7 @@ impl Grid {
     }
 
     /// Winding number next to `p`: a step in direction `d`, then an infinitely smaller one to its left (`side` = 1) or
-    /// right (-1). Exact, by casting a ray towards +x from that symbolic point.
+    /// right (-1). Exact, by casting a ray toward +x from that symbolic point.
     pub fn winding_beside(&self, seen: &mut Seen, p: Point, d: Vector, side: i64) -> i32 {
         if self.edges.is_empty()
             || p.y < self.bounds.min.y

@@ -9,7 +9,7 @@ use rslicer_presets::PrinterInUse;
 use super::*;
 use crate::engine::tests::job;
 use crate::engine::{Engine, JobCtx, Scripting, Severity, about};
-use crate::state::catalogue::Scope;
+use crate::state::catalog::Scope;
 use crate::state::models::with_nozzle;
 use crate::state::project::tests::{key, libraries, resolved};
 

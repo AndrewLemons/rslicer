@@ -80,7 +80,7 @@ choices = [
 ]
 harm = "none"
 tooltip = """
-Grades the Gyroid and TPMS infill inside the object: its cells grow from the surface of the object towards its \
+Grades the Gyroid and TPMS infill inside the object: its cells grow from the surface of the object toward its \
 center. The sparse infill density is used at the surface and the interior density at the center.
 Distance warp, Smooth blend and Stepped shells follow the distance to the nearest surface, including the top and \
 bottom, with the interior density at the point farthest from it:
@@ -91,7 +91,7 @@ meet.
  - Stepped shells: shells of the regular pattern at densities about 1.5 times apart, their lines joined along \
 the shell boundaries.
  - Lobes: follows the 3D shape of the object, including its top and bottom. Every lobe, a part joined to the \
-rest by a narrower neck, is graded towards its own center.
+rest by a narrower neck, is graded toward its own center.
  - Normal Z, Y or X: follows the sections of the object normal to that axis, so the density does not change \
 along it."""
 
@@ -124,9 +124,9 @@ harm = "none"
 tooltip = """
 How the density changes from the surface to the center of the object.
 Linear: the density changes at a constant rate.
-Quadratic: the density stays close to the sparse infill density near the surface and changes faster towards the \
+Quadratic: the density stays close to the sparse infill density near the surface and changes faster toward the \
 center.
-Exponential: the density changes quickly just below the surface and levels off towards the center."""
+Exponential: the density changes quickly just below the surface and levels off toward the center."""
 
 [sparse_infill.optimize_gyroid]
 orca = "gyroid_optimized"

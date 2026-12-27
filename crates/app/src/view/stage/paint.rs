@@ -15,7 +15,7 @@ use rslicer_ui::{Button, Icon, swatch};
 use super::gpu;
 use super::strip::{Item, Number, Strip, Where};
 use super::{ViewportPanel, matrix};
-use crate::state::catalogue::Scope;
+use crate::state::catalog::Scope;
 use crate::state::hints::{Hint, paint_names};
 use crate::state::settings_list::Target;
 use crate::state::workspace::{Area, Brush, Medium, Sight, Tip, Touch, Workspace, brush_band};

@@ -7,7 +7,7 @@
 //! | config values, G-code comments | [`general`], [`push_general`] | `1.5` | `%g`, C++ streams, `boost::to_string` |
 //! | the same with more digits | [`general_with`] | `1.5` | `%.*g` |
 //!
-//! The functions without a prefix return a [`Display`](std::fmt::Display) value, which honours width, `+` and `0` flags:
+//! The functions without a prefix return a [`Display`](std::fmt::Display) value, which honors width, `+` and `0` flags:
 //! `format!("{:8}", fixed(v, 2))` is `%8.2f`. The `push_` forms append to a `String` and are the ones for hot loops.
 //!
 //! `fixed` and `general` round the exact binary value, ties to even, like the C library. For text that must read back to

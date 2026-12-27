@@ -7,7 +7,7 @@ use rslicer_config::{DynamicConfig, Lookup, OptionId, keys};
 use rslicer_model::{Document, Object, ObjectId, PlateId, Shared};
 use rslicer_render::{Feature, Kind};
 
-use super::catalogue::{Scope, catalogue, read};
+use super::catalog::{Scope, catalog, read};
 use super::project;
 use super::resolved::Resolved;
 use super::settings_list::{Target, write};
@@ -277,7 +277,7 @@ impl Basis {
                 (Some(a), Some(b)) => !a.is_close(b),
                 (a, b) => a.is_some() != b.is_some(),
             };
-            let settings = catalogue().settings.iter().filter(|setting| is_other(setting.id));
+            let settings = catalog().settings.iter().filter(|setting| is_other(setting.id));
             changes.extend(settings.map(|setting| setting.title.clone()));
         }
         let now = printed(document, plate);
@@ -393,7 +393,7 @@ impl Workspace {
         }
         let settings = self.result(plate).and_then(|result| result.sliced.gcode.settings());
         let known = |name: &'static str, id: OptionId| {
-            let setting = catalogue().find(id)?;
+            let setting = catalog().find(id)?;
             let value = settings?.value(id)?;
             Some((name, setting.display(&read(id.def(), value, Default::default()))))
         };

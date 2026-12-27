@@ -287,7 +287,7 @@ fn outlines_are_those_of_unlimited_slabs() {
         }
         Mesh::new(vertices, triangles).unwrap()
     };
-    // More than a block of triangles, in an order where neighbours are far apart, with some missing and some twice.
+    // More than a block of triangles, in an order where neighbors are far apart, with some missing and some twice.
     let scattered = |mesh: &Mesh| {
         let all = mesh.triangles();
         let mut triangles: Vec<_> = (0..all.len()).map(|i| all[i * 7919 % all.len()]).collect();
@@ -318,11 +318,11 @@ fn outlines_are_those_of_unlimited_slabs() {
 }
 
 #[test]
-fn slicing_can_be_cancelled() {
-    let monitor = Monitor { cancelled: Some(&|| true), progress: None };
+fn slicing_can_be_canceled() {
+    let monitor = Monitor { canceled: Some(&|| true), progress: None };
     let ball = shapes::sphere(1.0, 20);
-    assert_eq!(project(&ball, &DAffine3::IDENTITY, monitor), Err(MeshError::Cancelled));
-    assert_eq!(slice(&ball, &[0.0], &SliceParams::default(), monitor), Err(MeshError::Cancelled));
+    assert_eq!(project(&ball, &DAffine3::IDENTITY, monitor), Err(MeshError::Canceled));
+    assert_eq!(slice(&ball, &[0.0], &SliceParams::default(), monitor), Err(MeshError::Canceled));
 }
 
 /// Two triangles of one sloping face, the second of which is cut so close to its tip that the cut has no length.

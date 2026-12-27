@@ -16,7 +16,7 @@ pub struct Reading {
     /// How far the triangles of STEP files may be from the exact shape, in mm.
     #[arg(long, value_name = "MM", default_value_t = StepOptions::default().deflection, value_parser = positive)]
     step_deflection: f64,
-    /// How much neighbouring triangles of STEP files may turn, in radians.
+    /// How much neighboring triangles of STEP files may turn, in radians.
     #[arg(long, value_name = "RADIANS", default_value_t = StepOptions::default().angle, value_parser = positive)]
     step_angle: f64,
     /// Make a part of each solid in STEP files, instead of each product.
@@ -34,7 +34,7 @@ fn positive(text: &str) -> Result<f64, String> {
 /// Objects that are not on plates yet.
 pub struct Models {
     pub scene: Scene,
-    /// The colours that the filaments of the objects stand for, if the file says so instead of having surfaces.
+    /// The colors that the filaments of the objects stand for, if the file says so instead of having surfaces.
     pub numbered: Vec<Color>,
 }
 

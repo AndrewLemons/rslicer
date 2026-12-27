@@ -4458,7 +4458,6 @@ dependencies = [
  "anyhow",
  "chrono",
  "clap",
- "directories",
  "rslicer-arrange",
  "rslicer-config",
  "rslicer-engine",
@@ -4602,12 +4601,10 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "rayon",
- "rslicer-compat",
  "rslicer-config",
  "rslicer-geometry",
  "rslicer-print",
  "rslicer-walls",
- "tracing",
 ]
 
 [[package]]
@@ -4718,7 +4715,6 @@ dependencies = [
  "rslicer-config",
  "rslicer-library",
  "rslicer-presets",
- "serde",
  "serde_json",
  "sha2 0.10.9",
  "tempfile",
@@ -4747,7 +4743,6 @@ dependencies = [
 name = "rslicer-plan"
 version = "0.1.0"
 dependencies = [
- "anyhow",
  "rayon",
  "rslicer-config",
  "rslicer-gcode",
@@ -4847,12 +4842,10 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "rayon",
- "rslicer-compat",
  "rslicer-config",
  "rslicer-fill",
  "rslicer-geometry",
  "rslicer-print",
- "tracing",
 ]
 
 [[package]]
@@ -4862,7 +4855,6 @@ dependencies = [
  "eframe",
  "egui",
  "egui_kittest",
- "image",
  "resvg",
 ]
 
@@ -4880,7 +4872,6 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "rayon",
- "rslicer-compat",
  "rslicer-config",
  "rslicer-geometry",
  "rslicer-print",

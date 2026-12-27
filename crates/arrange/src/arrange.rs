@@ -10,8 +10,8 @@ use crate::pack::{Filled, fill, strategies};
 
 /// The caller stopped the work.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
-#[error("cancelled")]
-pub struct Cancelled;
+#[error("canceled")]
+pub struct Canceled;
 
 /// Finds places for all `items`.
 ///
@@ -25,7 +25,7 @@ pub fn arrange(
     items: &[Item],
     options: &Options,
     monitor: Monitor<'_>,
-) -> Result<Arrangement, Cancelled> {
+) -> Result<Arrangement, Canceled> {
     let mut placements: Vec<Result<Placement, Reason>> =
         items.iter().map(|i| Err(refusal(i, options))).collect();
     let mut left: Vec<usize> = (0..items.len()).filter(|&i| placements[i] == Err(Reason::NoRoom)).collect();
@@ -85,7 +85,7 @@ pub fn fill_plate(
     options: &Options,
     limit: usize,
     monitor: Monitor<'_>,
-) -> Result<Vec<Pose>, Cancelled> {
+) -> Result<Vec<Pose>, Canceled> {
     let area = item.outline.area();
     if plate.locked || refusal(item, options) != Reason::NoRoom {
         return Ok(Vec::new());
@@ -119,7 +119,7 @@ fn pose(arena: &Arena, part: &Placed) -> Pose {
     Pose { rotation: arena.shape_at(part.shape).rotation, offset: part.offset }
 }
 
-fn fill_best(arena: &Arena, items: &[usize], all: &[Item], progress: &Progress) -> Result<Filled, Cancelled> {
+fn fill_best(arena: &Arena, items: &[usize], all: &[Item], progress: &Progress) -> Result<Filled, Canceled> {
     let strategies = strategies(arena, items);
     progress.start(items.len() * strategies.len());
     let step = || progress.step();
@@ -127,12 +127,12 @@ fn fill_best(arena: &Arena, items: &[usize], all: &[Item], progress: &Progress) 
         strategies.into_par_iter().map(|s| fill(arena, s, items, all, &step)).collect();
     let mut best: Option<Filled> = None;
     for filled in results {
-        let filled = filled.ok_or(Cancelled)?;
+        let filled = filled.ok_or(Canceled)?;
         if best.as_ref().is_none_or(|b| filled.beats(b, items.len())) {
             best = Some(filled);
         }
     }
-    best.ok_or(Cancelled)
+    best.ok_or(Canceled)
 }
 
 /// Printing by object, low parts come first, because the gantry passes over them; then from front to back and left to right.
@@ -198,7 +198,7 @@ impl<'a> Progress<'a> {
 
     /// Whether to go on.
     fn step(&self) -> bool {
-        if self.monitor.cancelled.is_some_and(|cancelled| cancelled()) {
+        if self.monitor.canceled.is_some_and(|canceled| canceled()) {
             return false;
         }
         let steps = self.steps.fetch_add(1, Ordering::Relaxed) + 1;

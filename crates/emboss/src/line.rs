@@ -95,13 +95,13 @@ impl Walk {
         Some(Self { points, start: Position { point: nearest.point.to_mm(), segment } })
     }
 
-    /// The first point on the way that is `distance` away as the crow flies, forwards or, if negative, backwards.
+    /// The first point on the way that is `distance` away as the crow flies, forward or, if negative, backward.
     fn moved(&self, from: Position, distance: f64) -> Position {
         let count = self.points.len();
-        let forwards = distance >= 0.0;
+        let forward = distance >= 0.0;
         let mut before = from.point;
         for step in 0..count {
-            let (corner, segment) = if forwards {
+            let (corner, segment) = if forward {
                 let segment = (from.segment + step) % count;
                 ((segment + 1) % count, segment)
             } else {

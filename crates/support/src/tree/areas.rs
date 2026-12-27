@@ -387,7 +387,7 @@ impl Tree<'_> {
         i.saturating_sub(first) >= bottom.layers.saturating_sub(bottom.base_layers)
     }
 
-    /// A hole in a hollow branch has a wall, which needs one below. So holes go on downwards and get wider until they
+    /// A hole in a hollow branch has a wall, which needs one below. So holes go on downward and get wider until they
     /// open to the outside.
     // Orca: end of TreeSupport.cpp::TreeSupport::draw_circles. There, holes also move sideways for some layers.
     fn support_holes(&self, layers: &mut [LayerAreas]) {
