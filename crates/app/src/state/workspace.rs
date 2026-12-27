@@ -23,8 +23,8 @@ mod spreading;
 
 use std::collections::{BTreeSet, HashMap, VecDeque};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Weak};
 use std::sync::mpsc::Receiver;
+use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
 
 use glam::{DAffine3, DMat3, DQuat, DVec2, DVec3, Vec2, Vec3};
@@ -1064,13 +1064,11 @@ impl Workspace {
             | Done::Filled(_, _, Err(e))
             | Done::Viewed(_, Err(e))
             | Done::Recolored(Err(e))
-            | Done::Oriented(_, Err(e)) => {
-                match e.of_file() {
-                    _ if matches!(e, EngineError::Cancelled(_)) => {}
-                    Some((what, path, reason)) => self.fail_with(what, path, reason),
-                    None => self.fail(e.to_string()),
-                }
-            }
+            | Done::Oriented(_, Err(e)) => match e.of_file() {
+                _ if matches!(e, EngineError::Cancelled(_)) => {}
+                Some((what, path, reason)) => self.fail_with(what, path, reason),
+                None => self.fail(e.to_string()),
+            },
         }
     }
 
@@ -1482,6 +1480,12 @@ impl Workspace {
             C::BrimEars => {
                 self.select_only();
                 self.pick_tool(Tool::Ears);
+                if self.tool == Tool::Ears {
+                    /// Ears of the usual size reach this far over the edge, in mm.
+                    const AROUND: glam::Vec3 = glam::vec3(8.0, 8.0, 0.0);
+                    let Aabb { min, max } = self.selection_bounds();
+                    self.requests.push(Request::Approach(Aabb { min: min - AROUND, max: max + AROUND }));
+                }
             }
             C::LayerHeights => {
                 self.select_only();

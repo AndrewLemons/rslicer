@@ -70,7 +70,10 @@ pub fn check(job: &SliceRequest) -> Vec<Problem> {
         .map(|i| rslicer_engine::Problem::error(Reason::Setting(i.reason)).with_setting(i.id))
         .map(|p| problem(job, &objects, &p))
         .collect();
-    for found in found.iter().filter(|p| !is_ours(&p.reason)) {
+    let is_valid = problems.is_empty();
+    // With a value that makes no sense, the heights of the layers do not either.
+    let is_consequence = |reason: &Reason| !is_valid && matches!(reason, Reason::Heights(_));
+    for found in found.iter().filter(|p| !is_ours(&p.reason) && !is_consequence(&p.reason)) {
         let found = problem(job, &objects, found);
         let is_same =
             |p: &Problem| p.setting == found.setting && (p.object.is_none() || p.object == found.object);

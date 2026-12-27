@@ -383,6 +383,16 @@ mod tests {
     }
 
     #[test]
+    fn no_object_is_blamed_for_a_value_of_the_print() {
+        let mut w = workspace();
+        w.run(Command::AddTorus);
+        w.set_setting(&Target::Print, "layer.height", Some("0"), None);
+        settle(&mut w);
+        let blamed: Vec<_> = w.problem_list().into_iter().filter(|p| p.object.is_some()).collect();
+        assert!(blamed.iter().all(|p| p.kind == ProblemKind::Overhang), "{blamed:#?}");
+    }
+
+    #[test]
     fn long_names_keep_both_ends() {
         assert_eq!(shortened("Cube"), "Cube");
         let name = shortened("Bracket for the left side of the shelf, version 12.stl");

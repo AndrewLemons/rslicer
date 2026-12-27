@@ -59,7 +59,9 @@ pub struct LayersOnShow {
     pub dims_below: bool,
     /// "Layer 12 of 160".
     pub title: String,
-    /// How high the top layer is, and when the printer is done with it: "2.40 mm · after 1 h 20 min".
+    /// How high the top layer is: "2.40 mm".
+    pub height: String,
+    /// The same, and when the printer is done with it: "2.40 mm · after 1 h 20 min".
     pub detail: String,
     /// What the last move on show does, if it is not the last one of the layer: "Outer wall · 120 mm/s".
     pub doing: Option<String>,
@@ -257,6 +259,7 @@ impl Workspace {
             is_playing,
             dims_below,
             title,
+            height,
             detail,
             doing,
             nozzle,

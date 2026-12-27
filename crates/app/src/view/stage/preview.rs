@@ -113,12 +113,17 @@ impl Shell {
                 self.toggles(ui, shown, area.width());
                 ui.add_space(space::M);
                 ui.with_layout(Lay::left_to_right(Align::Center), |ui| {
-                    let facts = if area.width() < WORDS { LEAST_FACTS } else { FACTS };
+                    let is_short = area.width() < WORDS;
+                    let facts = if is_short { LEAST_FACTS } else { FACTS };
                     ui.allocate_ui_with_layout(vec2(facts, LINES), Lay::top_down(Align::Min), |ui| {
                         ui.set_min_size(vec2(facts, LINES));
                         ui.spacing_mut().item_spacing.y = 0.0;
                         truncated(ui, &shown.title, Type::Strong, colors(ui).ink);
-                        let more = shown.doing.as_ref().unwrap_or(&shown.detail);
+                        let more = shown.doing.as_ref().unwrap_or(if is_short {
+                            &shown.height
+                        } else {
+                            &shown.detail
+                        });
                         truncated(ui, more, Type::Small, colors(ui).ink_2);
                     });
                     ui.add_space(space::M);
