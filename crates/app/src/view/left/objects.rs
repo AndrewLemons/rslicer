@@ -8,7 +8,7 @@ use egui::{
 use rslicer_model::ObjectId;
 use rslicer_ui::theme::{Type, colors, focus_ring, radius, row_height, size, space};
 use rslicer_ui::{
-    Button, Icon, NAME_INSET, ScrollArea, TreeRow, icon_button, label_color, paint_swatch, search_field,
+    Icon, NAME_INSET, ScrollArea, TreeRow, icon_button, label_color, paint_swatch, search_field,
 };
 
 use super::plates::ghost;
@@ -146,10 +146,8 @@ impl Shell {
                 label_color(ui, "No object has this name.", Type::Body, ink);
                 return;
             }
-            label_color(ui, "Nothing on this plate yet.", Type::Body, ink);
-            if ui.add(Button::link("Open…")).clicked() {
-                self.workspace.run(Command::Open);
-            }
+            // The plate itself has the ways to fill it.
+            label_color(ui, "Empty", Type::Body, ink);
         });
     }
 

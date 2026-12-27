@@ -8,7 +8,7 @@ use super::command::Command;
 use super::picking;
 use super::stage::{InspectorPage, Place, Surface};
 use super::workspace::{Tool, Workspace, counted};
-use crate::engine::{Fix, Problem, Severity};
+use crate::engine::{Fix, Problem, ProblemKind, Severity};
 
 /// What is most likely next with the selection.
 #[derive(Clone, PartialEq, Debug, Default)]
@@ -130,7 +130,17 @@ impl Workspace {
             let Some(object) = problem.object.filter(|_| problem.severity != Severity::Note) else {
                 continue;
             };
-            for at in crowd.concerned(object, &problem) {
+            let mut concerned = crowd.concerned(object, &problem);
+            if problem.kind == ProblemKind::NearEdge {
+                let middle = self.plate_bounds(self.plate()).center();
+                let offset =
+                    |at: &usize| (crowd.bounds[*at].center() - middle).truncate().abs().max_element();
+                concerned.sort_by(|a, b| offset(b).total_cmp(&offset(a)));
+                concerned.truncate(1);
+            } else if concerned.len() > MANY && !is_misplacement(&problem) {
+                concerned.truncate(1);
+            }
+            for at in concerned {
                 if std::mem::replace(&mut is_marked[at], true) {
                     continue;
                 }
@@ -242,6 +252,9 @@ struct Crowd<'a> {
     is_badly_placed: Vec<bool>,
 }
 
+/// With more copies than this, what is true for all of them is marked at one: a plate full of marks shows nothing.
+const MANY: usize = 6;
+
 impl Crowd<'_> {
     /// The copies that a problem of an object is about, by their places in the list: those that are badly placed if there
     /// are any, or else all. If it is about where they are, also what they are in the way of: it takes two.
@@ -280,6 +293,18 @@ mod tests {
     use super::*;
     use crate::engine::Shape;
     use crate::state::workspace::tests::{settle, workspace};
+
+    #[test]
+    fn a_full_plate_is_no_forest_of_marks() {
+        let mut w = workspace();
+        w.run(Command::AddSphere);
+        settle(&mut w);
+        assert_eq!(w.problem_marks().len(), 1);
+        w.run(Command::FillPlate);
+        settle(&mut w);
+        let count = w.document().on_plate(w.plate()).count();
+        assert!(count > MANY && w.problem_marks().len() <= 2, "{count} copies: {:#?}", w.problem_marks());
+    }
 
     #[test]
     fn the_bar_offers_what_fits_the_selection() {
