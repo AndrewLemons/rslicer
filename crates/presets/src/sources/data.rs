@@ -16,7 +16,8 @@ pub enum DataFolderError {
 /// The folder that was given, or else the usual one of the user, which need not exist. Builds for development and test runs only
 /// get the latter with `user_data`.
 pub fn data_folder(given: Option<PathBuf>, user_data: bool) -> Result<PathBuf, DataFolderError> {
-    let own = directories::ProjectDirs::from("org", "rslicer", "rslicer").map(|d| d.config_dir().to_owned());
+    let own =
+        directories::ProjectDirs::from("com", "lemonyclick", "rslicer").map(|d| d.config_dir().to_owned());
     let is_test = cfg!(test) || std::env::var_os("NEXTEST").is_some();
     let is_guarded = cfg!(debug_assertions) || is_test || is_trial();
     choose(given, own, is_guarded && !user_data)
