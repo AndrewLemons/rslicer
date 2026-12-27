@@ -1,8 +1,7 @@
 # Interface design: Stage
 
-Orca's features are the requirement; its layout is not. This document is the specification of the interface and records
-why it is the way it is. Code: `crates/ui` (tokens and widgets), `crates/render` (scene), `crates/app` (shell).
-Concept pictures that this design was chosen from: `docs/design/concept/`.
+This is the specification of the interface, and why it is the way it is. OrcaSlicer's features are the requirement; its layout
+is not. Code: `crates/ui` (tokens and widgets), `crates/render` (scene), `crates/app` (shell).
 
 Spelling is American English everywhere: interface, docs, identifiers.
 
@@ -382,6 +381,9 @@ Kept small on purpose: the things people ask for, not a layout engine.
   end the mark of what is tuned for the printer in use, the star and the menu, each in its column.
 - **Libraries** of others are used only after a look at what in them could do harm, and so is each new version. Being offline is
   no error: only who asks for an update hears that there was no network.
+- **A new version of the app** is one quiet message with *See what is new*, once per version. The app asks GitHub at most once a
+  day when it starts, unless this is turned off under *Preferences → General*. *Help → Check for updates* asks at once and
+  always answers. Nothing is downloaded or installed.
 
 ## Interaction model
 
@@ -407,7 +409,7 @@ Kept small on purpose: the things people ask for, not a layout engine.
 - **Command palette** (⌘K): actions, settings (with current value), objects, presets, plates in one list. It
   opens in the place of the Places capsule, so there is one field to type in. Actions that match by name come first, three
   at most if settings match too. Before anything is typed it
-  offers what is likely: things to do with the selection by its name, the next step towards a print, then the last commands.
+  offers what is likely: things to do with the selection by its name, the next step toward a print, then the last commands.
 - **Nothing blocks.** Import, slicing, arranging, saving run as jobs. Slicing shows its progress in the primary button; any other job shows as a pill under the Places capsule
   with its text, progress and *Cancel*, and leaves when it is done.
 
@@ -681,8 +683,7 @@ secondary ink.
 - `view/visit.rs` moves the keyboard focus into a page or sheet that opens, and back to where it was when it closes.
 - No literal sizes or colors in `view`: tokens only. Positions come from the shell's layout, never from counting.
 - `cargo run -p rslicer-app --example shots -- DIR [name]` renders every screen without a window; look at them
-  after each visual change. A selection is in
-  `docs/screenshots/`, each named after its scene in `crates/app/examples/shots`.
+  after each visual change. The pictures of the README are in `docs/images/`.
 
 ## Performance and memory
 

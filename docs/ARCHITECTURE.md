@@ -1,8 +1,8 @@
 # Architecture
 
-One Cargo workspace, no dependency cycles. Orca's source tells us **what** to compute. How it is structured is a product of
-fifteen years and four projects, and we do not inherit it: design each crate as you would if you knew the algorithms and
-had a blank page.
+One Cargo workspace, no dependency cycles. rslicer is based on [OrcaSlicer](https://github.com/OrcaSlicer/OrcaSlicer) 2.5.4,
+which these documents call *the reference*. Its source tells us what to compute. We do not copy its structure:
+design each crate for the algorithms it has, not after the classes of the reference.
 
 ```
 app ─┬─ ui (design system)        cli ── engine
@@ -89,7 +89,7 @@ matter (`files`, `objects`, `painting`, `presets`, `sending`, `session`, …). A
 - `command.rs` has all commands with title, icon and keys. Menus (`menus.rs`), shortcuts, tooltips and the palette
   (`palette.rs`) are made from it. `primary.rs` and `steps.rs` say what comes next.
 - `stage.rs` knows what is on show: the place, the page of the inspector, the sheet, the panels.
-- `settings_view.rs`, `settings_list.rs` and `catalogue.rs` say which settings are listed and what each row says; `guide/` has the
+- `settings_view.rs`, `settings_list.rs` and `catalog.rs` say which settings are listed and what each row says; `guide/` has the
   dials, everyday words, and which settings do nothing now or are for other hardware.
 - `problems.rs`, `result.rs`, `legend.rs`, `sending.rs`, `printer.rs`, `library.rs` hold what the regions of these names show.
 - `prefs.rs`, `customizing.rs`, `shelf.rs`: preferences, what people make their own, presets on this computer.

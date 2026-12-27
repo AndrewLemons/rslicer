@@ -1,4 +1,4 @@
-# What files of strangers may do
+# Threat model: what files of strangers may do
 
 People open projects, presets, drawings and G-code from the internet, and slicers run on the computer that also holds
 their passwords. Every file counts as made by an attacker, also when it comes from a friend. These rules hold for all
@@ -125,7 +125,7 @@ An approved script can do everything that the user can. We approve commands, not
   harmful, and a test fails until somebody puts it into one.
 - `rslicer_presets::trust` (`Libraries::setup_risks`) compares a project with presets that do not come from it, with some room
   for ordinary changes. The app asks about what goes further, and the CLI names it in warnings. It does the same for imported
-  presets, which count as the user's own afterwards.
+  presets, which count as the user's own afterward.
 - Values that go further and that the project does not declare as changes (`different_settings_to_system`) are taken for those
   of an older version of the preset. The preset on this computer decides then (`Opened::followed` in `rslicer_orca::open`),
   and a message says what the file had. App and CLI share this rule. Arguments of the CLI win.
@@ -162,7 +162,7 @@ An approved script can do everything that the user can. We approve commands, not
 - What a printer of a file is called says nothing about it. It is always shown with the known printer that it is built on
   (`ForeignPrinter`, from `risks` for projects and `Imported::printers` for imports). It counts as disguised if its name does not
   begin like that of its base, or speaks of another known model as well.
-- The command line does not slice a project that lacks the size of the bed, the height, the nozzle or the G-code flavour of
+- The command line does not slice a project that lacks the size of the bed, the height, the nozzle or the G-code flavor of
   its printer, unless `--printer` names one. Defaults would be those of no printer, and nothing could be checked.
 - Preset files that the command line gets by path are strangers as well, each in a library of its own (`Incoming::to_library`),
   and warnings name what they do. Values typed with `--set` are the user's word, so nobody warns about those.
@@ -188,6 +188,16 @@ An approved script can do everything that the user can. We approve commands, not
   more than 100,000 `[[when]]` tables, 20,000 unknown settings, or conditions and names of printers whose product is too large. The
   worst that we know takes 2 s and 1.4 GB. A new check that compares presets with each other needs a limit there.
 - The ids `rslicer` and `my`, and those of libraries that are here, cannot be taken by another one.
+
+## New versions of the app
+
+`crates/app/src/state/workspace/updates.rs` asks the GitHub API for the latest release, at most once a day and only if the
+preference allows it.
+
+- The request names the program and its version, and nothing about the user, the computer or its printers.
+- The answer has a size limit, and only its version number is used. The button opens a page of our own repository, whatever
+  address the answer has.
+- The app never downloads or runs a program.
 
 ## Presets in projects
 

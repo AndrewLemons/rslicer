@@ -233,7 +233,7 @@ homepage = "https://example.org"
 | Source | Example | Notes |
 | --- | --- | --- |
 | built in | the official library | a snapshot inside the program, so it works offline and the command line is reproducible |
-| update of the built-in | | a newer release of the official library replaces the snapshot until the program catches up |
+| update of the built-in | | a newer release of the official library replaces the snapshot until the program catches up. Every release of rslicer has the library beside it, see [RELEASING.md](RELEASING.md) |
 | address | `https://github.com/someone/presets` | fetched as an archive over HTTPS, pinned by hash; no git client |
 | folder | `~/presets-work` | read in place; changes show at once |
 | your own | `<data>/presets` | the library `my`, in the same format; share it by publishing the folder |
@@ -257,7 +257,7 @@ the user agreed to. Downloads live in `<data>/libraries/<id>/` and are replaced 
 
 A library other than the built-in one is a stranger's file. When it is added, and again whenever an update changes
 them, the application shows what could do harm before any of it is used: G-code, scripts that run after slicing,
-temperatures and limits beyond the printer's own. See `docs/SECURITY.md`. Presets embedded in a project and single
+temperatures and limits beyond the printer's own. See `docs/THREAT-MODEL.md`. Presets embedded in a project and single
 files opened from disk are treated the same way.
 
 ## Versions

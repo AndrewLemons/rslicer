@@ -1,4 +1,6 @@
-# Parity with OrcaSlicer 2.5.4
+# Comparing with OrcaSlicer 2.5.4
+
+rslicer is based on OrcaSlicer, so we compare its G-code with that of OrcaSlicer 2.5.4, "the reference".
 
 **Same model + same settings → the same print.** We match what the reference *means*, not its bits. Toolpaths should do the
 same things in the same places at the same speeds; the digits, vertex order and tie-breaking may differ.
@@ -17,7 +19,7 @@ same things in the same places at the same speeds; the digits, vertex order and 
 | Seam position, order of islands and lines | same strategy; ties may resolve differently |
 | Safety | no violation, whatever the reference does |
 
-A difference that comes from us doing better (fewer artefacts, less travel, a reference bug fixed) is welcome. Record it
+A difference that comes from us doing better (fewer artifacts, less travel, a reference bug fixed) is welcome. Record it
 under "Deliberate differences" below. A difference we cannot explain is a bug.
 
 Measure first, explain second, and do not chase rounding. Never make code worse to win a digit: no emulation of libc++ sort
@@ -29,7 +31,8 @@ stable sorts or total orders, `f64::total_cmp`, no hash-map iteration that reach
 ## Tools
 
 `cargo parity` slices a corpus with both slicers and scores the table above, plus wall time and peak memory for each.
-The reference is the official app, native arm64.
+The reference is the official app, native arm64. It has to be in `.reference/`, which is not in the repository; see
+[CONTRIBUTING.md](../CONTRIBUTING.md#comparing-with-orcaslicer).
 
 ```
 cargo parity list [filter]                 # cases, tags and models
@@ -237,7 +240,7 @@ rslicer slice [options] <model.stl|model.3mf>... --output-dir <dir>
   so that no program finds them any more.
 - **Files of strangers** can do less: commands in `output.post_processing_scripts` need consent, `output.filename_format` cannot choose a folder or an
   ending other than those of G-code, and settings about the connection to a printer are neither written to files nor read
-  from them. See [SECURITY.md](SECURITY.md).
+  from them. See [THREAT-MODEL.md](THREAT-MODEL.md).
 - **The plate** is the one that the profile of the printer names, or else the smooth PEI plate, also on the command line. The
   reference does so in its window only; its command line slices for a cool plate.
 - **Order of filaments** wastes the least over all layers together, for any number of filaments. The reference looks one layer
@@ -382,7 +385,7 @@ rslicer slice [options] <model.stl|model.3mf>... --output-dir <dir>
   the G-code knows the objects and the size of the prime tower, `pick_1.png` has exactly these numbers as colors, and the
   settings do not say how to reach a printer. `crates/engine/tests/package.rs` compares the rest.
 - **Limits.** Paint finer than a million pieces is made coarser, outlines with crowded corners are offset in two steps, and layers
-  whose edges cross each other more than 262,144 times are refused (`docs/SECURITY.md`). The reference takes any time and memory.
+  whose edges cross each other more than 262,144 times are refused (`docs/THREAT-MODEL.md`). The reference takes any time and memory.
 - **Calibrations** have the purpose and the ranges of the reference's, but pieces of our own with the values on them, and
   settings on their plate that switch off whatever would spoil the result. The temperature tower covers the range of the
   filament, maximum flow runs from 0.3 to 2 times the present limit as far as the printer can move, and results are written into
