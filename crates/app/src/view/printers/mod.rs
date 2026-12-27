@@ -19,9 +19,9 @@ use rslicer_ui::{Button, Card, Icon, Section, label, label_color, menu_divider, 
 
 use self::stage::strip;
 use crate::state::command::Command;
+use crate::state::primary::Press;
 use crate::state::printer::{Mood, Preheat};
 use crate::state::stage::{Place, PrinterPage, Surface};
-use crate::state::primary::Press;
 use crate::state::steps::{Act, Step};
 use crate::state::tone::{Notice, Tone};
 use crate::state::watching::Sight;
