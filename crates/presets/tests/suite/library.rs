@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use rslicer_config::keys;
-use rslicer_presets::pack::{PackError, pack};
+use rslicer_presets::pack::{PackError, Quality, pack};
 use rslicer_presets::{
     AssetError, ChainError, FileProblem, Kind, Libraries, Library, LoadError, PresetKey, Reference, Section,
 };
@@ -167,7 +167,7 @@ fn bad_files_do_not_spoil_a_library() {
     };
     assert!(bad.to_string().contains("bad.toml:1: this is not valid TOML"), "{bad}");
     assert!(file.ends_with("copy.toml"));
-    assert!(pack(folder.path()).is_err());
+    assert!(pack(folder.path(), Quality::Small).is_err());
     let empty = tempfile::tempdir().unwrap();
     let error = Library::open_folder(empty.path()).unwrap_err().to_string();
     assert!(error.ends_with("`library.toml` is missing; it must be at the top of the library"), "{error}");
@@ -195,8 +195,8 @@ fn a_pack_is_the_same_as_its_folder() {
     std::fs::write(folder.path().join("assets/x/a.svg"), "<svg/>".repeat(1000)).unwrap();
     std::fs::write(folder.path().join("assets/b.png"), &noise).unwrap();
 
-    let packed = pack(folder.path()).unwrap();
-    assert_eq!(pack(folder.path()).unwrap(), packed, "the same folder gives the same bytes");
+    let packed = pack(folder.path(), Quality::Small).unwrap();
+    assert_eq!(pack(folder.path(), Quality::Small).unwrap(), packed, "the same folder gives the same bytes");
     assert!(packed.assets.len() < 6000, "{}", packed.assets.len());
     let one = open(&folder);
     let two = Library::from_pack(packed.presets.clone()).unwrap();
@@ -236,7 +236,7 @@ fn copy(from: &Path, to: &Path) {
 
 #[test]
 fn damaged_packs_are_refused() {
-    let packed = pack(official()).unwrap().presets;
+    let packed = pack(official(), Quality::Small).unwrap().presets;
     assert_eq!(Library::from_pack(&b"RSLPRE"[..]).unwrap_err(), PackError::Foreign);
     let mut foreign = packed.clone();
     foreign[7] = 1;

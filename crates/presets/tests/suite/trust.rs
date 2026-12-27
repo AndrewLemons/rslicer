@@ -1,6 +1,6 @@
 //! What could do harm in presets of others.
 
-mod common;
+use crate::common;
 
 use std::path::Path;
 

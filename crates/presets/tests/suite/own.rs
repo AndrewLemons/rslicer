@@ -1,6 +1,6 @@
 //! The user's own library. The cases of `rslicer-orca`'s catalog tests about saving, undo and renaming live on here.
 
-mod common;
+use crate::common;
 
 use std::fs;
 

@@ -1,6 +1,6 @@
 //! Presets that the user marked or used last, and commands that may run after slicing.
 
-mod common;
+use crate::common;
 
 use common::{Home, edits, key, preset};
 use rslicer_config::Value;

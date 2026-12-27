@@ -280,7 +280,7 @@ mod write {
 
     use rayon::prelude::*;
 
-    use super::{ASSETS, AssetRecord, Method, Quality, head, presets};
+    use super::{ASSETS, AssetRecord, Quality, head, presets};
     use crate::library::{Library, LibraryError, files_below};
 
     /// The two files that a library is packed into.
@@ -292,20 +292,21 @@ mod write {
         pub assets: Vec<u8>,
     }
 
-    /// Packs a library folder with its pictures and models, as small as it gets. The same folder gives the same bytes.
+    /// Packs a library folder with its pictures and models. The same folder gives the same bytes.
     ///
     /// It refuses folders with files that cannot be read. Check the library first for everything else that can be wrong.
-    pub fn pack(folder: &Path) -> Result<Packed, LibraryError> {
+    pub fn pack(folder: &Path, quality: Quality) -> Result<Packed, LibraryError> {
         let mut library = Library::open_folder(folder)?;
         if !library.problems().is_empty() {
             return Err(LibraryError::Files(std::mem::take(&mut library.problems)));
         }
-        let presets = presets(&library, Quality::Small)?;
+        let presets = presets(&library, quality)?;
+        let method = quality.method();
         let store = |(name, path): (String, PathBuf)| {
             let raw = std::fs::read(&path).map_err(|error| LibraryError::Folder { path, error })?;
             let size = raw.len() as u32;
             // Pictures are compressed already, and trying takes most of the time.
-            let packed = (!name.ends_with(".png")).then(|| Method::Brotli.compress(&raw));
+            let packed = (!name.ends_with(".png")).then(|| method.compress(&raw));
             let (stored, size) = match packed.filter(|packed| packed.len() < raw.len() / 10 * 9) {
                 Some(packed) => (packed, Some(size)),
                 None => (raw, None),
@@ -315,7 +316,7 @@ mod write {
         let files = files_below(folder, "assets")?.into_par_iter().map(store);
         let (records, content): (Vec<_>, Vec<_>) =
             files.collect::<Result<Vec<_>, LibraryError>>()?.into_iter().unzip();
-        let mut assets = head(ASSETS, Method::Brotli, &records);
+        let mut assets = head(ASSETS, method, &records);
         assets.extend(content.into_iter().flatten());
         Ok(Packed { presets, assets })
     }

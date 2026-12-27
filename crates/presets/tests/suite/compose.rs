@@ -1,6 +1,6 @@
 //! From chosen presets to the configuration that is sliced.
 
-mod common;
+use crate::common;
 
 use std::path::Path;
 use std::sync::Arc;

@@ -1,6 +1,6 @@
 //! Filaments replace settings of the printer and the process. These are the ways to take that back.
 
-mod common;
+use crate::common;
 
 use common::{key, library};
 use rslicer_config::{DynamicConfig, Lookup, OptionId, Value, keys};

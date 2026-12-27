@@ -47,7 +47,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let library = library?;
     println!("open a folder of {} presets: {time:.2?}", library.entries().len());
     let start = Instant::now();
-    let packed = pack(folder.path())?.presets;
+    let packed = pack(folder.path(), Quality::Small)?.presets;
     println!("pack: {:.2?}, {} kB", start.elapsed(), packed.len() / 1000);
     let (time, fast) = best(5, || presets(&library, Quality::Fast));
     let fast = fast?;

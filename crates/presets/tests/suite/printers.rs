@@ -1,6 +1,6 @@
 //! The user's printers, what is offered for them, and what stays when they change.
 
-mod common;
+use crate::common;
 
 use std::path::Path;
 

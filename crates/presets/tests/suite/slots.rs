@@ -1,6 +1,6 @@
 //! Changes that are not saved yet on printers with several tools and kinds of nozzles: what they mean before and after.
 
-mod common;
+use crate::common;
 
 use common::{edits, id, key, library, preset_id};
 use rslicer_config::file_value::Holds;
