@@ -426,12 +426,11 @@ impl Check<'_> {
         let nozzles = self.plate.filaments.iter().map(|f| nozzles.at(self.plate.tools.tool(*f).0.into()));
         let mut offsets: Vec<DVec2> = nozzles.filter(|offset| *offset != DVec2::ZERO).collect();
         offsets.dedup();
-        let mut is_carriage_outside = false;
         for object in &self.plate.objects {
             let (hull, bounds) = object.hull_from_above();
             let grown = certain_growth(object)
                 .map(|(setting, by)| (setting, hull.offset_with((by - ROOM) * UNITS_PER_MM, ROUND)));
-            let mut is_grown_outside = false;
+            let (mut is_carriage_outside, mut is_grown_outside) = (false, false);
             for copy in &object.copies {
                 let mut hull = hull.clone();
                 hull.translate(copy.to_vector());
@@ -461,9 +460,11 @@ impl Check<'_> {
                 let problem = Problem::error(Reason::GrownOffBed).of_object(object.source);
                 self.problems.push(problem.with_setting(setting));
             }
-        }
-        if is_carriage_outside {
-            self.alarm(keys::EXTRUDER_OFFSET, Reason::CarriageOutsideBed);
+            if is_carriage_outside {
+                let problem = Problem::error(Reason::CarriageOutsideBed).of_object(object.source);
+                let problem = Problem { warning: Some(Severity::Critical), ..problem };
+                self.problems.push(problem.with_setting(keys::EXTRUDER_OFFSET));
+            }
         }
         if self.by_object() {
             self.problems.extend(in_turn(outlines, self.config, queries::skirt_reach(self.config)));
