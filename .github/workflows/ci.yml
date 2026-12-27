@@ -76,6 +76,7 @@ jobs:
           # Keeps the libraries even if a test fails.
           cache-on-failure: true
       - name: Tests
-        run: cargo nextest run --workspace --locked --no-fail-fast
+        # Clippy has looked at the examples.
+        run: cargo nextest run --workspace --lib --bins --tests --locked --no-fail-fast
       - name: Examples in the documentation
         run: cargo test --workspace --doc --locked
