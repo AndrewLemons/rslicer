@@ -12,7 +12,7 @@ use rslicer_ui::{
     label, label_color, paint_swatch, switch, truncated,
 };
 
-use super::{remark, row, state_words};
+use super::{inside, remark, row};
 use crate::printers::spools;
 use crate::state::connecting::readable_by_others;
 use crate::state::printer::{
@@ -92,51 +92,47 @@ impl Shell {
         });
     }
 
-    /// Its name, how it is doing, and what can be done with it as a whole.
+    /// Its name, and what can be done with it as a whole. How it is doing is in the list at the left.
     fn printer_header(&mut self, ui: &mut Ui, entry: &PrinterEntry, has_others: bool, can_halt: bool) {
         let c = colors(ui);
         egui::Frame::new().inner_margin(egui::Margin::symmetric(12, 10)).show(ui, |ui| {
-            ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+            let line = vec2(ui.available_width(), size::TARGET);
+            ui.allocate_ui_with_layout(line, Layout::right_to_left(Align::Center), |ui| {
+                ui.spacing_mut().item_spacing.x = space::S;
                 let more = icon_button(ui, Icon::Ellipsis, "Change or remove this printer");
                 self.begins(Region::Inspector, more.id);
                 rslicer_ui::menu(&more).show(|ui| self.printer_menu(ui, entry));
-                ui.with_layout(Layout::left_to_right(Align::Min), |ui| {
+                // It is not asked about: a wrong press costs a print, a slow one can cost a printer.
+                if can_halt {
+                    self.halt_button(ui, entry);
+                }
+                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                     ui.spacing_mut().item_spacing.x = space::S;
                     if has_others && icon_button(ui, Icon::ArrowLeft, "All printers").clicked() {
                         self.workspace.show(Surface::Printer(PrinterPage::Overview));
                     }
-                    ui.vertical(|ui| {
-                        ui.spacing_mut().item_spacing.y = space::HAIR;
-                        truncated(ui, &entry.name, Type::Title, c.ink).on_hover_text(&entry.model);
-                        state_words(ui, entry, &entry.text);
-                    });
+                    truncated(ui, &entry.name, Type::Title, c.ink).on_hover_text(&entry.model);
                 });
             });
-            let preset = entry.preset.as_ref().filter(|_| !entry.is_in_use);
-            if preset.is_none() && !can_halt {
-                return;
-            }
-            ui.add_space(space::M);
-            if let Some(preset) = preset
-                && ui.add(Button::new("Use for this project").icon(Icon::Check)).clicked()
-            {
-                self.workspace.choose_printer(preset);
-            }
-            // It is not asked about: a wrong press costs a print, a slow one can cost a printer. So it stands alone, at the other
-            // side and in its own row.
-            if can_halt {
-                ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-                    let halt = Button::new("Emergency stop").icon(Icon::OctagonX).kind(ButtonKind::Danger);
-                    let about = match entry.job {
-                        Some(_) => "Cuts the power to motors and heaters at once. The print is lost",
-                        None => "Cuts the power to motors and heaters at once",
-                    };
-                    if ui.add(halt).on_hover_text(about).clicked() {
-                        self.printers.command(&entry.id, Order::EmergencyStop);
-                    }
-                });
+            if let Some(preset) = entry.preset.as_ref().filter(|_| !entry.is_in_use) {
+                ui.add_space(space::M);
+                if ui.add(Button::new("Use for this project").icon(Icon::Check)).clicked() {
+                    self.workspace.choose_printer(preset);
+                }
             }
         });
+    }
+
+    fn halt_button(&mut self, ui: &mut Ui, entry: &PrinterEntry) {
+        let halt =
+            Button::new("Emergency stop").height(size::TARGET).icon(Icon::OctagonX).kind(ButtonKind::Danger);
+        let about = match entry.job {
+            Some(_) => "Cuts the power to motors and heaters at once. The print is lost",
+            None => "Cuts the power to motors and heaters at once",
+        };
+        if ui.add(halt).on_hover_text(about).clicked() {
+            self.printers.command(&entry.id, Order::EmergencyStop);
+        }
     }
 
     // ---- Heat ----
@@ -266,8 +262,15 @@ impl Shell {
             if let Some(title) = &group.title {
                 label_color(ui, title, Type::Small, c.ink_2);
             }
+            if let [tile] = &group.tiles[..]
+                && group.title.is_none()
+            {
+                let response = lone_spool(ui, tile);
+                rslicer_ui::menu(&response).show(|ui| self.spool_menu(ui, of.id, tile));
+                continue;
+            }
             let columns = group.tiles.len().clamp(2, 4) as f32;
-            let width = ((ui.available_width() - (columns - 1.0) * space::S) / columns).floor();
+            let width = (ui.available_width() - (columns - 1.0) * space::S) / columns;
             for tiles in group.tiles.chunks(columns as usize) {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = space::S;
@@ -511,6 +514,57 @@ fn pad_button(ui: &mut Ui, rect: Rect, icon: Icon, mark: &str, name: &str) -> Re
     response.on_hover_text(name)
 }
 
+/// How a spool is doing, or what to do with it.
+fn spool_state<'a>(ui: &Ui, tile: &SpoolTile) -> (&'a str, Color32) {
+    let c = colors(ui);
+    match tile {
+        _ if tile.is_out => ("Ran out", c.warning),
+        _ if tile.is_in_use => ("In use", c.ink),
+        _ if !tile.is_known && tile.material != "Empty" => ("Choose filament", c.accent),
+        _ => ("", c.ink_2),
+    }
+}
+
+/// The spool that is not in a box with others, as a row: its color, its place and its material.
+fn lone_spool(ui: &mut Ui, tile: &SpoolTile) -> Response {
+    let c = colors(ui);
+    let (rect, response) =
+        ui.allocate_exact_size(vec2(ui.available_width(), size::PRIMARY + space::S), Sense::click());
+    response.widget_info(|| WidgetInfo::labeled(Role::Button, ui.is_enabled(), &tile.about));
+    let fill = if response.hovered() { c.button_hover } else { c.raised };
+    let edge = if tile.is_in_use || tile.is_out { Stroke::new(1.5, c.ink) } else { Stroke::new(1.0, c.line) };
+    ui.painter().rect(rect, radius::CARD, fill, edge, StrokeKind::Inside);
+    let swatch = Rect::from_center_size(
+        pos2(rect.left() + space::M + size::ICON / 2.0, rect.center().y),
+        vec2(size::ICON, size::ICON),
+    );
+    match tile.colors.first() {
+        Some([r, g, b, a]) => {
+            paint_swatch(ui, swatch, Color32::from_rgba_unmultiplied(*r, *g, *b, (*a).max(60)), "");
+        }
+        None => {
+            ui.painter().rect(swatch, radius::MARK, c.sunken, Stroke::new(1.0, c.line), StrokeKind::Inside);
+        }
+    }
+    let words =
+        Rect::from_min_max(pos2(swatch.right() + space::M, rect.top()), rect.max - vec2(space::M, 0.0));
+    let (state, ink) = spool_state(ui, tile);
+    inside(ui, words, |ui| {
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            label_color(ui, state, Type::Caption, ink);
+            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                truncated(ui, &tile.name, Type::Body, c.ink);
+                if tile.is_known {
+                    let what = tile.product.as_ref().unwrap_or(&tile.material);
+                    truncated(ui, what, Type::Body, c.ink_2);
+                }
+            });
+        });
+    });
+    focus_ring(ui, &response, rect);
+    response.on_hover_text(&tile.about)
+}
+
 /// A spool: its color with how much is left, its place and its material.
 fn spool(ui: &mut Ui, tile: &SpoolTile, width: f32) -> Response {
     let c = colors(ui);
@@ -545,12 +599,10 @@ fn spool(ui: &mut Ui, tile: &SpoolTile, width: f32) -> Response {
     line(ui, tile.material.clone(), Type::Strong, ink, words.top());
     let below = words.top() + Type::Strong.line_height();
     line(ui, place, Type::Caption, c.ink_2, below);
-    let (state, ink) = match tile {
-        _ if tile.is_out => ("Ran out", c.warning),
-        _ if tile.is_in_use => ("In use", c.ink),
-        _ if !tile.is_known && tile.material != "Empty" => ("Choose filament", c.accent),
-        _ => ("", c.ink_2),
-    };
+    let (mut state, ink) = spool_state(ui, tile);
+    if let Some(product) = tile.product.as_ref().filter(|_| state.is_empty()) {
+        state = product;
+    }
     line(ui, state.into(), Type::Caption, ink, below + Type::Caption.line_height());
     focus_ring(ui, &response, rect);
     response.on_hover_text(&tile.about)

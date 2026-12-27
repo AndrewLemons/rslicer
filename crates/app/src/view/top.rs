@@ -21,7 +21,7 @@ const RECENT: usize = 8;
 
 /// Of the name of the project: the least in a window as small as it gets, the least elsewhere, and what there should be room
 /// for.
-const NAME: [f32; 3] = [28.0, 80.0, 112.0];
+const NAME: [f32; 3] = [28.0, 60.0, 160.0];
 /// How many letters of the name of a printer are always there.
 const LETTERS: usize = 6;
 /// The time after the primary button turned into another one in which it ignores clicks, in seconds. They were meant for what
@@ -66,16 +66,19 @@ impl Shell {
         let is_at_printers = self.workspace.stage().place() == Place::Printers;
         let (natural, least) = self.primary_widths(ui);
         let rest = 2.0 * MARGIN + if self.offers_inspector(ui) { size::TARGET + space::XS } else { 0.0 };
-        let [short, named, stated, whole] = self.chip_widths(ui).map(|width| width + rest + space::XS);
+        let chip = self.chip_widths(ui);
+        let gap = if chip.is_some() { space::XS } else { 0.0 };
+        let [short, named, stated, whole] = chip.unwrap_or_default().map(|width| width + rest + gap);
         Needs {
             project: NAME.map(|most| self.project_width(ui, most).ceil()),
-            step: size::TARGET + space::HAIR,
+            step: size::TARGET,
             // They are about the plate.
             steps: if is_at_printers { 0 } else { 2 },
             places: [Words::Places, Words::None].map(|words| self.places_width(ui, words).ceil()),
             next: [short, named, stated].map(|width| (width + least).ceil()),
             state: (stated + natural).ceil(),
             whole: (whole + natural).ceil(),
+            has_printer: chip.is_some(),
         }
     }
 
@@ -87,7 +90,7 @@ impl Shell {
         let mark = if self.shows_unsaved() { size::DOT + space::S } else { 0.0 };
         let name = text_width(ui, &self.workspace.name(), Type::Strong).min(most);
         let around = 2.0 * MARGIN + (self.title_inset - MARGIN).max(0.0);
-        around + icons * (size::TARGET + space::HAIR) + space::HAIR + space::S + name + mark + ARROW
+        around + icons * size::TARGET + space::S + name + mark + ARROW
     }
 
     fn shows_unsaved(&self) -> bool {
@@ -95,7 +98,7 @@ impl Shell {
     }
 
     fn project_capsule(&mut self, ui: &mut Ui, steps: usize) {
-        ui.spacing_mut().item_spacing.x = space::HAIR;
+        ui.spacing_mut().item_spacing.x = 0.0;
         ui.add_space((self.title_inset - MARGIN).max(0.0));
         if self.menu_button {
             let button = icon_button(ui, Icon::Menu, "Menu");
@@ -156,8 +159,6 @@ impl Shell {
             return;
         }
         let c = colors(ui);
-        // What is at hand in Printers is a printer.
-        let is_aside = self.workspace.stage().place() == Place::Printers;
         let name = self.workspace.name();
         let is_modified = self.shows_unsaved();
         let room = ui.available_rect_before_wrap();
@@ -178,7 +179,7 @@ impl Shell {
         if is_modified {
             inside.max.x -= size::DOT + space::S;
         }
-        let end = paint_name(ui, inside, &name, Type::Strong, if is_aside { c.ink_2 } else { c.ink });
+        let end = paint_name(ui, inside, &name, Type::Strong, c.ink);
         if is_modified {
             let at = egui::pos2(end + space::S + size::DOT / 2.0, inside.center().y);
             ui.painter().circle_filled(at, size::DOT / 2.0, c.ink_3);
@@ -296,8 +297,9 @@ impl Shell {
     }
 
     /// Of the printer: with a few letters of its name, with all of it, and with its state in the fewest and in more words.
-    fn chip_widths(&self, ui: &Ui) -> [f32; 4] {
-        match self.chip_entry() {
+    /// `None` where the button beside it says it all.
+    fn chip_widths(&self, ui: &Ui) -> Option<[f32; 4]> {
+        Some(match self.chip_entry() {
             Some(entry) => {
                 let chip = StatusChip::new(Id::unique("printer-chip"), &entry.name, "", Status::Unknown);
                 let is_short = entry.name.chars().count() <= LETTERS + 2;
@@ -309,13 +311,17 @@ impl Shell {
                 };
                 [chip.width_of_name(ui, most), named, with(entry.brief.last()), with(entry.brief.first())]
             }
-            // The button beside it does the same.
-            None if self.workspace.stage().place() == Place::Printers => [0.0; 4],
+            None if self.workspace.stage().place() == Place::Printers => return None,
             None => [add_printer().natural_width(ui); 4],
-        }
+        })
     }
 
+    /// In Printers, the list at the left tells it all, unless it is folded.
     fn chip_entry(&self) -> Option<PrinterEntry> {
+        let w = &self.workspace;
+        if w.stage().place() == Place::Printers && w.panel(Side::Left).is_some() {
+            return None;
+        }
         self.workspace.printer_chip(&self.printers)
     }
 
@@ -332,10 +338,11 @@ impl Shell {
             let fold = if self.offers_inspector(ui) { size::TARGET + space::XS } else { 0.0 };
             // The padding of the button gives way to words.
             let (natural, least) = self.primary_widths(ui);
-            let chip = self.chip_widths(ui)[2];
-            let room = ui.available_width() - fold - space::XS - chip;
-            // Without a printer beside it the button has all of the room.
-            let wanted = if chip > 0.0 { natural.min(room) } else { ui.available_width() - fold };
+            let room = ui.available_width() - fold;
+            let wanted = match self.chip_widths(ui) {
+                Some([.., stated, _]) => natural.min(room - space::XS - stated),
+                None => room,
+            };
             self.primary_button(ui, wanted.max(least));
             if self.offers_inspector(ui) {
                 command_button(ui, &mut self.workspace, Command::RightPanel);
@@ -432,7 +439,8 @@ impl Shell {
 
     // ---- Below the places ----
 
-    /// A job that has no other place to be seen, or that the toolpaths on show are those of an earlier version.
+    /// A job that has no other place to be seen, or that the toolpaths on show are those of an earlier version. The primary
+    /// button slices again.
     fn job_pill(&mut self, ui: &mut Ui, layout: &Layout) {
         let slot = layout.job();
         if let Some(job) = self.workspace.job_on_show() {
@@ -442,23 +450,16 @@ impl Shell {
                 self.workspace.stop_job(job.id);
             }
         } else if self.workspace.shows_old_toolpaths() {
-            let margin = egui::Margin { left: 12, right: 6, top: 2, bottom: 2 };
-            let can_slice = self.workspace.can(Command::Slice);
+            let margin = egui::Margin::symmetric(space::L as i8, space::HAIR as i8);
             slot.show(ui, Id::unique("out-of-date"), Surface::bar().margin(margin), |ui| {
-                let c = colors(ui);
-                let (rect, _) = ui.allocate_exact_size(vec2(size::ICON, size::ICON), Sense::hover());
-                Icon::TriangleAlert.paint(ui.painter(), rect.center(), size::ICON, c.warning);
                 label(ui, "Out of date", Type::Small);
-                if can_slice && ui.add(Button::quiet("Slice again").compact()).clicked() {
-                    self.workspace.run(Command::Slice);
-                }
             });
         }
     }
 }
 
 /// The arrow beside the name of the project.
-const ARROW: f32 = 28.0;
+const ARROW: f32 = size::TARGET;
 
 const PLACES: [Place; 3] = [Place::Prepare, Place::Preview, Place::Printers];
 
@@ -495,7 +496,6 @@ fn primary_state(primary: &Primary) -> PrimaryState<'static> {
     match (&primary.progress, primary.obstacle) {
         (Some(progress), _) => PrimaryState::Busy(*progress),
         (_, Some(why)) => PrimaryState::Unavailable(why),
-        _ if primary.press == Press::Fix => PrimaryState::Problem,
         _ => PrimaryState::Ready,
     }
 }

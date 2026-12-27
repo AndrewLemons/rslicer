@@ -95,7 +95,7 @@ impl OwnSettings {
             let lines = settings.iter().map(|setting| setting.text.clone()).collect();
             return (format!("{name} has its own settings:"), lines);
         }
-        ("Not as in the settings of the whole print:".into(), self.lines())
+        ("Different on this plate:".into(), self.lines())
     }
 
     pub fn details(&self) -> Details {

@@ -347,7 +347,9 @@ impl Workspace {
             None if self.is_blocked(plate) => {
                 ResultState::Missing("Something on this plate has to be put right first.")
             }
-            None => ResultState::Missing("“Slice plate” at the top shows how long it takes and what it needs."),
+            None => {
+                ResultState::Missing("“Slice plate” at the top shows how long it takes and what it needs.")
+            }
         }
     }
 

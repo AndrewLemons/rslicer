@@ -67,7 +67,7 @@ fn a_printer_is_looked_after_without_a_project() {
     // How is it?
     press(&mut harness, Modifiers::COMMAND, Key::Num3);
     until(&mut harness, "a connection", |app| is_online(app, "p1s"));
-    assert!(says(&harness, "Ready") && says(&harness, "Nothing is printing."));
+    assert!(says(&harness, "Ready"));
     assert!(has(&harness, "Print a file…"), "a printer that is free offers something");
 
     // Filament goes in and comes out.
@@ -197,4 +197,99 @@ fn every_state_of_a_printer_has_names_for_its_controls() {
         }
         assert_eq!(unnamed(&harness), Vec::<String>::new(), "{id}");
     }
+}
+
+/// A farm: many printers, one line for each, and still no mouse.
+#[test]
+fn printers_are_looked_after_from_a_list() {
+    let connections = vec![
+        pretend::config("idle", "Attic"),
+        pretend::config("busy-1", "Cellar"),
+        pretend::config("busy-paused", "Garage"),
+        pretend::config("away", "Shed"),
+    ];
+    let prefs = Prefs { printer: P1S.into(), connections, ..Prefs::default() };
+    let mut harness = window_with(1400.0, 1000.0, prefs);
+    press(&mut harness, Modifiers::COMMAND, Key::Num3);
+    until(&mut harness, "connections", |app| {
+        ["idle", "busy-1", "busy-paused"].iter().all(|id| is_online(app, id))
+    });
+    tab_to(&mut harness, "List");
+    harness.run_steps(8);
+    assert!(workspace(&mut harness).prefs.lists_printers);
+    assert_eq!(unnamed(&harness), Vec::<String>::new());
+
+    // Whoever waits for somebody is first, whoever is not there last.
+    let top = |name: &str| {
+        let is_row = |node: &egui_kittest::kittest::AccessKitNode| {
+            node.role() == Role::Button
+                && node.label().is_some_and(|label| label.starts_with(&format!("{name}, ")))
+        };
+        harness.query_by(is_row).unwrap_or_else(|| panic!("no row for {name}")).rect().top()
+    };
+    let rows = ["Garage", "Cellar", "Attic", "Shed"].map(top);
+    assert!(rows.is_sorted(), "{rows:?}");
+    assert!(says(&harness, "Garage: Resume") && says(&harness, "Shed: Check again"));
+
+    tab_to(&mut harness, "Garage: Resume");
+    until(&mut harness, "it goes on", |app| {
+        status(app, "busy-paused").unwrap().activity == Activity::Printing
+    });
+
+    // Only the free ones, and from there to one of them and back.
+    tab_to(&mut harness, "1 ready");
+    harness.run_steps(8);
+    assert!(says(&harness, "Attic: Print a file…") && !says(&harness, "Cellar: Pause"));
+    tab_to(&mut harness, "Attic, Ready");
+    harness.run_steps(20);
+    assert!(has(&harness, "Load filament"));
+    tab_to(&mut harness, "All printers");
+    harness.run_steps(8);
+    assert!(says(&harness, "Attic: Print a file…"));
+}
+
+/// Slices a cube and prints it on the printer with this address.
+fn print_cube(harness: &mut Harness<'static, App>, id: &str) {
+    harness.state_mut().shell.workspace.run(Command::AddCube);
+    harness.state_mut().shell.workspace.run(Command::Slice);
+    settle(harness);
+    harness.state_mut().shell.workspace.show(Surface::Page(InspectorPage::Send));
+    until(harness, "a connection", |app| is_online(app, id));
+    wait_for(harness, "Start print");
+    harness.run_steps(40);
+    harness.get_by_label("Start print").click();
+    until(harness, "a layer", |app| {
+        let job = status(app, id).and_then(|status| status.job.clone());
+        job.is_some_and(|job| job.layer.is_some_and(|layer| layer > 0))
+    });
+    harness.state_mut().shell.workspace.show(Surface::Place(Place::Printers));
+    harness.run_steps(20);
+}
+
+#[test]
+fn a_print_from_here_is_seen_as_far_as_it_is() {
+    const RULE: &str = "How far the print is";
+    // The cube has 100 layers, and this printer says so.
+    let mut harness = with_printer("layers-100-camera");
+    print_cube(&mut harness, "layers-100-camera");
+    let value = harness.get_by_label(RULE).value();
+    assert_eq!(value.as_deref(), Some("62 of 100 layers"));
+    // Both can be seen, one at a time.
+    harness.get_by_label("Camera").click();
+    harness.run_steps(8);
+    assert!(!has(&harness, RULE));
+    harness.get_by_label("Print").click();
+    harness.run_steps(8);
+    assert!(has(&harness, RULE));
+
+    // The plate changes, the print does not.
+    workspace(&mut harness).run(Command::SelectAll);
+    workspace(&mut harness).run(Command::Delete);
+    harness.run_steps(8);
+    assert!(has(&harness, RULE));
+
+    // A printer that counts other layers means something else.
+    let mut harness = with_printer("layers-90");
+    print_cube(&mut harness, "layers-90");
+    assert!(!has(&harness, RULE) && says(&harness, "1 h 01 min left"));
 }

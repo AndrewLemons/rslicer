@@ -95,21 +95,18 @@ impl Workspace {
         next
     }
 
-    /// In Printers it is about the printer on show, else the one at the top of the window.
+    /// In Printers it is about the printer on show. With all of them on show, the page that sends the file asks which.
     fn next_with_printer(&self, printers: &Printers) -> Primary {
         let is_adding = matches!(self.stage.printer(), PrinterPage::Adding | PrinterPage::Connection);
-        let Some(entry) = self.printer_chip(printers) else {
-            let add = Step::new("Add a printer", Icon::Plus, Act::AddPrinter);
-            let obstacle = is_adding.then_some("Go on with the steps on this page.");
-            return Primary::of_step(Step { obstacle, ..add }, Vec::new());
+        let Some(entry) = self.printer_chip(printers).filter(|_| !is_adding) else {
+            let step = if is_adding || self.prefs.connections.is_empty() {
+                let obstacle = is_adding.then_some("Go on with the steps on this page.");
+                Step { obstacle, ..Step::new("Add a printer", Icon::Plus, Act::AddPrinter) }
+            } else {
+                Step::new("Print a file…", Icon::Play, Act::PrintSomewhere)
+            };
+            return Primary::of_step(step, Vec::new());
         };
-        if is_adding {
-            let add = Step::new("Add a printer", Icon::Plus, Act::AddPrinter);
-            return Primary::of_step(
-                Step { obstacle: Some("Go on with the steps on this page."), ..add },
-                Vec::new(),
-            );
-        }
         let step = self.next_step(printers, &entry);
         let is_free = matches!(step.act, Act::PrintFile(_)) && step.obstacle.is_none();
         let again =
@@ -123,7 +120,8 @@ impl Workspace {
             return Primary::new("Print", Icon::Play, print, Vec::new());
         }
         let plate = self.plate();
-        let slice = Primary::new("Slice plate", Icon::Layers, Press::Run(Command::Slice), Vec::new());
+        let label = if self.is_stale(plate) { "Slice again" } else { "Slice plate" };
+        let slice = Primary::new(label, Icon::Slice, Press::Run(Command::Slice), Vec::new());
         if let Some(progress) = self.slicing_progress(plate) {
             let cancel = Press::Run(Command::StopSlicing);
             let label = match progress.fraction {
@@ -155,8 +153,8 @@ impl Workspace {
         }
         let count = self.obstacle_count();
         if count > 0 {
-            let menu =
-                if self.can(Command::SliceAnyway) { commands(&[Command::SliceAnyway]) } else { Vec::new() };
+            let automatic = MenuEntry::Check(Command::AutoSlice, self.prefs.auto_slice);
+            let menu = vec![MenuEntry::Run(Command::SliceAnyway), automatic];
             if *self.stage.page() != InspectorPage::Problems {
                 let label = format!("Fix {}", counted(count, "problem"));
                 return Primary::new(label, Icon::Wrench, Press::Fix, menu);
@@ -286,7 +284,7 @@ mod tests {
         assert_eq!(*w.stage().page(), InspectorPage::Send);
 
         w.set_setting(&Target::Print, "wall.loops", Some("4"), None);
-        assert_eq!(w.primary(&mut printers()).label, "Slice plate", "out of date");
+        assert_eq!(w.primary(&mut printers()).label, "Slice again", "out of date");
     }
 
     #[test]
@@ -308,7 +306,7 @@ mod tests {
         put(&mut w, [100.0, 105.0]);
         let primary = w.primary(&mut printers());
         assert_eq!((&*primary.label, &primary.press), ("Fix 1 problem", &Press::Fix));
-        assert_eq!(in_menu(&primary), [Command::SliceAnyway]);
+        assert_eq!(in_menu(&primary), [Command::SliceAnyway, Command::AutoSlice]);
         assert!(!w.can(Command::Slice));
         press_next(&mut w);
         assert_eq!(*w.stage().page(), InspectorPage::Problems);
@@ -323,7 +321,7 @@ mod tests {
         let primary = w.primary(&mut printers());
         assert_eq!(
             (&*primary.label, in_menu(&primary)),
-            ("Arrange", vec![]),
+            ("Arrange", vec![Command::SliceAnyway, Command::AutoSlice]),
             "the page is open: its first remedy"
         );
         assert!(!w.can(Command::SliceAnyway));

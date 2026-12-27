@@ -23,7 +23,8 @@ use tokio::task::AbortHandle;
 
 pub use camera::{Picture, Sight};
 
-use crate::state::prefs::Sent;
+use crate::state::prefs::{Sent, is_same_file};
+use crate::state::watching::PrintLines;
 use crate::state::workspace::Parcel;
 
 /// The slowest makers announce their printers every five seconds.
@@ -541,6 +542,11 @@ impl Printers {
         Some((&parcel.job.remote_name, parcel.picture.as_ref()?))
     }
 
+    /// The lines of what is being printed, if it was sliced here and is not gone since. `job` is what the printer calls it.
+    pub fn lines(&self, id: &str, job: &str) -> Option<&PrintLines> {
+        self.last.get(id).filter(|parcel| is_same_file(&parcel.job.remote_name, job))?.lines.as_ref()
+    }
+
     pub fn last_seen(&self, id: &str) -> Option<chrono::DateTime<chrono::Local>> {
         self.seen.get(id).copied()
     }
@@ -675,7 +681,15 @@ impl Printers {
                         events.push(Event::Began(id, Sent { print: print.text.clone(), ..sent }));
                     }
                 }
-                None if status.activity != Activity::Unknown => events.push(Event::Rests(id)),
+                None if status.activity != Activity::Unknown => {
+                    // A printer that was just told to print may not have begun.
+                    if !self.started.contains_key(&id)
+                        && let Some(lines) = self.last.get_mut(&id).and_then(|parcel| parcel.lines.as_mut())
+                    {
+                        lines.let_go();
+                    }
+                    events.push(Event::Rests(id));
+                }
                 _ => {}
             }
         }

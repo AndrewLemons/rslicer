@@ -10,6 +10,7 @@ use super::*;
 use crate::engine::parcel;
 use crate::printers::spools::{Need, Spool};
 use crate::state::models::Model;
+use crate::state::watching::PrintLines;
 
 /// A sliced plate at the moment when the user decided what becomes of it. The project may go on changing, or be closed,
 /// before that is done.
@@ -54,6 +55,8 @@ pub struct Parcel {
     pub spools: Vec<Spool>,
     /// The plate from its usual side. Files that were not made here have none.
     pub picture: Option<Arc<RgbaImage>>,
+    /// To watch it grow. Files that were not made here have none.
+    pub lines: Option<PrintLines>,
 }
 
 /// Pixels of the picture of a print on the card of its printer.
@@ -194,6 +197,7 @@ impl Workspace {
                 sent: None,
                 spools,
                 picture: None,
+                lines: None,
             });
             return;
         }
@@ -206,10 +210,12 @@ impl Workspace {
     pub(super) fn pack_order(&mut self, finished: Finished, order: Order, scripting: engine::Scripting) {
         let Order { printer, is_bundle, mut job, spools, .. } = order;
         let (engine, photographer) = (self.engine.clone(), self.photographer.clone());
+        let colors = self.filament_colors();
         self.jobs.start(JobKey::Write, "Preparing the file", move |ctx| {
             let thumbnails =
                 photographer.as_ref().and_then(|photographer| finished.thumbnails(&**photographer));
             let Finished { sliced, request, .. } = finished;
+            let lines = PrintLines::new(&sliced.toolpath, &request.volume, colors);
             let picture = photographer.and_then(|photographer| {
                 photographer.shoot(&request.document, request.plate, View::Default, &[PICTURE]).pop()
             });
@@ -229,6 +235,7 @@ impl Workspace {
                     sent,
                     spools,
                     picture: picture.map(Arc::new),
+                    lines: Some(lines),
                 }
             }))
         });

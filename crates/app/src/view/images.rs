@@ -4,6 +4,7 @@ use std::collections::HashMap;
 
 use egui::{Color32, ColorImage, Context, Rect, TextureHandle, TextureOptions, Ui, pos2};
 use rslicer_presets::{Libraries, LibraryId};
+use rslicer_ui::theme::colors;
 
 use crate::state::models::{Model, asset};
 
@@ -58,6 +59,13 @@ fn decode(bytes: &[u8]) -> Option<ColorImage> {
     let image = image.into_rgba8();
     let size = [image.width() as usize, image.height() as usize];
     Some(ColorImage::from_rgba_unmultiplied(size, &image))
+}
+
+/// The ground of a picture of a printer. Many of them are black, so it is light in the dark too.
+pub fn tile(ui: &Ui, rect: Rect, corner: u8) {
+    let c = colors(ui);
+    let fill = if ui.visuals().dark_mode { c.ink_2 } else { c.sunken };
+    ui.painter().rect_filled(rect, corner, fill);
 }
 
 /// Draws a picture as large as fits, in the middle.

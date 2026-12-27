@@ -17,6 +17,8 @@ pub enum Act {
     TryNow(String),
     /// Choose a file for this printer.
     PrintFile(String),
+    /// Choose a file, and then the printer.
+    PrintSomewhere,
     /// Something about the print that is running, or about none.
     Order(String, Option<PrintId>, Order),
     /// Send what was printed last once more.
@@ -67,8 +69,8 @@ impl Workspace {
                 obstacle: Some("The printer has not answered yet."),
                 ..Step::new("Connecting", Icon::Plug, Act::TryNow(id))
             },
-            Mood::Offline => Step::new("Try now", Icon::RefreshCw, Act::TryNow(id)),
-            Mood::Blocked => Step::new("Repair the connection", Icon::Link, Act::Repair(id)),
+            Mood::Offline => Step::new("Check again", Icon::RefreshCw, Act::TryNow(id)),
+            Mood::Blocked => Step::new("Repair the connection", Icon::Plug, Act::Repair(id)),
             Mood::Online | Mood::Ready | Mood::Finished | Mood::Stopped => {
                 Step::new("Print a file…", Icon::Play, Act::PrintFile(id))
             }
@@ -91,12 +93,13 @@ impl Workspace {
         Some(Step { obstacle: button.obstacle, ..Step::new(button.label, icon, act) })
     }
 
-    /// *Load filament in A1*, if a print waits for that.
-    pub fn load_step(&self, printers: &Printers, id: &str) -> Option<Step> {
+    /// *Load filament in A1*, if a print waits for that, with the place.
+    pub fn load_step(&self, printers: &Printers, id: &str) -> Option<(String, Step)> {
         let (status, printer) = (printers.status(id)?, printers.printer(id)?);
         let (place, order) = printer::spool_to_load(&status, &printer.capabilities().controls)?;
         let act = Act::Order(id.into(), None, order);
-        Some(Step::new(format!("Load filament in {place}"), Icon::ArrowDownToLine, act))
+        let step = Step::new(format!("Load filament in {place}"), Icon::ArrowDownToLine, act);
+        Some((place, step))
     }
 
     /// *Print again: Lamp shade*, for what was sent there last.
@@ -126,6 +129,11 @@ impl Workspace {
             }
             Act::PrintFile(id) => {
                 self.prefs.send_to = id;
+                self.requests.push(Request::PickPrint);
+            }
+            Act::PrintSomewhere => {
+                // The page that sends it proposes a printer that is free and fits the file.
+                self.prefs.send_to.clear();
                 self.requests.push(Request::PickPrint);
             }
             Act::Order(id, print, order) => printers.command_on(&id, print, order),

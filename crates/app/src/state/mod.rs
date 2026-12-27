@@ -52,4 +52,5 @@ pub mod steps;
 pub mod tone;
 pub mod tree;
 pub mod units;
+pub mod watching;
 pub mod workspace;

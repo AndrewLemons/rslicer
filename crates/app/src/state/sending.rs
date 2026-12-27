@@ -69,16 +69,18 @@ impl Sending {
 
 /// Everything on the page.
 pub struct SendPage {
-    /// Of the plate, or of the file on show.
-    pub title: String,
     /// To show a picture of it. `None` for a file.
     pub plate: Option<PlateId>,
     /// "4 h 57 min".
     pub time: String,
     /// "86 g · 160 layers".
     pub amount: String,
-    /// The build surface; the printer it was sliced for.
-    pub facts: Vec<String>,
+    /// "Textured PEI plate", where there is more than one.
+    pub surface: Option<String>,
+    /// The printer it was sliced for, if that is not one of the user's.
+    pub origin: Option<String>,
+    /// What to do at the printer: "Leave the door open for PLA".
+    pub advice: Option<String>,
     pub exceptions: Option<Exceptions>,
     /// The user's printers. Without any, the page offers to add one.
     pub printers: Vec<SendTarget>,
@@ -320,20 +322,15 @@ impl Workspace {
         let plate = self.plate();
         let is_viewing = self.is_viewing();
         let summary = self.summary(plate).filter(|_| is_viewing || self.is_sliced(plate))?;
-        let title = if is_viewing { self.name() } else { self.document().plate_name(plate) };
         let amount = format!("{} · {}", grams(summary.grams), counted(summary.layers, "layer"));
         let time = duration(summary.seconds);
-        let mut facts = Vec::new();
-        let mut exceptions = None;
+        let (mut surface, mut origin, mut exceptions) = (None, None, None);
         if !is_viewing {
-            let (surfaces, surface) = self.build_plates();
-            if surfaces.len() > 1 {
-                // The printer does not notice when another one is on it.
-                facts.push(format!("On the {}", plate_label(surface)));
-            }
-            if let Some(origin) = self.printer_origin() {
-                facts.push(format!("For “{}”. {origin}", self.name_of_printer().unwrap_or_default()));
-            }
+            let (surfaces, used) = self.build_plates();
+            // The printer does not notice when another one is on it.
+            surface = (surfaces.len() > 1).then(|| plate_label(used).to_string());
+            let name = self.name_of_printer().unwrap_or_default();
+            origin = self.printer_origin().map(|origin| format!("For “{name}”. {origin}"));
             exceptions = self.exceptions();
         }
         let mut notices = Vec::new();
@@ -347,11 +344,12 @@ impl Workspace {
         let [next, anyway, other] = self.send_buttons(delivery.as_ref(), chosen.is_some());
         let next = next.filter(|_| !targets.is_empty());
         Some(SendPage {
-            title,
             plate,
             time,
             amount,
-            facts,
+            surface,
+            origin,
+            advice: self.door_advice(self.plate()),
             exceptions,
             printers: targets,
             chosen,

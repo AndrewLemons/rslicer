@@ -42,6 +42,10 @@ pub struct PrinterEntry {
     pub job: Option<(String, Option<f32>)>,
     /// When that print is over, as a time on the clock.
     pub ends: Option<String>,
+    /// "112 of 260".
+    pub layer: Option<String>,
+    /// Where its connection goes.
+    pub address: String,
     /// The spools that are loaded, by their colors, and whether it is the one in use.
     pub spools: Vec<(Vec<[u8; 4]>, bool)>,
     /// The time on the clock when it last answered, if it does not any more.
@@ -58,6 +62,29 @@ impl PrinterEntry {
     }
 }
 
+impl PrinterEntry {
+    /// How long its print still takes, where how far it is stands beside it.
+    pub fn left(&self) -> &str {
+        self.text.split_once("% · ").map_or(&*self.text, |(_, left)| left)
+    }
+
+    /// The most important thing about it: what stopped it, what it prints, or where it is.
+    pub fn about(&self) -> String {
+        match (&self.reason, &self.job, self.mood) {
+            (Some(reason), ..) => reason.clone(),
+            (_, Some((job, _)), _) => job.clone(),
+            (.., Mood::Offline) => self.address.clone(),
+            _ => self.model.clone(),
+        }
+    }
+
+    fn matches(&self, query: &str) -> bool {
+        let job = self.job.as_ref().map(|(job, _)| job.as_str()).unwrap_or_default();
+        let text = format!("{} {} {job} {}", self.name, self.model, self.whole_state()).to_lowercase();
+        query.to_lowercase().split_whitespace().all(|word| text.contains(word))
+    }
+}
+
 /// What printers have in common, for finding those that matter now among many.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, PartialOrd, Ord)]
 pub enum Crowd {
@@ -68,7 +95,7 @@ pub enum Crowd {
 }
 
 impl Crowd {
-    pub const ALL: [Self; 4] = [Self::Printing, Self::NeedsYou, Self::Ready, Self::Offline];
+    pub const ALL: [Self; 4] = [Self::NeedsYou, Self::Printing, Self::Ready, Self::Offline];
 
     pub fn of(entry: &PrinterEntry) -> Self {
         match entry.mood {
@@ -93,11 +120,20 @@ impl Crowd {
 }
 
 /// Those that need somebody come first, then those that are free soonest.
-pub fn by_need(entries: &mut [PrinterEntry]) {
+fn by_need(entries: &mut [PrinterEntry]) {
     entries.sort_by_key(|entry| {
         let done = entry.job.as_ref().and_then(|(_, done)| *done).unwrap_or(0.0);
         (Crowd::of(entry), -(done * 1000.0) as i32)
     });
+}
+
+/// Those that are looked for, in the order of `by_need`.
+pub fn among(entries: &[PrinterEntry], crowd: Option<Crowd>, query: &str) -> Vec<PrinterEntry> {
+    let is_meant =
+        |entry: &&PrinterEntry| crowd.is_none_or(|crowd| Crowd::of(entry) == crowd) && entry.matches(query);
+    let mut shown: Vec<_> = entries.iter().filter(is_meant).cloned().collect();
+    by_need(&mut shown);
+    shown
 }
 
 /// A preset of a printer that the user has.
@@ -294,15 +330,13 @@ impl Workspace {
         self.printer_entries(printers).into_iter().find(|entry| entry.id == id)
     }
 
-    /// The printer at the top of the window. In Printers, it is the one on show, as the button beside it is about that.
-    /// Elsewhere it is that of the project, else the one that was last sent something.
+    /// The printer at the top of the window. In Printers, it is the one on show, as the button beside it is about that; with
+    /// all of them on show, there is none. Elsewhere it is that of the project, else the one that was last sent something.
     pub fn printer_chip(&self, printers: &Printers) -> Option<PrinterEntry> {
         let entries = self.printer_entries(printers);
-        if self.stage.place() == Place::Printers
-            && let Some(id) = self.shown_printer()
-            && let Some(shown) = entries.iter().find(|entry| entry.id == id)
-        {
-            return Some(shown.clone());
+        if self.stage.place() == Place::Printers {
+            let shown = self.shown_printer()?;
+            return entries.into_iter().find(|entry| entry.id == shown);
         }
         let rank =
             |entry: &PrinterEntry| (!entry.is_in_use, entry.connection.as_ref() != Some(&self.prefs.send_to));
@@ -358,7 +392,8 @@ impl Workspace {
         let job = now.filter(|status| status.activity.is_busy());
         let left = job.and_then(|status| printer::job(status)?.left);
         let is_stopped = matches!(mood, Mood::Paused | Mood::Stopped);
-        let mut complaints = now.filter(|_| is_stopped).map(printer::complaints).unwrap_or_default();
+        let can = config.and_then(|config| printers.printer(&config.id));
+        let can = can.map(|printer| printer.capabilities().controls).unwrap_or_default();
         let loaded = now.into_iter().flat_map(|status| {
             let used = crate::printers::spools::slot_in_use(status);
             let there = crate::printers::spools::spools(status).into_iter();
@@ -386,7 +421,7 @@ impl Workspace {
                 Some(arrived) => format!("Receiving the file · {arrived}"),
                 None => printer::state_text(mood, status.as_deref()),
             },
-            reason: (!complaints.is_empty()).then(|| complaints.remove(0).text),
+            reason: now.filter(|_| is_stopped).and_then(|status| printer::reason(status, &can)),
             brief: match arrived {
                 Some(arrived) => vec![format!("Receiving {arrived}"), arrived],
                 None => printer::brief_texts(mood, status.as_deref()),
@@ -398,12 +433,14 @@ impl Workspace {
             // Nobody knows how long a pause lasts.
             ends: left
                 .filter(|_| mood != Mood::Paused)
-                .and_then(|left| printer::done_at(&chrono::Local::now(), left)),
+                .and_then(|left| printer::done_at(self.clock, &chrono::Local::now(), left)),
+            layer: job.and_then(|status| printer::job(status)?.layer),
+            address: config.map(|config| config.address.clone()).unwrap_or_default(),
             spools: loaded.collect(),
             seen: config
                 .filter(|_| mood == Mood::Offline)
                 .and_then(|config| printers.last_seen(&config.id))
-                .map(|seen| seen.format("%H:%M").to_string()),
+                .map(|seen| self.clock.time(&seen)),
         }
     }
 
@@ -766,8 +803,9 @@ mod tests {
         assert!(printers.status("p1s").is_none(), "nothing goes on the network by itself");
 
         w.show(Surface::Place(Place::Printers));
-        until(&mut w, &mut printers, |w, p| w.printer_chip(p).unwrap().mood == Mood::Ready);
-        let entry = w.printer_chip(&printers).unwrap();
+        until(&mut w, &mut printers, |w, p| w.printer_entries(p)[0].mood == Mood::Ready);
+        assert!(w.printer_chip(&printers).is_none(), "all of them are on show, so none is the one");
+        let entry = w.printer_entries(&printers).swap_remove(0);
         assert_eq!((entry.id.as_str(), entry.is_in_use, &*entry.text), ("p1s", true, "Ready"));
         let sections = w.printer_sections(&printers, &entry);
         for section in [Section::Temperatures, Section::Spools, Section::Move, Section::Profile] {

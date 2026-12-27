@@ -31,7 +31,9 @@ pub struct ScriptQuestion {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum ScriptAnswer {
     /// Runs them, and does not ask again for exactly these if the user wants that.
-    Run { always: bool },
+    Run {
+        always: bool,
+    },
     Skip,
     Cancel,
 }

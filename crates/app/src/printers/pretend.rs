@@ -1,6 +1,7 @@
 //! Printers that exist only in memory, for tests and screenshots. They behave like a Bambu Lab P1S with an AMS as far as the
 //! interface can tell: an unknown certificate, an access code, no humidity, orders that take a moment. What they are ordered
-//! shows in what they report. Only those with "camera" in their address have one.
+//! shows in what they report. Only those with "camera" in their address have one, and those with "layers-160" are over half
+//! through a print of that many layers as soon as they get it.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -76,6 +77,14 @@ struct Pretended {
 fn simulated(config: &PrinterConfig) -> Simulated {
     let is = |what: &str| config.address.contains(what);
     let inner = if is("nozzle") { Simulated::new().with_nozzle(Some(0.6)) } else { Simulated::new() };
+    let layers = config.address.split_once("layers-").map(|(_, rest)| {
+        let digits = rest.find(|one: char| !one.is_ascii_digit()).unwrap_or(rest.len());
+        rest[..digits].parse().expect("a number of layers")
+    });
+    let inner = match layers {
+        Some(layers) => inner.with_head_start(layers, Duration::from_secs(9700), 0.62),
+        None => inner,
+    };
     if config.kind != HostKind::BambuLan {
         return inner;
     }
@@ -148,7 +157,7 @@ fn spools(percent_left: u8) -> Vec<FilamentUnit> {
         slots,
     };
     let tagged = FilamentSlot {
-        brand: "Bambu Lab".into(),
+        brand: "PLA Basic".into(),
         remaining_percent: Some(percent_left),
         full_grams: Some(1000),
         ..spool(0, "PLA", [0x2b, 0x8c, 0x5a, 255], (190, 230))

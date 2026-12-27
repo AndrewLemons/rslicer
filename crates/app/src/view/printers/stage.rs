@@ -1,32 +1,48 @@
 //! The middle of the window in Printers: what the camera sees and the print that is running.
 
 use egui::{
-    Align, CornerRadius, Id, Pos2, Rect, Role, Sense, TextureOptions, Ui, UiBuilder, WidgetInfo, pos2, vec2,
+    Align, CornerRadius, Id, Pos2, Rect, Role, Sense, TextureOptions, Ui, Vec2, WidgetInfo, pos2, vec2,
 };
 use rslicer_device::{Controls, Link, PrinterStatus};
 use rslicer_ui::theme::{Type, colors, radius, size, space};
 use rslicer_ui::{
-    Button, ButtonKind, Icon, MenuItem, ScrollArea, Surface, figures, icon_button, label, label_color,
-    progress_bar, state_line, text_width, truncated,
+    Button, ButtonKind, Icon, MenuItem, ScrollArea, Segment, Segments, Surface, empty_state, figures,
+    icon_button, label, label_color, paint_dial, progress_bar, text_width, truncated,
 };
 
 use super::{inside, step_button};
-use crate::printers::camera::Sight;
+use crate::printers::camera::Sight as Seen;
 use crate::state::printer::{self, JobOnShow, Mood, SPEED_LEVELS, Speed, SpoolAction};
-use crate::state::stage::PrinterPage;
+use crate::state::stage::{Place, PrinterPage};
 use crate::state::steps::{Act, Step};
 use crate::state::tone::Tone;
+use crate::state::units::Clock;
+use crate::state::watching::{OnStage, Sight, has_camera};
 use crate::state::workspace::{Pending, PrinterEntry};
-use crate::view::shell::cover;
+use crate::view::shell::{Slot, cover};
 use crate::view::{Layout, Region, Shell, duration, tone_look};
 
-/// The camera is as wide as the window allows, up to this.
-const WIDEST: f32 = 1040.0;
-/// What is left below the camera. What needs more scrolls.
-const JOB: f32 = 252.0;
-const SHAPE: f32 = 9.0 / 16.0;
-/// Pictures of printers are not sharp when they are larger.
-const PORTRAIT: f32 = 220.0;
+/// How wide the card about the print is, where there is room.
+const CARD: f32 = 760.0;
+/// The part of the stage that it takes at most. What needs more scrolls.
+const MOST_CARD: f32 = 0.6;
+/// With this much room, the buttons stand beside the numbers and take that much of it.
+const WIDE: f32 = 620.0;
+const BUTTONS: f32 = 220.0;
+/// How large the dial of a print without a picture is: a part of the stage, within limits.
+const DIAL: (f32, std::ops::RangeInclusive<f32>) = (0.4, 132.0..=280.0);
+/// Pictures of prints are not sharp when they are larger.
+const PICTURE: Vec2 = vec2(480.0, 304.0);
+/// The picture of what was printed last.
+const LAST: Vec2 = vec2(72.0, 44.0);
+
+/// What the stage shows of the printer on show, in this frame.
+pub(super) struct Watched {
+    id: String,
+    shown: OnStage,
+    /// Its camera could be shown as well.
+    is_choice: bool,
+}
 
 impl Shell {
     pub(in crate::view) fn printers_stage(&mut self, ui: &mut Ui, layout: &Layout) {
@@ -49,36 +65,124 @@ impl Shell {
 
     // ---- One printer ----
 
+    /// Finds out what the stage shows of a printer, once for a frame: the layout depends on it.
+    pub(in crate::view) fn follow_watched(&mut self) {
+        let entry = (self.workspace.stage().place() == Place::Printers)
+            .then(|| self.workspace.shown_printer())
+            .flatten()
+            .and_then(|id| self.workspace.printer_entry(&self.printers, &id));
+        let sheet = &mut self.sheets.printers;
+        let (wanted, is_off) = (sheet.sight, sheet.is_camera_off);
+        sheet.watched = entry.map(|entry| {
+            let (shown, is_choice) = self.workspace.on_stage(&self.printers, &entry, wanted, is_off);
+            Watched { id: entry.id, shown, is_choice }
+        });
+    }
+
+    /// The printer on show, with what the stage shows of it.
+    pub(in crate::view) fn watched(&self) -> Option<(String, OnStage)> {
+        let watched = self.sheets.printers.watched.as_ref()?;
+        Some((watched.id.clone(), watched.shown.clone()))
+    }
+
+    pub(in crate::view) fn shows_print(&self) -> bool {
+        matches!(&self.sheets.printers.watched, Some(watched) if matches!(watched.shown, OnStage::Print(_)))
+    }
+
+    /// What the print on show leaves for the scene above it: how high its card is.
+    pub(in crate::view) fn watched_foot(&self) -> f32 {
+        self.sheets.printers.foot
+    }
+
+    /// The picture is as large as the window allows, and the card about the print stands below it.
     fn one_printer(&mut self, ui: &mut Ui, layout: &Layout, entry: &PrinterEntry) {
-        let stage = layout.stage;
-        cover(ui, Id::unique("printers"), stage);
+        let Some((shown, is_choice)) = self
+            .sheets
+            .printers
+            .watched
+            .as_ref()
+            .filter(|watched| watched.id == entry.id)
+            .map(|watched| (watched.shown.clone(), watched.is_choice))
+        else {
+            return ui.ctx().request_repaint();
+        };
         let status = entry.connection.as_ref().and_then(|id| self.printers.status(id));
-        let printer = entry.connection.as_ref().and_then(|id| self.printers.printer(id));
-        // It follows from the window and the printer alone, so that nothing jumps when there is more or less to say.
-        let width = ((stage.height() - JOB - space::GAP) / SHAPE).clamp(440.0, WIDEST).min(stage.width());
-        let most = (stage.height() - JOB - space::GAP).max(180.0);
-        let has_camera = printer.is_some_and(|printer| printer.capabilities().camera);
-        let height = if has_camera { width * SHAPE } else { PORTRAIT + 3.0 * space::XXL }.min(most);
-        let column = Rect::from_center_size(stage.center(), vec2(width, stage.height()));
-        let mut child = ui.new_child(UiBuilder::new().id_salt(("printer", &entry.id)).max_rect(column));
-        let area = ScrollArea::vertical().auto_shrink([false, false]);
-        let area = area.scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden);
-        area.show(&mut child, |ui| {
+        let mut stage = layout.stage;
+        if let OnStage::Print(growing) = &shown {
+            self.print_rule(ui, layout, growing);
+            stage.max.x = layout.layer_rule.left() - space::GAP;
+        }
+        if !shown.is_scene() {
+            cover(ui, Id::unique("printers"), stage);
+        }
+        let width = CARD.min(stage.width());
+        let foot = self.sheets.printers.foot;
+        let above = stage.with_max_y(stage.bottom() - foot - space::GAP);
+        let mut bottom = stage.bottom();
+        match &shown {
+            OnStage::Camera => self.camera(ui, layout, entry, above, !is_choice),
+            OnStage::Nothing => {
+                // Both together in the middle.
+                let picture =
+                    if self.has_print_picture(entry) { PICTURE.min(above.size()) } else { Vec2::ZERO };
+                let all = picture.y + foot + if picture.y > 0.0 { space::GAP } else { 0.0 };
+                let top = (stage.center().y - all / 2.0).max(stage.top());
+                bottom = top + all;
+                if picture.y > 0.0 {
+                    let center = pos2(stage.center().x, top + picture.y / 2.0);
+                    let place = Rect::from_center_size(center, vec2(width, picture.y));
+                    Surface::panel().backdrop(layout.backdrop).paint(ui, place);
+                    self.what_it_makes(ui, entry, place.shrink(space::INSET));
+                }
+            }
+            OnStage::Print(_) | OnStage::Plate(_) => {}
+        }
+
+        // Nothing to look at: how far it is, is the picture.
+        let dial = (matches!(shown, OnStage::Nothing) && !self.has_print_picture(entry))
+            .then(|| (stage.height() * DIAL.0).clamp(*DIAL.1.start(), *DIAL.1.end()));
+        // A button or two need no card from side to side.
+        let is_brief = matches!(shown, OnStage::Plate(_) | OnStage::Nothing)
+            && entry.mood == Mood::Ready
+            && entry.connection.as_ref().is_none_or(|id| self.printers.last_print(id).is_none());
+        let slot = Slot {
+            pivot: egui::Align2::CENTER_BOTTOM,
+            at: pos2(stage.center().x, bottom),
+            most: vec2(width, stage.height()),
+            within: stage.x_range(),
+            backdrop: layout.backdrop,
+        };
+        let surface = Surface::panel().named("Print and controls").margin(0);
+        let card = slot.show(ui, Id::unique(("print card", &entry.id)), surface, |ui| {
+            if !is_brief {
+                ui.set_width(width);
+            }
             ui.spacing_mut().item_spacing.y = 0.0;
-            let (rect, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
-            self.camera_or_portrait(ui, layout, entry, status.as_deref(), rect);
-            ui.add_space(space::GAP);
-            let surface = Surface::panel().named("Print and controls").backdrop(layout.backdrop).margin(0);
-            surface.show(ui, |ui| {
-                ui.set_width(ui.available_width());
+            let share = if dial.is_some() { 1.0 } else { MOST_CARD };
+            let most = (stage.height() * share).max(160.0);
+            ScrollArea::vertical().max_height(most).auto_shrink([is_brief, true]).show(ui, |ui| {
                 self.alerts(ui, entry, status.as_deref());
                 egui::Frame::new().inner_margin(space::XL).show(ui, |ui| {
-                    ui.set_width(ui.available_width());
+                    if !is_brief {
+                        ui.set_width(ui.available_width());
+                    }
                     ui.spacing_mut().item_spacing.y = space::M;
-                    self.job(ui, entry, status.as_deref());
+                    if is_brief && !shown.is_scene() {
+                        ui.set_width(CARD / 2.0);
+                        let text = "It is not known which model this is, so its plate is not shown.";
+                        empty_state(ui, Icon::Printer, "Nothing is printing", text, |_| {});
+                        ui.add_space(space::S);
+                    }
+                    self.job(ui, entry, status.as_deref(), is_choice, dial);
                 });
             });
         });
+        let card = card.response.rect;
+        self.sheets.printers.foot = card.height();
+        // Messages go above it, not over it.
+        if card.bottom() > stage.bottom() - 2.0 * size::CAPSULE {
+            self.strip = Some(card);
+        }
         self.skipping_dialog(ui);
         if let Some(id) = &entry.connection {
             self.spool_dialog(ui, id);
@@ -115,17 +219,12 @@ impl Shell {
         for (index, complaint) in there.map(printer::complaints).unwrap_or_default().iter().enumerate() {
             let is_waiting = entry.mood == Mood::Paused;
             let load = load.as_ref().filter(|_| index == 0);
-            let about = match load {
-                _ if complaint.is_past => "The print goes on, so this may be settled already.",
-                Some(_) => "Put in a new spool, load it, and resume the print.",
-                None if is_waiting => "Settle it at the printer, then resume the print.",
-                None => "",
-            };
+            let (title, about) = complaint.told(is_waiting, load.map(|(place, _)| place.as_str()));
             let tone = if is_waiting { Tone::Warning } else { complaint.tone };
             let about = format!("{about} Code {}", complaint.code);
-            let actions: Vec<_> = load.iter().map(|step| (step.label.as_str(), step.obstacle)).collect();
-            if strip(ui, &mut corner, tone, &complaint.text, about.trim(), &actions, |_| {}).is_some()
-                && let Some(step) = load
+            let actions: Vec<_> = load.iter().map(|(_, step)| (step.label.as_str(), step.obstacle)).collect();
+            if strip(ui, &mut corner, tone, &title, about.trim(), &actions, |_| {}).is_some()
+                && let Some((_, step)) = load
             {
                 self.workspace.take_step(&mut self.printers, step.act.clone());
             }
@@ -135,70 +234,83 @@ impl Shell {
 
     // ---- The picture ----
 
-    /// What the camera sees, or the printer's picture.
-    fn camera_or_portrait(
+    /// What the camera sees.
+    fn camera(
         &mut self,
         ui: &mut Ui,
         layout: &Layout,
         entry: &PrinterEntry,
-        status: Option<&PrinterStatus>,
-        rect: Rect,
+        area: Rect,
+        can_switch_off: bool,
     ) {
-        let is_online = status.is_some_and(|status| status.link == Link::Online);
-        let camera = entry.connection.as_ref().filter(|id| {
-            is_online && self.printers.printer(id).is_some_and(|printer| printer.capabilities().camera)
-        });
-        let is_off = self.sheets.printers.is_camera_off;
-        let sight = camera.filter(|_| !is_off).map(|id| self.printers.camera(id));
-        if let Some((id, sight)) = camera.zip(sight.as_ref()) {
-            self.take_picture(ui, id, sight);
-        }
+        let Some(id) = entry.connection.as_deref() else { return };
+        let sight = self.printers.camera(id);
+        self.take_picture(ui, id, &sight);
+        let text = printer::camera_text(&sight);
         let texture = self.sheets.printers.camera.as_ref();
-        let texture = texture
-            .filter(|(of, ..)| Some(of) == camera && sight.as_ref().is_some_and(|s| s.picture.is_some()));
-        let text = sight.as_ref().and_then(printer::camera_text);
+        let texture = texture.filter(|(of, ..)| of == id && sight.picture.is_some());
+        let rect = match texture {
+            Some((.., texture)) => {
+                let from = texture.resolution_vec2();
+                let scale = (area.width() / from.x).min(area.height() / from.y);
+                Rect::from_center_size(area.center(), from * scale)
+            }
+            None => area,
+        };
         if let Some((.., texture)) = texture {
             let response = ui.interact(rect, Id::unique("camera"), Sense::hover());
             response.widget_info(|| WidgetInfo::labeled(Role::Image, true, "Picture of the camera"));
-            picture(ui, texture, rect);
+            let corner = CornerRadius::same(radius::PANEL);
+            egui::Image::new((texture.id(), rect.size())).corner_radius(corner).paint_at(ui, rect);
             if let Some(text) = &text {
                 caption(ui, rect, text);
             }
             // The age goes on even if nothing new arrives.
-            if let Some(picture) = sight.as_ref().and_then(|sight| sight.picture.as_ref()) {
+            if let Some(picture) = &sight.picture {
                 ui.ctx().request_repaint_after(printer::camera_wait(picture));
             }
         } else {
             Surface::panel().backdrop(layout.backdrop).paint(ui, rect);
-            let side = PORTRAIT.min(rect.height() - 72.0).max(64.0);
-            let center = rect.center() - vec2(0.0, space::L);
-            self.portrait(ui, entry.picture.as_ref(), Rect::from_center_size(center, vec2(side, side)));
-            let below = Rect::from_min_max(pos2(rect.left(), center.y + side / 2.0 + space::M), rect.max);
-            let text = match text {
-                Some(text) => text,
-                None if is_off && camera.is_some() => "The camera is off".into(),
-                None => entry.model.clone(),
-            };
-            inside(ui, below.shrink2(vec2(space::XXL, 0.0)), |ui| {
-                ui.vertical_centered(|ui| label_color(ui, &text, Type::Body, colors(ui).ink_2));
+            let c = colors(ui);
+            Icon::Video.paint(ui.painter(), rect.center() - vec2(0.0, size::CAPSULE), size::PRIMARY, c.ink_3);
+            let below = rect.with_min_y(rect.center().y).shrink2(vec2(space::XXL, 0.0));
+            inside(ui, below, |ui| {
+                let text = text.unwrap_or_default();
+                ui.vertical_centered(|ui| label_color(ui, &text, Type::Body, c.ink_2));
             });
         }
-        if camera.is_some() {
+        if can_switch_off {
             let corner = Rect::from_min_size(
                 rect.right_top() + vec2(-size::TARGET - space::M, space::M),
                 vec2(size::TARGET, size::TARGET),
             );
             ui.painter().rect_filled(corner, radius::CONTROL, colors(ui).raised);
-            let (icon, name) =
-                if is_off { (Icon::Video, "Turn camera on") } else { (Icon::VideoOff, "Turn camera off") };
-            if inside(ui, corner, |ui| icon_button(ui, icon, name).clicked()) {
-                self.sheets.printers.is_camera_off = !is_off;
+            if inside(ui, corner, |ui| icon_button(ui, Icon::VideoOff, "Turn camera off").clicked()) {
+                self.sheets.printers.is_camera_off = true;
             }
         }
     }
 
+    /// Between the print and the camera, or what brings the camera back.
+    fn sights(&mut self, ui: &mut Ui, entry: &PrinterEntry, is_choice: bool) {
+        let sheet = &mut self.sheets.printers;
+        if is_choice {
+            let items = Sight::ALL.map(|sight| Segment::new(sight.label()));
+            let chosen = Sight::ALL.iter().position(|sight| *sight == sheet.sight);
+            let segments = Segments::new(Id::unique("sight"), "What to look at", &items);
+            if let Some(index) = segments.show(ui, chosen) {
+                sheet.sight = Sight::ALL[index];
+            }
+        } else if sheet.is_camera_off
+            && entry.connection.as_ref().is_some_and(|id| has_camera(&self.printers, id))
+            && ui.add(Button::quiet("Turn camera on").icon(Icon::Video)).clicked()
+        {
+            sheet.is_camera_off = false;
+        }
+    }
+
     /// Puts a new picture on the graphics card.
-    fn take_picture(&mut self, ui: &Ui, id: &str, sight: &Sight) {
+    fn take_picture(&mut self, ui: &Ui, id: &str, sight: &Seen) {
         let Some(picture) = &sight.picture else { return };
         let known = &mut self.sheets.printers.camera;
         if known.as_ref().is_some_and(|(of, number, _)| of == id && *number == picture.number) {
@@ -219,7 +331,16 @@ impl Shell {
 
     // ---- The print ----
 
-    fn job(&mut self, ui: &mut Ui, entry: &PrinterEntry, status: Option<&PrinterStatus>) {
+    /// The state is in the list at the left, and *Pause* at the top of the window.
+    /// `dial` is how large it is, if there is nothing else to see of the print.
+    fn job(
+        &mut self,
+        ui: &mut Ui,
+        entry: &PrinterEntry,
+        status: Option<&PrinterStatus>,
+        is_choice: bool,
+        dial: Option<f32>,
+    ) {
         let c = colors(ui);
         let is_there =
             !matches!(entry.mood, Mood::NotConnected | Mood::Connecting | Mood::Blocked | Mood::Offline);
@@ -227,15 +348,11 @@ impl Shell {
         let Some((status, job)) = there.and_then(|status| Some((status, printer::job(status)?))) else {
             return self.at_rest(ui, entry, there);
         };
-        ui.horizontal(|ui| {
-            ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                let (icon, ink, _) = tone_look(c, job.tone);
-                let is_plain = matches!(job.tone, Tone::Active | Tone::Plain);
-                let icon = if is_plain { Icon::Printer } else { icon };
-                state_line(ui, icon, if is_plain { c.ink_2 } else { ink }, job.state);
-                ui.with_layout(egui::Layout::left_to_right(Align::Center), |ui| {
-                    truncated(ui, &job.name, Type::Strong, c.ink).on_hover_text(&job.name);
-                });
+        let line = egui::Layout::right_to_left(Align::Center);
+        ui.allocate_ui_with_layout(vec2(ui.available_width(), size::TARGET), line, |ui| {
+            self.sights(ui, entry, is_choice);
+            ui.with_layout(egui::Layout::left_to_right(Align::Center), |ui| {
+                truncated(ui, &job.name, Type::Title, c.ink).on_hover_text(&job.name);
             });
         });
         if job.is_over {
@@ -243,14 +360,34 @@ impl Shell {
                 let text = format!("Took {}", duration(took.as_secs_f32()));
                 label_color(ui, &text, Type::Body, c.ink_2);
             }
-            return self.what_else(ui, entry, status);
+            return self.what_else(ui, entry, status, Some(&job.name));
         }
         let Some(id) = entry.connection.clone() else { return };
         let Some(able) = self.printers.printer(&id).map(|printer| printer.capabilities()) else { return };
+        if let Some(across) = dial {
+            paint_job(ui, &job, across);
+        }
         let speed = printer::speed(&self.printers, &id, status, &able.controls);
-        numbers(ui, &job, entry.mood == Mood::Paused, speed);
-        progress_bar(ui, job.done, ui.available_width(), &job.name);
-        self.job_buttons(ui, &id, entry, status, &able.controls);
+        // Beside the numbers if there is room.
+        let is_wide = ui.available_width() >= WIDE;
+        let clock = self.workspace.clock;
+        ui.horizontal(|ui| {
+            let buttons = if is_wide { BUTTONS } else { 0.0 };
+            ui.scope(|ui| {
+                ui.set_max_width(ui.available_width() - buttons);
+                numbers(ui, &job, entry.mood == Mood::Paused, speed, clock, dial.is_some());
+            });
+            if is_wide {
+                let line = egui::Layout::right_to_left(Align::Center);
+                ui.with_layout(line, |ui| self.job_buttons(ui, &id, entry, status, &able.controls));
+            }
+        });
+        if dial.is_none() {
+            progress_bar(ui, job.done, ui.available_width(), &job.name);
+        }
+        if !is_wide {
+            ui.horizontal(|ui| self.job_buttons(ui, &id, entry, status, &able.controls));
+        }
     }
 
     fn job_buttons(
@@ -262,65 +399,67 @@ impl Shell {
         controls: &Controls,
     ) {
         let Some(job) = &status.job else { return };
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = space::M;
-            if let Some(step) = self.workspace.pause_step(&self.printers, id) {
-                let response = step_button(ui, &step, size::PRIMARY);
-                self.begins(Region::Stage, response.id);
-                if response.clicked() {
-                    self.workspace.take_step(&mut self.printers, step.act);
-                }
+        ui.spacing_mut().item_spacing.x = space::M;
+        if let Some(button) = printer::stop(&self.printers, id, status, controls) {
+            let look = Button::new(button.label).icon(Icon::X).height(size::PRIMARY);
+            let response = ui.add_enabled(button.obstacle.is_none(), look.kind(ButtonKind::Danger));
+            if response.on_disabled_hover_text(button.obstacle.unwrap_or_default()).clicked() {
+                self.workspace.ask(Pending::StopPrint {
+                    printer: id.into(),
+                    name: entry.name.clone(),
+                    job: job.name.clone(),
+                    print: job.id.clone(),
+                });
             }
-            if controls.skip_objects {
-                let button = Button::new("Skip objects…").icon(Icon::SquareDashed).height(size::PRIMARY);
-                let obstacle = self.workspace.skip_obstacle(&self.printers, id);
-                let button = ui.add_enabled(obstacle.is_none(), button);
-                if button.on_disabled_hover_text(obstacle.unwrap_or_default()).clicked() {
-                    self.workspace.begin_skipping(&self.printers, id);
-                }
+        }
+        // Most prints have nothing to skip, or nobody knows what.
+        if controls.skip_objects && self.workspace.skip_obstacle(&self.printers, id).is_none() {
+            let button = Button::new("Skip objects…").icon(Icon::Ban).height(size::PRIMARY);
+            if ui.add(button).clicked() {
+                self.workspace.begin_skipping(&self.printers, id);
             }
-            let Some(button) = printer::stop(&self.printers, id, status, controls) else { return };
-            ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                let look = Button::new(button.label).icon(Icon::X).height(size::PRIMARY);
-                let response = ui.add_enabled(button.obstacle.is_none(), look.kind(ButtonKind::Danger));
-                if response.on_disabled_hover_text(button.obstacle.unwrap_or_default()).clicked() {
-                    self.workspace.ask(Pending::StopPrint {
-                        printer: id.into(),
-                        name: entry.name.clone(),
-                        job: job.name.clone(),
-                        print: job.id.clone(),
-                    });
+        }
+    }
+
+    /// Without a print: what helps, or what it was that was printed last.
+    fn at_rest(&mut self, ui: &mut Ui, entry: &PrinterEntry, status: Option<&PrinterStatus>) {
+        let c = colors(ui);
+        if let Some(status) = status {
+            return self.what_else(ui, entry, status, None);
+        }
+        let config = entry.connection.as_ref().and_then(|id| self.workspace.connection(id)).cloned();
+        let away = "It is switched off, or on another network.";
+        let (title, about) = match (entry.mood, &config) {
+            (_, None) => {
+                ("Connect it to print from here and to watch it".into(), self.workspace.what_it_takes())
+            }
+            (Mood::Offline, Some(config)) => match &entry.seen {
+                Some(seen) => (format!("Last seen {seen} at {}", config.address), away),
+                None => (format!("No answer from {}", config.address), away),
+            },
+            (Mood::Blocked, _) => ("The connection needs a change before it works".into(), ""),
+            _ => ("Waiting for its first answer".into(), ""),
+        };
+        let line = egui::Layout::right_to_left(Align::Center);
+        ui.allocate_ui_with_layout(vec2(ui.available_width(), size::CAPSULE), line, |ui| {
+            if let Some(config) = config.filter(|_| entry.mood == Mood::Offline)
+                && ui.add(Button::new("Change the address…").height(size::PRIMARY)).clicked()
+            {
+                self.workspace.edit_connection(&config.id);
+            }
+            ui.with_layout(egui::Layout::top_down(Align::Min), |ui| {
+                ui.spacing_mut().item_spacing.y = space::HAIR;
+                truncated(ui, &title, Type::Strong, c.ink);
+                if !about.is_empty() {
+                    label_color(ui, about, Type::Small, c.ink_2);
                 }
             });
         });
     }
 
-    /// Without a print: how the printer is, and what helps.
-    fn at_rest(&mut self, ui: &mut Ui, entry: &PrinterEntry, status: Option<&PrinterStatus>) {
-        let c = colors(ui);
-        let about = match entry.mood {
-            _ if entry.connection.is_none() => self.workspace.what_it_takes().into(),
-            Mood::NotConnected | Mood::Connecting => "Waiting for its first answer.".into(),
-            Mood::Offline => match &entry.seen {
-                Some(seen) => format!("Last seen {seen}. It is switched off, or on another network."),
-                None => "It is switched off, or on another network.".into(),
-            },
-            Mood::Blocked => "The connection needs a change before it works.".into(),
-            Mood::Online => "It does not say what it is doing.".into(),
-            _ => "Nothing is printing.".into(),
-        };
-        ui.vertical(|ui| {
-            ui.spacing_mut().item_spacing.y = space::HAIR;
-            label(ui, entry.mood.label(), Type::Title);
-            label_color(ui, &about, Type::Body, c.ink_2);
-        });
-        if let Some(status) = status {
-            self.what_else(ui, entry, status);
-        }
-    }
-
-    /// What there is to do with a printer that is free, beside the next step at the top of the window.
-    fn what_else(&mut self, ui: &mut Ui, entry: &PrinterEntry, status: &PrinterStatus) {
+    /// What there is to do with a printer that is free, beside the next step at the top of the window. `told` is the print
+    /// that stands above already.
+    fn what_else(&mut self, ui: &mut Ui, entry: &PrinterEntry, status: &PrinterStatus, told: Option<&str>) {
         let Some(id) = entry.connection.as_deref() else { return };
         let Some(printer) = self.printers.printer(id) else { return };
         let again = self.workspace.again_step(&self.printers, id);
@@ -337,14 +476,19 @@ impl Shell {
         let load = can(|action| matches!(action, SpoolAction::Load { .. }));
         let unload = can(|action| matches!(action, SpoolAction::Unload)).into_iter().next();
         if again.is_none() && load.is_empty() && unload.is_none() {
+            let text = "Print a file with the button at the top.";
+            label_color(ui, text, Type::Body, colors(ui).ink_2);
             return;
+        }
+        let last = self.printers.last_print(id).map(|(name, _)| printer::print_name(name));
+        let is_told = last.is_some() && last.as_deref() == told;
+        if let (Some(step), Some(name), false) = (&again, &last, is_told) {
+            self.last_print(ui, id, step, name);
         }
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = vec2(space::M, space::M);
-            if let Some(step) = again
-                && step_button(ui, &step, size::PRIMARY).clicked()
-            {
-                self.workspace.take_step(&mut self.printers, step.act);
+            if let Some(step) = again.as_ref().filter(|_| is_told) {
+                self.print_again(ui, step);
             }
             let mut chosen = None;
             if !load.is_empty() {
@@ -370,6 +514,35 @@ impl Shell {
             if let Some(order) = chosen {
                 self.printers.command(id, order);
             }
+        });
+    }
+
+    fn print_again(&mut self, ui: &mut Ui, step: &Step) {
+        let again = Button::new("Print again").icon(step.icon).height(size::PRIMARY);
+        let button = ui.add_enabled(step.obstacle.is_none(), again);
+        if button.on_disabled_hover_text(step.obstacle.unwrap_or_default()).clicked() {
+            self.workspace.take_step(&mut self.printers, step.act.clone());
+        }
+    }
+
+    /// What was printed last from here, to print it once more.
+    fn last_print(&mut self, ui: &mut Ui, id: &str, step: &Step, name: &str) {
+        let c = colors(ui);
+        let line = egui::Layout::right_to_left(Align::Center);
+        ui.allocate_ui_with_layout(vec2(ui.available_width(), LAST.y), line, |ui| {
+            ui.spacing_mut().item_spacing.x = space::L;
+            self.print_again(ui, step);
+            ui.with_layout(egui::Layout::left_to_right(Align::Center), |ui| {
+                ui.spacing_mut().item_spacing.x = space::L;
+                let (picture, _) = ui.allocate_exact_size(LAST, Sense::hover());
+                self.last_picture(ui, id, picture);
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                    ui.add_space((LAST.y - Type::Strong.line_height() - Type::Small.line_height()) / 2.0);
+                    truncated(ui, name, Type::Strong, c.ink);
+                    label_color(ui, "Printed last from here", Type::Small, c.ink_2);
+                });
+            });
         });
     }
 }
@@ -433,18 +606,51 @@ pub(super) fn strip(
     chosen
 }
 
-/// How far the print is, large, and what goes with it.
-fn numbers(ui: &mut Ui, job: &JobOnShow, is_paused: bool, speed: Option<Speed>) {
+/// How far the print is and how long it takes from now on, as a dial.
+fn paint_job(ui: &mut Ui, job: &JobOnShow, across: f32) {
+    let c = colors(ui);
+    let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), across), Sense::hover());
+    response.widget_info(|| WidgetInfo {
+        value: job.done.map(|done| f64::from((done * 100.0).round())),
+        ..WidgetInfo::labeled(Role::ProgressIndicator, true, &job.name)
+    });
+    let center = rect.center();
+    paint_dial(ui, center, across / 2.0 - space::XS, job.done.unwrap_or_default());
+    let put = |text: String, style: Type, ink, y: f32| {
+        ui.painter().text(center + vec2(0.0, y), egui::Align2::CENTER_CENTER, text, style.font(), ink);
+    };
+    match (job.done, job.left) {
+        (Some(done), Some(left)) => {
+            put(format!("{:.0}%", done * 100.0), Type::Display, c.ink, -space::M);
+            put(format!("{} left", duration(left.as_secs_f32())), Type::Body, c.ink_2, space::XL);
+        }
+        (Some(done), None) => put(format!("{:.0}%", done * 100.0), Type::Display, c.ink, 0.0),
+        (None, _) => put("Getting ready".into(), Type::Strong, c.ink, 0.0),
+    }
+}
+
+/// How far the print is, large, and what goes with it. The dial has said the first two.
+fn numbers(
+    ui: &mut Ui,
+    job: &JobOnShow,
+    is_paused: bool,
+    speed: Option<Speed>,
+    clock: Clock,
+    has_dial: bool,
+) {
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = space::XXL;
         match job.done {
+            _ if has_dial => {}
             Some(done) => _ = figures(ui, &[(&format!("{:.0}", done * 100.0), "%")], Type::Display),
             None => _ = label(ui, "Getting ready", Type::Title),
         }
         let mut facts: Vec<(String, &str)> = Vec::new();
         if let Some(left) = job.left {
-            facts.push((duration(left.as_secs_f32()), "Left"));
-            let time = if is_paused { None } else { printer::done_at(&chrono::Local::now(), left) };
+            if !has_dial {
+                facts.push((duration(left.as_secs_f32()), "Left"));
+            }
+            let time = if is_paused { None } else { printer::done_at(clock, &chrono::Local::now(), left) };
             facts.extend(time.map(|time| (time, "Done at")));
         }
         facts.extend(job.layer.clone().map(|layer| (layer, "Layer")));
@@ -472,18 +678,6 @@ fn fact(ui: &mut Ui, caption: &str, value: &str) {
         label_color(ui, caption, Type::Caption, colors(ui).ink_2);
         label(ui, value, Type::ValueStrong);
     });
-}
-
-/// Fills `rect` with the picture as far as its shape allows, with round corners.
-fn picture(ui: &Ui, texture: &egui::TextureHandle, rect: Rect) {
-    let corner = CornerRadius::same(radius::PANEL);
-    let from = texture.resolution_vec2();
-    let scale = (rect.width() / from.x).min(rect.height() / from.y);
-    let shown = Rect::from_center_size(rect.center(), from * scale);
-    if (shown.size() - rect.size()).abs().max_elem() > 1.0 {
-        ui.painter().rect_filled(rect, corner, colors(ui).sunken);
-    }
-    egui::Image::new((texture.id(), shown.size())).corner_radius(corner).paint_at(ui, shown);
 }
 
 /// Words over the picture of the camera, which can be of any color.

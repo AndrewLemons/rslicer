@@ -1,12 +1,13 @@
 //! The left panel in Printers: the user's printers and how they are doing.
 
-use egui::{Id, Rect, Role, Sense, Stroke, StrokeKind, Ui, WidgetInfo, pos2, vec2};
+use egui::{Id, Rect, Role, Sense, Ui, WidgetInfo, pos2, vec2};
 use rslicer_ui::theme::{Type, colors, focus_ring, radius, space};
 use rslicer_ui::{Button, Icon, ScrollArea, TreeRow, section_header, text_field, text_width, truncated};
 
 use super::{inside, state_words};
 use crate::state::stage::{PrinterPage, Surface};
 use crate::state::workspace::PrinterEntry;
+use crate::view::images::tile;
 use crate::view::{Region, Shell};
 
 const ROW: f32 = 44.0;
@@ -41,12 +42,17 @@ impl Shell {
                         chosen = Some(entry.id.clone());
                     }
                 }
+                // Without any, the card in the middle asks for the first one.
+                if entries.is_empty() {
+                    let text = "Your printers appear here.";
+                    egui::Frame::new().inner_margin(egui::Margin::symmetric(6, 0)).show(ui, |ui| {
+                        rslicer_ui::label_color(ui, text, Type::Body, colors(ui).ink_2);
+                    });
+                    return;
+                }
                 ui.add_space(space::XS);
                 let is_adding = *self.workspace.stage().printer() == PrinterPage::Adding;
                 let add = ui.add(Button::quiet("Add a printer").icon(Icon::Plus));
-                if entries.is_empty() {
-                    self.begins(Region::Left, add.id);
-                }
                 if add.clicked() && !is_adding {
                     self.add_connection();
                 }
@@ -82,7 +88,7 @@ impl Shell {
             pos2(rect.left() + space::S + PICTURE / 2.0, rect.center().y),
             vec2(PICTURE, PICTURE),
         );
-        ui.painter().rect(picture, radius::CONTROL, c.raised, Stroke::new(1.0, c.line), StrokeKind::Inside);
+        tile(ui, picture, radius::CONTROL);
         self.portrait(ui, entry.picture.as_ref(), picture.shrink(3.0));
         let lines = Rect::from_min_max(
             pos2(picture.right() + space::M, rect.top() + space::XS),

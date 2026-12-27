@@ -82,6 +82,8 @@ pub struct Prefs {
     pub open_dials: BTreeSet<Dial>,
 
     pub layout: Layout,
+    /// *All printers* is a list and not cards.
+    pub lists_printers: bool,
     /// How often the focus mode was entered, up to where nobody needs a hint any more.
     pub focus_hints: u32,
     pub window: Option<Window>,
@@ -140,13 +142,18 @@ pub struct SentObject {
 impl Sent {
     /// Whether a printer means this file. Some leave out the extension.
     pub fn is_of(&self, job: &str) -> bool {
-        fn stem(name: &str) -> &str {
-            let name = name.rsplit('/').next().unwrap_or(name);
-            let name = name.strip_suffix(".3mf").unwrap_or(name);
-            name.strip_suffix(".gcode").unwrap_or(name)
-        }
-        !self.name.is_empty() && stem(&self.name) == stem(job)
+        is_same_file(&self.name, job)
     }
+}
+
+/// Whether two names mean the same file on a printer. Some printers tell its folder, some leave out the extension.
+pub fn is_same_file(one: &str, other: &str) -> bool {
+    fn stem(name: &str) -> &str {
+        let name = name.rsplit('/').next().unwrap_or(name);
+        let name = name.strip_suffix(".3mf").unwrap_or(name);
+        name.strip_suffix(".gcode").unwrap_or(name)
+    }
+    !one.is_empty() && stem(one) == stem(other)
 }
 
 /// What [`Prefs::load`] found.
@@ -253,6 +260,7 @@ impl Default for Prefs {
             printer: String::new(),
             connections: Vec::new(),
             send_to: String::new(),
+            lists_printers: false,
             sent: BTreeMap::new(),
             prints: 0,
             last_used: BTreeMap::new(),

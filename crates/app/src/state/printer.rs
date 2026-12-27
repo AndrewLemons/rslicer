@@ -8,7 +8,7 @@ use rslicer_device::{
 };
 
 use super::tone::Tone;
-use super::units::duration;
+use super::units::{Clock, duration};
 use super::workspace::sentence;
 use crate::printers::{Picture, Printers, Sight, spools};
 
@@ -166,10 +166,34 @@ pub struct JobOnShow {
     pub done: Option<f32>,
     /// "112 of 260".
     pub layer: Option<String>,
+    /// How many layers the printer has begun, as far as it says so.
+    pub begun: Option<Begun>,
     pub left: Option<Duration>,
     pub elapsed: Option<Duration>,
     /// It is over, one way or the other.
     pub is_over: bool,
+}
+
+/// How much of a print is there to see.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Begun {
+    None,
+    Layers { layer: u32, layers: u32 },
+    All,
+}
+
+impl Begun {
+    /// How many layers of a print with `count` of them are there. `None` if the printer counts others, as then nobody knows
+    /// which ones it means.
+    pub fn of(self, count: usize) -> Option<usize> {
+        match self {
+            Self::None => Some(0),
+            Self::All => Some(count),
+            Self::Layers { layer, layers } => {
+                (layers as usize == count).then_some((layer as usize).min(count))
+            }
+        }
+    }
 }
 
 pub fn job(status: &PrinterStatus) -> Option<JobOnShow> {
@@ -190,6 +214,11 @@ pub fn job(status: &PrinterStatus) -> Option<JobOnShow> {
         tone: mood.tone(),
         done,
         layer: layer.map(|(layer, layers)| format!("{layer} of {layers}")),
+        begun: match mood {
+            Mood::Finished => Some(Begun::All),
+            Mood::GettingReady => Some(Begun::None),
+            _ => layer.map(|(layer, layers)| Begun::Layers { layer, layers }),
+        },
         left: job.remaining.filter(|left| !left.is_zero() && !is_over && !is_new),
         elapsed: job.elapsed.filter(|elapsed| !elapsed.is_zero() && !is_new),
         is_over,
@@ -220,13 +249,14 @@ pub fn print_name(file: &str) -> String {
 }
 
 /// The time on the clock when `left` has gone by: "18:40", or "Tue 09:20" if that is not today.
-pub fn done_at<Z: chrono::TimeZone>(now: &chrono::DateTime<Z>, left: Duration) -> Option<String>
+pub fn done_at<Z: chrono::TimeZone>(clock: Clock, now: &chrono::DateTime<Z>, left: Duration) -> Option<String>
 where
     Z::Offset: std::fmt::Display,
 {
     let end = now.clone().checked_add_signed(chrono::TimeDelta::from_std(left).ok()?)?;
     let is_today = end.date_naive() == now.date_naive();
-    Some(end.format(if is_today { "%H:%M" } else { "%a %H:%M" }).to_string())
+    let time = clock.time(&end);
+    Some(if is_today { time } else { format!("{} {time}", end.format("%a")) })
 }
 
 /// "42% · 1 h 03 min left", "Paused", "Ready". What stopped a print is in [`complaints`].
@@ -246,7 +276,7 @@ pub fn error_text(error: &Error) -> String {
     const AWAY: &str = "The printer does not answer. It may be switched off, or on another network.";
     match error {
         Error::File(why) if why.kind() == std::io::ErrorKind::NotFound => {
-            "The sliced file is no longer there. Print the plate again.".into()
+            "The sliced file is no longer there. Slice the plate again.".into()
         }
         Error::File(_) => "The file could not be read from this computer.".into(),
         Error::Unresolved(address) => {
@@ -293,6 +323,27 @@ pub struct Complaint {
     pub code: String,
     /// The print goes on, so it may be settled already.
     pub is_past: bool,
+}
+
+impl Complaint {
+    /// With what to do about it. `waits` for a print that is paused, `spool` for one that can go on with a new spool there.
+    pub fn told(&self, waits: bool, spool: Option<&str>) -> (String, String) {
+        let title = spool.map_or_else(|| self.text.clone(), |spool| format!("{spool} has run out"));
+        let about = match spool {
+            _ if self.is_past => "The print goes on, so this may be settled already.",
+            Some(_) => "Put in a new spool, load it, then resume.",
+            None if waits => "Settle it at the printer, then resume.",
+            None => "",
+        };
+        (title, about.into())
+    }
+}
+
+/// What stopped a print, in a few words.
+pub fn reason(status: &PrinterStatus, can: &Controls) -> Option<String> {
+    let first = complaints(status).into_iter().next()?;
+    let spool = spool_to_load(status, can).map(|(place, _)| place);
+    Some(first.told(true, spool.as_deref()).0)
 }
 
 pub fn complaints(status: &PrinterStatus) -> Vec<Complaint> {
@@ -711,6 +762,8 @@ pub struct SpoolTile {
     pub name: String,
     /// "PLA", "Unknown" or "Empty".
     pub material: String,
+    /// "PLA Basic", if the printer knows more than the material.
+    pub product: Option<String>,
     /// The printer said what it is.
     pub is_known: bool,
     pub is_in_use: bool,
@@ -811,6 +864,8 @@ fn tile(status: &PrinterStatus, can: &Controls, unit: &FilamentUnit, slot: &Fila
         at,
         name,
         material: material.into(),
+        // Some printers have the maker there, which says less than the material.
+        product: Some(&slot.brand).filter(|name| is_known && name.starts_with(material)).cloned(),
         is_known,
         is_in_use,
         is_out,
@@ -883,6 +938,14 @@ mod tests {
 
     fn online(activity: Activity) -> PrinterStatus {
         PrinterStatus { link: Link::Online, activity, ..PrinterStatus::default() }
+    }
+
+    #[test]
+    fn a_print_is_only_shown_where_its_layers_are_known() {
+        let at = |layer, layers| Begun::Layers { layer, layers }.of(100);
+        assert_eq!((at(62, 100), at(0, 100), at(101, 100)), (Some(62), Some(0), Some(100)));
+        assert_eq!(at(62, 101), None, "it counts something else");
+        assert_eq!((Begun::None.of(100), Begun::All.of(100)), (Some(0), Some(100)));
     }
 
     #[test]
@@ -993,7 +1056,7 @@ mod tests {
     fn the_end_of_a_print_names_the_day_if_it_is_another() {
         use chrono::TimeZone;
         let now = chrono::Utc.with_ymd_and_hms(2024, 5, 6, 22, 30, 0).unwrap();
-        let at = |minutes: u64| done_at(&now, Duration::from_secs(minutes * 60)).unwrap();
+        let at = |minutes: u64| done_at(Clock::Hours24, &now, Duration::from_secs(minutes * 60)).unwrap();
         assert_eq!((at(63).as_str(), at(120).as_str()), ("23:33", "Tue 00:30"));
     }
 

@@ -190,9 +190,13 @@ fn nothing_in_the_top_row_overlaps_at_any_width() {
                 let about = format!("{place:?} {width}, inspector {is_open}");
                 let all = top_row(&harness);
                 let has = |label: &str| all.iter().any(|(one, _)| one == label);
-                for label in ["Prepare", "Preview", "Printers", "Search anything", "Other printers"] {
+                for label in ["Prepare", "Preview", "Printers", "Search anything"] {
                     assert!(has(label), "{about}: no {label} in {all:?}");
                 }
+                // The list of the printers says it better while it is there.
+                let has_list =
+                    place == Place::Printers && workspace(&mut harness).panel(Side::Left).is_some();
+                assert_eq!(has("Other printers"), !has_list, "{about}: {all:?}");
                 for (i, (name, one)) in all.iter().enumerate() {
                     assert!(one.left() >= 0.0 && one.right() <= width, "{about}: {name} sticks out");
                     for (other, rect) in &all[i + 1..] {

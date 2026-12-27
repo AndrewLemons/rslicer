@@ -47,7 +47,7 @@ impl Shell {
     /// Something else to do than what the button at the top of the window is for.
     fn other_way(&mut self, ui: &mut Ui, button: &SendButton) {
         let response =
-            ui.add_enabled(button.obstacle.is_none(), Button::quiet(&button.label).icon(button.icon));
+            ui.add_enabled(button.obstacle.is_none(), Button::new(&button.label).icon(button.icon));
         if response.on_disabled_hover_text(button.obstacle.unwrap_or_default()).clicked() {
             self.workspace.press_send(&mut self.printers, button.act);
         }
@@ -73,13 +73,15 @@ impl Shell {
             }
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = 1.0;
-                truncated(ui, &page.title, Type::Strong, c.ink);
-                label(ui, &page.time, Type::Value);
+                label(ui, &page.time, Type::Strong);
                 label_color(ui, &page.amount, Type::Small, c.ink_2);
+                if let Some(surface) = &page.surface {
+                    truncated(ui, surface, Type::Small, c.ink_2);
+                }
             });
         });
-        for fact in &page.facts {
-            label_color(ui, fact, Type::Small, c.ink_2);
+        if let Some(origin) = &page.origin {
+            label_color(ui, origin, Type::Small, c.ink_2);
         }
         let Some(exceptions) = &page.exceptions else { return };
         let more = exceptions.more.as_ref().map(|(count, _)| format!("Show {count} more"));
@@ -104,6 +106,9 @@ impl Shell {
         self.receiver(ui, page);
         for notice in &page.notices {
             tell_notice(ui, notice, &[]);
+        }
+        if let Some(advice) = &page.advice {
+            remark(ui, Tone::Plain, advice);
         }
         let id = self.workspace.prefs.send_to.clone();
         self.transfers(ui, &id, None);
@@ -179,8 +184,15 @@ impl Shell {
                 self.workspace.set_send_switch(switch.kind, is_on);
             }
         }
-        let details = Section::new("Details", Id::unique("send-details")).default_open(false);
-        details.show(ui, |ui| self.file(ui, page));
+        // Its arrow stands where the text above begins, not the edge of the row.
+        let mut row = ui.available_rect_before_wrap();
+        row.min.x -= space::S;
+        let mut below = ui.new_child(egui::UiBuilder::new().max_rect(row));
+        Section::new("Details", Id::unique("send-details")).default_open(false).show(&mut below, |ui| {
+            let inset = egui::Margin { left: space::S as i8, ..egui::Margin::ZERO };
+            egui::Frame::new().inner_margin(inset).show(ui, |ui| self.file(ui, page));
+        });
+        ui.advance_cursor_after_rect(below.min_rect().with_min_x(row.left() + space::S));
     }
 
     /// What it is called on the printer, and where it goes there.

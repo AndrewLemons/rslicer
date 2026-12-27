@@ -45,7 +45,15 @@ pub fn parcel(printer: &str, file: &Path, sent: Option<Sent>) -> Parcel {
     let name = file.file_name().unwrap().to_string_lossy().into_owned();
     let job =
         UploadJob { file: file.into(), remote_name: name, after: AfterUpload::Print, ..UploadJob::default() };
-    Parcel { printer: printer.into(), job, folder: None, sent, spools: Vec::new(), picture: None }
+    Parcel {
+        printer: printer.into(),
+        job,
+        folder: None,
+        sent,
+        spools: Vec::new(),
+        picture: None,
+        lines: None,
+    }
 }
 
 /// Two objects, of which one can be skipped.
@@ -295,9 +303,8 @@ fn only_what_is_being_printed_can_be_skipped() {
     };
     print(&mut harness, "part.gcode.3mf", Some(first));
     until(&mut harness, "a print with a map", |app| app.shell.workspace.prefs.sent.contains_key("p1s"));
-    let can_skip = |harness: &Harness<'static, App>| {
-        !harness.get_by_label("Skip objects…").accesskit_node().is_disabled()
-    };
+    let can_skip = |harness: &Harness<'static, App>| has(harness, "Skip objects…");
+    harness.run_steps(3);
     assert!(can_skip(&harness));
 
     // A file that is only stored, under the same name. The map of the running print stays.

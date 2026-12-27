@@ -38,7 +38,29 @@ pub const SCREENS: &[Screen] = &[
     ("printers-twelve", LARGE, false, place),
     ("printers-twelve-dark", NORMAL, true, place),
     ("printers-twelve-small", SMALL, false, place),
-    ("printers-menu", NORMAL, false, place),
+    ("printers-list", LARGE, false, listed),
+    ("printers-list-dark", NORMAL, true, listed),
+    ("printers-list-small", SMALL, false, listed),
+    ("printers-list-scaled", LARGE, false, |app| {
+        app.shell.workspace.prefs.scale = 1.5;
+        listed(app);
+    }),
+    ("printers-own", LARGE, false, sent_there),
+    ("printers-own-dark", NORMAL, true, sent_there),
+    ("printers-own-small", SMALL, false, sent_there),
+    ("printers-own-compact", NORMAL, false, |app| {
+        app.shell.workspace.prefs.density = Density::Compact;
+        sent_there(app);
+    }),
+    ("printers-own-scaled", LARGE, false, |app| {
+        app.shell.workspace.prefs.scale = 1.25;
+        sent_there(app);
+    }),
+    ("printers-own-camera", LARGE, false, sent_there),
+    ("printers-own-stopped", LARGE, false, sent_there),
+    ("printers-camera", LARGE, false, place),
+    ("printers-camera-small", SMALL, false, place),
+    ("chip-menu", NORMAL, false, model),
     ("printers-rename", NORMAL, false, place),
     ("printers-remove", NORMAL, false, place),
     ("printers-emergency-dark", [1200.0, 1100.0], true, place),
@@ -117,6 +139,17 @@ fn place(app: &mut App) {
     app.shell.workspace.show(Surface::Place(Place::Printers));
 }
 
+fn listed(app: &mut App) {
+    app.shell.workspace.prefs.lists_printers = true;
+    place(app);
+}
+
+/// A plate of the project is on its way to a printer that will be over half through it.
+fn sent_there(app: &mut App) {
+    model(app);
+    send(app);
+}
+
 fn adding(app: &mut App) {
     place(app);
     app.shell.add_connection();
@@ -146,6 +179,8 @@ pub fn connections(screen: &str) -> Vec<PrinterConfig> {
         _ if name.starts_with("adding") => Vec::new(),
         _ if name.starts_with("printers-busy") => vec![one("busy", "Workshop")],
         "printers-skip" | "chip-busy" | "printers-sections" => vec![one("busy", "Workshop")],
+        "printers-camera" => vec![one("busy-camera", "Workshop")],
+        _ if name.starts_with("printers-own") => vec![one("layers-160-camera", "Workshop")],
         "printers-paused" | "chip-paused" => vec![one("busy-paused-fault", "Workshop")],
         "printers-away" | "chip-away" => vec![one("away", "Workshop")],
         "printers-locked" => vec![one("busy-locked", "Workshop")],
@@ -155,9 +190,9 @@ pub fn connections(screen: &str) -> Vec<PrinterConfig> {
         }
         "send-nozzle" => vec![one("other-nozzle", "Workshop")],
         "send-holder" => vec![one("idle-holder", "Workshop")],
-        "send-colors" | "printers-three" | "printers-three-printing" | "printers-menu" => three(),
+        "send-colors" | "printers-three" | "printers-three-printing" | "chip-menu" => three(),
         "send-low" => vec![one("idle-low", "Workshop")],
-        "printers-twelve" => {
+        "printers-twelve" | "printers-list" | "printers-list-scaled" => {
             let models = ["C12", "Bambu Lab X1 Carbon", "Bambu Lab A1 mini", "Bambu Lab A1"];
             let states = ["idle", "busy", "busy-paused-fault", "away"];
             let at = |n: usize| {
@@ -232,12 +267,27 @@ pub fn act(name: &str, harness: &mut Harness<'static, App>) {
                 }
             }
         }
-        "printers-menu" => click(harness, "Other printers"),
+        "chip-menu" => click(harness, "Other printers"),
         "printers-three-printing" => {
             click(harness, "Start print");
             wait(harness, 100);
             harness.state_mut().shell.workspace.show(Surface::Printer(PrinterPage::Overview));
             wait(harness, 20);
+        }
+        _ if name.starts_with("printers-own") => {
+            click(harness, "Start print");
+            wait(harness, 60);
+            place(harness.state_mut());
+            wait(harness, 40);
+            if name == "printers-own-camera" {
+                click(harness, "Camera");
+                wait(harness, 60);
+            } else if name == "printers-own-stopped" {
+                click(harness, "Stop…");
+                wait(harness, 20);
+                click(harness, "Stop the print");
+                wait(harness, 40);
+            }
         }
         "printers-rename" => {
             click(harness, "Change or remove this printer");
@@ -297,7 +347,14 @@ pub fn act(name: &str, harness: &mut Harness<'static, App>) {
 fn transfer(harness: &mut Harness<'static, App>, file: &Path) {
     let remote_name = file.file_name().unwrap().to_string_lossy().into_owned();
     let job = UploadJob { file: file.into(), remote_name, after: AfterUpload::Print, ..UploadJob::default() };
-    let parcel =
-        Parcel { printer: "idle".into(), job, folder: None, sent: None, spools: Vec::new(), picture: None };
+    let parcel = Parcel {
+        printer: "idle".into(),
+        job,
+        folder: None,
+        sent: None,
+        spools: Vec::new(),
+        picture: None,
+        lines: None,
+    };
     assert!(harness.state_mut().shell.printers.send(parcel));
 }

@@ -20,9 +20,11 @@ use rslicer_ui::{Button, Card, Icon, Section, label, label_color, menu_divider, 
 use self::stage::strip;
 use crate::state::command::Command;
 use crate::state::printer::{Mood, Preheat};
-use crate::state::stage::{PrinterPage, Surface};
-use crate::state::steps::Step;
+use crate::state::stage::{Place, PrinterPage, Surface};
+use crate::state::primary::Press;
+use crate::state::steps::{Act, Step};
 use crate::state::tone::{Notice, Tone};
+use crate::state::watching::Sight;
 use crate::state::workspace::{Again, Crowd, Pending, PrinterEntry, Transfer, TransferState, transfers};
 use crate::view::images::{Images, fit};
 use crate::view::top::status_of;
@@ -34,6 +36,12 @@ pub struct PrinterSheet {
     /// The picture of the camera on the graphics card, and which one it is.
     camera: Option<(String, u64, egui::TextureHandle)>,
     is_camera_off: bool,
+    /// Which of the two to show where there are both.
+    sight: Sight,
+    /// What the stage shows in this frame.
+    watched: Option<stage::Watched>,
+    /// How high the card about the print is.
+    foot: f32,
     pub(super) spool: Option<spool_edit::SpoolEdit>,
     /// The printer that gets another name, and whether the field has yet to get the focus.
     renaming: Option<(String, String, bool)>,
@@ -41,6 +49,8 @@ pub struct PrinterSheet {
     step: Option<f32>,
     /// *All printers* shows only these.
     crowd: Option<Crowd>,
+    /// And of them those that this finds.
+    query: String,
     /// What to heat for the materials that are loaded, and for which materials and presets that was found.
     preheats: Option<(Arc<Offers>, Vec<String>, Vec<Preheat>)>,
     /// Pictures of what was printed last, by printer, with the name of the print.
@@ -53,8 +63,9 @@ impl PrinterSheet {
     pub fn close(&mut self) {
         let images = std::mem::take(&mut self.images);
         let (preheats, prints) = (self.preheats.take(), std::mem::take(&mut self.prints));
-        let is_camera_off = self.is_camera_off;
-        *self = Self { images, is_camera_off, step: self.step, preheats, prints, ..Self::default() };
+        let (is_camera_off, sight, foot) = (self.is_camera_off, self.sight, self.foot);
+        *self =
+            Self { images, is_camera_off, sight, foot, step: self.step, preheats, prints, ..Self::default() };
     }
 }
 
@@ -121,8 +132,14 @@ impl Shell {
     /// Files on their way to a printer, and those that did not arrive. With the `corner` of a card they are across its top,
     /// see [`strip`].
     fn transfers(&mut self, ui: &mut Ui, printer: &str, mut corner: Option<&mut u8>) {
+        // The page about the plate leaves to the button at the top what that says, and stops.
+        let told = match self.workspace.primary(&mut self.printers).press {
+            Press::Printer(Act::CancelSending(job)) if corner.is_none() => Some(job),
+            _ => None,
+        };
         for Transfer { job, name, state, .. } in transfers(&self.printers, Some(printer)) {
             match state {
+                TransferState::Sending { .. } if told == Some(job) => {}
                 TransferState::Failed { why, is_file_gone, raw, again } => {
                     let about = match again {
                         _ if is_file_gone => "",
@@ -136,7 +153,7 @@ impl Shell {
                     };
                     let can_slice = self.workspace.can(Command::Slice);
                     let actions: &[&str] = match again {
-                        _ if is_file_gone && can_slice => &["Slice again", "Dismiss"],
+                        _ if is_file_gone => &["Slice again", "Dismiss"],
                         Again::Possible if !is_file_gone => &["Try again", "Dismiss"],
                         _ => &["Dismiss"],
                     };
@@ -161,7 +178,11 @@ impl Shell {
                         Some("Try again") => self.printers.retry(job),
                         Some("Slice again") => {
                             self.printers.forget_job(job);
-                            self.workspace.run(Command::Slice);
+                            // What to slice is in the project; there it is sent again.
+                            self.workspace.show(Surface::Place(Place::Preview));
+                            if can_slice {
+                                self.workspace.run(Command::Slice);
+                            }
                         }
                         Some(_) => self.printers.forget_job(job),
                         None => {}
