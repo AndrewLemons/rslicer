@@ -16,7 +16,7 @@ rslicer-geometry.workspace = true
 rslicer-mesh.workspace = true
 rslicer-model.workspace = true
 # Loads fontconfig at run time where there is one, instead of linking to it.
-fontique = { version = "0.13", default-features = false, features = ["system", "fontconfig-dlopen"] }
+fontique = { version = "0.14", default-features = false, features = ["system", "fontconfig-dlopen"] }
 flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
 harfrust = "0.15"
 rayon.workspace = true
