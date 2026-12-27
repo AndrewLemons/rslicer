@@ -32,7 +32,7 @@ pub use choice::{
 pub use filament::{FilamentChip, add_button, number_swatch, paint_swatch};
 pub(crate) use number::Edit;
 pub use number::NumberField;
-pub use overlay::{Explanation, Toast, ToastKind, Toasts, confirm, dialog, explain, explanation_ui};
+pub use overlay::{Explanation, Toast, ToastKind, Toasts, dialog, explain, explanation_ui};
 pub use palette::{CommandPalette, PaletteResponse, PaletteRow};
 pub use result::{Card, LegendRow, Tone, color_scale, figures, stat, state_line};
 pub use row::{DialResponse, DialRow, DialTracks, SettingRow, SettingRowResponse};

@@ -871,7 +871,18 @@ impl Gallery {
         });
         self.is_sheet_open = !shown.is_closed;
         let body = "The file on disk is newer than this project. Undo cannot bring it back.";
-        _ = confirm(ui.ctx(), "Overwrite bracket.3mf?", body, "Overwrite", true);
+        dialog(ui.ctx(), Id::unique("question")).show(ui.ctx(), |ui| {
+            ui.set_width(420.0);
+            ui.spacing_mut().item_spacing.y = space::S;
+            label(ui, "Overwrite bracket.3mf?", Type::Title);
+            label_color(ui, body, Type::Body, colors(ui).ink_2);
+            ui.add_space(space::XL);
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.spacing_mut().item_spacing.x = space::M;
+                ui.add(Button::new("Overwrite").kind(ButtonKind::Danger).height(size::PRIMARY));
+                ui.add(Button::new("Cancel").height(size::PRIMARY));
+            });
+        });
     }
 }
 

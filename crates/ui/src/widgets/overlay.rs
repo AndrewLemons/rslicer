@@ -6,7 +6,7 @@ use egui::{
 
 use super::structure::right_strip;
 use super::text::{keys, label, label_color};
-use super::{Button, ButtonKind, Surface, icon_button};
+use super::{Button, Surface, icon_button};
 use crate::Icon;
 use crate::theme::{Type, colors, current, size, space};
 
@@ -266,33 +266,6 @@ fn toast_ui<A>(
 /// A plate in the middle that everything else waits for.
 pub fn dialog(ctx: &Context, id: Id) -> Modal {
     Modal::new(id).frame(Surface::sheet().frame(ctx)).backdrop_color(current(ctx).colors().scrim)
-}
-
-/// Asks before something undo cannot bring back. Returns the answer once given.
-pub fn confirm(ctx: &Context, title: &str, body: &str, action: &str, destructive: bool) -> Option<bool> {
-    let mut answer = None;
-    let modal = dialog(ctx, Id::unique(("confirm", title))).show(ctx, |ui| {
-        ui.set_width(380.0);
-        label(ui, title, Type::Title);
-        ui.add_space(space::HAIR);
-        let c = colors(ui);
-        label_color(ui, body, Type::Body, c.ink_2);
-        ui.add_space(space::XL);
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            let kind = if destructive { ButtonKind::Danger } else { ButtonKind::Primary };
-            if ui.add(Button::new(action).kind(kind)).clicked() {
-                answer = Some(true);
-            }
-            let cancel = ui.add(Button::new("Cancel"));
-            if ui.memory(|m| m.focused().is_none()) {
-                cancel.request_focus();
-            }
-            if cancel.clicked() {
-                answer = Some(false);
-            }
-        });
-    });
-    if modal.should_close() { answer.or(Some(false)) } else { answer }
 }
 
 #[cfg(test)]
