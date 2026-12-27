@@ -240,7 +240,7 @@ impl Shell {
                                 ui.spacing_mut().item_spacing.y = 0.0;
                                 ui.add_space(space::S);
                                 truncated(ui, &found.name, Type::Strong, c.ink);
-                                truncated(ui, &found.when(), Type::Small, c.ink_2);
+                                truncated(ui, &found.when(self.workspace.clock), Type::Small, c.ink_2);
                             });
                             (open.clicked(), is_deleted)
                         })

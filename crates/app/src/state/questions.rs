@@ -5,6 +5,7 @@ use std::collections::VecDeque;
 use rslicer_config::Harm;
 use rslicer_device::{Command as Order, Link};
 
+use super::units::Clock;
 use super::workspace::{
     Details, Found, NoteKind, Pending, Request, Risk, RiskQuestion, Safe, ScriptQuestion, Workspace, counted,
     short,
@@ -391,7 +392,7 @@ impl ScriptQuestion {
 
 impl Found {
     /// "Yesterday, 14:05".
-    pub fn when(&self) -> String {
+    pub fn when(&self, clock: Clock) -> String {
         let time = chrono::DateTime::<chrono::Local>::from(self.time);
         let days = chrono::Local::now().date_naive().signed_duration_since(time.date_naive()).num_days();
         let day = match days {
@@ -399,7 +400,7 @@ impl Found {
             1 => "Yesterday".into(),
             _ => time.format("%B %-d, %Y").to_string(),
         };
-        format!("{day}, {}", time.format("%H:%M"))
+        format!("{day}, {}", clock.time(&time))
     }
 }
 

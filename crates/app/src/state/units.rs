@@ -19,6 +19,28 @@ pub fn duration(seconds: f32) -> String {
     }
 }
 
+/// How the user reads the time of day.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Clock {
+    #[default]
+    Hours24,
+    Hours12,
+}
+
+impl Clock {
+    /// "18:40" or "6:40 PM".
+    pub fn time<Z: chrono::TimeZone>(self, at: &chrono::DateTime<Z>) -> String
+    where
+        Z::Offset: std::fmt::Display,
+    {
+        let format = match self {
+            Self::Hours24 => "%H:%M",
+            Self::Hours12 => "%-I:%M %p",
+        };
+        at.format(format).to_string()
+    }
+}
+
 /// "0.20 mm" and "0.125 mm": of layers, whose thickness says how fine they are.
 pub fn layer_height(height: f64) -> String {
     format!("{} mm", shown_length(height, 3))
@@ -36,6 +58,15 @@ mod tests {
     #[test]
     fn layers_have_two_digits_or_all_they_need() {
         assert_eq!([0.2, 0.125, 0.16, 1.0].map(layer_height), ["0.20 mm", "0.125 mm", "0.16 mm", "1 mm"]);
+    }
+
+    #[test]
+    fn times_are_told_as_the_system_does() {
+        let at = |hour| {
+            chrono::NaiveDate::from_ymd_opt(2026, 3, 2).unwrap().and_hms_opt(hour, 5, 0).unwrap().and_utc()
+        };
+        assert_eq!([0, 9, 18].map(|hour| Clock::Hours24.time(&at(hour))), ["00:05", "09:05", "18:05"]);
+        assert_eq!([0, 9, 18].map(|hour| Clock::Hours12.time(&at(hour))), ["12:05 AM", "9:05 AM", "6:05 PM"]);
     }
 
     #[test]

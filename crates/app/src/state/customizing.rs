@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use super::catalogue::{Scope, Setting, catalogue};
 use super::command::Command;
+use super::units::Clock;
 use super::workspace::{Tool, Workspace};
 
 /// The one color of the interface that means "this one".
@@ -70,6 +71,7 @@ pub struct SystemTaste {
     pub increases_contrast: bool,
     pub reduces_motion: bool,
     pub reduces_transparency: bool,
+    pub clock: Clock,
 }
 
 /// Settings that are always at hand, in the user's order. By scope and name, so that a file with names of another version

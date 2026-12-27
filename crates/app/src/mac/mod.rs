@@ -10,11 +10,13 @@ use muda::accelerator::Accelerator;
 use muda::{CheckMenuItem, Menu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem, Submenu};
 use objc2::MainThreadMarker;
 use objc2_app_kit::{NSApplication, NSColor, NSColorSpace, NSWindowButton, NSWindowStyleMask, NSWorkspace};
+use objc2_foundation::{NSDateFormatter, NSLocale, NSString};
 use rslicer_model::PlateId;
 
 use crate::state::command::{Command, Group, Shortcuts};
 use crate::state::customizing::SystemTaste;
 use crate::state::menus::{self, Choice, Entries, Entry, List, Offer};
+use crate::state::units::Clock;
 use crate::state::workspace::{Moment, Selection};
 use crate::view::Shell;
 
@@ -279,7 +281,18 @@ pub fn taste() -> SystemTaste {
         increases_contrast: workspace.accessibilityDisplayShouldIncreaseContrast(),
         reduces_motion: workspace.accessibilityDisplayShouldReduceMotion(),
         reduces_transparency: workspace.accessibilityDisplayShouldReduceTransparency(),
+        clock: clock(),
     }
+}
+
+/// The language decides it, unless the user chose otherwise in the settings of the system. Only the format of a time tells
+/// what came out.
+fn clock() -> Clock {
+    let hours = NSString::from_str("j");
+    let format =
+        NSDateFormatter::dateFormatFromTemplate_options_locale(&hours, 0, Some(&NSLocale::currentLocale()));
+    let is_halved = format.is_some_and(|format| format.to_string().contains('a'));
+    if is_halved { Clock::Hours12 } else { Clock::Hours24 }
 }
 
 /// Moves the window buttons into the capsule at the left of the top row: `right` points from where the system puts them,
