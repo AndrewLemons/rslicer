@@ -39,8 +39,6 @@ pub struct Colors {
     /// The part of the primary button that its progress has not reached.
     pub solid_rest: Color32,
     pub on_solid: Color32,
-    /// The sign on the primary button for something that is in the way.
-    pub danger_on_solid: Color32,
     /// Selection, focus, *changed*, links.
     pub accent: Color32,
     pub accent_soft: Color32,
@@ -194,7 +192,6 @@ impl Colors {
             solid_hover: pick(gray(0.32, 0.01), Color32::WHITE),
             solid_rest: pick(gray(0.42, 0.012), gray(0.76, 0.01)),
             on_solid: panel,
-            danger_on_solid: pick(lch(0.788, 0.123, 27.0).color(), lch(0.501, 0.178, 29.0).color()),
             accent,
             accent_soft,
             on_accent: readable_on(accent),

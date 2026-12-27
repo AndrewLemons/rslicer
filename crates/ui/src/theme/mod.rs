@@ -357,7 +357,6 @@ mod tests {
                 ("solid", c.on_solid, c.solid),
                 ("solid hover", c.on_solid, c.solid_hover),
                 ("solid rest", c.on_solid, c.solid_rest),
-                ("danger on solid", c.danger_on_solid, c.solid),
                 ("out of use", c.ink_3, c.sunken),
                 ("on accent", c.on_accent, c.accent),
                 ("ink on accent soft", c.ink, c.accent_soft),

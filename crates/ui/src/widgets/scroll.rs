@@ -163,6 +163,10 @@ fn bar_place(list: Rect, ground: &Ground) -> Rect {
 }
 
 fn fades(ground: &Ground, list: Rect, content: Vec2, offset: Vec2) -> Shape {
+    // On the bare scene there is nothing to fade into.
+    if ground.fill == Color32::TRANSPARENT {
+        return Shape::Noop;
+    }
     let after = content - list.size() - offset;
     let list = ground.rect.map_or(list, |rect| list.intersect(rect.shrink(1.0)));
     let mut shapes = Vec::new();

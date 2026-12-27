@@ -36,11 +36,11 @@ pub use overlay::{Explanation, Toast, ToastKind, Toasts, dialog, explain, explan
 pub use palette::{CommandPalette, PaletteResponse, PaletteRow};
 pub use result::{Card, LegendRow, Tone, color_scale, figures, stat, state_line};
 pub use row::{DialResponse, DialRow, DialTracks, SettingRow, SettingRowResponse};
-pub use rule::{Mark, RuleResponse, bottom_of, layer_rule, move_scrubber};
+pub use rule::{Mark, RuleResponse, bottom_of, growing_rule, layer_rule, move_scrubber};
 pub use scroll::ScrollArea;
 pub use select::{Pick, PickList, Select, SelectItem};
 pub use slider::slider;
-pub use status::{badge, empty_state, paint_dashes, paint_ring, progress_bar};
+pub use status::{badge, empty_state, paint_dial, paint_ring, progress_bar};
 pub use structure::{EdgeHandle, Section, TreeRow, TreeRowResponse, disclosed, hairline, tabs};
 pub use surface::{Backdrop, SheetResponse, Surface, drop_target, page_header, section_header, sheet};
 pub use text::{

@@ -778,7 +778,6 @@ impl Gallery {
                 ("Slice plate", PrimaryState::Ready),
                 ("Slice plate", PrimaryState::Unavailable("There is nothing on the plate")),
                 ("Slicing 42%", PrimaryState::Busy(Some(0.42))),
-                ("Fix 1 problem", PrimaryState::Problem),
             ];
             for (i, (text, state)) in states.into_iter().enumerate() {
                 let button = PrimaryButton::new(Id::unique(("primary", i)), text).icon(Icon::Slice);

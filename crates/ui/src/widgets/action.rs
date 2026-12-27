@@ -21,8 +21,6 @@ pub enum PrimaryState<'a> {
     Unavailable(&'a str),
     /// At work, from 0 to 1 if that is known. The menu gives way to *Cancel*.
     Busy(Option<f32>),
-    /// Something is in the way. The label says what.
-    Problem,
 }
 
 /// The one next step, with its other forms behind the arrow.
@@ -66,14 +64,10 @@ impl<'a> PrimaryButton<'a> {
         matches!(self.state, PrimaryState::Busy(_))
     }
 
-    fn sign(&self) -> Option<Icon> {
-        if self.state == PrimaryState::Problem { Some(Icon::OctagonX) } else { self.icon }
-    }
-
     /// The room for the sign before the text, and for the arrow or *Cancel* after it.
     fn ends(&self, has_menu: bool) -> (f32, f32) {
         const ARROW: f32 = 28.0;
-        let lead = if self.sign().is_some() { size::ICON + space::M } else { 0.0 };
+        let lead = if self.icon.is_some() { size::ICON + space::M } else { 0.0 };
         (lead, if self.is_busy() || has_menu { ARROW + 1.0 } else { 0.0 })
     }
 
@@ -92,7 +86,7 @@ impl<'a> PrimaryButton<'a> {
     /// `menu` adds [`MenuItem`]s. Without one, there is no arrow.
     pub fn show<R>(self, ui: &mut Ui, menu: Option<impl FnOnce(&mut Ui) -> R>) -> PrimaryResponse {
         let c = colors(ui);
-        let (is_busy, icon) = (self.is_busy(), self.sign());
+        let (is_busy, icon) = (self.is_busy(), self.icon);
         let (lead, end) = self.ends(menu.is_some());
         let width = self.width.unwrap_or_else(|| self.natural_width(ui, menu.is_some()));
         let (_, rect) = ui.allocate_space(vec2(width, size::PRIMARY));
@@ -100,7 +94,7 @@ impl<'a> PrimaryButton<'a> {
         let arrow = rect.with_min_x(rect.right() - end + 1.0);
 
         let mut button = ui.interact(main, self.id, Sense::click());
-        let is_able = ui.is_enabled() && matches!(self.state, PrimaryState::Ready | PrimaryState::Problem);
+        let is_able = ui.is_enabled() && self.state == PrimaryState::Ready;
         button.widget_info(|| WidgetInfo::labeled(Role::Button, is_able, self.text));
         if let PrimaryState::Busy(Some(fraction)) = self.state {
             ui.ctx().accesskit_node_builder(self.id, |node| {
@@ -116,7 +110,7 @@ impl<'a> PrimaryButton<'a> {
         let (rest, hover, press, ink) = match self.state {
             PrimaryState::Unavailable(_) => (c.sunken, c.sunken, c.sunken, c.ink_3),
             PrimaryState::Busy(_) => (c.solid_rest, c.solid_rest, c.solid_rest, c.on_solid),
-            PrimaryState::Ready | PrimaryState::Problem => (c.solid, c.solid_hover, c.solid_rest, c.on_solid),
+            PrimaryState::Ready => (c.solid, c.solid_hover, c.solid_rest, c.on_solid),
         };
         let painter = ui.painter();
         painter.rect_filled(main, main_corner, paint::fill(ui, &button, rest, hover, press));
@@ -137,7 +131,6 @@ impl<'a> PrimaryButton<'a> {
         let galley = elided(ui, self.text, Type::Strong, Color32::PLACEHOLDER, main.width() - lead - 16.0);
         let mut at = pos2(main.center().x - (galley.size().x + lead) / 2.0, main.center().y);
         if let Some(icon) = icon {
-            let ink = if self.state == PrimaryState::Problem { c.danger_on_solid } else { ink };
             icon.paint(painter, at + vec2(size::ICON / 2.0, 0.0), size::ICON, ink);
             at.x += lead;
         }

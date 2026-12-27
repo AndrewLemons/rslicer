@@ -5,9 +5,11 @@ use super::text::{label, label_color};
 use crate::Icon;
 use crate::theme::{Type, colors, radius, space};
 
+/// How thick what fills up is.
+const HEIGHT: f32 = 4.0;
+
 /// Progress from 0 to 1, or `None` while the length is unknown.
 pub fn progress_bar(ui: &mut Ui, fraction: Option<f32>, width: f32, name: &str) -> Response {
-    const HEIGHT: f32 = 4.0;
     let c = colors(ui);
     let (rect, response) = ui.allocate_exact_size(vec2(width, HEIGHT + 2.0), Sense::hover());
     response.widget_info(|| WidgetInfo {
@@ -35,33 +37,32 @@ pub fn progress_bar(ui: &mut Ui, fraction: Option<f32>, width: f32, name: &str) 
 
 /// Progress as a small ring, for a chip or a row.
 pub fn paint_ring(ui: &Ui, center: egui::Pos2, radius: f32, fraction: f32, ink: Color32) {
-    use egui::{Shape, Stroke, epaint::PathShape};
-    let painter = ui.painter();
-    painter.circle_stroke(center, radius, Stroke::new(2.0, colors(ui).press));
-    let fraction = fraction.clamp(0.0, 1.0);
-    let parts = (fraction * 48.0).ceil() as usize;
-    if parts == 0 {
-        return;
-    }
-    let points = (0..=parts).map(|i| {
-        let angle = std::f32::consts::TAU * fraction * i as f32 / parts as f32;
-        center + vec2(angle.sin(), -angle.cos()) * radius
-    });
-    painter.add(Shape::Path(PathShape::line(points.collect(), Stroke::new(2.0, ink))));
+    paint_arc(ui, center, radius, fraction, 2.0, ink);
 }
 
-/// The sign of something that was never there.
-pub fn paint_dashes(ui: &Ui, center: egui::Pos2, radius: f32) {
+/// Progress as the main thing to see, with room for words in the middle.
+pub fn paint_dial(ui: &Ui, center: egui::Pos2, radius: f32, fraction: f32) {
+    paint_arc(ui, center, radius, fraction, HEIGHT, colors(ui).ink_2);
+}
+
+fn paint_arc(ui: &Ui, center: egui::Pos2, radius: f32, fraction: f32, width: f32, ink: Color32) {
     use egui::{Shape, Stroke, epaint::PathShape};
-    const DASHES: usize = 6;
-    let step = std::f32::consts::TAU / DASHES as f32;
-    for dash in 0..DASHES {
-        let points = (0..=4).map(|i| {
-            let angle = step * (dash as f32 + 0.6 * i as f32 / 4.0);
+    let points = |fraction: f32| {
+        let parts = (fraction * radius.max(8.0) * 3.0).ceil() as usize;
+        let at = move |i: usize| {
+            let angle = std::f32::consts::TAU * fraction * i as f32 / parts as f32;
             center + vec2(angle.sin(), -angle.cos()) * radius
-        });
-        let line = PathShape::line(points.collect(), Stroke::new(1.5, colors(ui).outline));
-        ui.painter().add(Shape::Path(line));
+        };
+        (0..=parts).map(at).collect::<Vec<_>>()
+    };
+    let painter = ui.painter();
+    // A circle of the painter has its stroke elsewhere than a line, so both are lines.
+    let mut whole = points(1.0);
+    whole.pop();
+    painter.add(Shape::Path(PathShape::closed_line(whole, Stroke::new(width, colors(ui).press))));
+    let fraction = fraction.clamp(0.0, 1.0);
+    if fraction > 0.0 {
+        painter.add(Shape::Path(PathShape::line(points(fraction), Stroke::new(width, ink))));
     }
 }
 
