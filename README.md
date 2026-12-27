@@ -54,7 +54,16 @@ rslicer will not include Bambu Lab's proprietary network plugin, cloud accounts 
 
 ## Install
 
-There are no releases yet. To build rslicer you need [rustup](https://rustup.rs), which downloads the right version of Rust.
+Download rslicer from the [latest release](https://github.com/AndrewLemons/rslicer/releases/latest). Each archive has the app
+and the command line:
+
+| System | File |
+| --- | --- |
+| macOS 11 or later, Apple silicon | `rslicer-<version>-macos-arm64.zip` |
+| Linux, x64 | `rslicer-<version>-linux-x64.tar.gz` |
+| Windows, x64 | `rslicer-<version>-windows-x64.zip` |
+
+To build it yourself you need [rustup](https://rustup.rs), which downloads the right version of Rust.
 [CONTRIBUTING.md](CONTRIBUTING.md#setting-up) lists what else each system needs.
 
 ```sh
