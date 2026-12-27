@@ -4,7 +4,7 @@
 use glam::DAffine3;
 use rslicer_config::enums::PrintSequence;
 use rslicer_config::validate::validate;
-use rslicer_config::{Lookup, OptionId, keys};
+use rslicer_config::{DynamicConfig, Lookup, OptionId, keys};
 use rslicer_engine::Reason;
 use rslicer_model::{Object, ObjectId, Placement, SequentialClearance, overlaps, sequence_clashes};
 
@@ -74,7 +74,8 @@ pub fn check(job: &SliceRequest) -> Vec<Problem> {
         let found = problem(job, &objects, found);
         let is_same =
             |p: &Problem| p.setting == found.setting && (p.object.is_none() || p.object == found.object);
-        if found.setting.is_none() || !problems.iter().any(is_same) {
+        let is_said = found.object.is_none() && problems.iter().any(|p| p.text == found.text);
+        if !is_said && (found.setting.is_none() || !problems.iter().any(is_same)) {
             problems.push(found);
         }
     }
@@ -236,6 +237,11 @@ pub(super) fn problem(
     problem: &rslicer_engine::Problem,
 ) -> Problem {
     let object = problem.object.and_then(|index| objects.get(index)).copied();
+    // Said once, about the print, if the object has nothing to do with it.
+    let object = object.filter(|id| {
+        let is_shared = job.document.object(*id).is_some_and(|object| takes_all_from_print(object));
+        !(is_shared && is_about_lines(&problem.reason))
+    });
     let name = object.and_then(|id| job.document.object(id)).map(|o| o.name.as_str());
     let source = object.and_then(|id| job.document.object(id)).map(|object| &**object);
     let millimeters = |id: OptionId| job.number(source, id);
@@ -283,6 +289,20 @@ pub(super) fn problem(
     Problem { kind, severity, text, object, setting: problem.setting, fix, is_passable: false }
 }
 
+/// Whether it is the values that are wrong, whatever is printed with them.
+fn is_about_lines(reason: &Reason) -> bool {
+    matches!(reason, Reason::LayerOverNozzle | Reason::ThinLines | Reason::RoundLines | Reason::Setting(_))
+}
+
+/// Whether the object is printed with the settings of the whole print. Its filament says nothing about how.
+fn takes_all_from_print(object: &Object) -> bool {
+    let is_own = |settings: &DynamicConfig| settings.ids().any(|id| id != keys::FILAMENT_FOR_OBJECT.id);
+    object.layer_heights.is_empty()
+        && object.height_ranges.is_empty()
+        && !is_own(&object.settings)
+        && !object.parts.iter().any(|part| is_own(&part.settings))
+}
+
 /// Puts the name of an object into a sentence about "the object".
 pub(super) fn about(name: Option<&str>, text: &str) -> String {
     match name {
@@ -319,6 +339,8 @@ fn overhang(object: &Object, by: &DAffine3, angle: f64) -> f64 {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use glam::DVec3;
     use rslicer_model::Document;
 
@@ -333,6 +355,24 @@ mod tests {
     #[test]
     fn a_cube_in_the_middle_is_fine() {
         assert_eq!(problems(project()), []);
+    }
+
+    #[test]
+    fn a_wrong_value_of_the_print_is_said_once_and_of_no_object() {
+        let mut p = project();
+        let with_thick_layers = |p: &Document| {
+            let mut job = job(p.clone());
+            Arc::make_mut(&mut job.config).set(keys::LAYER_HEIGHT, 0.6);
+            check(&job)
+        };
+        let found = with_thick_layers(&p);
+        let thick: Vec<_> = found.iter().filter(|p| p.kind == Kind::ThickLayers).collect();
+        assert!(!thick.is_empty() && thick.iter().all(|p| p.object.is_none()), "{thick:?}");
+        let texts: std::collections::HashSet<_> = thick.iter().map(|p| &p.text).collect();
+        assert_eq!(texts.len(), thick.len());
+        let id = p.objects[0].id;
+        p.object_mut(id).unwrap().settings.set(keys::LAYER_HEIGHT, 0.7);
+        assert!(with_thick_layers(&p).iter().any(|p| p.kind == Kind::ThickLayers && p.object == Some(id)));
     }
 
     #[test]

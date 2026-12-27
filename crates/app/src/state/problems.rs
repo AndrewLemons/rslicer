@@ -372,7 +372,7 @@ mod tests {
         w.run(Command::AddCube);
         w.set_setting(&Target::Print, "layer.height", Some("0.5"), None);
         settle(&mut w);
-        assert!(w.problem_list().len() > 3, "one for each kind of line");
+        assert!(w.problem_list().iter().all(|problem| problem.object.is_none()), "it is about the print");
         let groups = w.problem_groups();
         assert_eq!(groups.len(), 1, "{groups:#?}");
         assert_eq!(groups[0].title, "Layers of 0.5 mm are too thick for a 0.4 mm nozzle");
