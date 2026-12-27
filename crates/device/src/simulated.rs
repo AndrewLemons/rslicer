@@ -36,6 +36,8 @@ const PICTURE: &[u8] = include_bytes!("../assets/simulated-camera.jpg");
 pub struct Simulated {
     state: Mutex<State>,
     print_time: Duration,
+    layers: u32,
+    head_start: f32,
 }
 
 struct State {
@@ -98,7 +100,12 @@ impl Simulated {
         };
         let state =
             State { status, printed: Duration::ZERO, stored: Vec::new(), prints: 0, updated: Instant::now() };
-        Self { state: Mutex::new(state), print_time: Duration::from_secs(120) }
+        Self {
+            state: Mutex::new(state),
+            print_time: Duration::from_secs(120),
+            layers: LAYERS,
+            head_start: 0.0,
+        }
     }
 
     /// Starts with other spools, faults, or whatever else a printer can report.
@@ -126,6 +133,14 @@ impl Simulated {
         self
     }
 
+    /// Prints that are started have this many layers and take `whole`. `done` of it is over at once, with everything hot.
+    pub fn with_head_start(mut self, layers: u32, whole: Duration, done: f32) -> Self {
+        self.print_time = whole;
+        self.layers = layers;
+        self.head_start = done;
+        self
+    }
+
     /// Fits another nozzle, or one of unknown size.
     pub fn with_nozzle(self, diameter: Option<f32>) -> Self {
         crate::lock(&self.state).status.nozzle_info = vec![Nozzle { diameter, ..Nozzle::default() }];
@@ -145,24 +160,32 @@ impl Simulated {
             if !state.stored.iter().any(|stored| stored == path) {
                 return Err(Error::Rejected(format!("there is no file {path}")));
             }
-            state.printed = Duration::ZERO;
+            state.printed = self.print_time.mul_f32(self.head_start);
             state.status.activity = Activity::Preparing;
             state.prints += 1;
             state.status.job = Some(Job {
                 name: path.to_owned(),
                 id: Some(PrintId::unique(state.prints.to_string())),
-                layers: Some(LAYERS),
+                layers: Some(self.layers),
                 ..Job::default()
             });
             state.status.nozzles[0].target = 220.0;
             state.status.bed.get_or_insert_default().target = 60.0;
             state.status.active_slot = Some(SlotId { unit: 0, slot: 0 });
+            if self.head_start > 0.0 {
+                state.heaters().for_each(|heater| heater.current = heater.target.max(ROOM));
+            }
             Ok(())
         })
     }
 }
 
 impl State {
+    fn heaters(&mut self) -> impl Iterator<Item = &mut Heater> {
+        let status = &mut self.status;
+        status.nozzles.iter_mut().chain(&mut status.bed).chain(&mut status.chamber)
+    }
+
     fn advance(&mut self, print_time: Duration) {
         let now = Instant::now();
         let elapsed = now - self.updated;
@@ -197,9 +220,7 @@ impl State {
 
     fn end(&mut self, activity: Activity) {
         self.status.activity = activity;
-        let heaters =
-            self.status.nozzles.iter_mut().chain(&mut self.status.bed).chain(&mut self.status.chamber);
-        heaters.for_each(|heater| heater.target = 0.0);
+        self.heaters().for_each(|heater| heater.target = 0.0);
         self.status.fans.iter_mut().for_each(|fan| fan.percent = 0);
     }
 
