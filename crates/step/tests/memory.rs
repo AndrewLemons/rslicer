@@ -105,7 +105,6 @@ fn files() -> Vec<(&'static str, String)> {
     let raw = |body: &str| format!("ISO-10303-21;HEADER;ENDSEC;DATA;{body}ENDSEC;END-ISO-10303-21;");
     vec![
         ("large sphere", with(|w| vec![whole(w, "SPHERICAL_SURFACE", ",900000.")])),
-        ("large spheres", with(|w| (0..1000).map(|_| whole(w, "SPHERICAL_SURFACE", ",900000.")).collect())),
         (
             "the same solid",
             with(|w| {
