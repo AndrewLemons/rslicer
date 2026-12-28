@@ -449,6 +449,10 @@ impl Run {
         if self.until < Step::Gcode {
             return Ok(whole);
         }
+        if self.keep == Keep::Nothing {
+            let done = Step::Slice.affected().without(Step::Gcode.affected());
+            finished.iter_mut().for_each(|object| object.layers.release(done));
+        }
         run(Step::Gcode, &mut |job| {
             let input = sequence_input(
                 job,
