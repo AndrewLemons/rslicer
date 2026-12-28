@@ -334,11 +334,15 @@ impl Run {
                     self.observer.warning(warning);
                 }
                 let mut timings = Vec::new();
-                // Seams need to know what can be seen of the object, and that takes long on one thread.
-                let looks = self.until == Step::Gcode && made.visibility.is_none();
+                let has_visibility = made.visibility.is_some();
+                let mut run = |steps| self.object(&mut made, &plate, object, steps, &tracker, &mut timings);
+                let sliced = run(Steps::of(&[Step::Slice]));
+                // Seams need to know what can be seen of the object, and that takes long on one thread. It also copies the
+                // mesh, but not beside the slicing, which needs the most memory of all steps for a large one.
+                let looks = self.until == Step::Gcode && !has_visibility && sliced.is_ok();
                 let job = Job::new(self.cancel.clone(), Arc::new(()));
                 let (result, visibility) = rayon::join(
-                    || self.object(&mut made, &plate, object, object_steps, &tracker, &mut timings),
+                    || sliced.and_then(|()| run(object_steps)),
                     || looks.then(|| find_visibility(&job, object).ok()).flatten(),
                 );
                 // An error comes up again where seams are placed.
