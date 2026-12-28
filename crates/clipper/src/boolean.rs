@@ -240,6 +240,9 @@ impl Clipper {
         if self.outlines.memory() > KEEP_BYTES {
             self.outlines = OutlineUnion::default();
         }
+        if self.scratch.ring.capacity() > KEEP_POINTS {
+            self.scratch = Scratch::default();
+        }
     }
 
     /// Evaluates the rings added so far and resets for the next operation.

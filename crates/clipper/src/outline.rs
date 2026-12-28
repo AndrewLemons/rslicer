@@ -56,6 +56,9 @@ struct Pass {
 /// Positions on an edge closer than this may be in the wrong order.
 const SAME_POSITION: f64 = 1e-13;
 
+/// Give up on looking for crossings after comparing this many pairs of edges.
+const MOST_PAIRS: usize = 1 << 26;
+
 /// Appends a ring without repeated points, points on straight edges and spikes without width. None of these affect
 /// winding numbers.
 pub(crate) fn push_tidy(ring: &mut [Point], out: &mut Rings) {
@@ -198,8 +201,6 @@ impl OutlineUnion {
     /// How many edges of `raw` cross others, without keeping what is found. Stops soon after `most`. Edges that only touch
     /// do not count, and long ones that cross at a small angle count more than once.
     pub fn count_crossings(&mut self, most: usize) -> usize {
-        /// Copies of the same body cross nowhere, however many pairs of edges there are. A lattice has few pairs that do not.
-        const MOST_PAIRS: usize = 1 << 26;
         self.index(false);
         let sides = |a: Point, b: Point, p: Point, q: Point| {
             let (p, q) = (cross3(a, b, p), cross3(a, b, q));
@@ -217,6 +218,7 @@ impl OutlineUnion {
                     }
                 }
                 pairs += items.len() - k;
+                // Copies of the same body cross nowhere, however many pairs there are. A lattice has few pairs that do not.
                 if count > most || pairs > MOST_PAIRS {
                     return count;
                 }
@@ -238,11 +240,13 @@ impl OutlineUnion {
         self.grid.build();
     }
 
-    /// Fills `unsorted`, or returns false if edges touch in any other way, or cross although they may not.
+    /// Fills `unsorted`, or returns false if edges touch in any other way, cross although they may not, or are too crowded
+    /// to compare them all.
     fn find_crossings(&mut self, result: bool, may_cross: bool) -> bool {
         let ends = if result { self.result.ends() } else { self.raw.ends() };
         let (grid, boxes) = (&self.grid, &self.boxes);
         self.unsorted.clear();
+        let mut pairs = 0;
         for cell in 0..grid.cell_count() {
             let items = grid.cell(cell);
             for (k, &i) in items.iter().enumerate() {
@@ -279,6 +283,10 @@ impl OutlineUnion {
                         Pass { edge: i, other: j, t: c as f64 / den, change: -change, ..Pass::default() };
                     self.unsorted.push(pass);
                     self.unsorted.push(Pass { edge: j, other: i, t: -a as f64 / den, change, ..pass });
+                }
+                pairs += items.len() - k;
+                if pairs > MOST_PAIRS {
+                    return false;
                 }
             }
         }
@@ -570,6 +578,22 @@ mod tests {
         assert_eq!(convexity(&ring(&[(0, 0), (9, 0), (5, 2), (4, 9)])), None);
         assert_eq!(convexity(&ring(&[(0, 0), (9, 9), (9, 0), (0, 8)])), None);
         assert_eq!(convexity(&ring(&[(0, 10), (-6, -8), (10, 3), (-10, 3), (6, -8)])), None);
+    }
+
+    /// One long edge makes the cells so large that all others share a few of them.
+    #[test]
+    fn crowded_edges_are_not_all_compared() {
+        let comb = |teeth: i32| {
+            let top = (0..teeth).rev().flat_map(|i| [(4 * i + 2, 9), (4 * i, 1)]);
+            let mut points = ring(&[(0, -9), (1 << 28, -9)]);
+            points.extend(top.map(Point::from));
+            let mut union = OutlineUnion::default();
+            push_tidy(&mut points, &mut union.raw);
+            union.index(false);
+            union
+        };
+        assert!(comb(1000).find_crossings(false, false));
+        assert!(!comb(20_000).find_crossings(false, false));
     }
 
     #[test]
