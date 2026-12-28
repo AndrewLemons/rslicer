@@ -3,7 +3,6 @@
 use std::io::{self, Write};
 use std::sync::Arc;
 
-use rayon::prelude::*;
 use rslicer_config::enums::{BedTemperatureFormula, ScarfSeam};
 use rslicer_config::{DynamicConfig, Key, List, Lookup, PrintConfig, Step, TemplateCache, keys};
 use rslicer_gcode::emit::{Document, Emitter, LineWidths};
@@ -28,7 +27,7 @@ use crate::package::Facts;
 use crate::plate::{Plate, has_support};
 use crate::problem::Problem;
 use crate::relay::relay;
-use crate::seams::find_seams;
+use crate::seams::all_seams;
 use crate::session::Failure;
 use crate::snapshot::{About, Snapshot};
 use crate::tower::make_tower;
@@ -193,11 +192,7 @@ pub(crate) fn sequence_input(
     adhesion: Adhesion,
 ) -> Result<sequence::Input, SliceError> {
     let labels = labels(snapshot, plate);
-    let seams: Vec<_> = objects
-        .par_iter()
-        .zip(&plate.objects)
-        .map(|(object, print)| find_seams(job, object, print).map(Arc::new))
-        .collect::<Result<_, _>>()?;
+    let seams = all_seams(job, &objects, &plate.objects)?;
     let objects = objects.into_iter().zip(&plate.objects).zip(labels).zip(seams).map(
         |(((object, print), labels), seams)| {
             let copies = print.copies.iter().zip(labels);

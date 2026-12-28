@@ -2,8 +2,10 @@ use std::sync::Mutex;
 
 use rslicer_config::{DynamicConfig, FloatOrPercent, keys};
 use rslicer_geometry::glam::{DAffine3, DVec3};
+use rslicer_model::{PartKind, SeamModifier};
 
 use super::*;
+use crate::seams::all_seams;
 use crate::snapshot::{ENFORCED, Object, Part};
 use crate::testing::{cuboid, settings};
 
@@ -192,6 +194,33 @@ fn equal_objects_share_results() {
     assert!(Arc::ptr_eq(a.layers.walls.as_ref().unwrap(), b.layers.walls.as_ref().unwrap()));
     assert_eq!((a.context.id, b.context.id), (ObjectId(0), ObjectId(1)));
     assert!(lock(&session.made).is_empty());
+}
+
+#[test]
+fn equal_objects_share_seams_unless_they_have_zones() {
+    let seams_of = |objects: Vec<Object>| {
+        let session = Session::new(Keep::Nothing);
+        let result = session.start(plate(objects), Step::Walls, Arc::new(())).wait().unwrap();
+        let of_object = |o: &SlicedObject| Finished {
+            context: Arc::new(o.context.clone()),
+            layers: o.layers.clone(),
+            visibility: None,
+        };
+        let finished: Vec<Finished> = result.objects.iter().map(of_object).collect();
+        all_seams(&Job::default(), &finished, &result.plate.objects).unwrap()
+    };
+    let seams = seams_of(vec![cube(50.0), cube(70.0)]);
+    assert!(Arc::ptr_eq(&seams[0], &seams[1]));
+
+    // What is wrong with a zone is said of each object.
+    let mut zoned = [cube(50.0), cube(70.0)];
+    for object in &mut zoned {
+        let mut zone = object.parts[0].clone();
+        zone.kind = PartKind::Seam(SeamModifier::Blocked);
+        object.parts = [object.parts[0].clone(), zone].into();
+    }
+    let seams = seams_of(zoned.into());
+    assert!(!Arc::ptr_eq(&seams[0], &seams[1]));
 }
 
 #[test]
