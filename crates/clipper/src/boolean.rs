@@ -124,6 +124,13 @@ impl Clipper {
             (_, [true, _]) => return self.union(fill, clip, out),
             _ => {}
         }
+        // Walls that go straight up have the same outline on many layers.
+        if subject.clone().eq(clip.clone()) {
+            return match op {
+                BooleanOp::Union | BooleanOp::Intersection => self.union(fill, subject, out),
+                BooleanOp::Difference | BooleanOp::Xor => out.clear(),
+            };
+        }
         // Winding is zero outside a ring's bounds, so whatever lies outside the other operand cannot matter.
         let subject_window = (op == BooleanOp::Intersection).then(|| bounds(clip.clone()));
         let clip_window =
@@ -517,6 +524,33 @@ mod tests {
             }
         }
         assert!(taken > 2000, "{taken}");
+    }
+
+    #[test]
+    fn an_area_and_itself() {
+        let ring = |points: [(i32, i32); 4]| points.map(Point::from);
+        // A square with a hole, across which another one lies.
+        let rings = [
+            ring([(0, 0), (90, 0), (90, 90), (0, 90)]),
+            ring([(20, 20), (20, 70), (70, 70), (70, 20)]),
+            ring([(50, 50), (120, 50), (120, 60), (50, 60)]),
+        ];
+        let slices = || rings.iter().map(|r| &r[..]);
+        let mut clipper = Clipper::new();
+        for (op, rule) in [
+            (BooleanOp::Union, OverlayRule::Union),
+            (BooleanOp::Intersection, OverlayRule::Intersect),
+            (BooleanOp::Difference, OverlayRule::Difference),
+            (BooleanOp::Xor, OverlayRule::Xor),
+        ] {
+            for fill in [FillRule::EvenOdd, FillRule::NonZero, FillRule::Positive, FillRule::Negative] {
+                let mut area = Regions::default();
+                clipper.boolean(op, fill, slices(), slices(), &mut area);
+                let twice: Vec<Vec<Point>> = slices().chain(slices()).map(<[Point]>::to_vec).collect();
+                let expected: Regions = general(&mut clipper, rule, fill, &twice, rings.len());
+                assert_eq!(area, expected, "{op:?} {fill:?}");
+            }
+        }
     }
 
     #[test]
