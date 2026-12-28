@@ -4,15 +4,15 @@ use rayon::prelude::*;
 use rslicer_config::enums::{BrimType, PrintSequence};
 use rslicer_config::exclusions::{Exclusion, Exclusions};
 use rslicer_geometry::{
-    AreaIndex, AreaOps, EPSILON, ExPolygonRef, MultiPolygon, Point, Polygon, ROUND, Rect, RectIndex,
-    UNITS_PER_MM, Vector, loops_outside_in, mm_to_units_f64,
+    AreaIndex, AreaOps, DisjointSets, EPSILON, ExPolygonRef, MultiPolygon, Point, Polygon, ROUND, Rect,
+    RectIndex, UNITS_PER_MM, Vector, loops_outside_in, mm_to_units_f64,
 };
 use rslicer_print::{
     ChainInfo, FilamentId, FlowRole, GroupInfo, Job, LayerId, ObjectContext, Order, RegionId, Role,
     SliceError, Toolpaths,
 };
 
-use super::auto_width::{self, Sets};
+use super::auto_width;
 use super::{Brim, Ear, Line, PlacedObject, Plate, line};
 
 /// Loops are simplified this much, in units.
@@ -200,22 +200,24 @@ fn base(object: &PlacedObject<'_>, spacing: f64) -> Base {
     let inner =
         matches!(kind, BrimType::Inner | BrimType::OuterAndInner) || has_ears && !brim.ears.outer_only;
 
-    let mut taken = Vec::new();
-    for island in outline.iter() {
+    let islands: Vec<ExPolygonRef<'_>> = outline.iter().collect();
+    let taken_by = |island: &ExPolygonRef<'_>| {
         // Brims of neighbors keep off sides without a brim of their own.
         let around = |on: bool| if on { gap } else { spacing.max(gap) };
         let filled = island.contour().offset_with(around(outer), ROUND);
-        let holes: Vec<MultiPolygon> = holes(island).map(|h| h.offset_with(-around(inner), ROUND)).collect();
-        taken.push(filled.difference(&holes));
-    }
+        let holes: Vec<MultiPolygon> = holes(*island).map(|h| h.offset_with(-around(inner), ROUND)).collect();
+        filled.difference(&holes)
+    };
+    let mut taken: Vec<MultiPolygon> = islands.par_iter().map(taken_by).collect();
     let support = object.support.first().filter(|_| context.slicing.raft.is_none());
     taken.extend(support.map(|s| s.islands.clone()));
 
     let mut parts: Vec<MultiPolygon> = Vec::new();
     if outer || inner {
         let ears = ears_by_island(object, raw, outline, follows);
-        for (i, width) in widths(object, raw, outline, spacing) {
-            let Some(island) = outline.get(i) else { continue };
+        let brim_of = |(i, width): (usize, Width)| {
+            let mut parts = Vec::new();
+            let Some(&island) = islands.get(i) else { return parts };
             let corners = |ring: &MultiPolygon, width: f64| corners(brim, ring, width - gap - spacing);
             if outer {
                 let start = island.contour().offset_with(gap, ROUND);
@@ -237,7 +239,9 @@ fn base(object: &PlacedObject<'_>, spacing: f64) -> Base {
                 };
                 parts.push(filled.difference(&end));
             }
-        }
+            parts
+        };
+        parts = widths(object, raw, outline, spacing).into_par_iter().flat_map_iter(brim_of).collect();
     }
     Base { brim: parts.merged(), taken: taken.merged(), islands: outline.offset_with(gap, ROUND) }
 }
@@ -371,7 +375,7 @@ pub fn brims(plate: &Plate<'_>, areas: Vec<Area>) -> Result<Vec<Brim>, SliceErro
     }
     let line = line(plate, Role::Brim)?;
     let spacing = mm_to_units_f64(line.spacing);
-    let mut sets = Sets::of(areas.len());
+    let mut sets = DisjointSets::new(areas.len());
     if combines(plate) {
         for i in 0..areas.len() {
             let reach = areas[i].area.offset_with(2.0 * spacing, ROUND);
@@ -398,7 +402,7 @@ pub fn brims(plate: &Plate<'_>, areas: Vec<Area>) -> Result<Vec<Brim>, SliceErro
             loops: loops(&area, &line),
         }
     };
-    Ok(sets.groups().par_iter().map(brim).collect())
+    Ok(sets.members().par_iter().map(brim).collect())
 }
 
 // Orca: Brim.cpp::tryExPolygonOffset, makeBrimInfillImpl

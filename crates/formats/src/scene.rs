@@ -243,7 +243,7 @@ impl Scene {
         self.problems.retain(|problem| problem.kind != ProblemKind::Open);
         let solids = self.objects.iter().flat_map(|object| object.solids());
         let open: Vec<(&str, usize)> = solids
-            .map(|part| (part.name.as_str(), part.mesh.stats().open_edges))
+            .map(|part| (part.name.as_str(), part.mesh.open_edges()))
             .filter(|(_, open)| *open > 0)
             .collect();
         let detail = |(name, open): &(&str, usize)| {

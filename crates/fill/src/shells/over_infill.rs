@@ -1,5 +1,6 @@
 //! Bridges over sparse infill: finds solid areas with little below them, and stretches them to the lines that can hold them.
 
+use rayon::prelude::*;
 use rslicer_config::enums::{ExtraBridgeLayer, InfillPattern, InternalBridgeFilter};
 use rslicer_config::{RegionConfig, Step};
 use rslicer_geometry::{
@@ -24,6 +25,8 @@ const DEPTH: f64 = 0.9;
 const REACHES: [f64; 3] = [10.0, 40.0, 2000.0];
 /// Lines of lightning infill farther from a bridge than this do not hold it.
 const LIGHTNING_REACH: f64 = 10.0;
+/// How many layers that depend on each other are prepared at once. More only takes memory.
+const AHEAD: usize = 16;
 
 /// A solid area that wants to be a bridge.
 #[derive(Clone, Debug)]
@@ -175,11 +178,23 @@ pub(super) fn stretch(
 
     let done = job.par_layers(Step::Shells, clusters.len(), |cluster| {
         let mut done: Vec<(LayerId, Vec<Candidate>)> = Vec::new();
-        for &layer in &clusters[cluster.index()] {
-            job.check()?;
-            let stretch = Stretch { object, areas, fill, layer, rotation, direction };
-            let bridges = stretch.run(&candidates[layer], &done, sparse_lines)?;
-            done.push((layer, bridges));
+        // Most of the work does not need the bridges below.
+        for layers in clusters[cluster.index()].chunks(AHEAD) {
+            let ready: Vec<Result<_, SliceError>> = layers
+                .par_iter()
+                .map(|&layer| {
+                    job.check()?;
+                    let candidates = by_distance(&candidates[layer]);
+                    let stretch = Stretch { object, areas, fill, layer, candidates, rotation, direction };
+                    Ok((stretch.surroundings(sparse_lines)?, stretch))
+                })
+                .collect();
+            for ready in ready {
+                job.check()?;
+                let (around, stretch) = ready?;
+                let bridges = stretch.run(&around, &done)?;
+                done.push((stretch.layer, bridges));
+            }
         }
         Ok(done)
     })?;
@@ -199,64 +214,91 @@ struct Stretch<'a> {
     areas: &'a Layered<WallAreas>,
     fill: &'a State,
     layer: LayerId,
+    /// The areas to bridge, in the order to do so.
+    candidates: Vec<&'a Candidate>,
     rotation: f64,
     direction: &'a (dyn Fn(RegionId, LayerId) -> f64 + Sync),
 }
 
+/// What there is on a layer and below it, but for bridges.
+struct Surroundings {
+    /// Where the infill below is sparse as deep as a bridge needs it.
+    hollow: MultiPolygon,
+    /// How far down that is.
+    bottom: f64,
+    top: MultiPolygon,
+    /// What bridges may cover if it is hollow below.
+    internal: MultiPolygon,
+    lightning: MultiPolygon,
+    /// Everything within the walls.
+    whole: MultiPolygon,
+    /// The lines of the infill below.
+    lines: Vec<Polyline>,
+}
+
 impl Stretch<'_> {
-    fn run(
+    fn surroundings(
         &self,
-        candidates: &[Candidate],
-        below: &[(LayerId, Vec<Candidate>)],
         sparse_lines: &(dyn Fn(LayerId) -> Result<Vec<Polyline>, SliceError> + Sync),
-    ) -> Result<Vec<Candidate>, SliceError> {
-        let mut candidates: Vec<&Candidate> = candidates.iter().collect();
-        order_by_distance(&mut candidates);
+    ) -> Result<Surroundings, SliceError> {
         let layer_below = self.layer.below().expect("the first layer has no candidates");
-        let first_flow = bridge_flow(self.object, self.layer, candidates[0].region)?;
-        let spacing = mm_to_units_f64(first_flow.spacing());
-        let bottom = self.object.plan[self.layer].print_z - first_flow.height() * DEPTH - EPSILON_MM;
-
-        let mut deep = self.hollow_below(bottom);
-        let filled: Vec<&MultiPolygon> = below
-            .iter()
-            .rev()
-            .take_while(|(layer, _)| self.object.plan[*layer].print_z >= bottom)
-            .flat_map(|(_, bridges)| bridges.iter().map(|b| &b.area))
-            .collect();
-        if !filled.is_empty() {
-            deep = deep.difference(&filled);
-        }
-        let deep = deep.offset(1.5 * spacing);
-
+        let flow = bridge_flow(self.object, self.layer, self.candidates[0].region)?;
+        let bottom = self.object.plan[self.layer].print_z - flow.height() * DEPTH - EPSILON_MM;
         let regions = &self.fill[self.layer];
         let collect = |kinds: &[SurfaceKind]| {
             let mut out = MultiPolygon::new();
             regions.iter().for_each(|r| kinds.iter().for_each(|&k| append(&mut out, r.of(k))));
             out
         };
-        let top = collect(&[Top]);
-        let free = collect(&[Internal, InternalSolid]).closed(SLACK).intersection(&deep);
         let mut lightning = MultiPolygon::new();
         for (region, areas) in self.object.region_ids().zip(regions) {
             if self.object.region(region).sparse_infill.pattern == InfillPattern::Lightning {
                 append(&mut lightning, areas.of(Internal));
             }
         }
-        let whole = self.areas[self.layer].fill.all().closed(SLACK);
-        let core = deep.offset(-4.5 * spacing);
-        let anchors = {
-            let lines = sparse_lines(layer_below)?;
-            free.offset(-spacing).clip_paths(lines.iter().map(|l| &**l), Keep::Inside)
+        Ok(Surroundings {
+            hollow: self.hollow_below(bottom),
+            bottom,
+            top: collect(&[Top]),
+            internal: collect(&[Internal, InternalSolid]).closed(SLACK),
+            lightning,
+            whole: self.areas[self.layer].fill.all().closed(SLACK),
+            lines: sparse_lines(layer_below)?,
+        })
+    }
+
+    fn run(
+        &self,
+        surroundings: &Surroundings,
+        below: &[(LayerId, Vec<Candidate>)],
+    ) -> Result<Vec<Candidate>, SliceError> {
+        let Surroundings { hollow, bottom, top, internal, lightning, whole, lines } = surroundings;
+        let first_flow = bridge_flow(self.object, self.layer, self.candidates[0].region)?;
+        let spacing = mm_to_units_f64(first_flow.spacing());
+        let filled: Vec<&MultiPolygon> = below
+            .iter()
+            .rev()
+            .take_while(|(layer, _)| self.object.plan[*layer].print_z >= *bottom)
+            .flat_map(|(_, bridges)| bridges.iter().map(|b| &b.area))
+            .collect();
+        let deep = if filled.is_empty() {
+            hollow.offset(1.5 * spacing)
+        } else {
+            hollow.difference(&filled).offset(1.5 * spacing)
         };
-        let anchors = Voters::new(anchors.iter().flat_map(|l| l.segments()), f64::INFINITY);
+        let anchored = || {
+            let free = internal.intersection(&deep);
+            let anchors = free.offset(-spacing).clip_paths(lines.iter().map(|l| &**l), Keep::Inside);
+            (free, Voters::new(anchors.iter().flat_map(|l| l.segments()), f64::INFINITY))
+        };
+        let (core, (free, anchors)) = rayon::join(|| deep.offset(-4.5 * spacing), anchored);
 
         let [deep, core, top, free, lightning, whole] =
-            [&deep, &core, &top, &free, &lightning, &whole].map(AreaIndex::new);
+            [&deep, &core, top, &free, lightning, whole].map(AreaIndex::new);
         let around = Around { top, free, whole, anchors };
         let mut out: Vec<Candidate> = Vec::new();
         let mut bounds: Vec<Rect> = Vec::new();
-        for candidate in candidates {
+        for &candidate in &self.candidates {
             let flow = bridge_flow(self.object, self.layer, candidate.region)?;
             let spacing = mm_to_units_f64(flow.spacing());
             let infill = &self.object.region(candidate.region).sparse_infill;
@@ -275,7 +317,7 @@ impl Stretch<'_> {
                 candidate,
                 &bridged,
                 turning && !around.anchors.is_empty(),
-                layer_below,
+                self.layer.below().expect("the first layer has no candidates"),
             );
             let bridge = Bridge {
                 area: &bridged,
@@ -386,7 +428,8 @@ impl Bridge<'_> {
         let whole = around.whole.near(place, margin);
 
         let mut segments: Vec<Segment> = Vec::new();
-        for area in [whole.offset(1.3 * spacing), limits.offset(0.3 * spacing)] {
+        let (outer, inner) = rayon::join(|| whole.offset(1.3 * spacing), || limits.offset(0.3 * spacing));
+        for area in [outer, inner] {
             segments.extend(area.rings().flat_map(|r| r.segments()));
         }
         segments.extend(around.anchors.near(place));
@@ -441,15 +484,17 @@ impl Bridge<'_> {
 }
 
 /// Starts at the lower left, and goes on with the areas nearest to the first.
-fn order_by_distance(candidates: &mut [&Candidate]) {
+fn by_distance(candidates: &[Candidate]) -> Vec<&Candidate> {
+    let mut candidates: Vec<&Candidate> = candidates.iter().collect();
     candidates.sort_by_key(|c| {
         let min = c.area.bounds().min;
         (min.x, min.y)
     });
-    if let [first, rest @ ..] = candidates {
+    if let [first, rest @ ..] = &mut candidates[..] {
         let origin = first.area.bounds().max;
         rest.sort_by_key(|c| c.area.bounds().min.distance_sq(origin));
     }
+    candidates
 }
 
 /// Puts the bridges into the fill areas, and supports them near walls by more solid infill below.

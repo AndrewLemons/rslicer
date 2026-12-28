@@ -24,8 +24,19 @@ pub(crate) struct OutlineUnion {
     passes: Vec<Pass>,
     /// `passes[starts[e]..starts[e + 1]]` are on edge `e`.
     starts: Vec<u32>,
+    kept: Vec<Kept>,
     result: Rings,
     ring: Vec<Point>,
+}
+
+/// A ring of `raw` that is part of the boundary.
+#[derive(Clone, Copy)]
+struct Kept {
+    /// Its leftmost point, and the lowest of these.
+    point: Point,
+    ring: u32,
+    leftmost: u32,
+    is_reversed: bool,
 }
 
 /// One of the two edges at a crossing.
@@ -44,6 +55,9 @@ struct Pass {
 
 /// Positions on an edge closer than this may be in the wrong order.
 const SAME_POSITION: f64 = 1e-13;
+
+/// Give up on looking for crossings after comparing this many pairs of edges.
+const MOST_PAIRS: usize = 1 << 26;
 
 /// Appends a ring without repeated points, points on straight edges and spikes without width. None of these affect
 /// winding numbers.
@@ -81,6 +95,7 @@ impl OutlineUnion {
             + of(&self.unsorted)
             + of(&self.passes)
             + of(&self.starts)
+            + of(&self.kept)
             + of(&self.ring)
             + self.raw.memory()
             + self.result.memory()
@@ -90,11 +105,11 @@ impl OutlineUnion {
     /// Finds what `raw` covers with a positive winding number. `None` if that takes a general arrangement.
     pub fn positive(&mut self) -> Option<&Rings> {
         self.result.clear();
-        if self.raw.is_empty() {
+        if self.raw.is_empty() || self.take_convex() {
             return Some(&self.result);
         }
         self.index(false);
-        if !self.find_crossings(false) {
+        if !self.find_crossings(false, true) {
             return None;
         }
         if !self.order_passes() || !self.trace() {
@@ -102,18 +117,90 @@ impl OutlineUnion {
         }
         if !self.passes.is_empty() {
             self.index(true);
-            if !self.find_crossings(true) || !self.unsorted.is_empty() {
+            if !self.find_crossings(true, false) {
                 return None;
             }
         }
         Some(&self.result)
     }
 
+    /// Finds what `raw` covers if no edges meet: every ring is either part of the boundary or not. `None` if some do.
+    ///
+    /// `is_inside` gets the winding numbers of the rings before `second`, and of those from there on.
+    ///
+    /// Rings come out in the order of `i_overlay`, so that it does not show which of the two has done it.
+    pub fn without_crossings(
+        &mut self,
+        second: usize,
+        is_inside: impl Fn([i32; 2]) -> bool,
+    ) -> Option<&Rings> {
+        self.result.clear();
+        self.index(false);
+        if !self.find_crossings(false, false) {
+            return None;
+        }
+        let Self { raw, grid, seen, kept, result, .. } = self;
+        kept.clear();
+        for (i, ring) in raw.iter().enumerate() {
+            let right = grid.windings_beside(seen, ring[0], ring[1] - ring[0], -1, second as u32);
+            let mut left = right;
+            left[usize::from(i >= second)] += 1;
+            let (left, right) = (is_inside(left), is_inside(right));
+            if left == right {
+                continue;
+            }
+            let (leftmost, &point) =
+                ring.iter().enumerate().min_by_key(|(_, p)| (p.x, p.y)).expect("rings have points");
+            kept.push(Kept { point, ring: i as u32, leftmost: leftmost as u32, is_reversed: right });
+        }
+        kept.sort_unstable_by_key(|kept| (kept.point.x, kept.point.y));
+        for kept in kept.iter() {
+            let ring = raw.ring(kept.ring as usize);
+            let at = kept.leftmost as usize;
+            let is_hole = (double_area(ring) < 0.0) != kept.is_reversed;
+            // Holes begin with the leftmost point, and others with the one before it.
+            if kept.is_reversed {
+                let start = if is_hole { at + 1 } else { (at + 1) % ring.len() + 1 };
+                result.push(ring[..start].iter().rev().chain(ring[start..].iter().rev()).copied());
+            } else {
+                let start = if is_hole { at } else { (at + ring.len() - 1) % ring.len() };
+                result.push(ring[start..].iter().chain(&ring[..start]).copied());
+            }
+        }
+        Some(&self.result)
+    }
+
+    /// Fills `result` right away if all rings are convex and apart from each other, as they mostly are around small islands.
+    /// There is nothing to unite then.
+    fn take_convex(&mut self) -> bool {
+        /// More rings than this are rarely all convex.
+        const MOST: usize = 16;
+        if self.raw.len() > MOST {
+            return false;
+        }
+        self.boxes.clear();
+        self.boxes.extend(self.raw.iter().map(|ring| Rect::from_points(ring.iter().copied())));
+        let meets = |(i, a): (usize, &Rect)| self.boxes[..i].iter().any(|b| a.intersects(*b));
+        if self.boxes.iter().enumerate().any(meets) {
+            return false;
+        }
+        for ring in self.raw.iter() {
+            match convexity(ring) {
+                Some(Convexity::CounterClockwise) => self.result.push(ring.iter().copied()),
+                // It has shrunk through itself, so its winding number is negative.
+                Some(Convexity::Clockwise) => {}
+                None => {
+                    self.result.clear();
+                    return false;
+                }
+            }
+        }
+        true
+    }
+
     /// How many edges of `raw` cross others, without keeping what is found. Stops soon after `most`. Edges that only touch
     /// do not count, and long ones that cross at a small angle count more than once.
     pub fn count_crossings(&mut self, most: usize) -> usize {
-        /// Copies of the same body cross nowhere, however many pairs of edges there are. A lattice has few pairs that do not.
-        const MOST_PAIRS: usize = 1 << 26;
         self.index(false);
         let sides = |a: Point, b: Point, p: Point, q: Point| {
             let (p, q) = (cross3(a, b, p), cross3(a, b, q));
@@ -131,6 +218,7 @@ impl OutlineUnion {
                     }
                 }
                 pairs += items.len() - k;
+                // Copies of the same body cross nowhere, however many pairs there are. A lattice has few pairs that do not.
                 if count > most || pairs > MOST_PAIRS {
                     return count;
                 }
@@ -152,11 +240,13 @@ impl OutlineUnion {
         self.grid.build();
     }
 
-    /// Fills `unsorted`, or returns false if edges touch in any other way.
-    fn find_crossings(&mut self, result: bool) -> bool {
+    /// Fills `unsorted`, or returns false if edges touch in any other way, cross although they may not, or are too crowded
+    /// to compare them all.
+    fn find_crossings(&mut self, result: bool, may_cross: bool) -> bool {
         let ends = if result { self.result.ends() } else { self.raw.ends() };
         let (grid, boxes) = (&self.grid, &self.boxes);
         self.unsorted.clear();
+        let mut pairs = 0;
         for cell in 0..grid.cell_count() {
             let items = grid.cell(cell);
             for (k, &i) in items.iter().enumerate() {
@@ -183,7 +273,7 @@ impl OutlineUnion {
                     if (c > 0 && d > 0) || (c < 0 && d < 0) {
                         continue;
                     }
-                    if a == 0 || b == 0 || c == 0 || d == 0 {
+                    if !may_cross || a == 0 || b == 0 || c == 0 || d == 0 {
                         return false;
                     }
                     let den = de.cross(df) as f64;
@@ -193,6 +283,10 @@ impl OutlineUnion {
                         Pass { edge: i, other: j, t: c as f64 / den, change: -change, ..Pass::default() };
                     self.unsorted.push(pass);
                     self.unsorted.push(Pass { edge: j, other: i, t: -a as f64 / den, change, ..pass });
+                }
+                pairs += items.len() - k;
+                if pairs > MOST_PAIRS {
+                    return false;
                 }
             }
         }
@@ -321,6 +415,32 @@ impl OutlineUnion {
     }
 }
 
+#[derive(Debug, PartialEq)]
+enum Convexity {
+    CounterClockwise,
+    Clockwise,
+}
+
+/// Which way a convex ring goes around, or `None` for others. The ring must have been through [`push_tidy`].
+///
+/// All turns to the same side are not enough, since a ring that goes around twice has them as well. It also changes between up
+/// and down more than twice.
+fn convexity(ring: &[Point]) -> Option<Convexity> {
+    let goes_up = |a: Point, b: Point| (b.y, b.x) > (a.y, a.x);
+    let (mut a, mut b) = (ring[ring.len() - 2], ring[ring.len() - 1]);
+    let is_left = cross3(a, b, ring[0]) > 0;
+    let mut changes = 0;
+    for &c in ring {
+        let turn = cross3(a, b, c);
+        if turn == 0 || (turn > 0) != is_left {
+            return None;
+        }
+        changes += u32::from(goes_up(a, b) != goes_up(b, c));
+        (a, b) = (b, c);
+    }
+    (changes == 2).then_some(if is_left { Convexity::CounterClockwise } else { Convexity::Clockwise })
+}
+
 /// Twice the signed area, relative to the first point to keep the numbers small.
 fn double_area(ring: &[Point]) -> f64 {
     ring.windows(2).map(|w| (w[0] - ring[0]).cross(w[1] - ring[0]) as f64).sum()
@@ -436,4 +556,72 @@ pub(crate) fn nest(rings: &Rings, out: &mut Regions) -> bool {
         out.finish_region();
     }
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ring(points: &[(i32, i32)]) -> Vec<Point> {
+        points.iter().copied().map(Point::from).collect()
+    }
+
+    #[test]
+    fn convex_rings_go_around_once() {
+        let square = [(0, 0), (9, 0), (9, 9), (0, 9)];
+        let mut back = square;
+        back.reverse();
+        assert_eq!(convexity(&ring(&square)), Some(Convexity::CounterClockwise));
+        assert_eq!(convexity(&ring(&back)), Some(Convexity::Clockwise));
+        assert_eq!(convexity(&ring(&[(0, 0), (9, 1), (3, 5)])), Some(Convexity::CounterClockwise));
+        // A dent, a bow tie, and a star that turns left everywhere but goes around twice.
+        assert_eq!(convexity(&ring(&[(0, 0), (9, 0), (5, 2), (4, 9)])), None);
+        assert_eq!(convexity(&ring(&[(0, 0), (9, 9), (9, 0), (0, 8)])), None);
+        assert_eq!(convexity(&ring(&[(0, 10), (-6, -8), (10, 3), (-10, 3), (6, -8)])), None);
+    }
+
+    /// One long edge makes the cells so large that all others share a few of them.
+    #[test]
+    fn crowded_edges_are_not_all_compared() {
+        let comb = |teeth: i32| {
+            let top = (0..teeth).rev().flat_map(|i| [(4 * i + 2, 9), (4 * i, 1)]);
+            let mut points = ring(&[(0, -9), (1 << 28, -9)]);
+            points.extend(top.map(Point::from));
+            let mut union = OutlineUnion::default();
+            push_tidy(&mut points, &mut union.raw);
+            union.index(false);
+            union
+        };
+        assert!(comb(1000).find_crossings(false, false));
+        assert!(!comb(20_000).find_crossings(false, false));
+    }
+
+    #[test]
+    fn convex_rings_come_out_as_from_the_long_way() {
+        let mut seed = 7u64;
+        let mut random = |most: i32| {
+            seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+            (seed >> 33) as i32 % most
+        };
+        let mut taken = 0;
+        for _ in 0..20_000 {
+            let mut union = OutlineUnion::default();
+            for _ in 0..=random(3) {
+                let (x, y, size) = (random(300), random(300), 5 + random(100));
+                let mut points: Vec<Point> =
+                    (0..3 + random(4)).map(|_| Point::new(x + random(size), y + random(size))).collect();
+                push_tidy(&mut points, &mut union.raw);
+            }
+            if union.raw.is_empty() || !union.take_convex() {
+                continue;
+            }
+            taken += 1;
+            let short = union.result.clone();
+            union.result.clear();
+            union.index(false);
+            assert!(union.find_crossings(false, true) && union.order_passes() && union.trace());
+            assert_eq!(union.result, short, "{:?}", union.raw);
+        }
+        assert!(taken > 1000, "{taken}");
+    }
 }

@@ -21,7 +21,7 @@ use rslicer_config::keys;
 use std::collections::VecDeque;
 
 use rslicer_gcode::Section;
-use rslicer_gcode::variables::Templates;
+use rslicer_gcode::variables::{PrintVariables, Templates};
 use rslicer_print::{FilamentId, Job, SliceError};
 
 pub use input::{Brim, Copy, Input, Object, Skirt};
@@ -45,6 +45,7 @@ pub struct Sequence<'a> {
     layers: Vec<PrintLayer<'a>>,
     next: usize,
     prepared: VecDeque<Prepared>,
+    file_start: String,
 }
 
 /// Puts everything that a print consists of in order, as a stream of moves.
@@ -58,6 +59,7 @@ pub fn sequence<'a>(job: &Job, input: &'a Input) -> Result<Sequence<'a>, SliceEr
         .map(|f| FilamentMotion::new(&input.config, &input.tools, FilamentId::from_index(f)))
         .collect();
     let nozzle = Nozzle::new(&input.config, filaments);
+    let file_start = file_start(input, &variables)?;
     let templates = Templates::new(&*input.settings, &input.templates, &variables, 0);
     let mut printer = Printer::new(input, Writer::new(input, nozzle, templates), &layers);
     printer.start(&layers[0], &input.labels())?;
@@ -68,14 +70,12 @@ pub fn sequence<'a>(job: &Job, input: &'a Input) -> Result<Sequence<'a>, SliceEr
         layers,
         next: 0,
         prepared: VecDeque::new(),
+        file_start,
     })
 }
 
-/// The text for the start of the file, from the template `gcode.file_header`.
-pub fn file_start(input: &Input, job: &Job) -> Result<String, SliceError> {
-    let layers = schedule::schedule(job, input)?;
-    let variables = start::variables(input, &layers);
-    let templates = Templates::new(&*input.settings, &input.templates, &variables, 0);
+fn file_start(input: &Input, variables: &PrintVariables) -> Result<String, SliceError> {
+    let templates = Templates::new(&*input.settings, &input.templates, variables, 0);
     let filaments =
         vec![FilamentMotion::new(&input.config, &input.tools, FilamentId(0)); input.tools.filament_count()];
     let mut writer = Writer::new(input, Nozzle::new(&input.config, filaments), templates);
@@ -86,6 +86,11 @@ impl Sequence<'_> {
     /// Layers of the print, without start and end.
     pub fn layer_count(&self) -> usize {
         self.layers.len()
+    }
+
+    /// The text for the start of the file, from the template `gcode.file_header`.
+    pub fn file_start(&self) -> &str {
+        &self.file_start
     }
 
     fn step(&mut self) -> Result<Option<rslicer_gcode::Layer>, SliceError> {

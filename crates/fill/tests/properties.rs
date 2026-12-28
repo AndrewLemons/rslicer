@@ -382,6 +382,29 @@ fn solid_layers_are_covered() {
     }
 }
 
+#[test]
+fn shells_are_as_thick_as_asked_for() {
+    let solid = |more: &[(&'static str, &'static str)]| {
+        let layers = Block::cube(more).print();
+        let is_solid = |l: &&Toolpaths| !l.roles().contains(Role::SparseInfill);
+        layers.iter().filter(|(_, l)| is_solid(l)).map(|(id, _)| id.0).collect::<Vec<_>>()
+    };
+    for mode in ["none", "ensure_critical_only", "ensure_moderate", "ensure_all"] {
+        let layers = [
+            ("ensure_vertical_shell_thickness", mode),
+            ("bottom_shell_layers", "3"),
+            ("bottom_shell_thickness", "0"),
+            ("top_shell_layers", "2"),
+        ];
+        let by_number = [&layers[..], &[("top_shell_thickness", "0")]].concat();
+        assert_eq!(solid(&by_number), [0, 1, 2, 48, 49], "{mode}");
+        // More layers than their number if they are thin, and some that nothing exposed asks for.
+        let by_thickness =
+            [&layers[..], &[("top_shell_thickness", "0.8"), ("extra_solid_infills", "3,20#2")]].concat();
+        assert_eq!(solid(&by_thickness), [0, 1, 2, 19, 20, 46, 47, 48, 49], "{mode}");
+    }
+}
+
 // Orca: test_fill.cpp, "Separated infill fills each body like the body sliced alone"
 #[test]
 fn separated_bodies_are_filled_as_if_alone() {

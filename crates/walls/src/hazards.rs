@@ -102,7 +102,7 @@ fn curled(
             let Some(near) = trees[i - 1].nearest(middle) else { continue };
             part.below = near.segment as u32;
             let inside =
-                edges.signed_distance(middle) / UNITS_PER_MM + 0.5 * f64::from(part.line_width) < 0.0;
+                edges.signed_distance_to_area(middle) / UNITS_PER_MM + 0.5 * f64::from(part.line_width) < 0.0;
             let distance = middle.distance(near.point) / UNITS_PER_MM;
             part.distance = if inside { -distance } else { distance } as f32;
         }

@@ -11,9 +11,11 @@ mod align;
 mod candidates;
 mod contours;
 mod outline;
+mod samples;
 mod spline;
 mod surface;
 
+use rayon::prelude::*;
 use rslicer_config::Step;
 use rslicer_config::enums::SeamPosition;
 use rslicer_geometry::glam::Vec2;
@@ -26,8 +28,8 @@ use rslicer_print::{
 
 use candidates::{Collector, Judge, LayerCandidates, WallInfo, random_place};
 use outline::Outline;
-use surface::{Guides, Visibility, ZoneUse};
-pub use surface::{Surface, SurfacePart, Zone, ZoneKind};
+use surface::{Guides, ZoneUse};
+pub use surface::{Surface, SurfacePart, Visibility, Zone, ZoneKind};
 
 /// Walls may hang over by the height of the layer, that is by 45°.
 const OVERHANG_SLOPE: f64 = 1.0;
@@ -86,25 +88,23 @@ pub struct Placement {
 }
 
 impl Seams {
-    /// Finds seams for an object, whose walls and islands must be there.
+    /// Finds seams for an object, whose walls and islands must be there. `visibility` must be that of `surface` for the
+    /// position of seams that is set.
     // Orca: SeamPlacer.cpp::SeamPlacer::init
     pub fn new(
         job: &Job,
         context: &ObjectContext,
         layers: &ObjectLayers,
         surface: &Surface<'_>,
+        visibility: &Visibility,
     ) -> Result<Self, SliceError> {
         let is_staggered = context.config.seam.staggered_inner;
         let Some(walls) = &layers.walls else { return Ok(Self { layers: vec![], is_staggered }) };
         let mode = context.config.seam.position;
         let judge = Judge { mode };
         let heights: Vec<f32> = context.plan.layers().iter().map(|l| l.slice_z as f32).collect();
-        let sees = matches!(mode, SeamPosition::Aligned | SeamPosition::AlignedBack | SeamPosition::Nearest);
-        let (guides, visibility) = rayon::join(
-            || Guides::new(job, surface, &heights),
-            || sees.then(|| Visibility::new(job, surface, mode == SeamPosition::AlignedBack)).transpose(),
-        );
-        let (guides, visibility) = (guides?, visibility?);
+        debug_assert!(visibility.is_for(mode));
+        let guides = Guides::new(job, surface, &heights)?;
         let outlines = layers.islands.as_ref();
         let outline_of = |layer: LayerId| {
             let islands = outlines.and_then(|i| i.get(layer))?;
@@ -122,7 +122,7 @@ impl Seams {
             for c in candidates {
                 let width = f64::from(walls[c.wall as usize].width);
                 let at = Point::from_mm(c.at.as_dvec2());
-                let distance_to = |tree: &SegmentTree| tree.signed_distance(at) / UNITS_PER_MM;
+                let distance_to = |tree: &SegmentTree| tree.signed_distance_to_area(at) / UNITS_PER_MM;
                 if let Some(below) = &below {
                     let distance = distance_to(below);
                     c.overhang = (distance + 0.65 * width - OVERHANG_SLOPE * height).max(0.0) as f32;
@@ -131,8 +131,8 @@ impl Seams {
                 if let Some(around) = &around {
                     c.depth = (distance_to(around) + 0.65 * width) as f32;
                 }
-                if let Some(visibility) = &visibility {
-                    c.visibility = visibility.at(c.at.extend(heights[id.index()]));
+                if let Some(visibility) = visibility.at(c.at.extend(heights[id.index()])) {
+                    c.visibility = visibility;
                 }
             }
             Ok((layer, wall_of))
@@ -284,8 +284,10 @@ fn choose(
     nozzle: f64,
 ) -> Result<Vec<Choice>, SliceError> {
     let is_random = judge.mode == SeamPosition::Random;
-    let best: Vec<Vec<usize>> =
-        layers.iter().map(|l| (0..l.walls.len()).map(|w| judge.best(l, w, Vec2::ZERO)).collect()).collect();
+    let best: Vec<Vec<usize>> = layers
+        .par_iter()
+        .map(|l| (0..l.walls.len()).map(|w| judge.best(l, w, Vec2::ZERO)).collect())
+        .collect();
     let placed = match is_random {
         true => vec![],
         false => align::align(job, layers, heights, judge, &best, nozzle)?,

@@ -95,14 +95,16 @@ Time and peak memory for slicing a model to finished G-code with both command li
 
 | Print | OrcaSlicer 2.5.4 | rslicer |
 | --- | --- | --- |
-| 3DBenchy, Voron 2.4 | 1.8 s, 333 MB | 0.85 s, 132 MB |
-| 3DBenchy, Bambu Lab X1 Carbon | 2.3 s, 379 MB | 0.91 s, 141 MB |
-| 3DBenchy, Bambu Lab P1S | 2.7 s, 382 MB | 1.1 s, 142 MB |
-| Stanford bunny with organic supports | 6.8 s, 974 MB | 5.0 s, 162 MB |
+| 3DBenchy, Voron 2.4 | 0.72 s, 321 MB | 0.27 s, 111 MB |
+| 3DBenchy, Bambu Lab X1 Carbon | 0.89 s, 374 MB | 0.32 s, 120 MB |
+| 3DBenchy, Bambu Lab P1S | 0.92 s, 376 MB | 0.31 s, 123 MB |
+| Stanford bunny with organic supports | 2.3 s, 973 MB | 1.3 s, 180 MB |
 
-We measured this on 2026-12-24 on an Apple M4 Pro, with the fastest time and the highest memory of five runs. The machine was
-also running other builds, so the ratios are rough. In all four prints our G-code still differs from Orca's in at least one
-measure. `cargo parity run perf --bench` repeats the measurement.
+We measured this on 2026-12-27 on an Apple M4 Pro, with the fastest time and the highest memory of five runs. In all four
+prints our G-code still differs from Orca's in at least one measure. `cargo parity run perf --bench` repeats the measurement.
+
+The engine slices a ball of 1 million triangles in 1.0 s and one of 23 million in 1.3 s.
+[ARCHITECTURE.md](docs/ARCHITECTURE.md#performance-and-memory-budget) has more on large models.
 
 ## Contributing
 

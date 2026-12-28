@@ -3,7 +3,6 @@
 use std::io::{self, Write};
 use std::sync::Arc;
 
-use rayon::prelude::*;
 use rslicer_config::enums::{BedTemperatureFormula, ScarfSeam};
 use rslicer_config::{DynamicConfig, Key, List, Lookup, PrintConfig, Step, TemplateCache, keys};
 use rslicer_gcode::emit::{Document, Emitter, LineWidths};
@@ -15,6 +14,7 @@ use rslicer_gcode::{
 };
 use rslicer_geometry::{AreaOps, Point, UNITS_PER_MM, Vector};
 use rslicer_model::{BuildVolume, PartKind};
+use rslicer_plan::seam::Visibility;
 use rslicer_plan::sequence;
 use rslicer_plan::tools::{self, Avoid, ToolPlan};
 use rslicer_plan::tower::Tower;
@@ -26,7 +26,8 @@ use rslicer_support::{Adhesion, Ear, PlacedObject};
 use crate::package::Facts;
 use crate::plate::{Plate, has_support};
 use crate::problem::Problem;
-use crate::seams::find_seams;
+use crate::relay::relay;
+use crate::seams::all_seams;
 use crate::session::Failure;
 use crate::snapshot::{About, Snapshot};
 use crate::tower::make_tower;
@@ -36,6 +37,8 @@ use crate::validate::bed_temperatures;
 pub(crate) struct Finished {
     pub context: Arc<ObjectContext>,
     pub layers: ObjectLayers,
+    /// For seams. Found when they are placed if it is not there.
+    pub visibility: Option<Arc<Visibility>>,
 }
 
 /// A finished print, ready to be shown and written.
@@ -189,11 +192,7 @@ pub(crate) fn sequence_input(
     adhesion: Adhesion,
 ) -> Result<sequence::Input, SliceError> {
     let labels = labels(snapshot, plate);
-    let seams: Vec<_> = objects
-        .par_iter()
-        .zip(&plate.objects)
-        .map(|(object, print)| find_seams(job, object, print).map(Arc::new))
-        .collect::<Result<_, _>>()?;
+    let seams = all_seams(job, &objects, &plate.objects)?;
     let objects = objects.into_iter().zip(&plate.objects).zip(labels).zip(seams).map(
         |(((object, print), labels), seams)| {
             let copies = print.copies.iter().zip(labels);
@@ -360,38 +359,56 @@ impl Print {
         let config = &*plate.print;
         let failed =
             |e: StageError| SliceError::Step { step: Step::Gcode, layer: None, reason: e.to_string() };
-        let mut pipeline = Pipeline::new(config).map_err(failed)?;
-        if input.can_skip_objects() {
-            pipeline = pipeline.with_skips();
-        }
+        let pipeline = Pipeline::new(config).map_err(failed)?;
+        let pipeline = if input.can_skip_objects() { pipeline.with_skips() } else { pipeline };
         let mut sequence = sequence::sequence(job, &input)?;
         let count = sequence.layer_count();
-        let mut done = Vec::with_capacity(count + 2);
-        loop {
+        let file_start = sequence.file_start().to_owned();
+        let batches = std::iter::from_fn(move || {
             let mut batch = Vec::with_capacity(BATCH);
             let mut ops = 0;
             while batch.len() < BATCH && ops < MOST_OPS {
-                let Some(layer) = sequence.next().transpose()? else { break };
-                ops += layer.ops.len();
-                batch.push(layer);
+                match sequence.next() {
+                    Some(Ok(layer)) => {
+                        ops += layer.ops.len();
+                        batch.push(layer);
+                    }
+                    Some(Err(error)) => return Some(Err(error)),
+                    None => break,
+                }
             }
-            if batch.is_empty() {
-                break;
+            (!batch.is_empty()).then_some(Ok(batch))
+        });
+        let mut pipeline = Some(pipeline);
+        let mut done = 0;
+        let stages = |batch: Option<Vec<Layer>>| -> Vec<Layer> {
+            let layers = match batch {
+                Some(batch) => pipeline.as_mut().map(|stages| stages.push(batch)),
+                None => pipeline.take().map(Pipeline::finish),
+            };
+            let layers: Vec<Layer> = layers.into_iter().flatten().map(compact).collect();
+            done += layers.len();
+            job.progress(Step::Gcode, done.min(count), count + count / 4);
+            layers
+        };
+        // Both the order and the estimate go move by move, so neither waits for the other.
+        let (mut layers, mut times, estimate) = relay(batches, stages, |batches| {
+            let mut estimator = Estimator::new(EstimateConfig::new(config, false));
+            let (mut layers, mut times) = (Vec::with_capacity(count + 2), Vec::with_capacity(count + 2));
+            for layer in batches.flatten() {
+                times.extend(estimator.push(&layer));
+                layers.push(layer);
             }
-            done.extend(pipeline.push(batch).into_iter().map(compact));
-            job.progress(Step::Gcode, done.len().min(count), count + count / 4);
-        }
-        done.extend(pipeline.finish().into_iter().map(compact));
-        drop(sequence);
-        let file_start = sequence::file_start(&input, job)?;
+            let (rest, estimate) = estimator.finish();
+            times.extend(rest);
+            (layers, times, estimate)
+        })?;
         let labels = input.labels();
         let tools = input.plan.clone();
         let facts = Facts::new(snapshot, plate, &input);
         let objects: Vec<Arc<ObjectContext>> = input.objects.iter().map(|o| o.context.clone()).collect();
         // Frees the toolpaths unless they are kept.
         drop(input);
-        let mut layers = done;
-        let (mut times, estimate) = Estimator::run(EstimateConfig::new(config, false), &layers);
         preheat(config, &mut layers, &mut times);
         rest_idle(config, &mut layers, &mut times);
         let (conflict, statistics) = rayon::join(

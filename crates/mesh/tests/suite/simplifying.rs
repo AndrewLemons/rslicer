@@ -1,5 +1,7 @@
 //! Ported from the reference's test_indexed_triangle_set.cpp, plus invariants.
 
+use std::sync::atomic::{AtomicUsize, Ordering};
+
 use crate::common;
 
 use common::assert_near;
@@ -85,14 +87,33 @@ fn never_vanishes() {
 #[test]
 fn short_edges_and_samples_are_repeatable() {
     let sphere = shapes::sphere(10.0, 200);
-    let small = collapse_short_edges(&sphere, 4000);
+    let small = collapse_short_edges(&sphere, 4000, Monitor::NONE).unwrap();
     assert!(small.triangles().len() <= 4000);
-    assert_eq!(small, collapse_short_edges(&sphere, 4000));
+    assert_eq!(small, collapse_short_edges(&sphere, 4000, Monitor::NONE).unwrap());
     assert!(distances(&sphere, &small).0 < 0.5);
     let samples = sample_surface(&sphere, 20_000);
     let octant = samples.positions.iter().filter(|p| p.cmpgt(Vec3::ZERO).all()).count();
     assert!((2300..2700).contains(&octant), "{octant}");
     assert!(samples.positions.iter().all(|p| (p.length() - 10.0).abs() < 0.02));
+}
+
+#[test]
+fn collapsing_can_be_canceled_at_any_time() {
+    let sphere = shapes::sphere(10.0, 200);
+    let asked = AtomicUsize::new(0);
+    let count = {
+        let canceled = || asked.fetch_add(1, Ordering::Relaxed) == usize::MAX;
+        let monitor = Monitor { canceled: Some(&canceled), progress: None };
+        collapse_short_edges(&sphere, 4000, monitor).unwrap();
+        asked.swap(0, Ordering::Relaxed)
+    };
+    assert!(count > 3, "{count}");
+    for last in 0..count {
+        let canceled = || asked.fetch_add(1, Ordering::Relaxed) >= last;
+        let monitor = Monitor { canceled: Some(&canceled), progress: None };
+        assert!(matches!(collapse_short_edges(&sphere, 4000, monitor), Err(MeshError::Canceled)));
+        assert_eq!(asked.swap(0, Ordering::Relaxed), last + 1, "goes on after it was canceled");
+    }
 }
 
 #[test]

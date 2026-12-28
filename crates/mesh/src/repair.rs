@@ -1,7 +1,7 @@
 //! Turns damaged meshes into closed solids.
 
 use rslicer_geometry::glam::{DVec2, DVec3, Vec3};
-use rslicer_geometry::{KdTree, Point, TriangleTree};
+use rslicer_geometry::{DisjointSets, KdTree, Point, TriangleTree};
 use rustc_hash::FxHashMap;
 
 use crate::cut::{Plane, triangulate_loops};
@@ -105,20 +105,6 @@ fn edge_of(triangles: &[[u32; 3]], half: u32) -> [u32; 2] {
     [t[e], t[(e + 1) % 3]]
 }
 
-fn find(parents: &mut [u32], mut v: u32) -> u32 {
-    while parents[v as usize] != v {
-        parents[v as usize] = parents[parents[v as usize] as usize];
-        v = parents[v as usize];
-    }
-    v
-}
-
-/// Joins two sets. The lower index stands for both.
-fn join(parents: &mut [u32], a: u32, b: u32) {
-    let (a, b) = (find(parents, a), find(parents, b));
-    parents[a.max(b) as usize] = a.min(b);
-}
-
 impl Work {
     fn position(&self, v: u32) -> DVec3 {
         self.vertices[v as usize].as_dvec3()
@@ -200,17 +186,17 @@ impl Work {
                 None => {}
             }
         }
-        let mut region: Vec<u32> = (0..self.vertices.len() as u32).collect();
+        let mut regions = DisjointSets::new(self.vertices.len());
         for &[a, b, c] in &self.triangles {
-            join(&mut region, a, b);
-            join(&mut region, a, c);
+            regions.join(a as usize, b as usize);
+            regions.join(a as usize, c as usize);
         }
         let mut survives = vec![false; self.vertices.len()];
         for (t, _) in keep.iter().enumerate().filter(|k| *k.1) {
-            survives[find(&mut region, self.triangles[t][0]) as usize] = true;
+            survives[regions.root(self.triangles[t][0] as usize)] = true;
         }
         for wall in walls {
-            if !survives[find(&mut region, self.triangles[wall as usize][0]) as usize] {
+            if !survives[regions.root(self.triangles[wall as usize][0] as usize)] {
                 keep[wall as usize] = true;
             }
         }
@@ -405,15 +391,15 @@ impl Work {
     fn separate(&mut self) {
         let across = self.pair_edges();
         let corners = self.triangles.len() as u32 * 3;
-        let mut fan: Vec<u32> = (0..corners).collect();
+        let mut fans = DisjointSets::new(corners as usize);
         for (half, &other) in across.iter().enumerate().filter(|a| *a.1 != NONE) {
             let next = |half: u32| if half % 3 == 2 { half - 2 } else { half + 1 };
-            join(&mut fan, half as u32, next(other));
+            fans.join(half, next(other) as usize);
         }
         let mut taken = vec![false; self.vertices.len()];
         let mut vertex = vec![NONE; corners as usize];
         for corner in 0..corners {
-            let first = find(&mut fan, corner) as usize;
+            let first = fans.root(corner as usize);
             let v = &mut self.triangles.as_flattened_mut()[corner as usize];
             if vertex[first] == NONE {
                 vertex[first] = if std::mem::replace(&mut taken[*v as usize], true) {

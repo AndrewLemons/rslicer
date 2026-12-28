@@ -238,7 +238,10 @@ fn gap_lines_are_infill() {
     };
     let surface = crate::seam::Surface { parts: vec![part], zones: vec![] };
     let object = &input.objects[0];
-    let seams = crate::seam::Seams::new(&Job::default(), &object.context, &object.layers, &surface).unwrap();
+    let (job, position) = (Job::default(), object.context.config.seam.position);
+    let visibility = crate::seam::Visibility::new(&job, &surface, position).unwrap();
+    let seams =
+        crate::seam::Seams::new(&job, &object.context, &object.layers, &surface, &visibility).unwrap();
     input.objects[0].seams = Some(Arc::new(seams));
 
     let layers = stream(&input);

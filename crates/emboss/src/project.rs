@@ -2,7 +2,7 @@
 
 use rayon::prelude::*;
 use rslicer_geometry::glam::{DAffine3, DVec2, DVec3};
-use rslicer_geometry::{AreaOps, MultiPolygon, Point, Polygon, Rect, UNITS_PER_MM};
+use rslicer_geometry::{AreaOps, DisjointSets, MultiPolygon, Point, Polygon, Rect, UNITS_PER_MM};
 use rslicer_mesh::{MeshError, Monitor, NONE};
 
 use crate::clip::{Clipped, Facing, clip};
@@ -144,25 +144,15 @@ fn choose(
 
 /// Finds the connected parts, and for each the outline it belongs to.
 fn split(clipped: &Clipped, area: &MultiPolygon) -> Vec<Patch> {
-    let mut parents: Vec<u32> = (0..clipped.points.len() as u32).collect();
-    fn root(parents: &mut [u32], mut v: u32) -> u32 {
-        while parents[v as usize] != v {
-            parents[v as usize] = parents[parents[v as usize] as usize];
-            v = parents[v as usize];
-        }
-        v
-    }
-    for t in &clipped.triangles {
-        let a = root(&mut parents, t[0]);
-        for &v in &t[1..] {
-            let b = root(&mut parents, v);
-            parents[b as usize] = a;
-        }
+    let mut connected = DisjointSets::new(clipped.points.len());
+    for [a, b, c] in &clipped.triangles {
+        connected.join(*a as usize, *b as usize);
+        connected.join(*a as usize, *c as usize);
     }
     let mut numbers = vec![NONE; clipped.points.len()];
     let mut patches: Vec<Patch> = Vec::new();
     for (i, t) in clipped.triangles.iter().enumerate() {
-        let number = &mut numbers[root(&mut parents, t[0]) as usize];
+        let number = &mut numbers[connected.root(t[0] as usize)];
         if *number == NONE {
             *number = patches.len() as u32;
             patches.push(Patch { triangles: Vec::new(), island: NONE, area: 0.0 });

@@ -227,14 +227,14 @@ impl Soup {
         }
         let mut mesh = Mesh::new(vertices, triangles)?;
         // Sheets have no outside.
-        if is_solid || mesh.stats().open_edges == 0 {
+        if is_solid || mesh.open_edges() == 0 {
             mesh = outside_out(mesh, &shell_of, is_solid)?;
         }
-        if is_solid && mesh.stats().open_edges > 0 {
-            let open = mesh.stats().open_edges;
+        if is_solid && mesh.open_edges() > 0 {
+            let open = mesh.open_edges();
             match repair(&mesh, monitor) {
                 Ok(Some(fixed)) => {
-                    let still_open = fixed.mesh.stats().open_edges;
+                    let still_open = fixed.mesh.open_edges();
                     tracing::debug!(%id, open, still_open, report = ?fixed.report, "repaired");
                     let last = face_of.last().copied().unwrap_or(id);
                     face_of = fixed

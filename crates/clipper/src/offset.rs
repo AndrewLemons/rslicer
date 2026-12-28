@@ -1,8 +1,8 @@
-use std::collections::HashMap;
 use std::f64::consts::PI;
 
 use rslicer_primitives::glam::DVec2;
 use rslicer_primitives::{MAX_COORD, Point, Rect};
+use rustc_hash::FxHashMap;
 
 use crate::boolean::{Clipper, FillRule, Output, clamped};
 use crate::outline::push_tidy;
@@ -283,10 +283,16 @@ fn is_crowded(rings: &[&[Point]], distance: f64) -> bool {
     }
     // Those in the same square of this size are sure to meet.
     let cell = 2.0 * distance.abs();
-    let mut counts: HashMap<(i64, i64), u64> = HashMap::new();
-    for point in rings.iter().filter(|ring| !vanishes(ring, distance)).copied().flatten() {
-        let place = (point.as_f64() / cell).floor();
-        *counts.entry((place.x as i64, place.y as i64)).or_default() += 1;
+    let place = |p: &Point| {
+        let place = (p.as_f64() / cell).floor();
+        (place.x as i32, place.y as i32)
+    };
+    let mut counts: FxHashMap<(i32, i32), u64> = FxHashMap::default();
+    for ring in rings.iter().filter(|ring| !vanishes(ring, distance)) {
+        // Corners that follow each other are mostly in the same place.
+        for run in ring.chunk_by(|a, b| place(a) == place(b)) {
+            *counts.entry(place(&run[0])).or_default() += run.len() as u64;
+        }
     }
     let pairs: u64 = counts.values().map(|count| count * count).sum();
     pairs > MAX_PAIRS.max(DEEP * corners)

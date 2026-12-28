@@ -1,7 +1,7 @@
 //! Works out what follows from a snapshot before any slicing: typed settings, regions, copies and layer heights.
 
 use std::collections::BTreeSet;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use rslicer_config::enums::{BrimType, SupportType};
 use rslicer_config::exclusions::Exclusions;
@@ -65,6 +65,7 @@ pub struct PrintObject {
     /// Those that may print something of it, mixed ones included, in ascending order.
     pub filaments: Vec<FilamentId>,
     pub(crate) regions: Arc<RegionPlan>,
+    outline_from_above: OnceLock<(Polygon, Aabb<DVec3>)>,
 }
 
 impl PrintObject {
@@ -78,17 +79,23 @@ impl PrintObject {
     }
 
     /// The hull of an object from above and its bounds, in the frame it is sliced in. What lies below the bed is not printed.
-    pub(crate) fn hull_from_above(&self) -> (Polygon, Aabb<DVec3>) {
+    /// Computed on first use and kept, since many checks ask for it.
+    pub(crate) fn hull_from_above(&self) -> &(Polygon, Aabb<DVec3>) {
+        self.outline_from_above.get_or_init(|| self.find_hull_from_above())
+    }
+
+    fn find_hull_from_above(&self) -> (Polygon, Aabb<DVec3>) {
         let mut bounds = Aabb::EMPTY;
         let mut points = Vec::new();
         for (i, part) in self.object.parts.iter().enumerate().filter(|(_, p)| p.kind == PartKind::Solid) {
             let transform = self.part_transform(i);
-            let own = part.mesh.bounds_above(&transform, 0.0);
-            bounds = bounds.union(own);
+            let own = part.mesh.bounds_transformed(&transform);
             let flat = |p: DVec3| Point::from_mm(p.truncate());
-            if part.mesh.bounds_transformed(&transform).min.z < 0.0 {
+            if own.min.z < 0.0 {
+                bounds = bounds.union(part.mesh.bounds_above(&transform, 0.0));
                 points.extend(part.mesh.points_above(&transform, 0.0).map(flat));
             } else {
+                bounds = bounds.union(own);
                 // Few points of a detailed mesh are on the hull.
                 let chunks = part.mesh.vertices().par_chunks(1 << 14);
                 let hulls = chunks.map(|chunk| {
@@ -427,6 +434,7 @@ fn finish(
         plan,
         filaments,
         regions: Arc::new(regions),
+        outline_from_above: OnceLock::new(),
     })
 }
 

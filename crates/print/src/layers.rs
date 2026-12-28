@@ -254,7 +254,7 @@ outputs! {
     /// The separate areas of each layer.
     Islands, islands: Layered<IslandLayer>, Slice => [Walls, Shells, Infill, Support, SkirtBrim, Gcode];
     /// The outline of each region.
-    Outlines, outlines: Layered<RegionAreas>, Slice => [Walls, Shells, Infill, Support, Tools, SkirtBrim, Gcode];
+    Outlines, outlines: Layered<RegionAreas>, Slice => [Walls, Shells, Support, Tools, SkirtBrim];
     /// Walls, with gap fill.
     Walls, walls: Layered<Toolpaths>, Walls => [Tools, Gcode];
     /// The room that walls leave.
@@ -264,7 +264,7 @@ outputs! {
     /// What is open above or below, before walls are taken off. Ironing starts from these.
     Exposed, exposed: Layered<Surfaces>, Shells => [Infill, Gcode];
     /// The areas to fill, within the walls.
-    FillSurfaces, fill_surfaces: Layered<Surfaces>, Shells => [Infill, Gcode];
+    FillSurfaces, fill_surfaces: Layered<Surfaces>, Shells => [Infill];
     /// Infill and ironing.
     Fills, fills: Layered<Toolpaths>, Infill => [Tools, Gcode];
     /// Support and raft, by height.

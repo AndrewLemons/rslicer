@@ -487,14 +487,20 @@ fn join_close(mesh: &Mesh, cells: f64) -> Mesh {
 /// Collapses short edges in random order until no more than `target` triangles remain. Much faster than [`simplify`], but
 /// only good enough for rough estimates such as visibility. The outcome need not be closed. Starts from the mesh that
 /// [`coarsened`] gives.
+///
+/// # Errors
+///
+/// [`MeshError::Canceled`] if `monitor` asks for it.
 // Orca: ShortEdgeCollapse.cpp::its_short_edge_collpase, followed to the letter, as seams depend on what remains.
-pub fn collapse_short_edges(mesh: &Mesh, target: usize) -> Mesh {
+pub fn collapse_short_edges(mesh: &Mesh, target: usize, monitor: Monitor<'_>) -> Result<Mesh, MeshError> {
     let mesh = &*coarsened(mesh);
     if mesh.triangles().len() <= target {
-        return mesh.clone();
+        return Ok(mesh.clone());
     }
+    monitor.check()?;
     let (vertices, triangles) = (mesh.vertices(), mesh.triangles());
-    let mut neighbors = Topology::new(mesh).neighbors().to_vec();
+    let mut neighbors = Topology::new(mesh).into_neighbors();
+    monitor.check()?;
     let flatness = flatness(vertices, triangles);
     let mut merged: Vec<u32> = (0..vertices.len() as u32).collect();
     let mut removed = vec![false; triangles.len()];
@@ -506,7 +512,10 @@ pub fn collapse_short_edges(mesh: &Mesh, target: usize) -> Mesh {
         length = (length as f64 * (2.0 - ratio as f64)) as f32;
         random.shuffle(&mut left);
         let mut excess = left.len() as i64 - target as i64;
-        for &t in &left {
+        for (i, &t) in left.iter().enumerate() {
+            if i % 65_536 == 0 {
+                monitor.check()?;
+            }
             if removed[t as usize] {
                 continue;
             }
@@ -555,7 +564,7 @@ pub fn collapse_short_edges(mesh: &Mesh, target: usize) -> Mesh {
             }));
         }
     }
-    Mesh::from_valid(kept, out)
+    Ok(Mesh::from_valid(kept, out))
 }
 
 /// The vertex that stands for this one by now.

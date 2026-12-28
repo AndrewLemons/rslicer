@@ -112,7 +112,7 @@ pub fn check(job: &SliceRequest) -> Vec<Problem> {
             problems.push(about(Kind::Empty, Severity::Error, format!("“{}” is empty.", object.name), None));
             continue;
         }
-        let open: usize = object.solids().map(|p| p.mesh.stats().open_edges).sum();
+        let open: usize = object.solids().map(|p| p.mesh.open_edges()).sum();
         if open > 0 {
             let text = format!("“{}” has gaps in its surface.", object.name);
             problems.push(about(Kind::Gaps, Severity::Warning, text, Some(Fix::Repair)));

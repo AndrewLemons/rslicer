@@ -157,18 +157,23 @@ impl Grid {
     /// Winding number next to `p`: a step in direction `d`, then an infinitely smaller one to its left (`side` = 1) or
     /// right (-1). Exact, by casting a ray toward +x from that symbolic point.
     pub fn winding_beside(&self, seen: &mut Seen, p: Point, d: Vector, side: i64) -> i32 {
+        self.windings_beside(seen, p, d, side, u32::MAX)[0]
+    }
+
+    /// [`winding_beside`](Self::winding_beside) for the rings before `second`, and for those from there on.
+    pub fn windings_beside(&self, seen: &mut Seen, p: Point, d: Vector, side: i64, second: u32) -> [i32; 2] {
         if self.edges.is_empty()
             || p.y < self.bounds.min.y
             || p.y > self.bounds.max.y
             || p.x > self.bounds.max.x
         {
-            return 0;
+            return [0; 2];
         }
         let n = d.perp() * side;
         let rises = if d.y != 0 { d.y > 0 } else { n.y > 0 };
         let above = |c: Coord| c > p.y || (c == p.y && !rises);
         let row = self.row(p.y);
-        let mut winding = 0;
+        let mut windings = [0; 2];
         seen.begin(self.edges.len());
         for column in self.column(p.x)..self.columns {
             for &i in self.cell(row * self.columns + column) {
@@ -186,10 +191,10 @@ impl Grid {
                 }
                 let upward = above(e.b.y);
                 if upward == (turn > 0) {
-                    winding += if upward { 1 } else { -1 };
+                    windings[usize::from(e.ring >= second)] += if upward { 1 } else { -1 };
                 }
             }
         }
-        winding
+        windings
     }
 }

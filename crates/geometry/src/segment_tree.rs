@@ -96,8 +96,23 @@ impl SegmentTree {
         &self,
         p: Point,
         max_distance: f64,
-        mut accept: impl FnMut(usize) -> bool,
+        accept: impl FnMut(usize) -> bool,
     ) -> Option<NearestSegment> {
+        let (slot, distance_sq) = self.nearest_slot(p, max_distance, accept)?;
+        Some(NearestSegment {
+            segment: self.bvh.item(slot) as usize,
+            point: self.segments[slot].closest_point(p),
+            distance: distance_sq.sqrt(),
+        })
+    }
+
+    /// The slot of the nearest segment and its squared distance.
+    fn nearest_slot(
+        &self,
+        p: Point,
+        max_distance: f64,
+        mut accept: impl FnMut(usize) -> bool,
+    ) -> Option<(usize, f64)> {
         let mut best: Option<(usize, f64)> = None;
         self.bvh.descend(
             just_above_square(max_distance),
@@ -112,11 +127,7 @@ impl SegmentTree {
                 }
             },
         );
-        best.map(|(slot, distance_sq)| NearestSegment {
-            segment: self.bvh.item(slot) as usize,
-            point: self.segments[slot].closest_point(p),
-            distance: distance_sq.sqrt(),
-        })
+        best
     }
 
     /// Whether `p` is inside or on closed rings, under the even-odd rule. Exact.
@@ -140,6 +151,26 @@ impl SegmentTree {
     pub fn signed_distance(&self, p: Point) -> f64 {
         let distance = self.nearest(p).map_or(f64::INFINITY, |n| n.distance);
         if self.contains(p) { -distance } else { distance }
+    }
+
+    /// The same as [`Self::signed_distance`] for the rings of a [`MultiPolygon`], which do not cross and have the area on
+    /// their left.
+    ///
+    /// The straight way to the nearest edge crosses no other one, so the side of that edge tells whether `p` is inside. This
+    /// does without a look at everything to the right of `p`, unless the nearest place is a corner.
+    pub fn signed_distance_to_area(&self, p: Point) -> f64 {
+        let Some((slot, distance_sq)) = self.nearest_slot(p, f64::INFINITY, |_| true) else {
+            return f64::INFINITY;
+        };
+        let edge = self.segments[slot];
+        let (along, to) = (edge.vector(), p - edge.a);
+        let is_beside = (1..along.length_sq()).contains(&to.dot(along));
+        let is_inside = match along.cross(to) {
+            side if side != 0 && is_beside => side > 0,
+            _ => self.contains(p),
+        };
+        let distance = distance_sq.sqrt();
+        if is_inside { -distance } else { distance }
     }
 
     /// Calls `visit` with each segment whose bounds touch `rect`, until it breaks.
@@ -249,7 +280,7 @@ fn only_joined(s: Segment, t: Segment) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Polygon, Polyline};
+    use crate::{AreaOps, Polygon, Polyline};
 
     /// Small deterministic generator for test data.
     pub(crate) struct Rng(pub u64);
@@ -322,6 +353,26 @@ mod tests {
         }
         assert_eq!(tree.locate(outer.len() + 2), (1, 2));
         assert_eq!(tree.locate(0), (0, 0));
+    }
+
+    #[test]
+    fn the_nearest_edge_tells_the_side() {
+        let mut rng = Rng(11);
+        for _ in 0..40 {
+            // Triangles that overlap make islands and holes with sharp corners, which may touch.
+            let mut triangle = || Polygon::new((0..3).map(|_| rng.point(120)).collect());
+            let (some, others): (Vec<_>, Vec<_>) = (0..16).map(|_| (triangle(), triangle())).unzip();
+            let area = some.union(&others.intersection(&some)).difference(&others[..8]);
+            let tree = SegmentTree::from(&area);
+            for x in -5..125 {
+                for y in -5..125 {
+                    let p = Point::new(x, y);
+                    assert_eq!(tree.signed_distance_to_area(p), tree.signed_distance(p), "{p:?} in {area:?}");
+                }
+            }
+        }
+        let empty = SegmentTree::from(&MultiPolygon::new());
+        assert_eq!(empty.signed_distance_to_area(Point::ZERO), f64::INFINITY);
     }
 
     #[test]

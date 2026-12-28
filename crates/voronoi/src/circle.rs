@@ -384,13 +384,13 @@ fn pss(p: &Site, s: &Site, t: &Site, point_place: u8, base: Option<i64>) -> Opti
         let gap = Approx::rounded((t.a - s.b).cross(u));
         let radius = Approx { v: gap.v.abs(), e: gap.e } * 0.5 / square.sqrt();
         [x, y, x + radius]
+    } else if hs == 0 || ht == 0 {
+        touching_at(u, v, hs, ht)
     } else {
         let turn = Approx::rounded(turn);
         let (hs, ht) = (Approx::rounded(hs), Approx::rounded(ht));
         let (us, vs) = (Approx::rounded(u.length_sq()).sqrt(), Approx::rounded(v.length_sq()).sqrt());
-        let dot = Approx::rounded(u.dot(v));
-        let lengths = us * vs;
-        let a = if dot.v >= 0.0 { dot + lengths } else { turn * turn / (lengths - dot) };
+        let a = opening(u, v);
         // The lines cross at (ix, iy); the center is on their bisector (bx, by).
         let (ix, iy) = ((vx * hs + ux * ht) / turn, (uy * ht + vy * hs) / turn);
         let (bx, by) = (ux * vs + vx * us, uy * vs + vy * us);
@@ -410,6 +410,30 @@ fn pss(p: &Site, s: &Site, t: &Site, point_place: u8, base: Option<i64>) -> Opti
         pss_exact(u, v, hs, ht, turn, point_place == 2, shift)
     };
     Circle::from_exact(result, p.a, base)
+}
+
+/// The product of the lengths of two vectors, plus their dot product. It is zero for opposite directions.
+fn opening(u: Vector, v: Vector) -> Approx {
+    let lengths = Approx::rounded(u.length_sq()).sqrt() * Approx::rounded(v.length_sq()).sqrt();
+    let dot = Approx::rounded(u.dot(v));
+    if dot.v >= 0.0 {
+        return dot + lengths;
+    }
+    let turn = Approx::rounded(v.cross(u));
+    turn * turn / (lengths - dot)
+}
+
+/// The circle of [`pss`] if the point is on the line of one segment, mostly because it is an end of it. The circle touches
+/// that line in the point.
+///
+/// The general formula goes by way of the crossing of the lines, which is far away where an outline is almost straight.
+fn touching_at(u: Vector, v: Vector, hs: i64, ht: i64) -> [Approx; 3] {
+    let (line, height) = if hs == 0 { (u, ht) } else { (v, -hs) };
+    let along = Approx::rounded(height) / opening(u, v);
+    let across = line.perp();
+    let radius = along * Approx::rounded(line.length_sq()).sqrt();
+    let (x, y) = (Approx::exact(across.x) * along, Approx::exact(across.y) * along);
+    [x, y, x + Approx { v: radius.v.abs(), e: radius.e }]
 }
 
 fn parallel_exact(
@@ -481,14 +505,16 @@ fn sss(s1: &Site, s2: &Site, s3: &Site, base: Option<i64>) -> Option<Circle> {
     let d = [s1, s2, s3].map(|s| s.direction());
     // Offsets of the lines from the origin, times the lengths of the segments.
     let c = [s1, s2, s3].map(|s| (s.a - origin).cross(s.b - origin));
-    let turns = [d[1].cross(d[2]), d[2].cross(d[0]), d[0].cross(d[1])];
-    let cross = |a: [i64; 3], i: usize| {
-        let (j, k) = ((i + 1) % 3, (i + 2) % 3);
-        i128::from(a[j]) * i128::from(c[k]) - i128::from(a[k]) * i128::from(c[j])
-    };
-    let xs = [0, 1, 2].map(|i| cross(d.map(|v| v.x), i));
-    let ys = [0, 1, 2].map(|i| cross(d.map(|v| v.y), i));
-
+    let turns = turns(d);
+    // Two segments that meet in the origin.
+    let corner = [0, 1, 2].into_iter().find(|&i| turns[i] != 0 && c[(i + 1) % 3] == 0 && c[(i + 2) % 3] == 0);
+    if let Some(i) = corner.filter(|_| base.is_none()) {
+        let approx = from_corner(d[(i + 1) % 3], d[(i + 2) % 3], d[i], c[i]);
+        if accurate(approx) {
+            return Circle::new(approx[0].v, approx[1].v, approx[2], origin);
+        }
+    }
+    let [xs, ys] = weights(d, c);
     let lengths = d.map(|v| Approx::rounded(v.length_sq()).sqrt());
     let wide = |v: i128| Approx { v: v as f64, e: (v as f64).abs() };
     let weigh = |a: [Approx; 3]| a[0] * lengths[0] + a[1] * lengths[1] + a[2] * lengths[2];
@@ -502,17 +528,134 @@ fn sss(s1: &Site, s2: &Site, s3: &Site, base: Option<i64>) -> Option<Circle> {
         return Circle::new(approx[0].v, approx[1].v, approx[2], origin);
     }
 
+    Circle::from_exact(sss_exact(d, c, shift(base, origin)), origin, base)
+}
+
+/// How each line turns to the next, for the two lines other than the one with that index.
+fn turns(d: [Vector; 3]) -> [i64; 3] {
+    [d[1].cross(d[2]), d[2].cross(d[0]), d[0].cross(d[1])]
+}
+
+/// What the length of each segment counts for x and y of the center.
+fn weights(d: [Vector; 3], c: [i64; 3]) -> [[i128; 3]; 2] {
+    let cross = |a: [i64; 3], i: usize| {
+        let (j, k) = ((i + 1) % 3, (i + 2) % 3);
+        i128::from(a[j]) * i128::from(c[k]) - i128::from(a[k]) * i128::from(c[j])
+    };
+    [d.map(|v| v.x), d.map(|v| v.y)].map(|a| [0, 1, 2].map(|i| cross(a, i)))
+}
+
+fn sss_exact(d: [Vector; 3], c: [i64; 3], shift: i64) -> [f64; 3] {
     let squares = d.map(|v| Int::from(v.length_sq()));
     let squares = [&squares[0], &squares[1], &squares[2]];
     let one = Int::from(1i64);
     let sum = |a: &[Int; 3]| root3([&a[0], &a[1], &a[2]], squares);
+    let turns = turns(d);
     let denominator = sum(&turns.map(Int::from));
-    let (x, y) = (xs.map(Int::from), ys.map(Int::from));
+    let [x, y] = weights(d, c).map(|a| a.map(Int::from));
     let radius = (0..3).fold(Int::from(0i64), |sum, i| sum - &Int::from(turns[i]) * &Int::from(c[i]));
-    let shift = shift(base, origin);
     let beyond = [0, 1, 2].map(|i| &x[i] - &(&Int::from(turns[i]) * shift));
     let right =
         root4([&beyond[0], &beyond[1], &beyond[2], &radius], [squares[0], squares[1], squares[2], &one]);
-    let result = [sum(&x), sum(&y), right].map(|w| w.div(denominator).to_f64());
-    Circle::from_exact(result, origin, base)
+    [sum(&x), sum(&y), right].map(|w| w.div(denominator).to_f64())
+}
+
+/// The circle of [`sss`] if the lines of `u` and `v` cross in the origin. `offset` is that of the third line, `w`.
+///
+/// The turn from `u` to `v` cancels out, so nothing gets lost where an outline is almost straight.
+fn from_corner(u: Vector, v: Vector, w: Vector, offset: i64) -> [Approx; 3] {
+    let length = |d: Vector| Approx::rounded(d.length_sq()).sqrt();
+    let (lu, lv, lw) = (length(u), length(v), length(w));
+    // The center is across from the direction halfway between both.
+    let halfway = [(u.x, v.x), (u.y, v.y)].map(|(u, v)| Approx::exact(u) * lv + Approx::exact(v) * lu);
+    let opening = opening(u, v);
+    let (far, near) = (lw * opening, halfway[0] * Approx::exact(w.x) + halfway[1] * Approx::exact(w.y));
+    let denominator = if near.v <= 0.0 {
+        far - near
+    } else {
+        // The difference of the squares, for a third line in almost the same direction.
+        let across = lu * Approx::rounded(v.cross(w)) + lv * Approx::rounded(u.cross(w));
+        let turn = lw * Approx::rounded(u.cross(v));
+        (across - turn) * (across + turn) / (far + near)
+    };
+    let along = Approx::rounded(offset) / denominator;
+    let (x, y) = (-halfway[1] * along, halfway[0] * along);
+    [x, y, x - opening * along]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Vectors of all lengths. Every second one is almost parallel to the one before.
+    fn directions() -> impl Iterator<Item = Vector> {
+        let mut state = 0x9E37_79B9_7F4A_7C15_u64;
+        let mut next = move |reach: i64| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            (state >> 1) as i64 % (2 * reach + 1) - reach
+        };
+        let mut last = Vector::new(1, 0);
+        (0_u32..).map(move |i| {
+            let reach = 10_i64.pow(2 + i / 2 % 6);
+            last = if i % 2 == 0 {
+                Vector::new(next(reach), next(reach))
+            } else {
+                Vector::new(last.x + next(3), last.y + next(3))
+            };
+            last
+        })
+    }
+
+    /// Whether the numbers are as near to the exact ones as they claim.
+    fn assert_near(approx: [Approx; 3], exact: [f64; 3], input: impl std::fmt::Debug) {
+        for (a, e) in approx.iter().zip(exact) {
+            let bound = (a.e + 32.0 * e.abs()) * f64::EPSILON;
+            assert!((a.v - e).abs() <= bound, "{approx:?} instead of {exact:?} for {input:?}");
+        }
+    }
+
+    #[test]
+    fn a_point_on_a_line_rarely_needs_the_exact_formula() {
+        let mut all = directions();
+        let mut next = || all.next().unwrap();
+        let (mut count, mut good) = (0, 0);
+        for _ in 0..20_000 {
+            let (u, v, to_line) = (next(), next(), next());
+            let (turn, height) = (v.cross(u), v.cross(to_line));
+            if turn == 0 || height == 0 {
+                continue;
+            }
+            for (hs, ht) in [(0, height), (u.cross(to_line), 0)] {
+                let approx = touching_at(u, v, hs, ht);
+                assert_near(approx, pss_exact(u, v, hs, ht, turn, false, 0), (u, v, hs, ht));
+                count += 1;
+                good += usize::from(accurate(approx));
+            }
+        }
+        assert!(good * 100 > count * 95, "{good} of {count}");
+    }
+
+    #[test]
+    fn two_segments_that_meet_rarely_need_the_exact_formula() {
+        let mut all = directions();
+        let mut next = || all.next().unwrap();
+        let (mut count, mut good) = (0, 0);
+        for _ in 0..20_000 {
+            let (u, v, w, to_line) = (next(), next(), next(), next());
+            let offset = to_line.cross(w);
+            if u.cross(v) == 0 || w == Vector::new(0, 0) || offset == 0 {
+                continue;
+            }
+            let approx = from_corner(u, v, w, offset);
+            let exact = sss_exact([u, v, w], [0, 0, offset], 0);
+            if approx.iter().all(|a| a.v.is_finite()) && exact.iter().all(|e| e.is_finite()) {
+                assert_near(approx, exact, (u, v, w, offset));
+            }
+            count += 1;
+            good += usize::from(accurate(approx));
+        }
+        assert!(good * 100 > count * 95, "{good} of {count}");
+    }
 }

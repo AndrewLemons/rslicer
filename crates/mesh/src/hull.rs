@@ -171,7 +171,7 @@ impl Finder {
         for (t, c) in (0u32..).zip(&corners) {
             starts[Cell::of((c[0] + c[1] + c[2]) / half).index as usize] = t;
         }
-        Self { corners, neighbors: Topology::new(hull).neighbors().to_vec(), middle, half, starts }
+        Self { corners, neighbors: Topology::new(hull).into_neighbors(), middle, half, starts }
     }
 
     /// The face in front of a point seen from the middle, and how far the point is beyond it. It is no farther than that

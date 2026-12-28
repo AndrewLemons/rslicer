@@ -17,6 +17,7 @@ rslicer-voronoi.workspace = true
 rslicer-config.workspace = true
 rslicer-print.workspace = true
 rayon.workspace = true
+rustc-hash = "2"
 tracing.workspace = true
 
 [dev-dependencies]
