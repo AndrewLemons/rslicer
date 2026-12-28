@@ -200,22 +200,24 @@ fn base(object: &PlacedObject<'_>, spacing: f64) -> Base {
     let inner =
         matches!(kind, BrimType::Inner | BrimType::OuterAndInner) || has_ears && !brim.ears.outer_only;
 
-    let mut taken = Vec::new();
-    for island in outline.iter() {
+    let islands: Vec<ExPolygonRef<'_>> = outline.iter().collect();
+    let taken_by = |island: &ExPolygonRef<'_>| {
         // Brims of neighbors keep off sides without a brim of their own.
         let around = |on: bool| if on { gap } else { spacing.max(gap) };
         let filled = island.contour().offset_with(around(outer), ROUND);
-        let holes: Vec<MultiPolygon> = holes(island).map(|h| h.offset_with(-around(inner), ROUND)).collect();
-        taken.push(filled.difference(&holes));
-    }
+        let holes: Vec<MultiPolygon> = holes(*island).map(|h| h.offset_with(-around(inner), ROUND)).collect();
+        filled.difference(&holes)
+    };
+    let mut taken: Vec<MultiPolygon> = islands.par_iter().map(taken_by).collect();
     let support = object.support.first().filter(|_| context.slicing.raft.is_none());
     taken.extend(support.map(|s| s.islands.clone()));
 
     let mut parts: Vec<MultiPolygon> = Vec::new();
     if outer || inner {
         let ears = ears_by_island(object, raw, outline, follows);
-        for (i, width) in widths(object, raw, outline, spacing) {
-            let Some(island) = outline.get(i) else { continue };
+        let brim_of = |(i, width): (usize, Width)| {
+            let mut parts = Vec::new();
+            let Some(&island) = islands.get(i) else { return parts };
             let corners = |ring: &MultiPolygon, width: f64| corners(brim, ring, width - gap - spacing);
             if outer {
                 let start = island.contour().offset_with(gap, ROUND);
@@ -237,7 +239,9 @@ fn base(object: &PlacedObject<'_>, spacing: f64) -> Base {
                 };
                 parts.push(filled.difference(&end));
             }
-        }
+            parts
+        };
+        parts = widths(object, raw, outline, spacing).into_par_iter().flat_map_iter(brim_of).collect();
     }
     Base { brim: parts.merged(), taken: taken.merged(), islands: outline.offset_with(gap, ROUND) }
 }
