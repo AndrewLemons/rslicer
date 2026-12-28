@@ -5,11 +5,13 @@ use std::ops::ControlFlow;
 use rayon::prelude::*;
 use rslicer_config::Step;
 use rslicer_geometry::glam::{DAffine3, DVec2, DVec3, Vec3};
-use rslicer_geometry::{Aabb, KdTree, SegmentTree, TriangleTree};
+use rslicer_geometry::{Aabb, SegmentTree, TriangleTree};
 use rslicer_mesh::{
     Mesh, MeshError, Paint, SliceParams, State, coarsened, collapse_short_edges, sample_surface,
 };
 use rslicer_print::{Job, SliceError, ZoneTrouble};
+
+use super::samples::Samples;
 
 /// The states of seam paint.
 const ENFORCED: State = 1;
@@ -82,13 +84,8 @@ pub(super) fn mesh_error(error: MeshError) -> SliceError {
 
 /// How well places on the surface can be seen from outside.
 pub(super) struct Visibility {
-    positions: Vec<Vec3>,
-    normals: Vec<Vec3>,
-    tree: KdTree<f32, 3>,
     /// From 0 for hidden to 1, or 2 for those that look to the front if seams go to the back.
-    values: Vec<f32>,
-    /// Samples count up to this distance in mm.
-    radius: f32,
+    samples: Samples,
 }
 
 impl Visibility {
@@ -126,20 +123,11 @@ impl Visibility {
         let density = SAMPLES as f32 / samples.total_area;
         let area = 4.0 / (-0.9f32.ln() * density);
         let radius = (area / std::f32::consts::PI).sqrt();
-        let tree = KdTree::new(samples.positions.iter().copied());
-        Ok(Self { positions: samples.positions, normals: samples.normals, tree, values, radius })
+        Ok(Self { samples: Samples::new(&samples.positions, &samples.normals, &values, radius) })
     }
 
-    // Orca: SeamPlacer.cpp::GlobalModelInfo::calculate_point_visibility
     pub fn at(&self, p: Vec3) -> f32 {
-        let (mut sum, mut weights) = (0.0, 0.0);
-        self.tree.within(p, f64::from(self.radius), |i, distance_sq| {
-            let above = (p - self.positions[i]).dot(self.normals[i]).abs();
-            let weight = 2.0 * self.radius - above - distance_sq.sqrt() as f32;
-            sum += weight * self.values[i];
-            weights += weight;
-        });
-        if weights > 0.0 { sum / weights } else { 1.0 }
+        self.samples.mean_at(p)
     }
 }
 

@@ -11,6 +11,7 @@ mod align;
 mod candidates;
 mod contours;
 mod outline;
+mod samples;
 mod spline;
 mod surface;
 
