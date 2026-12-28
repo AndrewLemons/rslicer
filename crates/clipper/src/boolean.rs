@@ -115,6 +115,15 @@ impl Clipper {
         O: Output,
     {
         let (subject, clip) = (subject.into_iter(), clip.into_iter());
+        let is_empty = [covers_nothing(subject.clone()), covers_nothing(clip.clone())];
+        match (op, is_empty) {
+            (BooleanOp::Intersection, [true, _] | [_, true]) | (BooleanOp::Difference, [true, _]) => {
+                return out.clear();
+            }
+            (_, [_, true]) => return self.union(fill, subject, out),
+            (_, [true, _]) => return self.union(fill, clip, out),
+            _ => {}
+        }
         // Winding is zero outside a ring's bounds, so whatever lies outside the other operand cannot matter.
         let subject_window = (op == BooleanOp::Intersection).then(|| bounds(clip.clone()));
         let clip_window =
@@ -149,10 +158,7 @@ impl Clipper {
             push_tidy(&mut self.scratch.ring, &mut self.outlines.raw);
         }
         let count = self.outlines.count_crossings(most);
-        self.outlines.raw.clear();
-        if self.outlines.memory() > KEEP_BYTES {
-            self.outlines = OutlineUnion::default();
-        }
+        self.reset_outlines();
         count > most
     }
 
@@ -162,8 +168,21 @@ impl Clipper {
         S: IntoIterator<Item = &'s [Point]>,
         O: Output,
     {
-        self.add_all(rings.into_iter(), ShapeType::Subject, None);
-        self.finish(OverlayRule::Subject, fill, out);
+        for ring in rings {
+            self.scratch.ring.clear();
+            self.scratch.ring.extend(ring.iter().map(|&p| clamped(p)));
+            push_tidy(&mut self.scratch.ring, &mut self.outlines.raw);
+        }
+        let points = self.outlines.raw.points().len();
+        if self.outlines.without_crossings(fill).is_some_and(|rings| out.assign(rings)) {
+            log_work(points);
+        } else {
+            for ring in self.outlines.raw.iter() {
+                add_ring(&mut self.overlay, &mut self.added, ring, ShapeType::Subject);
+            }
+            self.finish(OverlayRule::Subject, fill, out);
+        }
+        self.reset_outlines();
     }
 
     fn add_all<'a>(
@@ -199,6 +218,10 @@ impl Clipper {
             }
             self.finish(OverlayRule::Subject, FillRule::Positive, out);
         }
+        self.reset_outlines();
+    }
+
+    fn reset_outlines(&mut self) {
         self.outlines.raw.clear();
         if self.outlines.memory() > KEEP_BYTES {
             self.outlines = OutlineUnion::default();
@@ -246,6 +269,10 @@ pub(crate) fn clamped(p: Point) -> Point {
     Point::new(p.x.clamp(-MAX_COORD, MAX_COORD), p.y.clamp(-MAX_COORD, MAX_COORD))
 }
 
+fn covers_nothing<'a>(mut rings: impl Iterator<Item = &'a [Point]>) -> bool {
+    rings.all(|ring| ring.len() < 3)
+}
+
 fn bounds<'a>(rings: impl Iterator<Item = &'a [Point]>) -> Rect {
     rings.fold(Rect::EMPTY, |b, ring| b.union(Rect::from_points(ring.iter().copied())))
 }
@@ -289,6 +316,8 @@ mod sealed {
             fill: FillRule,
         );
 
+        fn clear(&mut self);
+
         /// Takes over finished rings that do not touch. Returns false if they are inconsistent.
         fn assign(&mut self, rings: &Rings) -> bool;
     }
@@ -304,6 +333,10 @@ impl Output for Rings {}
 impl Output for Regions {}
 
 impl sealed::Extract for Rings {
+    fn clear(&mut self) {
+        Self::clear(self);
+    }
+
     fn extract(
         &mut self,
         overlay: &mut Overlay<i32>,
@@ -325,6 +358,10 @@ impl sealed::Extract for Rings {
 }
 
 impl sealed::Extract for Regions {
+    fn clear(&mut self) {
+        Self::clear(self);
+    }
+
     fn extract(
         &mut self,
         overlay: &mut Overlay<i32>,
@@ -386,5 +423,91 @@ mod tests {
         clipper.offset(triangles.iter().map(|t| &t[..]), 4000.0, Join::Square, &mut out);
         assert!(!out.is_empty());
         assert!(clipper.outlines.memory() <= KEEP_BYTES);
+    }
+
+    /// The union without a look at whether edges cross.
+    fn general<O: Output + Default>(clipper: &mut Clipper, fill: FillRule, rings: &[Vec<Point>]) -> O {
+        let mut out = O::default();
+        clipper.add_all(rings.iter().map(Vec::as_slice), ShapeType::Subject, None);
+        clipper.finish(OverlayRule::Subject, fill, &mut out);
+        out
+    }
+
+    #[test]
+    fn areas_without_crossings_come_out_as_from_the_general_way() {
+        let mut seed = 3u64;
+        let mut random = |most: usize| {
+            seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+            (seed >> 33) as usize % most
+        };
+        let mut clipper = Clipper::new();
+        let mut taken = 0;
+        for _ in 0..4000 {
+            let mut corner = |reach: usize| Point::new(random(reach) as i32, random(reach) as i32);
+            let triangles: Vec<Vec<Point>> = (0..12)
+                .map(|_| {
+                    let at = corner(1000).to_vector();
+                    (0..3).map(|_| corner(500) + at).collect()
+                })
+                .collect();
+            let touching: Rings = general(&mut clipper, FillRule::EvenOdd, &triangles);
+            let mut clean = Rings::default();
+            // Now holes and islands do not touch what is around them.
+            clipper.offset(touching.iter(), -3.0, Join::Miter { limit: 2.0 }, &mut clean);
+            let mut rings: Vec<Vec<Point>> = clean.iter().map(<[Point]>::to_vec).collect();
+            for ring in &mut rings {
+                let start = random(ring.len());
+                ring.rotate_left(start);
+                if random(4) == 0 {
+                    ring.reverse();
+                }
+                if random(4) == 0 {
+                    let (a, b) = (ring[0], ring[1]);
+                    ring.insert(1, a);
+                    // On the edge if that is possible.
+                    ring.insert(2, a.midpoint(b));
+                }
+            }
+            if !rings.is_empty() {
+                let first = random(rings.len());
+                rings.rotate_left(first);
+            }
+            for fill in [FillRule::EvenOdd, FillRule::NonZero, FillRule::Positive, FillRule::Negative] {
+                for ring in &rings {
+                    push_tidy(&mut ring.clone(), &mut clipper.outlines.raw);
+                }
+                taken += usize::from(clipper.outlines.without_crossings(fill).is_some());
+                clipper.reset_outlines();
+
+                let (mut flat, mut regions) = (Rings::default(), Regions::default());
+                clipper.union(fill, rings.iter().map(Vec::as_slice), &mut flat);
+                clipper.union(fill, rings.iter().map(Vec::as_slice), &mut regions);
+                assert_eq!(flat, general(&mut clipper, fill, &rings), "{fill:?} {rings:?}");
+                assert_eq!(regions, general(&mut clipper, fill, &rings), "{fill:?} {rings:?}");
+            }
+        }
+        assert!(taken > 2000, "{taken}");
+    }
+
+    #[test]
+    fn nothing_on_one_side_leaves_the_other() {
+        let square = [(0, 0), (9, 0), (9, 9), (0, 9)].map(Point::from);
+        let (some, none): (&[&[Point]], &[&[Point]]) = (&[&square], &[]);
+        let mut clipper = Clipper::new();
+        let mut area = |op, a: &[&[Point]], b: &[&[Point]]| {
+            let mut out = Rings::default();
+            out.push(square);
+            clipper.boolean(op, FillRule::NonZero, a.iter().copied(), b.iter().copied(), &mut out);
+            out.len()
+        };
+        for (op, without_b, without_a) in [
+            (BooleanOp::Union, 1, 1),
+            (BooleanOp::Xor, 1, 1),
+            (BooleanOp::Difference, 1, 0),
+            (BooleanOp::Intersection, 0, 0),
+        ] {
+            assert_eq!((area(op, some, none), area(op, none, some)), (without_b, without_a), "{op:?}");
+            assert_eq!(area(op, none, none), 0);
+        }
     }
 }

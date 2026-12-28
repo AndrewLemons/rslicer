@@ -8,6 +8,7 @@
 
 use rslicer_primitives::{Point, Rect, cross3};
 
+use crate::boolean::FillRule;
 use crate::grid::{Edge, Grid, Seen};
 use crate::rings::{Regions, Rings};
 
@@ -24,8 +25,19 @@ pub(crate) struct OutlineUnion {
     passes: Vec<Pass>,
     /// `passes[starts[e]..starts[e + 1]]` are on edge `e`.
     starts: Vec<u32>,
+    kept: Vec<Kept>,
     result: Rings,
     ring: Vec<Point>,
+}
+
+/// A ring of `raw` that is part of the boundary.
+#[derive(Clone, Copy)]
+struct Kept {
+    /// Its leftmost point, and the lowest of these.
+    point: Point,
+    ring: u32,
+    leftmost: u32,
+    is_reversed: bool,
 }
 
 /// One of the two edges at a crossing.
@@ -81,6 +93,7 @@ impl OutlineUnion {
             + of(&self.unsorted)
             + of(&self.passes)
             + of(&self.starts)
+            + of(&self.kept)
             + of(&self.ring)
             + self.raw.memory()
             + self.result.memory()
@@ -94,7 +107,7 @@ impl OutlineUnion {
             return Some(&self.result);
         }
         self.index(false);
-        if !self.find_crossings(false) {
+        if !self.find_crossings(false, true) {
             return None;
         }
         if !self.order_passes() || !self.trace() {
@@ -102,8 +115,46 @@ impl OutlineUnion {
         }
         if !self.passes.is_empty() {
             self.index(true);
-            if !self.find_crossings(true) || !self.unsorted.is_empty() {
+            if !self.find_crossings(true, false) {
                 return None;
+            }
+        }
+        Some(&self.result)
+    }
+
+    /// Finds what `raw` covers if no edges meet: every ring is either part of the boundary or not. `None` if some do.
+    ///
+    /// Rings come out in the order of `i_overlay`, so that it does not show which of the two has done it.
+    pub fn without_crossings(&mut self, fill: FillRule) -> Option<&Rings> {
+        self.result.clear();
+        self.index(false);
+        if !self.find_crossings(false, false) {
+            return None;
+        }
+        let Self { raw, grid, seen, kept, result, .. } = self;
+        kept.clear();
+        for (i, ring) in raw.iter().enumerate() {
+            let right = grid.winding_beside(seen, ring[0], ring[1] - ring[0], -1);
+            let (left, right) = (fill.is_filled(right + 1), fill.is_filled(right));
+            if left == right {
+                continue;
+            }
+            let (leftmost, &point) =
+                ring.iter().enumerate().min_by_key(|(_, p)| (p.x, p.y)).expect("rings have points");
+            kept.push(Kept { point, ring: i as u32, leftmost: leftmost as u32, is_reversed: right });
+        }
+        kept.sort_unstable_by_key(|kept| (kept.point.x, kept.point.y));
+        for kept in kept.iter() {
+            let ring = raw.ring(kept.ring as usize);
+            let at = kept.leftmost as usize;
+            let is_hole = (double_area(ring) < 0.0) != kept.is_reversed;
+            // Holes begin with the leftmost point, and others with the one before it.
+            if kept.is_reversed {
+                let start = if is_hole { at + 1 } else { (at + 1) % ring.len() + 1 };
+                result.push(ring[..start].iter().rev().chain(ring[start..].iter().rev()).copied());
+            } else {
+                let start = if is_hole { at } else { (at + ring.len() - 1) % ring.len() };
+                result.push(ring[start..].iter().chain(&ring[..start]).copied());
             }
         }
         Some(&self.result)
@@ -180,8 +231,8 @@ impl OutlineUnion {
         self.grid.build();
     }
 
-    /// Fills `unsorted`, or returns false if edges touch in any other way.
-    fn find_crossings(&mut self, result: bool) -> bool {
+    /// Fills `unsorted`, or returns false if edges touch in any other way, or cross although they may not.
+    fn find_crossings(&mut self, result: bool, may_cross: bool) -> bool {
         let ends = if result { self.result.ends() } else { self.raw.ends() };
         let (grid, boxes) = (&self.grid, &self.boxes);
         self.unsorted.clear();
@@ -211,7 +262,7 @@ impl OutlineUnion {
                     if (c > 0 && d > 0) || (c < 0 && d < 0) {
                         continue;
                     }
-                    if a == 0 || b == 0 || c == 0 || d == 0 {
+                    if !may_cross || a == 0 || b == 0 || c == 0 || d == 0 {
                         return false;
                     }
                     let den = de.cross(df) as f64;
@@ -537,7 +588,7 @@ mod tests {
             let short = union.result.clone();
             union.result.clear();
             union.index(false);
-            assert!(union.find_crossings(false) && union.order_passes() && union.trace());
+            assert!(union.find_crossings(false, true) && union.order_passes() && union.trace());
             assert_eq!(union.result, short, "{:?}", union.raw);
         }
         assert!(taken > 1000, "{taken}");
