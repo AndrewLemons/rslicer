@@ -49,7 +49,8 @@ impl SharedMesh {
         if hull.is_empty() { self.vertices() } else { hull }
     }
 
-    /// Bounds after a transform. Cheap once the hull is known.
+    /// Bounds after a transform, as closely as those of the hull. Cheap once the hull is known, but making it takes long: for
+    /// a single look, use [`Mesh::bounds_transformed`].
     pub fn extent(&self, by: &DAffine3) -> Aabb<DVec3> {
         self.extreme_points().iter().map(|p| by.transform_point3(p.as_dvec3())).collect()
     }
@@ -84,5 +85,22 @@ impl PartialEq for SharedMesh {
 impl fmt::Debug for SharedMesh {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         self.0.mesh.fmt(f)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use rslicer_mesh::shapes;
+
+    use super::*;
+    use crate::{Object, Part};
+
+    #[test]
+    fn an_object_is_made_without_a_hull() {
+        let turned = DAffine3::from_rotation_x(0.3);
+        let object = Object::new("ball", [Part::new("ball", shapes::sphere(5.0, 20)).with_transform(turned)]);
+        let part = &object.parts[0];
+        assert!(part.mesh.0.hull.get().is_none());
+        assert!(part.mesh.extent(&part.transform).min.z.abs() < 1e-9);
     }
 }

@@ -19,6 +19,7 @@ pub struct Mesh {
     triangles: Box<[[u32; 3]]>,
     bounds: OnceLock<Aabb<Vec3>>,
     stats: OnceLock<Stats>,
+    open_edges: OnceLock<usize>,
 }
 
 /// Facts about a mesh that take a pass over it to find out.
@@ -86,6 +87,7 @@ impl Mesh {
             triangles: triangles.into_boxed_slice(),
             bounds: OnceLock::new(),
             stats: OnceLock::new(),
+            open_edges: OnceLock::new(),
         }
     }
 
@@ -149,6 +151,14 @@ impl Mesh {
 
     /// Exact bounds after a transform, tighter than transforming [`bounds`](Self::bounds).
     pub fn bounds_transformed(&self, by: &DAffine3) -> Aabb<DVec3> {
+        let DMat3 { x_axis, y_axis, z_axis } = by.matrix3;
+        let keeps_axes = by.matrix3 == DMat3::from_diagonal(DVec3::new(x_axis.x, y_axis.y, z_axis.z));
+        let bounds = self.bounds();
+        if keeps_axes && !bounds.is_empty() {
+            // Each axis keeps its order or reverses it, and rounds the corners like the vertices that they come from.
+            let [a, b] = [bounds.min, bounds.max].map(|p| by.transform_point3(p.as_dvec3()));
+            return Aabb::new(a, b);
+        }
         self.vertices
             .par_chunks(1 << 14)
             .map(|chunk| chunk.iter().map(|v| by.transform_point3(v.as_dvec3())).collect::<Aabb<DVec3>>())
@@ -185,6 +195,14 @@ impl Mesh {
                 open_edges: topology.open_edges,
                 crowded_edges: topology.crowded_edges,
             }
+        })
+    }
+
+    /// As in [`Stats`], for those who need nothing else. Computed on first use and kept.
+    pub fn open_edges(&self) -> usize {
+        *self.open_edges.get_or_init(|| match self.stats.get() {
+            Some(stats) => stats.open_edges,
+            None => Topology::new(self).open_edges,
         })
     }
 

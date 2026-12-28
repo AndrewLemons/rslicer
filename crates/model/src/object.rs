@@ -442,11 +442,6 @@ impl Object {
         self.solids().fold(Aabb::EMPTY, |all, p| all.union(p.mesh.extent(&(*by * p.transform))))
     }
 
-    /// Bounds of all parts after a transform, printed or not.
-    pub fn full_bounds(&self, by: &DAffine3) -> Aabb<DVec3> {
-        self.parts.iter().fold(Aabb::EMPTY, |all, p| all.union(p.mesh.extent(&(*by * p.transform))))
-    }
-
     /// The points of the printed parts that decide how the object rests on something, after a transform.
     pub fn extreme_points(&self, by: DAffine3) -> impl Iterator<Item = DVec3> + '_ {
         self.solids().flat_map(move |p| {
@@ -462,10 +457,13 @@ impl Object {
 
     /// Moves the origin to the middle of the footprint, at the bottom, and returns where it was moved to.
     pub fn recenter(&mut self) -> DVec3 {
-        let mut bounds = self.bounds(&DAffine3::IDENTITY);
-        if bounds.is_empty() {
-            bounds = self.full_bounds(&DAffine3::IDENTITY);
-        }
+        // Exact, and without the hulls of the parts: making those takes longer than slicing, and nothing else may need them.
+        let bounds = |only_solids: bool| {
+            let parts = self.parts.iter().filter(|p| p.is_solid() || !only_solids);
+            parts.fold(Aabb::EMPTY, |all, p| all.union(p.mesh.bounds_transformed(&p.transform)))
+        };
+        let solid = bounds(true);
+        let bounds = if solid.is_empty() { bounds(false) } else { solid };
         if bounds.is_empty() {
             return DVec3::ZERO;
         }

@@ -22,7 +22,7 @@ pub(crate) fn check_room(plate: &Plate, finished: &[Finished], adhesion: &Adhesi
     let nozzle = plate.config.get_or_default(keys::NOZZLE_HEIGHT);
     let outlines = plate.objects.par_iter().zip(finished).enumerate().map(|(index, (object, finished))| {
         let (own, bounds) = object.hull_from_above();
-        let (mut rises, mut lies) = (own.points, Vec::new());
+        let (mut rises, mut lies) = (own.points.clone(), Vec::new());
         // Compensation may have made them wider than the model.
         let islands = finished.layers.islands.iter().flat_map(|l| l.iter());
         rises.extend(islands.flat_map(|(_, layer)| corners(layer.areas()).points));

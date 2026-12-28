@@ -2,7 +2,7 @@ use crate::common;
 
 use common::{assert_near, at, merge};
 use rslicer_geometry::glam::{DAffine3, DMat3, DVec3, Vec3};
-use rslicer_geometry::rotation_from_euler;
+use rslicer_geometry::{Aabb, rotation_from_euler};
 use rslicer_mesh::*;
 
 const TAU: f64 = std::f64::consts::TAU;
@@ -133,6 +133,32 @@ fn bounds() {
     let above = shapes::cone(10.0, 10.0, 360).bounds_above(&DAffine3::IDENTITY, 5.0);
     assert_near(above.max.x, 5.0, 1e-4);
     assert_near(above.min.z, 5.0, 1e-9);
+}
+
+#[test]
+fn bounds_are_those_of_all_vertices_for_any_transform() {
+    let scaled = |x, y, z| DAffine3::from_scale(DVec3::new(x, y, z));
+    let sheared = DMat3::from_cols(DVec3::X, DVec3::new(0.3, 1.0, 0.0), DVec3::Z);
+    let transforms = [
+        DAffine3::IDENTITY,
+        DAffine3::from_translation(DVec3::new(0.1, -70.3, 1e3)),
+        scaled(-1.0, 1.0, 1.0),
+        scaled(0.1, -2.7, 1.0 / 3.0),
+        scaled(1.0, 1.0, 0.0),
+        DAffine3::from_rotation_x(0.4) * scaled(2.0, 1.0, 1.0),
+        DAffine3::from_rotation_z(TAU / 4.0),
+        DAffine3::from_mat3(sheared),
+    ];
+    let ball = at(&shapes::sphere(7.7, 40), 3.3, -1.7, 0.1);
+    for mesh in [ball, shapes::disc(3.0, 20), Mesh::default()] {
+        for by in transforms {
+            let mut expected = Aabb::EMPTY;
+            for v in mesh.vertices() {
+                expected = expected.including(by.transform_point3(v.as_dvec3()));
+            }
+            assert_eq!(mesh.bounds_transformed(&by), expected, "{by:?}");
+        }
+    }
 }
 
 #[test]
