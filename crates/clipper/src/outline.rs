@@ -8,7 +8,6 @@
 
 use rslicer_primitives::{Point, Rect, cross3};
 
-use crate::boolean::FillRule;
 use crate::grid::{Edge, Grid, Seen};
 use crate::rings::{Regions, Rings};
 
@@ -124,8 +123,14 @@ impl OutlineUnion {
 
     /// Finds what `raw` covers if no edges meet: every ring is either part of the boundary or not. `None` if some do.
     ///
+    /// `is_inside` gets the winding numbers of the rings before `second`, and of those from there on.
+    ///
     /// Rings come out in the order of `i_overlay`, so that it does not show which of the two has done it.
-    pub fn without_crossings(&mut self, fill: FillRule) -> Option<&Rings> {
+    pub fn without_crossings(
+        &mut self,
+        second: usize,
+        is_inside: impl Fn([i32; 2]) -> bool,
+    ) -> Option<&Rings> {
         self.result.clear();
         self.index(false);
         if !self.find_crossings(false, false) {
@@ -134,8 +139,10 @@ impl OutlineUnion {
         let Self { raw, grid, seen, kept, result, .. } = self;
         kept.clear();
         for (i, ring) in raw.iter().enumerate() {
-            let right = grid.winding_beside(seen, ring[0], ring[1] - ring[0], -1);
-            let (left, right) = (fill.is_filled(right + 1), fill.is_filled(right));
+            let right = grid.windings_beside(seen, ring[0], ring[1] - ring[0], -1, second as u32);
+            let mut left = right;
+            left[usize::from(i >= second)] += 1;
+            let (left, right) = (is_inside(left), is_inside(right));
             if left == right {
                 continue;
             }

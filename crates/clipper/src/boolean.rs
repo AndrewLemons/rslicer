@@ -128,15 +128,16 @@ impl Clipper {
         let subject_window = (op == BooleanOp::Intersection).then(|| bounds(clip.clone()));
         let clip_window =
             matches!(op, BooleanOp::Intersection | BooleanOp::Difference).then(|| bounds(subject.clone()));
-        self.add_all(subject, ShapeType::Subject, subject_window);
-        self.add_all(clip, ShapeType::Clip, clip_window);
-        let rule = match op {
-            BooleanOp::Union => OverlayRule::Union,
-            BooleanOp::Intersection => OverlayRule::Intersect,
-            BooleanOp::Difference => OverlayRule::Difference,
-            BooleanOp::Xor => OverlayRule::Xor,
+        self.add_all(subject, subject_window);
+        let second = self.outlines.raw.len();
+        self.add_all(clip, clip_window);
+        let (rule, is_inside): (_, fn(bool, bool) -> bool) = match op {
+            BooleanOp::Union => (OverlayRule::Union, |a, b| a || b),
+            BooleanOp::Intersection => (OverlayRule::Intersect, |a, b| a && b),
+            BooleanOp::Difference => (OverlayRule::Difference, |a, b| a && !b),
+            BooleanOp::Xor => (OverlayRule::Xor, |a, b| a != b),
         };
-        self.finish(rule, fill, out);
+        self.combine(rule, fill, second, |[a, b]| is_inside(fill.is_filled(a), fill.is_filled(b)), out);
     }
 
     /// Whether edges of these rings cross each other more than `most` times. Resolving that takes some 1000 bytes for each
@@ -168,44 +169,50 @@ impl Clipper {
         S: IntoIterator<Item = &'s [Point]>,
         O: Output,
     {
-        for ring in rings {
-            self.scratch.ring.clear();
-            self.scratch.ring.extend(ring.iter().map(|&p| clamped(p)));
-            push_tidy(&mut self.scratch.ring, &mut self.outlines.raw);
-        }
-        let points = self.outlines.raw.points().len();
-        if self.outlines.without_crossings(fill).is_some_and(|rings| out.assign(rings)) {
-            log_work(points);
-        } else {
-            for ring in self.outlines.raw.iter() {
-                add_ring(&mut self.overlay, &mut self.added, ring, ShapeType::Subject);
-            }
-            self.finish(OverlayRule::Subject, fill, out);
-        }
-        self.reset_outlines();
+        self.add_all(rings.into_iter(), None);
+        let second = self.outlines.raw.len();
+        self.combine(OverlayRule::Subject, fill, second, |[winding, _]| fill.is_filled(winding), out);
     }
 
-    fn add_all<'a>(
-        &mut self,
-        rings: impl Iterator<Item = &'a [Point]>,
-        kind: ShapeType,
-        window: Option<Rect>,
-    ) {
-        for ring in rings {
-            if let Some(window) = window {
-                let b = Rect::from_points(ring.iter().copied());
-                if !b.intersects(window) {
-                    continue;
+    /// Adds what can matter within `window` to `outlines.raw`.
+    fn add_all<'a>(&mut self, rings: impl Iterator<Item = &'a [Point]>, window: Option<Rect>) {
+        let ring = &mut self.scratch.ring;
+        for points in rings {
+            ring.clear();
+            let window = window.map(|window| (window, Rect::from_points(points.iter().copied())));
+            match window {
+                Some((window, bounds)) if !bounds.intersects(window) => continue,
+                Some((window, bounds)) if !window.contains_rect(bounds) => {
+                    clip_to_window(points, window, ring)
                 }
-                if !window.contains_rect(b) {
-                    self.scratch.ring.clear();
-                    clip_to_window(ring, window, &mut self.scratch.ring);
-                    add_ring(&mut self.overlay, &mut self.added, &self.scratch.ring, kind);
-                    continue;
-                }
+                _ => ring.extend_from_slice(points),
             }
-            add_ring(&mut self.overlay, &mut self.added, ring, kind);
+            ring.iter_mut().for_each(|p| *p = clamped(*p));
+            push_tidy(ring, &mut self.outlines.raw);
         }
+    }
+
+    /// Combines the rings in `outlines.raw` before `second` with those from there on, and resets for the next operation.
+    /// `rule` and `fill` say the same as `is_inside` does about the winding numbers of both.
+    fn combine<O: Output>(
+        &mut self,
+        rule: OverlayRule,
+        fill: FillRule,
+        second: usize,
+        is_inside: impl Fn([i32; 2]) -> bool,
+        out: &mut O,
+    ) {
+        let points = self.outlines.raw.points().len();
+        if self.outlines.without_crossings(second, is_inside).is_some_and(|rings| out.assign(rings)) {
+            log_work(points);
+        } else {
+            for (i, ring) in self.outlines.raw.iter().enumerate() {
+                let kind = if i < second { ShapeType::Subject } else { ShapeType::Clip };
+                add_ring(&mut self.overlay, &mut self.added, ring, kind);
+            }
+            self.finish(rule, fill, out);
+        }
+        self.reset_outlines();
     }
 
     /// Unites the outlines in `outlines.raw` under the positive fill rule.
@@ -425,11 +432,20 @@ mod tests {
         assert!(clipper.outlines.memory() <= KEEP_BYTES);
     }
 
-    /// The union without a look at whether edges cross.
-    fn general<O: Output + Default>(clipper: &mut Clipper, fill: FillRule, rings: &[Vec<Point>]) -> O {
+    /// An operation on the rings before `second` and those from there on, without a look at whether edges cross.
+    fn general<O: Output + Default>(
+        clipper: &mut Clipper,
+        rule: OverlayRule,
+        fill: FillRule,
+        rings: &[Vec<Point>],
+        second: usize,
+    ) -> O {
         let mut out = O::default();
-        clipper.add_all(rings.iter().map(Vec::as_slice), ShapeType::Subject, None);
-        clipper.finish(OverlayRule::Subject, fill, &mut out);
+        for (i, ring) in rings.iter().enumerate() {
+            let kind = if i < second { ShapeType::Subject } else { ShapeType::Clip };
+            add_ring(&mut clipper.overlay, &mut clipper.added, ring, kind);
+        }
+        clipper.finish(rule, fill, &mut out);
         out
     }
 
@@ -450,7 +466,8 @@ mod tests {
                     (0..3).map(|_| corner(500) + at).collect()
                 })
                 .collect();
-            let touching: Rings = general(&mut clipper, FillRule::EvenOdd, &triangles);
+            let touching: Rings =
+                general(&mut clipper, OverlayRule::Subject, FillRule::EvenOdd, &triangles, triangles.len());
             let mut clean = Rings::default();
             // Now holes and islands do not touch what is around them.
             clipper.offset(touching.iter(), -3.0, Join::Miter { limit: 2.0 }, &mut clean);
@@ -472,18 +489,31 @@ mod tests {
                 let first = random(rings.len());
                 rings.rotate_left(first);
             }
+            let (all, second) = (rings.len(), random(rings.len() + 1));
+            let slices = || rings.iter().map(Vec::as_slice);
             for fill in [FillRule::EvenOdd, FillRule::NonZero, FillRule::Positive, FillRule::Negative] {
-                for ring in &rings {
-                    push_tidy(&mut ring.clone(), &mut clipper.outlines.raw);
-                }
-                taken += usize::from(clipper.outlines.without_crossings(fill).is_some());
+                clipper.add_all(slices(), None);
+                taken += usize::from(clipper.outlines.without_crossings(all, |_| true).is_some());
                 clipper.reset_outlines();
 
                 let (mut flat, mut regions) = (Rings::default(), Regions::default());
-                clipper.union(fill, rings.iter().map(Vec::as_slice), &mut flat);
-                clipper.union(fill, rings.iter().map(Vec::as_slice), &mut regions);
-                assert_eq!(flat, general(&mut clipper, fill, &rings), "{fill:?} {rings:?}");
-                assert_eq!(regions, general(&mut clipper, fill, &rings), "{fill:?} {rings:?}");
+                clipper.union(fill, slices(), &mut flat);
+                clipper.union(fill, slices(), &mut regions);
+                let rule = OverlayRule::Subject;
+                assert_eq!(flat, general(&mut clipper, rule, fill, &rings, all), "{fill:?} {rings:?}");
+                assert_eq!(regions, general(&mut clipper, rule, fill, &rings, all), "{fill:?} {rings:?}");
+
+                for (op, rule) in [
+                    (BooleanOp::Union, OverlayRule::Union),
+                    (BooleanOp::Intersection, OverlayRule::Intersect),
+                    (BooleanOp::Difference, OverlayRule::Difference),
+                    (BooleanOp::Xor, OverlayRule::Xor),
+                ] {
+                    let (a, b) = (slices().take(second), slices().skip(second));
+                    clipper.boolean(op, fill, a, b, &mut regions);
+                    let expected: Regions = general(&mut clipper, rule, fill, &rings, second);
+                    assert_eq!(regions, expected, "{op:?} {fill:?} {second} {rings:?}");
+                }
             }
         }
         assert!(taken > 2000, "{taken}");
