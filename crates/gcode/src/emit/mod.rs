@@ -121,6 +121,15 @@ impl Summary {
     }
 }
 
+/// How many of the next layers, given the number of ops in each, to format at once. A few for each thread, so that none waits
+/// long for the others, but only one if they are large.
+fn batch(ops: impl Iterator<Item = usize>, threads: usize) -> usize {
+    /// Some 6 MB of text.
+    const ENOUGH: usize = 1 << 18;
+    let before = ops.scan(0, |sum, ops| Some(std::mem::replace(sum, *sum + ops)));
+    before.take(threads * 4).enumerate().take_while(|&(i, sum)| i < threads || sum < ENOUGH).count()
+}
+
 impl<'a> Emitter<'a> {
     pub fn new(document: Document<'a>) -> Self {
         let Document { config, layers, times, estimate, .. } = document;
@@ -181,17 +190,20 @@ impl<'a> Emitter<'a> {
         let mut text = String::new();
         self.head(&mut text)?;
         out.write(&text)?;
-        let batch = rayon::current_num_threads() * 4;
-        let mut texts = vec![String::new(); batch];
-        let indices: Vec<usize> = (0..self.document.layers.len()).collect();
-        for indices in indices.chunks(batch) {
-            texts.par_iter_mut().zip(indices).for_each(|(text, &i)| {
+        let threads = rayon::current_num_threads();
+        let mut texts = vec![String::new(); threads * 4];
+        let layers = self.document.layers;
+        let mut next = 0;
+        while next < layers.len() {
+            let count = batch(layers[next..].iter().map(|layer| layer.ops.len()), threads);
+            texts[..count].par_iter_mut().enumerate().for_each(|(i, text)| {
                 text.clear();
-                self.layer(i, text, None);
+                self.layer(next + i, text, None);
             });
-            for text in &texts[..indices.len()] {
+            for text in &texts[..count] {
                 out.write(text)?;
             }
+            next += count;
         }
         text.clear();
         self.tail(&mut text)?;
@@ -423,4 +435,19 @@ pub fn short_duration(seconds: f64) -> String {
     let minutes = (whole + 30) / 60;
     let (d, h, m) = (minutes / 1440, minutes / 60 % 24, minutes % 60);
     if d > 0 { format!("{d}d{h}h{m}m") } else { format!("{h}h{m}m") }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn large_layers_are_formatted_in_small_batches() {
+        let of = |ops: &[usize]| batch(ops.iter().copied(), 4);
+        assert_eq!(of(&[]), 0);
+        assert_eq!(of(&[10; 3]), 3);
+        assert_eq!(of(&[10; 100]), 16);
+        assert_eq!(of(&[1_000_000; 100]), 4, "no thread is without work");
+        assert_eq!(of(&[10, 10, 10, 10, 10, 1_000_000, 10]), 6);
+    }
 }
