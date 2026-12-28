@@ -31,6 +31,9 @@ pub fn split_top(cx: &Context<'_>, inside: &MultiPolygon, above: &AreaIndex<&Mul
         top = top.difference(&bridges.offset(reach));
     }
     let top = top.difference(&above.snug());
+    if top.is_empty() {
+        return Top { fill: MultiPolygon::new(), rest: inside.merged() };
+    }
     let gap = top.difference(&bounds);
     let inner = inside.difference(&top.offset(0.9 * cx.outer_width + min_width - half));
     let mut rest = inner.clone();
