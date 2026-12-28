@@ -423,15 +423,11 @@ impl Run {
         };
         let mut finished = Vec::with_capacity(objects.len());
         for object in objects.iter_mut() {
-            let layers = match self.keep {
-                Keep::Nothing => std::mem::take(&mut object.layers),
-                Keep::Latest => object.layers.clone(),
+            let (layers, visibility) = match self.keep {
+                Keep::Nothing => (std::mem::take(&mut object.layers), object.visibility.take()),
+                Keep::Latest => (object.layers.clone(), object.visibility.clone()),
             };
-            finished.push(Finished {
-                context: Arc::new(object.context.clone()),
-                layers,
-                visibility: object.visibility.clone(),
-            });
+            finished.push(Finished { context: Arc::new(object.context.clone()), layers, visibility });
         }
 
         let (mut planned, mut remapped) = (None, None);

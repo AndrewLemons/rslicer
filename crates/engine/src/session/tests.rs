@@ -121,6 +121,7 @@ fn seams_move_with_their_setting() {
             sliced.print.as_ref().unwrap().layers.iter().map(|layer| layer.ops.clone()).collect()
         };
         assert_eq!(ops(&kept), ops(&fresh), "{position:?}");
+        assert!(fresh.objects[0].visibility.is_none(), "nothing needs it any more");
         seen.push(kept.objects[0].visibility.clone().unwrap());
         assert!(seen.last().unwrap().is_for(position));
     }
