@@ -1,5 +1,6 @@
 //! Solid layers under tops and over bottoms, and those asked for by number.
 
+use rayon::prelude::*;
 use rslicer_config::Step;
 use rslicer_config::enums::VerticalShells;
 use rslicer_geometry::{AreaOps, EPSILON_MM, MultiPolygon, mm_to_units_f64};
@@ -38,15 +39,17 @@ pub(super) fn horizontal_shells(
 ) -> Result<(), SliceError> {
     let projects = |region: RegionId| object.region(region).shell.vertical_thickness != VerticalShells::All;
     if object.region_ids().any(projects) {
-        let shells = Shells { object, lines, exposed, rooms: rooms(job, object, fill, projects)? };
-        let found = job.par_layers(Step::Shells, fill.len(), |layer| {
-            let mut out = Vec::new();
-            for region in object.region_ids().filter(|&region| projects(region)) {
-                EXPOSED.into_iter().for_each(|kind| shells.follow(layer, region, kind, &mut out));
-            }
-            Ok(out)
-        })?;
-        *fill = add(job, fill, found)?;
+        let found = {
+            let shells = Shells { object, lines, exposed, rooms: rooms(job, object, fill, projects)? };
+            job.par_layers(Step::Shells, fill.len(), |layer| {
+                let mut out = Vec::new();
+                for region in object.region_ids().filter(|&region| projects(region)) {
+                    EXPOSED.into_iter().for_each(|kind| shells.follow(layer, region, kind, &mut out));
+                }
+                Ok(out)
+            })?
+        };
+        *fill = add(job, std::mem::take(fill), found)?;
     }
     for region in object.region_ids() {
         let extra = LayerPattern::parse(&object.region(region).solid_infill.extra_layers);
@@ -77,15 +80,15 @@ fn rooms(
 }
 
 /// Turns the shells of each layer into solid infill.
-fn add(job: &Job, fill: &State, found: Layered<Vec<Shell>>) -> Result<State, SliceError> {
+fn add(job: &Job, fill: State, found: Layered<Vec<Shell>>) -> Result<State, SliceError> {
     let mut shells: Layered<Vec<Shell>> = (0..fill.len()).map(|_| Vec::new()).collect();
     for shell in found.into_vec().into_iter().flatten() {
         shells[shell.layer].push(shell);
     }
-    job.par_layers(Step::Shells, fill.len(), |layer| {
-        let mut out = fill[layer].clone();
-        for (region, areas) in out.iter_mut().enumerate() {
-            let own = shells[layer].iter().filter(|shell| shell.region.index() == region);
+    let layers = fill.into_vec().into_par_iter().zip(shells.into_vec()).map(|(mut regions, shells)| {
+        job.check()?;
+        for (region, areas) in regions.iter_mut().enumerate() {
+            let own = shells.iter().filter(|shell| shell.region.index() == region);
             let mut solid = MultiPolygon::new();
             own.for_each(|shell| append(&mut solid, &shell.area));
             if solid.is_empty() {
@@ -100,8 +103,9 @@ fn add(job: &Job, fill: &State, found: Layered<Vec<Shell>>) -> Result<State, Sli
             areas.set(Internal, internal);
             areas.set(InternalSolid, solid);
         }
-        Ok(out)
-    })
+        Ok(regions)
+    });
+    layers.collect::<Result<Vec<_>, SliceError>>().map(Layered::from)
 }
 
 struct Shells<'a> {
