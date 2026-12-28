@@ -9,6 +9,7 @@ mod plate;
 mod print;
 mod problem;
 mod regions;
+mod relay;
 mod room;
 mod seams;
 mod session;
