@@ -365,6 +365,7 @@ impl Print {
         let pipeline = if input.can_skip_objects() { pipeline.with_skips() } else { pipeline };
         let mut sequence = sequence::sequence(job, &input)?;
         let count = sequence.layer_count();
+        let file_start = sequence.file_start().to_owned();
         let batches = std::iter::from_fn(move || {
             let mut batch = Vec::with_capacity(BATCH);
             let mut ops = 0;
@@ -404,7 +405,6 @@ impl Print {
             times.extend(rest);
             (layers, times, estimate)
         })?;
-        let file_start = sequence::file_start(&input, job)?;
         let labels = input.labels();
         let tools = input.plan.clone();
         let facts = Facts::new(snapshot, plate, &input);
