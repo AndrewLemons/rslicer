@@ -15,6 +15,7 @@ use rslicer_gcode::{
 };
 use rslicer_geometry::{AreaOps, Point, UNITS_PER_MM, Vector};
 use rslicer_model::{BuildVolume, PartKind};
+use rslicer_plan::seam::Visibility;
 use rslicer_plan::sequence;
 use rslicer_plan::tools::{self, Avoid, ToolPlan};
 use rslicer_plan::tower::Tower;
@@ -37,6 +38,8 @@ use crate::validate::bed_temperatures;
 pub(crate) struct Finished {
     pub context: Arc<ObjectContext>,
     pub layers: ObjectLayers,
+    /// For seams. Found when they are placed if it is not there.
+    pub visibility: Option<Arc<Visibility>>,
 }
 
 /// A finished print, ready to be shown and written.

@@ -4,6 +4,7 @@ use std::ops::ControlFlow;
 
 use rayon::prelude::*;
 use rslicer_config::Step;
+use rslicer_config::enums::SeamPosition;
 use rslicer_geometry::glam::{DAffine3, DVec2, DVec3, Vec3};
 use rslicer_geometry::{Aabb, SegmentTree, TriangleTree};
 use rslicer_mesh::{
@@ -82,56 +83,74 @@ pub(super) fn mesh_error(error: MeshError) -> SliceError {
     }
 }
 
-/// How well places on the surface can be seen from outside.
-pub(super) struct Visibility {
-    /// From 0 for hidden to 1, or 2 for those that look to the front if seams go to the back.
-    samples: Samples,
+/// How well places on the surface can be seen from outside. Depends on nothing but the shape of the object and on where
+/// seams are wanted, so it can be found while the object is sliced.
+#[derive(Debug)]
+pub struct Visibility {
+    position: SeamPosition,
+    /// From 0 for hidden to 1, or 2 for those that look to the front if seams go to the back. None if it does not matter.
+    samples: Option<Samples>,
 }
 
 impl Visibility {
-    // Orca: SeamPlacer.cpp::compute_global_occlusion
-    pub fn new(job: &Job, surface: &Surface<'_>, prefers_back: bool) -> Result<Self, SliceError> {
-        let merged = |holes: bool| -> Result<Mesh, MeshError> {
-            let parts = surface.parts.iter().filter(|p| p.is_hole == holes);
-            // Before anything is copied, since the mesh can take hundreds of megabytes.
-            let parts = parts.map(|p| coarsened(p.mesh).transformed(&p.transform));
-            let mut parts = parts.collect::<Result<Vec<_>, _>>()?;
-            // One part is the usual case, and needs no second copy.
-            let mesh = if parts.len() == 1 { parts.swap_remove(0) } else { Mesh::merged(&parts)? };
-            drop(parts);
-            Ok(collapse_short_edges(&mesh, TRIANGLES))
+    pub fn new(job: &Job, surface: &Surface<'_>, position: SeamPosition) -> Result<Self, SliceError> {
+        let samples = match position {
+            SeamPosition::Aligned | SeamPosition::Nearest => Some(look(job, surface, false)?),
+            SeamPosition::AlignedBack => Some(look(job, surface, true)?),
+            _ => None,
         };
-        let (solid, holes) = (merged(false).map_err(mesh_error)?, merged(true).map_err(mesh_error)?);
-        job.check()?;
-        let first_hole = solid.triangles().len();
-        let mesh = Mesh::merged([&solid, &holes]).map_err(mesh_error)?;
-        let samples = sample_surface(&mesh, SAMPLES);
-        let tree = TriangleTree::new(mesh.view());
-        let directions = hemisphere();
-        let step = 1.0 / directions.len() as f32;
-        let values = (0..samples.positions.len()).into_par_iter().map(|i| {
-            if i % 256 == 0 {
-                job.check()?;
-            }
-            let normal = samples.normals[i];
-            let front = if prefers_back { ((1.2 - normal.y) * 0.5).clamp(0.0, 1.0) } else { 0.0 };
-            let is_on_hole = samples.triangles[i] as usize >= first_hole;
-            let (at, normal) = (samples.positions[i].as_dvec3(), normal.as_dvec3());
-            let ray = Ray { mesh: &mesh, tree: &tree, first_hole, is_on_hole };
-            let hits = directions.iter().filter(|d| ray.is_blocked(at, normal, **d)).count();
-            Ok(1.0 + front - hits as f32 * step)
-        });
-        let values = values.collect::<Result<Vec<f32>, SliceError>>()?;
-        // So large that nine out of ten times there are at least four samples within it.
-        let density = SAMPLES as f32 / samples.total_area;
-        let area = 4.0 / (-0.9f32.ln() * density);
-        let radius = (area / std::f32::consts::PI).sqrt();
-        Ok(Self { samples: Samples::new(&samples.positions, &samples.normals, &values, radius) })
+        Ok(Self { position, samples })
     }
 
-    pub fn at(&self, p: Vec3) -> f32 {
-        self.samples.mean_at(p)
+    /// Whether it was made for seams in this position.
+    pub fn is_for(&self, position: SeamPosition) -> bool {
+        self.position == position
     }
+
+    /// `None` if it does not matter.
+    pub(super) fn at(&self, p: Vec3) -> Option<f32> {
+        self.samples.as_ref().map(|samples| samples.mean_at(p))
+    }
+}
+
+// Orca: SeamPlacer.cpp::compute_global_occlusion
+fn look(job: &Job, surface: &Surface<'_>, prefers_back: bool) -> Result<Samples, SliceError> {
+    let merged = |holes: bool| -> Result<Mesh, MeshError> {
+        let parts = surface.parts.iter().filter(|p| p.is_hole == holes);
+        // Before anything is copied, since the mesh can take hundreds of megabytes.
+        let parts = parts.map(|p| coarsened(p.mesh).transformed(&p.transform));
+        let mut parts = parts.collect::<Result<Vec<_>, _>>()?;
+        // One part is the usual case, and needs no second copy.
+        let mesh = if parts.len() == 1 { parts.swap_remove(0) } else { Mesh::merged(&parts)? };
+        drop(parts);
+        Ok(collapse_short_edges(&mesh, TRIANGLES))
+    };
+    let (solid, holes) = (merged(false).map_err(mesh_error)?, merged(true).map_err(mesh_error)?);
+    job.check()?;
+    let first_hole = solid.triangles().len();
+    let mesh = Mesh::merged([&solid, &holes]).map_err(mesh_error)?;
+    let samples = sample_surface(&mesh, SAMPLES);
+    let tree = TriangleTree::new(mesh.view());
+    let directions = hemisphere();
+    let step = 1.0 / directions.len() as f32;
+    let values = (0..samples.positions.len()).into_par_iter().map(|i| {
+        if i % 256 == 0 {
+            job.check()?;
+        }
+        let normal = samples.normals[i];
+        let front = if prefers_back { ((1.2 - normal.y) * 0.5).clamp(0.0, 1.0) } else { 0.0 };
+        let is_on_hole = samples.triangles[i] as usize >= first_hole;
+        let (at, normal) = (samples.positions[i].as_dvec3(), normal.as_dvec3());
+        let ray = Ray { mesh: &mesh, tree: &tree, first_hole, is_on_hole };
+        let hits = directions.iter().filter(|d| ray.is_blocked(at, normal, **d)).count();
+        Ok(1.0 + front - hits as f32 * step)
+    });
+    let values = values.collect::<Result<Vec<f32>, SliceError>>()?;
+    // So large that nine out of ten times there are at least four samples within it.
+    let density = SAMPLES as f32 / samples.total_area;
+    let area = 4.0 / (-0.9f32.ln() * density);
+    let radius = (area / std::f32::consts::PI).sqrt();
+    Ok(Samples::new(&samples.positions, &samples.normals, &values, radius))
 }
 
 /// Directions spread evenly over the half sphere above the XY plane.
@@ -389,9 +408,9 @@ mod tests {
         let slot = part(&slot, DVec3::new(8.0, -2.0, -5.0), true);
         let surface = Surface { parts: vec![block, slot], zones: vec![] };
         let bounds = surface.parts[0].mesh.bounds();
-        let visibility = Visibility::new(&Job::default(), &surface, false).unwrap();
-        let corner = visibility.at(bounds.min + Vec3::new(0.0, 0.0, 10.0));
-        let bottom = visibility.at(bounds.min + Vec3::new(10.0, 8.0, 10.0));
+        let visibility = Visibility::new(&Job::default(), &surface, SeamPosition::Aligned).unwrap();
+        let corner = visibility.at(bounds.min + Vec3::new(0.0, 0.0, 10.0)).unwrap();
+        let bottom = visibility.at(bounds.min + Vec3::new(10.0, 8.0, 10.0)).unwrap();
         assert!(corner > 0.95 && bottom < 0.8, "{corner} {bottom}");
     }
 }

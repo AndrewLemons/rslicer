@@ -16,6 +16,7 @@ const LANES: usize = 8;
 ///
 /// Those of a cell are next to each other, and those of cells that follow each other in X as well, so a query looks at a few
 /// short runs of numbers.
+#[derive(Debug)]
 pub(super) struct Samples {
     /// Samples count up to this distance in mm.
     radius: f32,

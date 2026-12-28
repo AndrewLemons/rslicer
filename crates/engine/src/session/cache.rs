@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use rslicer_config::{PrintConfig, Settings, Step, Steps};
 use rslicer_fill::Guides;
+use rslicer_plan::seam::Visibility;
 use rslicer_print::{ObjectContext, ObjectLayers, RegionContext, Warning};
 
 use crate::plate::{Plate, PrintObject};
@@ -21,6 +22,8 @@ pub struct Made {
     pub layers: ObjectLayers,
     /// What shells found out for infill.
     pub guides: Option<Arc<Guides>>,
+    /// How well the surface can be seen, for seams.
+    pub visibility: Option<Arc<Visibility>>,
     pub warnings: Vec<(Step, Warning)>,
 }
 
@@ -34,6 +37,7 @@ impl Made {
             context: None,
             layers: ObjectLayers::default(),
             guides: None,
+            visibility: None,
             warnings: Vec::new(),
         }
     }
@@ -44,6 +48,8 @@ impl Made {
         if steps.contains(Step::Shells) {
             self.guides = None;
         }
+        // Holds as long as the shape does. Another shape is another object.
+        self.visibility = self.visibility.filter(|v| v.is_for(object.config.seam.position));
         self.done = self.done.without(steps);
         self.warnings.retain(|(step, _)| self.done.contains(*step));
         if let Some(context) = &mut self.context {

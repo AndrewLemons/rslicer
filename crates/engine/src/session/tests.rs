@@ -100,6 +100,31 @@ fn only_redoes_what_changed() {
     assert_eq!(run(&snapshot).1, []);
 }
 
+/// How well the surface can be seen is kept for seams, but not for those in another place.
+#[test]
+fn seams_move_with_their_setting() {
+    use rslicer_config::enums::SeamPosition;
+
+    let session = Session::new(Keep::Latest);
+    let mut snapshot = plate(vec![cube(50.0)]);
+    let mut seen = Vec::new();
+    for position in
+        [SeamPosition::Aligned, SeamPosition::Aligned, SeamPosition::Back, SeamPosition::AlignedBack]
+    {
+        Arc::make_mut(&mut snapshot.config).set(keys::SEAM_POSITION, position);
+        let start =
+            |session: &Session| session.start(snapshot.clone(), Step::Gcode, Arc::new(())).wait().unwrap();
+        let (kept, fresh) = (start(&session), start(&Session::new(Keep::Nothing)));
+        let ops = |sliced: &Slicing| -> Vec<_> {
+            sliced.print.as_ref().unwrap().layers.iter().map(|layer| layer.ops.clone()).collect()
+        };
+        assert_eq!(ops(&kept), ops(&fresh), "{position:?}");
+        seen.push(kept.objects[0].visibility.clone().unwrap());
+        assert!(seen.last().unwrap().is_for(position));
+    }
+    assert!(Arc::ptr_eq(&seen[0], &seen[1]));
+}
+
 #[test]
 fn fills_what_walls_leave() {
     let mut object = cube(50.0);

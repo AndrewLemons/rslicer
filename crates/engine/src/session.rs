@@ -16,6 +16,7 @@ use rslicer_config::{RegionConfig, Step, Steps};
 use rslicer_fill::Model;
 use rslicer_gcode::{Section, height_shift};
 use rslicer_mesh::Mesh;
+use rslicer_plan::seam::Visibility;
 use rslicer_plan::tools::ToolPlan;
 use rslicer_plan::tower::Tower;
 use rslicer_print::{
@@ -29,6 +30,7 @@ use crate::plate::{Plate, PrintObject};
 use crate::print::{Finished, Print, make_adhesion, plan_tools, plan_tower, sequence_input};
 use crate::problem::{Problem, Reason};
 use crate::room::check_room;
+use crate::seams::find_visibility;
 use crate::slice::{self, Sliced};
 use crate::snapshot::Snapshot;
 use crate::validate::{check, low_first_layer};
@@ -106,6 +108,7 @@ pub struct Slicing {
 pub struct SlicedObject {
     pub context: ObjectContext,
     pub layers: ObjectLayers,
+    pub(crate) visibility: Option<Arc<Visibility>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -331,7 +334,15 @@ impl Run {
                     self.observer.warning(warning);
                 }
                 let mut timings = Vec::new();
-                let result = self.object(&mut made, &plate, object, object_steps, &tracker, &mut timings);
+                // Seams need to know what can be seen of the object, and that takes long on one thread.
+                let looks = self.until == Step::Gcode && made.visibility.is_none();
+                let job = Job::new(self.cancel.clone(), Arc::new(()));
+                let (result, visibility) = rayon::join(
+                    || self.object(&mut made, &plate, object, object_steps, &tracker, &mut timings),
+                    || looks.then(|| find_visibility(&job, object).ok()).flatten(),
+                );
+                // An error comes up again where seams are placed.
+                made.visibility = visibility.map(Arc::new).or(made.visibility);
                 (made, result, timings)
             })
             .collect();
@@ -358,7 +369,11 @@ impl Run {
             let Some(context) = &made.context else { continue };
             let context = ObjectContext { id: object.id, ..context.clone() };
             warnings.extend(made.warnings.iter().map(|(_, w)| of_object(w, object.id)));
-            objects.push(SlicedObject { context, layers: made.layers.clone() });
+            objects.push(SlicedObject {
+                context,
+                layers: made.layers.clone(),
+                visibility: made.visibility.clone(),
+            });
         }
         if self.keep == Keep::Nothing {
             made.clear();
@@ -412,7 +427,11 @@ impl Run {
                 Keep::Nothing => std::mem::take(&mut object.layers),
                 Keep::Latest => object.layers.clone(),
             };
-            finished.push(Finished { context: Arc::new(object.context.clone()), layers });
+            finished.push(Finished {
+                context: Arc::new(object.context.clone()),
+                layers,
+                visibility: object.visibility.clone(),
+            });
         }
 
         let (mut planned, mut remapped) = (None, None);

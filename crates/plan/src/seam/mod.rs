@@ -28,8 +28,8 @@ use rslicer_print::{
 
 use candidates::{Collector, Judge, LayerCandidates, WallInfo, random_place};
 use outline::Outline;
-use surface::{Guides, Visibility, ZoneUse};
-pub use surface::{Surface, SurfacePart, Zone, ZoneKind};
+use surface::{Guides, ZoneUse};
+pub use surface::{Surface, SurfacePart, Visibility, Zone, ZoneKind};
 
 /// Walls may hang over by the height of the layer, that is by 45°.
 const OVERHANG_SLOPE: f64 = 1.0;
@@ -88,25 +88,23 @@ pub struct Placement {
 }
 
 impl Seams {
-    /// Finds seams for an object, whose walls and islands must be there.
+    /// Finds seams for an object, whose walls and islands must be there. `visibility` must be that of `surface` for the
+    /// position of seams that is set.
     // Orca: SeamPlacer.cpp::SeamPlacer::init
     pub fn new(
         job: &Job,
         context: &ObjectContext,
         layers: &ObjectLayers,
         surface: &Surface<'_>,
+        visibility: &Visibility,
     ) -> Result<Self, SliceError> {
         let is_staggered = context.config.seam.staggered_inner;
         let Some(walls) = &layers.walls else { return Ok(Self { layers: vec![], is_staggered }) };
         let mode = context.config.seam.position;
         let judge = Judge { mode };
         let heights: Vec<f32> = context.plan.layers().iter().map(|l| l.slice_z as f32).collect();
-        let sees = matches!(mode, SeamPosition::Aligned | SeamPosition::AlignedBack | SeamPosition::Nearest);
-        let (guides, visibility) = rayon::join(
-            || Guides::new(job, surface, &heights),
-            || sees.then(|| Visibility::new(job, surface, mode == SeamPosition::AlignedBack)).transpose(),
-        );
-        let (guides, visibility) = (guides?, visibility?);
+        debug_assert!(visibility.is_for(mode));
+        let guides = Guides::new(job, surface, &heights)?;
         let outlines = layers.islands.as_ref();
         let outline_of = |layer: LayerId| {
             let islands = outlines.and_then(|i| i.get(layer))?;
@@ -133,8 +131,8 @@ impl Seams {
                 if let Some(around) = &around {
                     c.depth = (distance_to(around) + 0.65 * width) as f32;
                 }
-                if let Some(visibility) = &visibility {
-                    c.visibility = visibility.at(c.at.extend(heights[id.index()]));
+                if let Some(visibility) = visibility.at(c.at.extend(heights[id.index()])) {
+                    c.visibility = visibility;
                 }
             }
             Ok((layer, wall_of))
