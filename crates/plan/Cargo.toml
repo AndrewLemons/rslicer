@@ -18,6 +18,7 @@ rslicer-geometry.workspace = true
 rslicer-mesh.workspace = true
 rslicer-print.workspace = true
 rayon.workspace = true
+rustc-hash = "2"
 thiserror.workspace = true
 tracing.workspace = true
 

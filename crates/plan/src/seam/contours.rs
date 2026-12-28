@@ -2,11 +2,12 @@
 //!
 //! Orca: SeamContour.cpp
 
-use std::cell::{OnceCell, RefCell};
+use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::ops::ControlFlow;
 use std::rc::Rc;
 
+use rayon::prelude::*;
 use rslicer_geometry::glam::DVec2;
 use rslicer_geometry::{Point, Rect, Segment, SegmentTree};
 
@@ -33,8 +34,7 @@ type Matches = Rc<[u32]>;
 
 pub(super) struct Contours<'a> {
     layers: &'a [LayerCandidates],
-    /// Made when a layer is first looked at.
-    indices: Vec<OnceCell<LayerIndex>>,
+    indices: &'a [LayerIndex],
     /// Largest nozzle diameter in mm.
     nozzle: f64,
     known: RefCell<BTreeMap<(u32, u32, bool, u32), Matches>>,
@@ -45,7 +45,7 @@ pub(super) struct Contours<'a> {
 /// Finds what is near a place on a layer. Rough layers have thousands of walls, and all of them ask.
 ///
 /// The trees round to units, so they are only asked for a little more than what is needed.
-struct LayerIndex {
+pub(super) struct LayerIndex {
     /// Of each wall.
     bounds: Vec<[DVec2; 2]>,
     /// The diagonals of the bounds.
@@ -77,6 +77,11 @@ fn around(p: DVec2, reach: f64) -> Rect {
 }
 
 impl LayerIndex {
+    /// For all layers, which every [`Contours`] can share.
+    pub fn of(layers: &[LayerCandidates]) -> Vec<Self> {
+        layers.par_iter().map(Self::new).collect()
+    }
+
     fn new(layer: &LayerCandidates) -> Self {
         let of_wall = |wall: usize| {
             let start = [DVec2::INFINITY, DVec2::NEG_INFINITY];
@@ -108,10 +113,10 @@ fn side(layer: &LayerCandidates, i: usize) -> (DVec2, DVec2) {
 }
 
 impl<'a> Contours<'a> {
-    pub fn new(layers: &'a [LayerCandidates], nozzle: f64) -> Self {
+    pub fn new(layers: &'a [LayerCandidates], indices: &'a [LayerIndex], nozzle: f64) -> Self {
         Self {
             layers,
-            indices: layers.iter().map(|_| OnceCell::new()).collect(),
+            indices,
             nozzle,
             known: RefCell::default(),
             #[cfg(test)]
@@ -120,7 +125,7 @@ impl<'a> Contours<'a> {
     }
 
     fn index(&self, layer: usize) -> &LayerIndex {
-        self.indices[layer].get_or_init(|| LayerIndex::new(&self.layers[layer]))
+        &self.indices[layer]
     }
 
     /// Calls `visit` with at least all sides that touch `place`, by their first candidate.
@@ -391,7 +396,8 @@ mod tests {
     #[test]
     fn the_index_finds_what_a_look_at_all_walls_finds() {
         let layers = [layer(6, 0.0)];
-        let contours = Contours::new(&layers, 0.4);
+        let indices = LayerIndex::of(&layers);
+        let contours = Contours::new(&layers, &indices, 0.4);
         let all = &layers[0];
         let sides_of = |wall: usize| (all.walls[wall].start..all.walls[wall].end).map(|i| side(all, i));
         for i in 0..900 {
@@ -425,7 +431,8 @@ mod tests {
     fn a_wall_is_not_compared_with_all_others() {
         let visited = |side: usize| {
             let layers = [layer(side, 0.0), layer(side, 0.1)];
-            let contours = Contours::new(&layers, 0.4);
+            let indices = LayerIndex::of(&layers);
+            let contours = Contours::new(&layers, &indices, 0.4);
             let count = layers[0].candidates.len();
             let found = (0..count).filter(|&i| !contours.next(0, i, true, 1.0).is_empty()).count();
             assert!(found > count / 2, "{found} of {count}");

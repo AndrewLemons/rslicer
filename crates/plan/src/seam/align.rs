@@ -1,13 +1,17 @@
 //! Makes seams of layers on top of each other form smooth lines.
 
+use std::cell::RefCell;
 use std::ops::Range;
 
+use rayon::prelude::*;
 use rslicer_config::enums::SeamPosition;
 use rslicer_geometry::glam::{DVec2, DVec3, Vec2};
+use rslicer_geometry::{DisjointSets, Point, Rect, RectIndex, UNITS_PER_MM};
 use rslicer_print::{Job, SliceError};
+use rustc_hash::FxHashMap;
 
 use super::candidates::{Judge, Kind, LayerCandidates, PAINT_STEP, SHARP, angle_penalty};
-use super::contours::Contours;
+use super::contours::{Contours, LayerIndex};
 use super::spline::Spline;
 
 // Orca: SeamPlacer.hpp
@@ -26,6 +30,68 @@ type Place = (usize, usize);
 /// Where the seam of a wall is, and the candidate next to it.
 pub(super) type Chosen = (usize, Vec2);
 
+/// Walls that see each other's seams, or are connected by others that do.
+///
+/// A line goes on to a wall of the next layer that has a candidate within reach. So walls that are farther apart than that
+/// never meet, and their seams can be aligned at the same time.
+struct Groups {
+    /// The group of each wall of each layer, and its number within the group.
+    slots: Vec<Vec<Slot>>,
+    /// Number of walls in each group.
+    sizes: Vec<usize>,
+}
+
+#[derive(Clone, Copy)]
+struct Slot {
+    group: u32,
+    index: u32,
+}
+
+impl Groups {
+    fn new(layers: &[LayerCandidates]) -> Self {
+        let widths = layers.iter().flat_map(|l| &l.walls).map(|w| w.width);
+        // One reach for all is simple, and too large a one only makes groups larger. Rounding must not make it smaller.
+        let reach = f64::from(REACH * widths.fold(0.0, f32::max)) * UNITS_PER_MM + 2.0;
+        let of_wall = |layer: &LayerCandidates, wall: usize| {
+            Rect::from_points(layer.of(wall).iter().map(|c| Point::from_mm(c.at.as_dvec2())))
+        };
+        let boxes: Vec<RectIndex> = layers
+            .par_iter()
+            .map(|l| RectIndex::new((0..l.walls.len()).map(|w| of_wall(l, w)).collect()))
+            .collect();
+        let near: Vec<Vec<(usize, usize)>> = boxes
+            .par_windows(2)
+            .map(|pair| {
+                let of = |(wall, bounds): (usize, &Rect)| {
+                    pair[0].near(bounds.inflated(reach)).into_iter().map(move |below| (below, wall))
+                };
+                pair[1].boxes().iter().enumerate().flat_map(of).collect()
+            })
+            .collect();
+        let starts: Vec<usize> = layers
+            .iter()
+            .scan(0, |count, layer| Some(std::mem::replace(count, *count + layer.walls.len())))
+            .collect();
+        let mut sets = DisjointSets::new(layers.iter().map(|l| l.walls.len()).sum());
+        for (starts, near) in starts.windows(2).zip(near) {
+            near.into_iter().for_each(|(below, wall)| sets.join(starts[0] + below, starts[1] + wall));
+        }
+        let (groups, count) = sets.groups();
+        let mut sizes = vec![0; count];
+        let mut slot = |&group: &u32| {
+            let size = &mut sizes[group as usize];
+            *size += 1;
+            Slot { group, index: *size as u32 - 1 }
+        };
+        let of_layer = |(layer, &start): (&LayerCandidates, &usize)| {
+            groups[start..start + layer.walls.len()].iter().map(&mut slot).collect()
+        };
+        let slots = layers.iter().zip(&starts).map(of_layer).collect();
+        Self { slots, sizes }
+    }
+}
+
+/// Aligns the seams of one group of walls.
 struct Aligner<'a> {
     layers: &'a [LayerCandidates],
     /// Heights of the layers in mm.
@@ -34,7 +100,11 @@ struct Aligner<'a> {
     contours: Contours<'a>,
     /// The best candidate for each wall.
     best: &'a [Vec<usize>],
-    placed: Vec<Vec<Option<Chosen>>>,
+    groups: &'a Groups,
+    /// By number in the group.
+    placed: Vec<Option<Chosen>>,
+    /// Where lines went on since the last seams were placed. Those that look for a longer one mostly take the same way.
+    steps: RefCell<FxHashMap<(Place, bool, u32), Option<Place>>>,
     nozzle: f32,
 }
 
@@ -48,15 +118,18 @@ pub(super) fn align(
     best: &[Vec<usize>],
     nozzle: f64,
 ) -> Result<Vec<Vec<Option<Chosen>>>, SliceError> {
-    let mut aligner = Aligner {
-        layers,
-        heights,
-        judge,
-        contours: Contours::new(layers, nozzle),
-        best,
-        placed: layers.iter().map(|l| vec![None; l.walls.len()]).collect(),
-        nozzle: nozzle as f32,
-    };
+    align_groups(job, layers, heights, judge, best, nozzle, &Groups::new(layers))
+}
+
+fn align_groups(
+    job: &Job,
+    layers: &[LayerCandidates],
+    heights: &[f32],
+    judge: Judge,
+    best: &[Vec<usize>],
+    nozzle: f64,
+    groups: &Groups,
+) -> Result<Vec<Vec<Option<Chosen>>>, SliceError> {
     let mut seams: Vec<Place> =
         best.iter().enumerate().flat_map(|(l, b)| b.iter().map(move |&c| (l, c))).collect();
     // Not a strict order, so sorting must not rely on it: compare what the judge looks at, one after the other.
@@ -68,34 +141,67 @@ pub(super) fn align(
             _ => std::cmp::Ordering::Equal,
         }
     });
+    let mut lists: Vec<Vec<Place>> = groups.sizes.iter().map(|&size| Vec::with_capacity(size)).collect();
     for seam in seams {
-        while !aligner.is_placed(seam) {
-            job.check()?;
-            let mut line = aligner.line_through(seam);
-            let step = 1 + line.len() / 20;
-            let mut i = 0;
-            while i < line.len() {
-                let (layer, candidate) = line[i];
-                let wall = layers[layer].candidates[candidate].wall as usize;
-                let other = aligner.line_through((layer, best[layer][wall]));
-                if other.len() > line.len() {
-                    line = other;
-                }
-                i += step;
-            }
-            if line.len() < MIN_LAYERS {
-                break;
-            }
-            line.sort_unstable();
-            aligner.straighten(&line);
-        }
+        let wall = layers[seam.0].candidates[seam.1].wall as usize;
+        lists[groups.slots[seam.0][wall].group as usize].push(seam);
     }
-    Ok(aligner.placed)
+    let indices = LayerIndex::of(layers);
+    let work = |seams: Vec<Place>| {
+        let aligner = Aligner {
+            layers,
+            heights,
+            judge,
+            contours: Contours::new(layers, &indices, nozzle),
+            best,
+            groups,
+            placed: vec![None; seams.len()],
+            steps: RefCell::default(),
+            nozzle: nozzle as f32,
+        };
+        aligner.align(job, seams)
+    };
+    let placed = lists.into_par_iter().with_max_len(1).map(work).collect::<Result<Vec<_>, SliceError>>()?;
+    let of = |slot: &Slot| placed[slot.group as usize][slot.index as usize];
+    Ok(groups.slots.iter().map(|walls| walls.iter().map(of).collect()).collect())
 }
 
 impl Aligner<'_> {
-    fn is_placed(&self, (layer, candidate): Place) -> bool {
-        self.placed[layer][self.layers[layer].candidates[candidate].wall as usize].is_some()
+    /// Takes the seams from the best to the worst.
+    fn align(mut self, job: &Job, seams: Vec<Place>) -> Result<Vec<Option<Chosen>>, SliceError> {
+        for seam in seams {
+            while !self.is_placed(seam) {
+                job.check()?;
+                let mut line = self.line_through(seam);
+                let step = 1 + line.len() / 20;
+                let mut i = 0;
+                while i < line.len() {
+                    let (layer, candidate) = line[i];
+                    let wall = self.layers[layer].candidates[candidate].wall as usize;
+                    let other = self.line_through((layer, self.best[layer][wall]));
+                    if other.len() > line.len() {
+                        line = other;
+                    }
+                    i += step;
+                }
+                if line.len() < MIN_LAYERS {
+                    break;
+                }
+                line.sort_unstable();
+                self.straighten(&line);
+                self.steps.get_mut().clear();
+            }
+        }
+        Ok(self.placed)
+    }
+
+    fn slot(&self, (layer, candidate): Place) -> usize {
+        let wall = self.layers[layer].candidates[candidate].wall as usize;
+        self.groups.slots[layer][wall].index as usize
+    }
+
+    fn is_placed(&self, place: Place) -> bool {
+        self.placed[self.slot(place)].is_some()
     }
 
     /// Follows a seam upward and downward.
@@ -113,8 +219,18 @@ impl Aligner<'_> {
         line
     }
 
-    // Orca: SeamPlacer.cpp::SeamPlacer::find_next_seam_in_layer
     fn next(&self, from: Place, up: bool, reach: f32) -> Option<Place> {
+        let key = (from, up, reach.to_bits());
+        if let Some(known) = self.steps.borrow().get(&key) {
+            return *known;
+        }
+        let next = self.find_next(from, up, reach);
+        self.steps.borrow_mut().insert(key, next);
+        next
+    }
+
+    // Orca: SeamPlacer.cpp::SeamPlacer::find_next_seam_in_layer
+    fn find_next(&self, from: Place, up: bool, reach: f32) -> Option<Place> {
         let target = if up { from.0 + 1 } else { from.0.checked_sub(1)? };
         let layer = self.layers.get(target)?;
         let walls = self.contours.next(from.0, from.1, up, f64::from(reach));
@@ -190,7 +306,8 @@ impl Aligner<'_> {
                 let target = c.at.lerp(curve.at(f64::from(self.heights[layer])).as_vec2(), 1.0 - hold);
                 place_on_wall(candidates, index, target)
             };
-            self.placed[layer][c.wall as usize] = Some((index, at));
+            let slot = self.slot((layer, index));
+            self.placed[slot] = Some((index, at));
         }
     }
 }
@@ -343,4 +460,100 @@ fn limit(layer: &LayerCandidates, index: usize, forward: bool) -> Option<(f64, D
         i = next;
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use rslicer_geometry::KdTree;
+
+    use super::*;
+    use crate::seam::candidates::{Candidate, Wall};
+
+    const WIDTH: f32 = 0.45;
+    const SIDES: usize = 14;
+
+    /// A layer with a ring around each of some places, whose corners are as good as chance has it.
+    fn layer(places: &[(Vec2, f32)], random: &mut impl FnMut() -> f32) -> LayerCandidates {
+        let (mut walls, mut candidates) = (Vec::new(), Vec::new());
+        for &(middle, radius) in places {
+            let start = candidates.len();
+            for corner in 0..SIDES {
+                let turn = corner as f32 / SIDES as f32 * std::f32::consts::TAU;
+                let kinds = [Kind::Blocked, Kind::Enforced, Kind::Neutral];
+                candidates.push(Candidate {
+                    at: middle + Vec2::from_angle(turn) * radius,
+                    visibility: random(),
+                    overhang: (random() - 0.8).max(0.0),
+                    unsupported: 0.0,
+                    depth: 0.0,
+                    angle: random() * 2.0 - 1.0,
+                    kind: kinds[((random() * 40.0) as usize).min(2)],
+                    is_central: random() > 0.99,
+                    wall: walls.len() as u32,
+                });
+            }
+            walls.push(Wall {
+                start,
+                end: candidates.len(),
+                is_hole: false,
+                is_loop: true,
+                width: WIDTH,
+                exact_enforced: false,
+                exact_blocked: false,
+                fixed: None,
+            });
+        }
+        let tree = KdTree::new(candidates.iter().map(|c| c.at));
+        LayerCandidates { walls, candidates, tree, zones: Vec::new() }
+    }
+
+    /// All walls in one group, as if they could all see each other.
+    fn together(layers: &[LayerCandidates]) -> Groups {
+        let mut index = 0..;
+        let mut slot = |_: &Wall| Slot { group: 0, index: index.next().unwrap() };
+        let slots: Vec<Vec<Slot>> = layers.iter().map(|l| l.walls.iter().map(&mut slot).collect()).collect();
+        Groups { sizes: vec![slots.iter().map(Vec::len).sum()], slots }
+    }
+
+    #[test]
+    fn groups_align_as_if_all_were_one() {
+        let mut seed = 5u32;
+        let mut random = move || {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (seed >> 8) as f32 / (1 << 24) as f32
+        };
+        let reach = REACH * WIDTH;
+        let apart = |gap: f32| vec![(Vec2::ZERO, 2.0), (Vec2::new(4.0 + gap, 0.0), 2.0)];
+        let field: Vec<(Vec2, f32)> =
+            (0..49).map(|i| (Vec2::new((i % 7) as f32, (i / 7) as f32) * 5.0, 1.5)).collect();
+        // What stands where on each layer, and the number of groups.
+        type Places<'a> = Box<dyn Fn(usize) -> Vec<(Vec2, f32)> + 'a>;
+        let shapes: [(Places, usize); 5] = [
+            (Box::new(|_| field.clone()), 49),
+            (Box::new(|_| apart(reach - 0.01)), 1),
+            (Box::new(|_| apart(reach + 0.01)), 2),
+            // Two bodies that become one, and two that lean toward each other.
+            (Box::new(|l| if l < 25 { apart(3.0) } else { vec![(Vec2::new(3.5, 0.0), 5.5)] }), 1),
+            (Box::new(|l| apart(4.0 - l as f32 * 0.08)), 1),
+        ];
+        for (shape, (places, count)) in shapes.iter().enumerate() {
+            let layers: Vec<LayerCandidates> = (0..40).map(|l| layer(&places(l), &mut random)).collect();
+            let heights: Vec<f32> = (0..40).map(|l| l as f32 * 0.2).collect();
+            let groups = Groups::new(&layers);
+            assert_eq!(groups.sizes.len(), *count, "shape {shape}");
+            for mode in [SeamPosition::Aligned, SeamPosition::Back] {
+                let judge = Judge { mode };
+                let best_of = |l: &LayerCandidates| {
+                    (0..l.walls.len()).map(|w| judge.best(l, w, Vec2::ZERO)).collect::<Vec<_>>()
+                };
+                let best: Vec<Vec<usize>> = layers.iter().map(best_of).collect();
+                let align = |groups: &Groups| {
+                    align_groups(&Job::default(), &layers, &heights, judge, &best, 0.4, groups).unwrap()
+                };
+                let found = align(&groups);
+                assert!(found.iter().flatten().flatten().count() > 20, "shape {shape}");
+                assert_eq!(found, align(&together(&layers)), "shape {shape}");
+            }
+        }
+    }
 }

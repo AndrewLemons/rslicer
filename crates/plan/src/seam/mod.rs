@@ -15,6 +15,7 @@ mod samples;
 mod spline;
 mod surface;
 
+use rayon::prelude::*;
 use rslicer_config::Step;
 use rslicer_config::enums::SeamPosition;
 use rslicer_geometry::glam::Vec2;
@@ -285,8 +286,10 @@ fn choose(
     nozzle: f64,
 ) -> Result<Vec<Choice>, SliceError> {
     let is_random = judge.mode == SeamPosition::Random;
-    let best: Vec<Vec<usize>> =
-        layers.iter().map(|l| (0..l.walls.len()).map(|w| judge.best(l, w, Vec2::ZERO)).collect()).collect();
+    let best: Vec<Vec<usize>> = layers
+        .par_iter()
+        .map(|l| (0..l.walls.len()).map(|w| judge.best(l, w, Vec2::ZERO)).collect())
+        .collect();
     let placed = match is_random {
         true => vec![],
         false => align::align(job, layers, heights, judge, &best, nozzle)?,

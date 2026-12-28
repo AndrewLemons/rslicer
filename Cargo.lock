@@ -4749,6 +4749,7 @@ dependencies = [
  "rslicer-geometry",
  "rslicer-mesh",
  "rslicer-print",
+ "rustc-hash 2.1.5",
  "serde_json",
  "thiserror 2.0.24",
  "tracing",
