@@ -98,10 +98,9 @@ fn project(
         };
         if factor > 0.0 {
             let radius = factor * mm_to_units_f64(lines.get(at, region).outer.width());
-            let too_narrow = new.difference(&opened_sharp(&new, radius));
-            if !too_narrow.is_empty() {
-                new = new.difference(&too_narrow);
-                solid = new.clone();
+            if let Some(wide) = without_narrow(&new, radius) {
+                solid = wide.clone();
+                new = wide;
             }
         }
         // Widen what is too narrow for solid infill, so that it has something to rest on.
@@ -122,6 +121,14 @@ fn project(
         neighbor.set(Internal, internal);
         neighbor.set(InternalSolid, solid_here);
     }
+}
+
+/// Without what is narrower than twice the radius, or `None` if nothing is.
+fn without_narrow(area: &MultiPolygon, radius: f64) -> Option<MultiPolygon> {
+    let wide = opened_sharp(area, radius);
+    // Not the difference from the narrow parts: where the two round differently, that leaves specks all along the outline,
+    // each of which would grow into a patch of solid infill.
+    (!area.difference(&wide).is_empty()).then(|| area.intersection(&wide))
 }
 
 /// Which layers to make solid: `5` for every fifth, `5#2` for two layers every five, `1,7,9#3` for the layers 1, 7 and 9
@@ -168,6 +175,11 @@ impl LayerPattern {
 
 #[cfg(test)]
 mod tests {
+    use std::f64::consts::TAU;
+
+    use rslicer_geometry::glam::DVec2;
+    use rslicer_geometry::{Point, Polygon, UNITS_PER_MM};
+
     use super::*;
 
     fn layers(pattern: &str) -> Vec<usize> {
@@ -186,5 +198,25 @@ mod tests {
         for nothing in ["", "0", "x", "5#0", "-3", ",", "0,"] {
             assert!(layers(nothing).is_empty(), "{nothing}");
         }
+    }
+
+    #[test]
+    fn dropping_narrow_parts_leaves_no_specks() {
+        // A ring that is wide enough at some of its corners and too narrow at others.
+        let circle = |radius: f64| -> Polygon {
+            let corner = |i: i32| DVec2::from_angle(f64::from(i) * TAU / 500.0) * radius * UNITS_PER_MM;
+            Polygon::from((0..500).map(|i| Point::from_f64(corner(i))).collect::<Vec<_>>())
+        };
+        let ring = circle(7.0).difference(&circle(6.6));
+        let radius = 0.2 * UNITS_PER_MM;
+        let wide = without_narrow(&ring, radius).unwrap();
+        let least = wide.iter().map(|part| part.area()).fold(f64::MAX, f64::min);
+        assert!(
+            wide.len() > 1 && least > 0.1 * UNITS_PER_MM.powi(2),
+            "{} parts, the least {least}",
+            wide.len()
+        );
+        assert!(without_narrow(&ring, 1.1 * radius).unwrap().is_empty());
+        assert_eq!(without_narrow(&ring, 0.9 * radius), None);
     }
 }
