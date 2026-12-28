@@ -122,7 +122,7 @@ impl Seams {
             for c in candidates {
                 let width = f64::from(walls[c.wall as usize].width);
                 let at = Point::from_mm(c.at.as_dvec2());
-                let distance_to = |tree: &SegmentTree| tree.signed_distance(at) / UNITS_PER_MM;
+                let distance_to = |tree: &SegmentTree| tree.signed_distance_to_area(at) / UNITS_PER_MM;
                 if let Some(below) = &below {
                     let distance = distance_to(below);
                     c.overhang = (distance + 0.65 * width - OVERHANG_SLOPE * height).max(0.0) as f32;

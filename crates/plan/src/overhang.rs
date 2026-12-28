@@ -143,14 +143,14 @@ impl Underlay {
     }
 
     fn overhang(&self, p: Point, slowdown: &Slowdown) -> f64 {
-        self.outline.signed_distance(p) + slowdown.width / 2.0
+        self.outline.signed_distance_to_area(p) + slowdown.width / 2.0
     }
 
     /// Whether the line lies fully on the layer below, so that [`Self::knots`] finds nothing. This is quicker, and it
     /// does not depend on where a loop starts.
     pub fn supports(&self, points: &[Point], width: f64) -> bool {
         let margin = width / 2.0 - f64::from(1.0 - OVERLAPS[0]) * width;
-        let supported = |p| self.outline.nearest_within(p, margin).is_none() && self.outline.contains(p);
+        let supported = |p| self.outline.signed_distance_to_area(p) < -margin;
         let spacing = MIN_PROBED.max(width) / 2.0;
         points.iter().all(|&p| supported(p))
             && points.windows(2).all(|w| {
