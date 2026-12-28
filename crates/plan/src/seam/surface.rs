@@ -8,7 +8,7 @@ use rslicer_config::enums::SeamPosition;
 use rslicer_geometry::glam::{DAffine3, DVec2, DVec3, Vec3};
 use rslicer_geometry::{Aabb, SegmentTree, TriangleTree};
 use rslicer_mesh::{
-    Mesh, MeshError, Paint, SliceParams, State, coarsened, collapse_short_edges, sample_surface,
+    Mesh, MeshError, Monitor, Paint, SliceParams, State, coarsened, collapse_short_edges, sample_surface,
 };
 use rslicer_print::{Job, SliceError, ZoneTrouble};
 
@@ -115,15 +115,21 @@ impl Visibility {
 
 // Orca: SeamPlacer.cpp::compute_global_occlusion
 fn look(job: &Job, surface: &Surface<'_>, prefers_back: bool) -> Result<Samples, SliceError> {
+    // Runs beside the steps of the object, which cannot end before it does.
+    let is_canceled = || job.check().is_err();
+    let monitor = Monitor { canceled: Some(&is_canceled), progress: None };
     let merged = |holes: bool| -> Result<Mesh, MeshError> {
         let parts = surface.parts.iter().filter(|p| p.is_hole == holes);
         // Before anything is copied, since the mesh can take hundreds of megabytes.
-        let parts = parts.map(|p| coarsened(p.mesh).transformed(&p.transform));
+        let parts = parts.map(|p| {
+            monitor.check()?;
+            coarsened(p.mesh).transformed(&p.transform)
+        });
         let mut parts = parts.collect::<Result<Vec<_>, _>>()?;
         // One part is the usual case, and needs no second copy.
         let mesh = if parts.len() == 1 { parts.swap_remove(0) } else { Mesh::merged(&parts)? };
         drop(parts);
-        Ok(collapse_short_edges(&mesh, TRIANGLES))
+        collapse_short_edges(&mesh, TRIANGLES, monitor)
     };
     let (solid, holes) = (merged(false).map_err(mesh_error)?, merged(true).map_err(mesh_error)?);
     job.check()?;

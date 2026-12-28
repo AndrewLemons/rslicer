@@ -165,7 +165,7 @@ fn samples_seam_visibility_like_the_reference() {
         let path = reference(name);
         let output =
             oracle("seam_samples.cpp", &[path.display().to_string(), target.to_string(), "5000".to_string()]);
-        let small = collapse_short_edges(&load(&path), target);
+        let small = collapse_short_edges(&load(&path), target, Monitor::NONE).unwrap();
         let samples = sample_surface(&small, 5000);
         let numbers = |key: &str| {
             output

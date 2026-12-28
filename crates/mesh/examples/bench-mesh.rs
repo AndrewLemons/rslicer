@@ -138,7 +138,10 @@ fn run(name: &str) {
             time("simplify to a tenth", || simplify(&mesh, limits, Monitor::NONE).unwrap());
         }
         "samples" => {
-            time("short edges and samples", || sample_surface(&collapse_short_edges(&mesh, 16_000), 30_000));
+            time("short edges and samples", || {
+                let small = collapse_short_edges(&mesh, 16_000, Monitor::NONE).unwrap();
+                sample_surface(&small, 30_000)
+            });
         }
         "paint" => {
             let mesh = std::sync::Arc::new(mesh);
