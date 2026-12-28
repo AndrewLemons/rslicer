@@ -90,7 +90,7 @@ impl OutlineUnion {
     /// Finds what `raw` covers with a positive winding number. `None` if that takes a general arrangement.
     pub fn positive(&mut self) -> Option<&Rings> {
         self.result.clear();
-        if self.raw.is_empty() {
+        if self.raw.is_empty() || self.take_convex() {
             return Some(&self.result);
         }
         self.index(false);
@@ -107,6 +107,34 @@ impl OutlineUnion {
             }
         }
         Some(&self.result)
+    }
+
+    /// Fills `result` right away if all rings are convex and apart from each other, as they mostly are around small islands.
+    /// There is nothing to unite then.
+    fn take_convex(&mut self) -> bool {
+        /// More rings than this are rarely all convex.
+        const MOST: usize = 16;
+        if self.raw.len() > MOST {
+            return false;
+        }
+        self.boxes.clear();
+        self.boxes.extend(self.raw.iter().map(|ring| Rect::from_points(ring.iter().copied())));
+        let meets = |(i, a): (usize, &Rect)| self.boxes[..i].iter().any(|b| a.intersects(*b));
+        if self.boxes.iter().enumerate().any(meets) {
+            return false;
+        }
+        for ring in self.raw.iter() {
+            match convexity(ring) {
+                Some(Convexity::CounterClockwise) => self.result.push(ring.iter().copied()),
+                // It has shrunk through itself, so its winding number is negative.
+                Some(Convexity::Clockwise) => {}
+                None => {
+                    self.result.clear();
+                    return false;
+                }
+            }
+        }
+        true
     }
 
     /// How many edges of `raw` cross others, without keeping what is found. Stops soon after `most`. Edges that only touch
@@ -321,6 +349,32 @@ impl OutlineUnion {
     }
 }
 
+#[derive(Debug, PartialEq)]
+enum Convexity {
+    CounterClockwise,
+    Clockwise,
+}
+
+/// Which way a convex ring goes around, or `None` for others. The ring must have been through [`push_tidy`].
+///
+/// All turns to the same side are not enough, since a ring that goes around twice has them as well. It also changes between up
+/// and down more than twice.
+fn convexity(ring: &[Point]) -> Option<Convexity> {
+    let goes_up = |a: Point, b: Point| (b.y, b.x) > (a.y, a.x);
+    let (mut a, mut b) = (ring[ring.len() - 2], ring[ring.len() - 1]);
+    let is_left = cross3(a, b, ring[0]) > 0;
+    let mut changes = 0;
+    for &c in ring {
+        let turn = cross3(a, b, c);
+        if turn == 0 || (turn > 0) != is_left {
+            return None;
+        }
+        changes += u32::from(goes_up(a, b) != goes_up(b, c));
+        (a, b) = (b, c);
+    }
+    (changes == 2).then_some(if is_left { Convexity::CounterClockwise } else { Convexity::Clockwise })
+}
+
 /// Twice the signed area, relative to the first point to keep the numbers small.
 fn double_area(ring: &[Point]) -> f64 {
     ring.windows(2).map(|w| (w[0] - ring[0]).cross(w[1] - ring[0]) as f64).sum()
@@ -436,4 +490,56 @@ pub(crate) fn nest(rings: &Rings, out: &mut Regions) -> bool {
         out.finish_region();
     }
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ring(points: &[(i32, i32)]) -> Vec<Point> {
+        points.iter().copied().map(Point::from).collect()
+    }
+
+    #[test]
+    fn convex_rings_go_around_once() {
+        let square = [(0, 0), (9, 0), (9, 9), (0, 9)];
+        let mut back = square;
+        back.reverse();
+        assert_eq!(convexity(&ring(&square)), Some(Convexity::CounterClockwise));
+        assert_eq!(convexity(&ring(&back)), Some(Convexity::Clockwise));
+        assert_eq!(convexity(&ring(&[(0, 0), (9, 1), (3, 5)])), Some(Convexity::CounterClockwise));
+        // A dent, a bow tie, and a star that turns left everywhere but goes around twice.
+        assert_eq!(convexity(&ring(&[(0, 0), (9, 0), (5, 2), (4, 9)])), None);
+        assert_eq!(convexity(&ring(&[(0, 0), (9, 9), (9, 0), (0, 8)])), None);
+        assert_eq!(convexity(&ring(&[(0, 10), (-6, -8), (10, 3), (-10, 3), (6, -8)])), None);
+    }
+
+    #[test]
+    fn convex_rings_come_out_as_from_the_long_way() {
+        let mut seed = 7u64;
+        let mut random = |most: i32| {
+            seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+            (seed >> 33) as i32 % most
+        };
+        let mut taken = 0;
+        for _ in 0..20_000 {
+            let mut union = OutlineUnion::default();
+            for _ in 0..=random(3) {
+                let (x, y, size) = (random(300), random(300), 5 + random(100));
+                let mut points: Vec<Point> =
+                    (0..3 + random(4)).map(|_| Point::new(x + random(size), y + random(size))).collect();
+                push_tidy(&mut points, &mut union.raw);
+            }
+            if union.raw.is_empty() || !union.take_convex() {
+                continue;
+            }
+            taken += 1;
+            let short = union.result.clone();
+            union.result.clear();
+            union.index(false);
+            assert!(union.find_crossings(false) && union.order_passes() && union.trace());
+            assert_eq!(union.result, short, "{:?}", union.raw);
+        }
+        assert!(taken > 1000, "{taken}");
+    }
 }
