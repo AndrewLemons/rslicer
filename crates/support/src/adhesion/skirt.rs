@@ -3,13 +3,13 @@ use rslicer_config::enums::{DraftShield, PrintSequence, SkirtType};
 use rslicer_config::exclusions::Exclusions;
 use rslicer_geometry::glam::DVec2;
 use rslicer_geometry::{
-    AreaOps, EPSILON_MM, MultiPolygon, Point, Polygon, ROUND, UNITS_PER_MM, convex_hull, mm_to_units_f64,
+    AreaOps, DisjointSets, EPSILON_MM, MultiPolygon, Point, Polygon, ROUND, UNITS_PER_MM, convex_hull,
+    mm_to_units_f64,
 };
 use rslicer_print::{
     ChainInfo, FilamentId, GroupInfo, Job, Order, RegionId, Role, SliceError, Toolpaths, Warning,
 };
 
-use super::auto_width::Sets;
 use super::brim::Area;
 use super::{Line, PlacedObject, Plate, Skirt, failed, line};
 
@@ -87,9 +87,9 @@ pub fn skirts(job: &Job, plate: &Plate<'_>, brims: &[Area]) -> Result<Vec<Skirt>
 
 /// Joins items until the skirts of all groups are clear of each other.
 fn groups(items: &[Item], reach: f64, hull_of: impl Fn(&[usize]) -> Polygon) -> Vec<Vec<usize>> {
-    let mut sets = Sets::of(items.len());
+    let mut sets = DisjointSets::new(items.len());
     loop {
-        let groups = sets.groups();
+        let groups = sets.members();
         let around: Vec<MultiPolygon> = groups
             .iter()
             .map(|group| {

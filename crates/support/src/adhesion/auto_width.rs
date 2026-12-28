@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use rslicer_config::PrintConfig;
-use rslicer_geometry::{AreaOps, MM_PER_UNIT, Moments, Rect, RectIndex};
+use rslicer_geometry::{AreaOps, DisjointSets, MM_PER_UNIT, Moments, Rect, RectIndex};
 use rslicer_print::{FlowRole, IslandId, IslandLayer, LayerId, ObjectContext};
 
 use super::PlacedObject;
@@ -27,17 +27,18 @@ pub fn bodies(object: &PlacedObject<'_>) -> Vec<Body> {
         return vec![Body { islands: (0..first).collect(), height }];
     }
     // The set that each island of the current layer belongs to.
-    let (mut sets, mut tops): (Sets, Vec<f64>) = (Sets::default(), Vec::new());
-    let mut below: Vec<usize> = Vec::new();
+    let mut sets = DisjointSets::new(islands.iter().map(|(_, l)| l.areas().len()).sum());
+    let mut tops: Vec<f64> = Vec::new();
+    let mut below = 0..0;
     for (id, layer) in islands.iter() {
-        let ids: Vec<usize> = layer.areas().iter().map(|_| sets.add()).collect();
-        tops.resize(sets.len(), top_of(id));
+        let ids = tops.len()..tops.len() + layer.areas().len();
+        tops.resize(ids.end, top_of(id));
         if let Some(under) = islands.below(id) {
             let boxes = RectIndex::new(under.areas().iter().map(|a| a.bounds()).collect());
-            for (i, &own) in ids.iter().enumerate() {
+            for (i, own) in ids.clone().enumerate() {
                 for j in boxes.near(layer.bounds(IslandId::from_index(i))) {
-                    let other = below[j];
-                    if sets.find(own) != sets.find(other) && touch(layer, i, under, j) {
+                    let other = below.start + j;
+                    if sets.root(own) != sets.root(other) && touch(layer, i, under, j) {
                         sets.join(other, own);
                     }
                 }
@@ -48,11 +49,11 @@ pub fn bodies(object: &PlacedObject<'_>) -> Vec<Body> {
     // Sets go by their first member, so those that stand on the bed come first, in order.
     let mut out: BTreeMap<usize, Body> = BTreeMap::new();
     for island in 0..first {
-        let body = out.entry(sets.find(island)).or_insert(Body { islands: Vec::new(), height: 0.0 });
+        let body = out.entry(sets.root(island)).or_insert(Body { islands: Vec::new(), height: 0.0 });
         body.islands.push(island);
     }
     for (member, &top) in tops.iter().enumerate() {
-        if let Some(body) = out.get_mut(&sets.find(member)) {
+        if let Some(body) = out.get_mut(&sets.root(member)) {
             body.height = body.height.max(top);
         }
     }
@@ -66,49 +67,6 @@ fn touch(a: &IslandLayer, i: usize, b: &IslandLayer, j: usize) -> bool {
         p.is_some_and(|&p| area.contains(p))
     };
     inside(x.contour().first(), y) || inside(y.contour().first(), x) || x.overlaps(&y)
-}
-
-/// Disjoint sets.
-#[derive(Default)]
-pub struct Sets(Vec<usize>);
-
-impl Sets {
-    pub fn of(count: usize) -> Self {
-        Self((0..count).collect())
-    }
-
-    fn add(&mut self) -> usize {
-        self.0.push(self.0.len());
-        self.0.len() - 1
-    }
-
-    fn len(&self) -> usize {
-        self.0.len()
-    }
-
-    /// The smallest member of the set of `i`.
-    pub fn find(&mut self, mut i: usize) -> usize {
-        while self.0[i] != i {
-            self.0[i] = self.0[self.0[i]];
-            i = self.0[i];
-        }
-        i
-    }
-
-    pub fn join(&mut self, a: usize, b: usize) {
-        let (a, b) = (self.find(a), self.find(b));
-        self.0[a.max(b)] = a.min(b);
-    }
-
-    /// The members of each set, by the smallest.
-    pub fn groups(&mut self) -> Vec<Vec<usize>> {
-        let mut out = vec![Vec::new(); self.0.len()];
-        for i in 0..self.0.len() {
-            out[self.find(i)].push(i);
-        }
-        out.retain(|g| !g.is_empty());
-        out
-    }
 }
 
 /// The width in mm of the brim for a body that stands on `areas`.

@@ -3,8 +3,8 @@ use std::f64::consts::PI;
 use rayon::prelude::*;
 use rslicer_config::Step;
 use rslicer_geometry::{
-    AreaOps, Cap, Join, MultiPolygon, Path, Point, Polygon, Rect, Ring, SegmentTree, glam::DVec2,
-    mm_to_units_f64, stroke, units_to_mm,
+    AreaOps, Cap, DisjointSets, Join, MultiPolygon, Path, Point, Polygon, Rect, Ring, SegmentTree,
+    glam::DVec2, mm_to_units_f64, stroke, units_to_mm,
 };
 use rslicer_print::SliceError;
 
@@ -286,20 +286,8 @@ fn links(areas: &MultiPolygon, longest: f64) -> Vec<[Point; 2]> {
         }
     }
     found.sort_by(|a, b| a.0.total_cmp(&b.0).then((a.1, a.2).cmp(&(b.1, b.2))));
-    // Each part names another of its group, or itself.
-    let mut group: Vec<usize> = (0..parts.len()).collect();
-    let head = |group: &mut Vec<usize>, mut part: usize| {
-        while group[part] != part {
-            group[part] = group[group[part]];
-            part = group[part];
-        }
-        part
-    };
-    let mut joined = |i: usize, j: usize| {
-        let (a, b) = (head(&mut group, i), head(&mut group, j));
-        std::mem::replace(&mut group[b], a) != a
-    };
-    found.into_iter().filter(|&(_, i, j, _)| joined(i, j)).map(|(.., way)| way).collect()
+    let mut linked = DisjointSets::new(parts.len());
+    found.into_iter().filter(|&(_, i, j, _)| linked.join(i, j)).map(|(.., way)| way).collect()
 }
 
 fn middle(level: Level) -> f64 {

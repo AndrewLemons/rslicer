@@ -4,15 +4,15 @@ use rayon::prelude::*;
 use rslicer_config::enums::{BrimType, PrintSequence};
 use rslicer_config::exclusions::{Exclusion, Exclusions};
 use rslicer_geometry::{
-    AreaIndex, AreaOps, EPSILON, ExPolygonRef, MultiPolygon, Point, Polygon, ROUND, Rect, RectIndex,
-    UNITS_PER_MM, Vector, loops_outside_in, mm_to_units_f64,
+    AreaIndex, AreaOps, DisjointSets, EPSILON, ExPolygonRef, MultiPolygon, Point, Polygon, ROUND, Rect,
+    RectIndex, UNITS_PER_MM, Vector, loops_outside_in, mm_to_units_f64,
 };
 use rslicer_print::{
     ChainInfo, FilamentId, FlowRole, GroupInfo, Job, LayerId, ObjectContext, Order, RegionId, Role,
     SliceError, Toolpaths,
 };
 
-use super::auto_width::{self, Sets};
+use super::auto_width;
 use super::{Brim, Ear, Line, PlacedObject, Plate, line};
 
 /// Loops are simplified this much, in units.
@@ -375,7 +375,7 @@ pub fn brims(plate: &Plate<'_>, areas: Vec<Area>) -> Result<Vec<Brim>, SliceErro
     }
     let line = line(plate, Role::Brim)?;
     let spacing = mm_to_units_f64(line.spacing);
-    let mut sets = Sets::of(areas.len());
+    let mut sets = DisjointSets::new(areas.len());
     if combines(plate) {
         for i in 0..areas.len() {
             let reach = areas[i].area.offset_with(2.0 * spacing, ROUND);
@@ -402,7 +402,7 @@ pub fn brims(plate: &Plate<'_>, areas: Vec<Area>) -> Result<Vec<Brim>, SliceErro
             loops: loops(&area, &line),
         }
     };
-    Ok(sets.groups().par_iter().map(brim).collect())
+    Ok(sets.members().par_iter().map(brim).collect())
 }
 
 // Orca: Brim.cpp::tryExPolygonOffset, makeBrimInfillImpl
