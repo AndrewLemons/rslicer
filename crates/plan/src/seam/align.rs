@@ -74,7 +74,9 @@ impl Groups {
             .collect();
         let mut sets = DisjointSets::new(layers.iter().map(|l| l.walls.len()).sum());
         for (starts, near) in starts.windows(2).zip(near) {
-            near.into_iter().for_each(|(below, wall)| sets.join(starts[0] + below, starts[1] + wall));
+            for (below, wall) in near {
+                sets.join(starts[0] + below, starts[1] + wall);
+            }
         }
         let (groups, count) = sets.groups();
         let mut sizes = vec![0; count];
