@@ -95,8 +95,11 @@ impl Visibility {
             let parts = surface.parts.iter().filter(|p| p.is_hole == holes);
             // Before anything is copied, since the mesh can take hundreds of megabytes.
             let parts = parts.map(|p| coarsened(p.mesh).transformed(&p.transform));
-            let parts = parts.collect::<Result<Vec<_>, _>>()?;
-            Ok(collapse_short_edges(&Mesh::merged(&parts)?, TRIANGLES))
+            let mut parts = parts.collect::<Result<Vec<_>, _>>()?;
+            // One part is the usual case, and needs no second copy.
+            let mesh = if parts.len() == 1 { parts.swap_remove(0) } else { Mesh::merged(&parts)? };
+            drop(parts);
+            Ok(collapse_short_edges(&mesh, TRIANGLES))
         };
         let (solid, holes) = (merged(false).map_err(mesh_error)?, merged(true).map_err(mesh_error)?);
         job.check()?;

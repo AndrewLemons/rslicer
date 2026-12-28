@@ -148,6 +148,11 @@ impl Topology {
         &self.neighbors
     }
 
+    /// [`neighbors`](Self::neighbors) without a copy.
+    pub(crate) fn into_neighbors(self) -> Vec<[u32; 3]> {
+        self.neighbors.into_vec()
+    }
+
     /// Whether every edge joins exactly two triangles of consistent winding.
     pub fn is_manifold(&self) -> bool {
         self.open_edges == 0 && self.crowded_edges == 0

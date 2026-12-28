@@ -494,7 +494,7 @@ pub fn collapse_short_edges(mesh: &Mesh, target: usize) -> Mesh {
         return mesh.clone();
     }
     let (vertices, triangles) = (mesh.vertices(), mesh.triangles());
-    let mut neighbors = Topology::new(mesh).neighbors().to_vec();
+    let mut neighbors = Topology::new(mesh).into_neighbors();
     let flatness = flatness(vertices, triangles);
     let mut merged: Vec<u32> = (0..vertices.len() as u32).collect();
     let mut removed = vec![false; triangles.len()];
