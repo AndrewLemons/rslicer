@@ -4,7 +4,7 @@ use super::*;
 
 const MM: f64 = UNITS_PER_MM;
 
-fn params() -> Params {
+pub(super) fn params() -> Params {
     Params {
         outer_spacing: 0.4 * MM,
         inner_spacing: 0.4 * MM,

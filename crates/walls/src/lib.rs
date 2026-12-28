@@ -21,6 +21,8 @@ mod variable;
 #[cfg(test)]
 mod tests;
 
+use std::sync::Arc;
+
 use rslicer_config::Step;
 use rslicer_print::{
     Hazards, IslandLayer, Job, Layered, ObjectContext, RegionAreas, SliceError, Toolpaths, WallAreas,
@@ -38,10 +40,11 @@ pub fn walls(
     outlines: &Layered<RegionAreas>,
     rotation: f64,
 ) -> Result<(Layered<Toolpaths>, Layered<WallAreas>, Layered<Hazards>), SliceError> {
-    let layers =
-        job.par_layers_with(Step::Walls, object.plan.len(), arachne::Arachne::default, |scratch, id| {
-            layer::layer(scratch, object, id, islands, outlines, rotation)
-        })?;
+    let repeats = Arc::default();
+    let scratch = || arachne::Arachne::sharing(&repeats);
+    let layers = job.par_layers_with(Step::Walls, object.plan.len(), scratch, |scratch, id| {
+        layer::layer(scratch, object, id, islands, outlines, rotation)
+    })?;
     let (toolpaths, areas): (Vec<_>, Vec<_>) = layers.into_vec().into_iter().unzip();
     let toolpaths = Layered::from(toolpaths);
     let hazards = hazards::hazards(job, object, islands, &toolpaths)?;

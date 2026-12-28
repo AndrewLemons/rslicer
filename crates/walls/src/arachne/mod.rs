@@ -12,7 +12,10 @@ mod graph;
 mod lines;
 mod prepare;
 mod refine;
+mod repeats;
 mod transitions;
+
+use std::sync::Arc;
 
 use rslicer_geometry::{
     Area, AreaOps, FillRule, MultiPolygon, Point, Polygon, Ring, UNITS_PER_MM, Workspace,
@@ -20,9 +23,11 @@ use rslicer_geometry::{
 use rslicer_print::Flow;
 
 use beading::Beading;
+pub use repeats::Repeats;
+use repeats::Settings;
 
 /// Settings in units, unless noted.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Params {
     /// Distance between the outer walls and their neighbors.
     pub outer_spacing: f64,
@@ -94,9 +99,15 @@ pub struct Arachne {
     transitions: transitions::Transitions,
     lines: lines::Lines,
     clipper: Workspace,
+    repeats: Arc<Repeats>,
 }
 
 impl Arachne {
+    /// One for each thread. What one of them has filled, the others need not fill again.
+    pub fn sharing(repeats: &Arc<Repeats>) -> Self {
+        Self { repeats: Arc::clone(repeats), ..Self::default() }
+    }
+
     /// Fills an area from the outline inwards with up to `walls` walls on each side, and returns them with the area that
     /// is left.
     // Orca: Arachne/WallToolPaths.cpp::generate
@@ -110,6 +121,12 @@ impl Arachne {
         if walls == 0 {
             return (Vec::new(), area.merged());
         }
+        let settings = Settings { walls, is_shell, params: params.clone() };
+        Arc::clone(&self.repeats).fill(area, settings, |settings| self.fill_anew(area, settings))
+    }
+
+    fn fill_anew(&mut self, area: &(impl Area + ?Sized), settings: &Settings) -> (Vec<Bead>, MultiPolygon) {
+        let Settings { walls, is_shell, ref params } = *settings;
         let outline = prepare::clean(area, params);
         let beading = params.beading(walls);
         let mut lines = Vec::new();

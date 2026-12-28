@@ -4,6 +4,8 @@
 //! both need to know about the object as a whole, like the cubes of adaptive infill, is in [`Guides`]. [`contour`] moves
 //! finished lines to the height of the model.
 
+use std::sync::Arc;
+
 use rslicer_config::Step;
 use rslicer_geometry::Mesh;
 use rslicer_print::{
@@ -92,7 +94,9 @@ pub fn infill(
     model: &Model<'_>,
 ) -> Result<Layered<Toolpaths>, SliceError> {
     let filler = Filler::new(object, islands, guides, model.rotation)?;
-    job.par_layers_with(Step::Infill, object.plan.len(), Scratch::default, |scratch, layer| {
+    let repeats = Arc::default();
+    let scratch = || Scratch::sharing(&repeats);
+    job.par_layers_with(Step::Infill, object.plan.len(), scratch, |scratch, layer| {
         let mut out = Toolpaths::new();
         filler.layer(layer, &fill[layer], &areas[layer], scratch, &mut out)?;
         filler.iron(layer, &exposed[layer], &fill[layer], scratch, &mut out);

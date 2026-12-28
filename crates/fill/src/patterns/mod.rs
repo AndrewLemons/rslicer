@@ -1,6 +1,7 @@
 //! The infill patterns. Each fills one area with lines.
 
 use std::f64::consts::{FRAC_PI_2, FRAC_PI_3};
+use std::sync::Arc;
 
 use rslicer_config::enums::{AdaptiveInfillMode, InfillPattern, SurfaceCenter, SurfaceFillOrder};
 use rslicer_config::region::SparseInfill;
@@ -8,7 +9,7 @@ use rslicer_geometry::{
     AreaOps, EPSILON, ExPolygon, ExPolygonRef, Keep, MultiPolygon, Pieces, Point, PointsExt, Rect,
     ThickPolyline, Workspace, mm_to_units_f64,
 };
-use rslicer_walls::arachne::Arachne;
+use rslicer_walls::arachne::{Arachne, Repeats};
 
 use crate::connect::{Links, connect};
 use crate::depth::{self, Field, Growth};
@@ -113,6 +114,13 @@ pub(crate) struct Scratch {
     pub lines: Lines,
     pub spare: Lines,
     pub arachne: Arachne,
+}
+
+impl Scratch {
+    /// One for each thread, see [`Arachne::sharing`].
+    pub fn sharing(repeats: &Arc<Repeats>) -> Self {
+        Self { arachne: Arachne::sharing(repeats), ..Self::default() }
+    }
 }
 
 impl Request<'_> {
