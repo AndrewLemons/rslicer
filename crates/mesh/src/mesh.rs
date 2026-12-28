@@ -149,15 +149,22 @@ impl Mesh {
         *self.bounds.get_or_init(|| self.vertices.iter().copied().collect())
     }
 
-    /// Exact bounds after a transform, tighter than transforming [`bounds`](Self::bounds).
-    pub fn bounds_transformed(&self, by: &DAffine3) -> Aabb<DVec3> {
+    /// Exact bounds after a transform that turns nothing, at no cost. `None` for others.
+    pub fn bounds_unturned(&self, by: &DAffine3) -> Option<Aabb<DVec3>> {
         let DMat3 { x_axis, y_axis, z_axis } = by.matrix3;
         let keeps_axes = by.matrix3 == DMat3::from_diagonal(DVec3::new(x_axis.x, y_axis.y, z_axis.z));
         let bounds = self.bounds();
-        if keeps_axes && !bounds.is_empty() {
-            // Each axis keeps its order or reverses it, and rounds the corners like the vertices that they come from.
+        // Each axis keeps its order or reverses it, and rounds the corners like the vertices that they come from.
+        (keeps_axes && !bounds.is_empty()).then(|| {
             let [a, b] = [bounds.min, bounds.max].map(|p| by.transform_point3(p.as_dvec3()));
-            return Aabb::new(a, b);
+            Aabb::new(a, b)
+        })
+    }
+
+    /// Exact bounds after a transform, tighter than transforming [`bounds`](Self::bounds).
+    pub fn bounds_transformed(&self, by: &DAffine3) -> Aabb<DVec3> {
+        if let Some(bounds) = self.bounds_unturned(by) {
+            return bounds;
         }
         self.vertices
             .par_chunks(1 << 14)

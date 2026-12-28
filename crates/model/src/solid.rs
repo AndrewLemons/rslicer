@@ -49,10 +49,13 @@ impl SharedMesh {
         if hull.is_empty() { self.vertices() } else { hull }
     }
 
-    /// Bounds after a transform, as closely as those of the hull. Cheap once the hull is known, but making it takes long: for
-    /// a single look, use [`Mesh::bounds_transformed`].
+    /// Bounds after a transform, as closely as those of the hull. If the transform turns the mesh, this is cheap once the hull
+    /// is known, but making it takes long: for a single look, use [`Mesh::bounds_transformed`].
     pub fn extent(&self, by: &DAffine3) -> Aabb<DVec3> {
-        self.extreme_points().iter().map(|p| by.transform_point3(p.as_dvec3())).collect()
+        // The hull has the outermost points along each axis.
+        self.bounds_unturned(by).unwrap_or_else(|| {
+            self.extreme_points().iter().map(|p| by.transform_point3(p.as_dvec3())).collect()
+        })
     }
 }
 
@@ -102,5 +105,20 @@ mod tests {
         let part = &object.parts[0];
         assert!(part.mesh.0.hull.get().is_none());
         assert!(part.mesh.extent(&part.transform).min.z.abs() < 1e-9);
+    }
+
+    #[test]
+    fn bounds_of_what_is_not_turned_need_no_hull() {
+        // So many vertices that the hull leaves some out.
+        let ball = SharedMesh::new(shapes::sphere(5.0, 500));
+        assert!(ball.vertices().len() > 100_000);
+        let scale = |x, y, z| DAffine3::from_scale(rslicer_geometry::glam::DVec3::new(x, y, z));
+        let transforms = [DAffine3::IDENTITY, scale(0.3, 7.0, 1.0), scale(-1.0, 1.1, -3.0)];
+        let quick = transforms.map(|by| ball.extent(&by));
+        assert!(ball.0.hull.get().is_none());
+        let hull = ball.hull().vertices();
+        assert!(hull.len() < ball.vertices().len());
+        let slow = transforms.map(|by| hull.iter().map(|p| by.transform_point3(p.as_dvec3())).collect());
+        assert_eq!(quick, slow);
     }
 }
