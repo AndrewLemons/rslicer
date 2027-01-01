@@ -24,4 +24,4 @@ fancy-regex = { version = "0.22", default-features = false, features = ["std", "
 
 [build-dependencies]
 serde.workspace = true
-toml = { version = "0.9", default-features = false, features = ["parse", "serde", "std", "preserve_order"] }
+toml = { version = "1.2", default-features = false, features = ["parse", "serde", "std", "preserve_order"] }

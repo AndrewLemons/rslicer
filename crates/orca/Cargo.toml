@@ -21,11 +21,11 @@ rslicer-library.workspace = true
 rslicer-presets.workspace = true
 brotli = { version = "9", default-features = false, features = ["std"], optional = true }
 brotli-decompressor = { version = "6.2", default-features = false, features = ["std"], optional = true }
-color_quant = { version = "1", optional = true }
+color_quant = { version = "2", optional = true }
 png = { version = "0.18", optional = true }
 rayon = { workspace = true, optional = true }
 serde_json.workspace = true
-sha2 = "0.10"
+sha2 = "0.11"
 thiserror.workspace = true
 tracing.workspace = true
 toml_edit = "0.25"
