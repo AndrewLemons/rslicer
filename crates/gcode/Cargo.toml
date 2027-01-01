@@ -16,10 +16,10 @@ rslicer-compat.workspace = true
 rslicer-geometry.workspace = true
 rslicer-config.workspace = true
 rslicer-print.workspace = true
-base64 = "0.22"
+base64 = "0.23"
 image = { workspace = true, features = ["jpeg", "qoi"] }
 rayon.workspace = true
 serde_json.workspace = true
-sha2 = "0.10"
+sha2 = "0.11"
 thiserror.workspace = true
 tracing.workspace = true

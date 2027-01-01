@@ -18,14 +18,14 @@ thiserror.workspace = true
 tracing.workspace = true
 
 async-trait = "0.1"
-base64 = "0.22"
+base64 = "0.23"
 bytes = "1"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 digest_auth = "0.4"
 futures-util = { version = "0.3", default-features = false, features = ["std", "sink"] }
-if-addrs = "0.15"
-md-5 = "0.10"
-sha2 = "0.10"
+if-addrs = "0.16"
+md-5 = "0.11"
+sha2 = "0.11"
 tempfile = "3"
 mdns-sd = { version = "0.23", default-features = false, features = ["async"] }
 socket2 = "0.6"
